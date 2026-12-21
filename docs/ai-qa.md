@@ -1172,3 +1172,13 @@ AI가 왜 그렇게 답했는지 맥락이 사라져 더 헷갈린다 — 쓰기
 - 같이 고친 것: 공용 ↑↓＋− 팝업(js/22h `_rowOpsOpen`)이 z-index 1만 이상 모달 뒤에 가리던 것.
 - 🔍 **웹검색(Tavily) 키도 여러 개**(같은 날) — 목록·추가·순서는 같은 코드(`AI_EXTRA_KEYS.tavily`, 모델 목록·제공사 폴백에는 안 섞임), 전환은 `_aiTavilySearch`. 432·433(요금제 월 한도)은 풀리는 때를 안 알려 줘 하루 한 번만 다시 확인(`monthRecheckHour`), 429 는 1분, 401·403 은 1시간 건너뜀. 검색어 문제·통신 오류는 키를 안 바꾼다. 모두 막히면 가장 먼저 풀릴 키로 한 번만 보낸다.
 - 검증 `tests/ai-multi-key.html` 48/48(headless 크롬 새 프로필, 가짜는 AI 프록시 fetch·confirm·showToast). 실제 키 두 개로 한도를 채워 본 것은 아니다.
+
+## 🤖 Claude(Anthropic) 제공사 추가 (2026-12-21 사용자 요청 "클로드 api 도 사용가능하게")
+
+- **고르는 곳**: ⚙️ AI 분석 설정 ▸ AI 모델 선택 ▸ AI 선택 `Claude (Anthropic, 유료·크레딧 필요)`. 키·모델·발급받기·키 여러 개는 다른 제공사와 같은 화면·같은 코드(`AI_PROVIDERS.claude`, js/14a) — 첫 키 `claude_api_key`, 나머지 `claude_api_key_more`(`_aiKeysOf`), 발급받기 https://console.anthropic.com/settings/keys.
+- **모델**(claude-api 공식 표 2026-11-03, 입력/출력 $/1M 토큰): `claude-haiku-5-5`(기본, $0.10/$0.50) · `claude-sonnet-5-5`($2/$10) · `claude-opus-5-5`($4/$20). 셋 다 `tier:'paid'`.
+- **경로**: 다른 제공사와 같다 — `callAiBackend` → `_aiTryProviderCandidates` → GAS 프록시(`gas/Code.gs` `callAnthropic_`, POST https://api.anthropic.com/v1/messages, 헤더 `x-api-key`·`anthropic-version: 2023-06-01`). 브라우저가 Anthropic 을 직접 부르지 않는다(키를 페이지 밖으로 안 보내는 다른 제공사와 같은 모양).
+  - ⚠️⚠️ **GAS 를 다시 배포해야 동작한다** — Apps Script 편집기에 `gas/Code.gs` 를 붙여넣고 [배포 → 배포 관리 → 기존 배포 ✏️ 편집 → 새 버전]. 배포 전엔 `provider:'claude'` 가 Gemini 분기로 떨어져 Claude 키로 Gemini 를 불러 `[HTTP 400] API key not valid` 같은 오류가 난다.
+  - 본문에 `temperature`·`thinking` 을 **안 보낸다** — Claude 5 계열은 temperature 를 400 으로 거절하고, thinking 은 생략 = 적응형. 응답은 `type:'text'` 블록만 합쳐 Gemini 모양으로 돌려준다. `stop_reason:'refusal'` 이면 빈 응답 오류 → 다음 후보.
+- **한도·오류**: 401 → 그 키 오류(재시도·다른 제공사 안 감, 글 그대로) · 429 → 같은 모델 다음 키 · 529 Overloaded → `_AI_INTERNAL_ERROR_RE` 에 넣어 그 모델은 두고 다음 후보로. 유료라 **자동 모델 전환 후보에서 빠지고**(Haiku 를 골랐는데 막혔다고 Sonnet·Opus 로 몰래 올라가지 않음) **무료 자동 폴백 목록(`_AI_FREE_FALLBACK_PROVIDER_ORDER`)에도 없다** — Gemini 가 막혀도 Claude 로 돈이 나가지 않는다. 유료 목록은 `_AI_PAID_PROVIDERS`(openai·claude) 한 곳 — 🧪 연결 시험은 활성일 때만, 429 안내는 유료용 문구(크레딧·사용 등급).
+- 검증 `tests/ai-claude-provider.html` 28/28(headless 크롬 새 프로필, 가짜는 GAS 프록시 fetch·confirm·alert·showToast — 설정 창 고르기·키 저장·메일 분석 `msCallGemini`·AI 문답 `sendGanttQaMessage` 는 진짜) · `node tests/gas-claude.test.js` 14/14(진짜 `doPost`, 가짜는 UrlFetchApp 등 GAS 경계) · 회귀 `tests/ai-multi-key.html` 48/48. ⚠️ **실제 Anthropic 키·배포된 GAS 로는 못 돌렸다.**

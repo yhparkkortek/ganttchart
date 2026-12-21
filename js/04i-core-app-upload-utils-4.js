@@ -120,6 +120,7 @@
             'ai-provider-mistral':      { ko:'Mistral (프랑스 AI, 무료)',             en:'Mistral (French AI, free)' },
             'ai-provider-glm':          { ko:'GLM (Zhipu AI, 중국·무료 보고됨)',       en:'GLM (Zhipu AI, China — free reported)' },
             'ai-provider-openai':       { ko:'OpenAI (GPT, 유료·카드등록 필요)',      en:'OpenAI (GPT, paid — card required)' },
+            'ai-provider-claude':       { ko:'Claude (Anthropic, 유료·크레딧 필요)',   en:'Claude (Anthropic, paid — credits required)' },
             'ai-set-sec-tavily-label':  { ko:'🔍 실시간 웹검색 (선택, Tavily)',       en:'🔍 Live web search (optional, Tavily)' },
             'ai-set-tavily-notice':     { ko:'💡 입력창 위 🏷 분류에서 "💡 추론"을 고른 질문(날씨 등 실시간 정보가 필요한 질문)에만 쓰입니다. 비워두면 이 기능 없이 예전처럼 동작합니다. 키 발급은 월 1,000회까지 무료(카드 등록 불필요)로 알려져 있습니다.',
                                           en:'💡 Only used for questions classified as "💡 General" in the 🏷 Type box above the input (ones needing live info, like weather). Leave it blank to keep working as before, without this feature. Signup is reported to be free up to 1,000 requests/month, no card required.' },
@@ -239,6 +240,7 @@
                                     <option value="openrouter" data-i18n="ai-provider-openrouter">OpenRouter (무료모델 20개+, Llama4 포함)</option>
                                     <option value="glm" data-i18n="ai-provider-glm">GLM (Zhipu AI, 중국·무료 보고됨)</option>
                                     <option value="openai" data-i18n="ai-provider-openai">OpenAI (GPT, 유료·카드등록 필요)</option>
+                                    <option value="claude" data-i18n="ai-provider-claude">Claude (Anthropic, 유료·크레딧 필요)</option>
                                 </select>
                             </div>
                             <div style="font-size:11px; color:#2c5f8a; font-weight:bold; margin-bottom:6px; display:flex; align-items:center; gap:6px;">

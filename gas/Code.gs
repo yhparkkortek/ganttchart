@@ -50,6 +50,9 @@ function doPost(e) {
     } else if (provider === 'openrouter') {
       text = callOpenAiCompatible_('OpenRouter', 'https://openrouter.ai/api/v1/chat/completions', userKey, prompt,
         model || 'deepseek/deepseek-r1:free', { max_tokens: 4096 });
+    } else if (provider === 'claude') {
+      // 🤖 [2026-12-21 사용자 요청] Claude(Anthropic) — OpenAI 호환이 아니라 Messages API(x-api-key·anthropic-version 헤더) 전용 함수.
+      text = callAnthropic_(userKey, prompt, model || 'claude-haiku-5-5', imageParts);
     } else if (provider === 'glm') {
       // 🔎 [2026-11-17] GLM(Zhipu/Z.ai) — OpenAI 호환 엔드포인트라 Groq/Mistral과 같은 공용 함수 재사용.
       text = callOpenAiCompatible_('GLM', 'https://api.z.ai/api/paas/v4/chat/completions', userKey, prompt,
@@ -192,4 +195,32 @@ function callOpenAiCompatible_(label, url, apiKey, prompt, model, extra) {
   var finish = choice ? choice.finish_reason : 'NO_CHOICE';
   if (!content) throw new Error('[HTTP 200] ' + label + ' 빈 응답 (finish_reason=' + finish + ')');
   return { text: content, finish: finish };
+}
+
+/** 🤖 [2026-12-21] Claude(Anthropic) Messages API 1회 호출.
+ *  - temperature 는 보내지 않는다: Claude 5 계열은 temperature/top_p 를 400 으로 거절한다.
+ *  - thinking 파라미터도 안 보낸다(5.5 계열은 생략 = 적응형, disabled 는 400). 생각 블록은 버리고 text 블록만 합친다.
+ *  - 오류 본문 {type:'error', error:{type, message}} 는 errorMessage_ 가 error.message 로 읽는다 → '[HTTP 429] …' / '[HTTP 529] Overloaded'.
+ *  - stop_reason 'refusal' 이면 text 가 비어 '빈 응답' 오류 → 프런트가 다음 후보로 넘긴다. */
+function callAnthropic_(apiKey, prompt, model, imageParts) {
+  var content = [];
+  if (imageParts && imageParts.length) {
+    imageParts.forEach(function (img) {
+      content.push({ type: 'image', source: { type: 'base64', media_type: img.mimeType || 'image/jpeg', data: img.data } });
+    });
+  }
+  content.push({ type: 'text', text: prompt });
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json',
+    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ model: model, max_tokens: 16000, messages: [{ role: 'user', content: content }] }),
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode(), raw = res.getContentText(), body = parseJsonSafe_(raw);
+  if (code !== 200 || !body) throw new Error(errorMessage_('Claude', code, body, raw));
+  var text = (body.content || []).filter(function (b) { return b && b.type === 'text' && b.text; })
+    .map(function (b) { return b.text; }).join('');
+  var finish = body.stop_reason || 'NO_STOP_REASON';
+  if (!text) throw new Error('[HTTP 200] Claude 빈 응답 (stop_reason=' + finish + ')');
+  return { text: text, finish: finish };
 }

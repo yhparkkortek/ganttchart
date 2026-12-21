@@ -1,0 +1,99 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>AI 제공사 Claude</title></head><body>
+<!-- 🤖 Claude(Anthropic) 제공사 — 설정 창 고르기·키 저장·메일 분석·AI 문답이 provider:'claude' 로 GAS 프록시를 지나는지(js/14a·04i·15c·04h).
+     headless 크롬(새 프로필)으로:
+       chrome --headless=new --user-data-dir=<새 폴더> --virtual-time-budget=120000 --dump-dom http://localhost:8934/tests/ai-claude-provider.html
+     가짜는 AI 프록시(GAS) fetch·confirm·alert·showToast 넷뿐 — 제공사 목록·키 저장·후보/키 전환·폴백·메일 분석·문답 입구는 진짜.
+     GAS 쪽(Anthropic 요청 모양·응답/오류 해석)은 node tests/gas-claude.test.js 가 본다. 실제 Anthropic 키로는 안 돈다.
+     사람이 쓰는 브라우저에서 열지 말 것(키를 시험값으로 바꾼다 — 키가 있으면 스스로 거절). -->
+<pre id="o">…</pre><iframe id="f" style="width:1300px;height:900px"></iframe>
+<script>
+(async function () {
+  const out = [], ok = (c, m, x) => out.push((c ? 'PASS ' : 'FAIL ') + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x)));
+  const show = () => { document.getElementById('o').textContent = out.join('\n') + '\n' + out.filter(x => /^PASS/.test(x)).length + '/' + out.length; };
+  if (Object.keys(localStorage).some(k => /_api_key/.test(k)) && !sessionStorage.getItem('acp')) { out.push('FAIL 이 브라우저에 AI 키가 있습니다 — 새 프로필로 여세요'); return show(); }
+  sessionStorage.setItem('acp', '1');
+  localStorage.setItem('gantt_storage_backend', 'drive'); localStorage.setItem('gantt_startup_prof_off', '1'); localStorage.setItem('mail_mode', 'off');
+  const f = document.getElementById('f'); f.src = '../kortek_pm.html';
+  await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 4000));
+  const W = f.contentWindow, $ = id => W.document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+  let calls = [], rule = () => 'ok', answer = b => 'OK-' + b.userApiKey, toasts = [];
+  const pre = W.fetch;
+  W.fetch = function (u, o) {
+    if (String(u).indexOf('script.google.com') < 0) return pre.apply(W, arguments);
+    const b = JSON.parse(o.body);
+    calls.push(b.provider + '|' + b.userApiKey + '|' + b.model);
+    const r = rule(b);
+    return Promise.resolve(new W.Response(JSON.stringify(r === 'ok' ? { status: 'success', result: { candidates: [{ content: { parts: [{ text: answer(b) }] } }] } } : { status: 'error', message: r })));
+  };
+  W.showToast = m => toasts.push(String(m)); W.confirm = () => true; W.alert = m => toasts.push('ALERT ' + m);
+  W._AI_MIN_CALL_GAP_MS = 0;
+  const reset = () => { ['gantt_ai_usage_v1', 'gantt_ai_key_state_v1', 'ai_provider_cooldown_v1', 'ai_model_claude', 'ai_model_gemini', 'ai_provider', 'claude_api_key', 'claude_api_key_more', 'gemini_api_key', 'gemini_api_key_more'].forEach(k => W.localStorage.removeItem(k)); W._aiProviderCooldownUntil = {}; W._aiRecentAttemptTs = {}; W._aiLastKeyIdx = {}; calls = []; toasts = []; rule = () => 'ok'; answer = b => 'OK-' + b.userApiKey; };
+  const call = o => W.callAiBackend(W.getActiveAiKey(), '질문', Object.assign({ retryDelayMs: 0, feature: 't' }, o || {}));
+  try {
+    const C = W.AI_PROVIDERS.claude;
+    // 1 카탈로그(데이터)
+    ok(C && C.keyName === 'claude_api_key' && C.defaultModel === 'claude-haiku-5-5', '제공사 카탈로그에 Claude');
+    ok(C.models.map(m => m.id).join() === 'claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5' && C.models.every(m => m.tier === 'paid'), '모델 셋 · 전부 유료 표시');
+    ok(C.guideUrl === 'https://console.anthropic.com/settings/keys', '발급받기 주소');
+    ok(W._AI_FREE_FALLBACK_PROVIDER_ORDER.indexOf('claude') < 0 && W._AI_PAID_PROVIDERS.indexOf('claude') >= 0, '무료 자동 폴백 목록엔 없음');
+    // 2 설정 창 — 고르기·모델·키 저장
+    reset(); await W.openAiToolsSettingsModal(); W._toggleAlarmSection('ai-set-sec-model'); await sleep(300);
+    const sel = $('mail-ai-provider'); ok(sel && [...sel.options].some(o => o.value === 'claude'), 'AI 선택 목록에 Claude');
+    sel.value = 'claude'; W.onAiProviderChange(); await sleep(100);
+    ok(W.localStorage.getItem('ai_provider') === 'claude', '고르면 저장');
+    ok([...$('mail-ai-model').options].map(o => o.value).join() === 'claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5' && $('mail-ai-model').value === 'claude-haiku-5-5', '모델 목록이 Claude 것으로', [...$('mail-ai-model').options].map(o => o.textContent));
+    ok(/console\.anthropic\.com\/settings\/keys/.test($('mail-key-link-btn').getAttribute('onclick') || '') && /Claude API/.test($('mail-key-label').textContent), '발급받기·이름표', $('mail-key-label').textContent);
+    ok(/sk-ant-/.test($('mail-gemini-key').placeholder), '키 칸 안내', $('mail-gemini-key').placeholder);
+    $('mail-gemini-key').value = 'sk-ant-AAAAAAAAAAAA1111 sk-ant-BBBBBBBBBBBB2222'; $('mail-key-save-btn').click(); await sleep(200);
+    ok(W.localStorage.getItem('claude_api_key') === 'sk-ant-AAAAAAAAAAAA1111' && W._aiKeysOf('claude').length === 2, '키 둘 저장(첫 키 = claude_api_key, 둘째 = _more)', W._aiKeysOf('claude'));
+    ok(W.getActiveAiKey() === 'sk-ant-AAAAAAAAAAAA1111', '지금 키 = Claude 첫 키');
+    // 3 호출 모양
+    calls = []; let r = await call(); ok(r.ok && calls.join() === 'claude|sk-ant-AAAAAAAAAAAA1111|claude-haiku-5-5' && r.providerUsed === 'claude', 'provider:claude · 고른 모델로 프록시 호출', calls);
+    ok(W._aiExtractText(r.data) === 'OK-sk-ant-AAAAAAAAAAAA1111', '답 꺼내기');
+    $('mail-ai-model').value = 'claude-sonnet-5-5'; $('mail-ai-model').dispatchEvent(new W.Event('change')); await sleep(50);
+    calls = []; await call(); ok(calls.join().indexOf('claude-sonnet-5-5') > 0, '모델 바꾸면 그 모델로', calls);
+    W.localStorage.setItem('ai_model_claude', 'claude-haiku-5-5');
+    // 4 429 → 같은 모델 다음 키, 유료라 다른 Claude 모델로 자동 승급 안 함
+    const RL = '[HTTP 429] Number of request tokens has exceeded your per-minute rate limit';
+    calls = []; rule = b => /1111$/.test(b.userApiKey) ? RL : 'ok'; r = await call();
+    ok(r.ok && calls.join() === 'claude|sk-ant-AAAAAAAAAAAA1111|claude-haiku-5-5,claude|sk-ant-BBBBBBBBBBBB2222|claude-haiku-5-5', '429 → 같은 모델을 2번 키로', calls);
+    W.localStorage.removeItem('gantt_ai_key_state_v1'); calls = []; rule = () => RL; r = await call();
+    ok(!r.ok && calls.every(c => /claude-haiku-5-5$/.test(c)), '다 막혀도 비싼 모델(Sonnet·Opus)로 몰래 안 넘어감', calls);
+    ok(/429/.test(r.error.message) && !/무료 등급의 요청/.test(r.error.message) && /크레딧/.test(r.error.message), '유료 제공사용 429 안내', r.error.message.slice(0, 300));
+    // 5 529 과부하 → 다음 후보(=무료 제공사 폴백)
+    reset(); W.localStorage.setItem('ai_provider', 'claude'); W._aiKeysSave('claude', ['SK1']); W._aiKeysSave('gemini', ['G1']);
+    rule = b => b.provider === 'claude' ? '[HTTP 529] Overloaded' : 'ok'; r = await call();
+    ok(r.ok && r.crossProviderFallback && r.providerUsed === 'gemini' && calls[0] === 'claude|SK1|claude-haiku-5-5' && calls.filter(c => /^claude/.test(c)).length === 1, '529 → 재시도 없이 키가 있는 무료 제공사로', calls);
+    // 6 401 키 오류 → 다른 제공사로 넘기지 않고 이유를 보여 줌
+    reset(); W.localStorage.setItem('ai_provider', 'claude'); W._aiKeysSave('claude', ['SK1']); W._aiKeysSave('gemini', ['G1']);
+    rule = b => b.provider === 'claude' ? '[HTTP 401] invalid x-api-key' : 'ok'; r = await call();
+    ok(!r.ok && calls.join() === 'claude|SK1|claude-haiku-5-5' && /invalid x-api-key/.test(r.error.message), '401 → 한 번만, 오류 글 그대로', [calls, r.error && r.error.message]);
+    // 7 Gemini 를 쓰다 막혀도 Claude(유료)로는 자동으로 안 감
+    reset(); W._aiKeysSave('gemini', ['G1']); W._aiKeysSave('claude', ['SK1']);
+    rule = b => b.provider === 'gemini' ? 'Quota exceeded for metric generate_content_free_tier_requests, limit: 20, model: x PerDay. Please retry in 29s.' : 'ok'; r = await call();
+    ok(!r.ok && calls.every(c => /^gemini/.test(c)), '무료가 막혀도 유료 Claude 로는 안 넘어감', calls);
+    // 8 Gemini 를 골라 뒀는데 키는 Claude 뿐 → 키 없음으로 끝(유료로 자동 대신 안 씀)
+    reset(); W._aiKeysSave('claude', ['SK1']); ok(W._aiEffectiveProvider() === 'gemini' && !W.getActiveAiKey(), '고르지 않은 유료 제공사 키를 대신 쓰지 않음');
+    // 9 연결 시험 — 활성일 때만 Claude 도
+    reset(); W.localStorage.setItem('ai_provider', 'claude'); W._aiKeysSave('claude', ['SK1']); let L = await W._aiTestProviders();
+    ok(/✅ Claude · claude-haiku-5-5/.test(L.join('\n')), '🧪 연결 시험에 Claude', L);
+    reset(); W._aiKeysSave('gemini', ['G1']); W._aiKeysSave('claude', ['SK1']); L = await W._aiTestProviders();
+    ok(!calls.some(c => /^claude/.test(c)), 'Gemini 활성이면 시험도 Claude 안 부름(돈 안 씀)', calls);
+    // 10 진짜 입구 — 메일 분석(msCallGemini)
+    reset(); W.localStorage.setItem('ai_provider', 'claude'); W._aiKeysSave('claude', ['SK1']);
+    answer = () => JSON.stringify({ 업무명: '패널 샘플 일정 확인', 시작일: '2026-12-21', 완료일: '2026-12-22', 상태: '진행', 개발단계: 'ES', 담당구분: 'HW', 상세내용: '[핵심내용] 샘플 일정\n[To do] 회신', wbs레벨: 1 });
+    const task = await W.msCallGemini(W.getActiveAiKey(), { subject: '[샘플] 패널 일정 문의', from: 'a@b.com', date: '2026-12-21 09:00', body: '샘플 일정 확인 부탁드립니다.', body2000: '샘플 일정 확인 부탁드립니다.' }, [], null, '');
+    ok(calls.length >= 1 && calls.every(c => /^claude\|SK1\|claude-haiku-5-5$/.test(c)), '메일 분석이 Claude 로 나감', calls);
+    ok(task && task['업무명'] === '패널 샘플 일정 확인', '메일 분석 결과가 업무로 해석됨', task);
+    // 11 진짜 입구 — AI 문답
+    reset(); W.localStorage.setItem('ai_provider', 'claude'); W._aiKeysSave('claude', ['SK1']); answer = () => 'CLAUDE-답변-7731';
+    if (W.openGanttQaModal) W.openGanttQaModal(); await sleep(300);
+    $('gantt-qa-input').value = '회의록을 잘 쓰는 요령 세 가지만 알려줘'; await W.sendGanttQaMessage(); await sleep(800);
+    ok(calls.length >= 1 && calls.every(c => /^claude\|SK1\|/.test(c)), 'AI 문답이 Claude 로 나감', calls);
+    ok(W.document.body.innerHTML.indexOf('CLAUDE-답변-7731') >= 0, 'AI 문답 말풍선에 Claude 답');
+    // 12 영문 표시
+    ok(/Anthropic/.test(sel.querySelector('option[value="claude"]').textContent), '목록 글자');
+  } catch (e) { out.push('FAIL 예외 ' + (e.stack || e)); }
+  show();
+})();
+</script></body></html>

@@ -353,6 +353,19 @@ window.AI_PROVIDERS = {
                    { id: 'gpt-5.6-luna',  label: 'GPT-5.6 Luna',  tier: 'paid', note: '🟡 저비용 · 대량처리용' },
                    { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra', tier: 'paid', note: '🟠 균형 · 비용대비 성능' },
                    { id: 'gpt-5.6-sol',   label: 'GPT-5.6 Sol',   tier: 'paid', note: '🔴 최고 품질 · 고비용' },
+               ]},
+    // 🤖 [2026-12-21 사용자 요청 "클로드 api 도 사용가능하게"] Claude(Anthropic) — 무료 등급이 없어 OpenAI 처럼 자동 폴백 목록(_AI_FREE_FALLBACK_PROVIDER_ORDER)엔
+    //    안 넣는다(사람이 고르지 않았는데 돈이 나가면 안 된다). 호출은 다른 제공사와 같은 GAS 프록시(gas/Code.gs callAnthropic_).
+    //    모델 id·가격은 claude-api 공식 표(2026-11-03 기준, 입력/출력 $/1M 토큰): Haiku 5.5 $0.10/$0.50 · Sonnet 5.5 $2/$10 · Opus 5.5 $4/$20.
+    //    셋 다 tier:'paid' 라 자동 모델 전환 후보에서 빠진다 — 한도가 차면 같은 모델의 다음 키, 그다음 '실패'(다른 제공사로는 교차 폴백 규칙대로).
+    claude:  { label: 'Claude (Anthropic)',  keyName: 'claude_api_key', defaultModel: 'claude-haiku-5-5',
+               placeholder: 'sk-ant-로 시작하는 Claude API 키', guideUrl: 'https://console.anthropic.com/settings/keys',
+               guideText: '⚠️ 무료 등급이 없습니다 — 크레딧을 충전(결제수단 등록)한 뒤 사용량만큼 과금됩니다.\n\n① console.anthropic.com 접속 → 계정 로그인(없으면 가입)\n② [Settings → Billing]에서 크레딧 충전\n③ [Settings → API Keys] → [Create Key] 클릭 → 생성된 키(sk-ant-로 시작)를 복사\n④ 아래 입력란에 붙여넣고 저장\n※ claude.ai 구독(Pro 등)과는 별개의 계정·요금입니다.',
+               guideTextEn: '⚠️ No free tier — add credits (payment method) first; usage is billed.\n\n① Go to console.anthropic.com → Sign in (or sign up)\n② [Settings → Billing] → add credits\n③ [Settings → API Keys] → [Create Key] → copy the key (starts with sk-ant-)\n④ Paste below and save\n※ Separate from a claude.ai subscription.',
+               models: [
+                   { id: 'claude-haiku-5-5',  label: 'Claude Haiku 5.5',  tier: 'paid', note: '🟡 유료 · 저비용 · 빠름' },
+                   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', tier: 'paid', note: '🟠 유료 · 균형' },
+                   { id: 'claude-opus-5-5',   label: 'Claude Opus 5.5',   tier: 'paid', note: '🔴 유료 · 최고 품질' },
                ]}
 };
 
@@ -433,6 +446,13 @@ window._aiExtractRetrySeconds = function(errMessage) {
 };
 window._aiBuildQuotaHint = function(errMessage, quotaKind, providerKey) {
     // 💡 [2026-09-22] Groq/Mistral의 429에 구글 전용 안내("구글 클라우드 프로젝트", "aistudio")가 붙던 문제 — 제공사별 안내
+    // 🤖 [2026-12-21] 유료 제공사(OpenAI·Claude)엔 '무료 등급' 안내가 틀리다 — 계정 등급의 속도 제한이거나 크레딧 부족
+    if (providerKey && (window._AI_PAID_PROVIDERS || []).indexOf(providerKey) >= 0) {
+        const label = ((window.AI_PROVIDERS[providerKey] || {}).label || providerKey).split(' (')[0];
+        return window._t(
+            '\n\n💡 ' + label + '의 요청 속도/사용량 제한(429)입니다. 유료 계정도 사용 등급별로 분당 요청·토큰 수 한도가 있고, 크레딧이 떨어져도 막힙니다.\n→ ① 1분쯤 뒤 재시도 ② 콘솔에서 크레딧 잔액·사용 등급 확인 ③ 무료 제공사(Gemini/Groq) 키도 저장해 두면 자동으로 넘어갑니다',
+            '\n\n💡 ' + label + ' rate/usage limit (429). Paid accounts also have per-minute request/token limits by usage tier, and calls stop when credits run out.\n→ ① retry in about a minute ② check credit balance and usage tier in the console ③ save a free provider key (Gemini/Groq) for automatic fallback');
+    }
     if (providerKey && providerKey !== 'gemini') {
         const label = ((window.AI_PROVIDERS[providerKey] || {}).label || providerKey).split(' (')[0];
         return window._t(
@@ -473,7 +493,8 @@ window._AI_REQUEST_TOO_LARGE_HINT = '\n\n💡 무료 등급은 보통 "요청 1�
 //    "그 모델 인스턴스의 일시적 문제"에 가까워서 다른 모델(또는 다른 provider 후보)로 바꾸면 성공할
 //    가능성이 실제로 있으므로, deprecated/quota/too-large와 동일하게 "이 모델은 포기하고 바로 다음
 //    후보 모델로 전환"하도록 편입시킨다.
-window._AI_INTERNAL_ERROR_RE = /internal error|internal server error|\b500\b.*internal|internal_error/i;
+// 🤖 [2026-12-21] Claude 의 529(Overloaded, 서버 과부하)도 같은 성격 — 그 모델은 두고 다음 후보로
+window._AI_INTERNAL_ERROR_RE = /internal error|internal server error|\b500\b.*internal|internal_error|\b529\b|overloaded/i;
 window._AI_INTERNAL_ERROR_HINT = '\n\n💡 이 메시지는 구글 Gemini API 쪽의 일시적 서버 오류입니다(우리 앱의 설정 문제가 아님). 대부분 몇 초~몇 분 뒤 재시도하면 해결됩니다.\n→ ① 같은 요청을 다시 시도 ② 계속되면 ⚙️ 설정에서 AI 모델을 다른 걸로 바꾸거나 Groq/Mistral 등 다른 제공사로 임시 전환';
 
 // 💡 [2026-09-22 신규, 사용자 요청] 전역 호출 간격 — 메일 자동분석(여러 건 연속 AI 호출)과 AI 문답을
@@ -676,6 +697,8 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
 //    안 되므로(다른 곳은 전부 "무료" 등급이 실제로 있는 곳들). 활성 제공사가 이미 이 목록에 있으면
 //    그건 이미 1차 시도로 끝났으므로 자동으로 건너뛴다.
 window._AI_FREE_FALLBACK_PROVIDER_ORDER = ['gemini', 'groq', 'mistral', 'openrouter', 'glm'];
+// 유료 제공사(무료 등급 없음) — 자동 폴백엔 안 넣고, 🧪 연결 테스트는 활성일 때만
+window._AI_PAID_PROVIDERS = ['openai', 'claude'];
 // 💡 [2026-09-22 신규, 사용자 요청 "자동전환을 막아도 같은 현상인지 보고 싶다"] 교차 제공사
 //    폴백 자체를 끌 수 있게 함 — Groq/Mistral 쪽이 원인인지, 폴백 로직 자체가 원인인지 구분하는
 //    진단 목적. 기본 켜짐(기존 동작 유지), ⚙️ AI 도구 설정에서 끄면 활성 제공사(예: Gemini)만
@@ -1046,7 +1069,7 @@ window._aiCallProvider = async function(pk, prompt, opts) {
 };
 window._aiTestProviders = async function(onProgress) {
     const lines = [], GAS_URL = window._aiGasUrl(), active = window.getActiveAiProvider();
-    const order = window._AI_FREE_FALLBACK_PROVIDER_ORDER.concat(active === 'openai' ? ['openai'] : []);
+    const order = window._AI_FREE_FALLBACK_PROVIDER_ORDER.concat(window._AI_PAID_PROVIDERS.indexOf(active) >= 0 ? [active] : []);
     for (const pk of order) {
         const cfg = window.AI_PROVIDERS[pk];
         const key = cfg && localStorage.getItem(cfg.keyName);
