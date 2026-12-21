@@ -5200,6 +5200,21 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var m = /(\d{1,4})\s*(대|ea|set|세트|pcs|개)/i.exec(q); if (!m) return null; var re = new RegExp('(^|[^\\d.,])' + m[1] + '\\s*(대|ea|set|세트|pcs|개)', 'i'), L = await mailsOf('sq:' + m[1], null, 180, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d; return re.test(h) && /샘플|시제품|시료|sample|제작|출고|발주/i.test(h); }), P5 = {}; L.forEach(function (r) { r.ps.forEach(function (p) { P5[p] = (P5[p] || 0) + 1; }); }); var K = Object.keys(P5).sort(function (a, b) { return P5[b] - P5[a]; });
         return '🔢 **샘플·제작 이야기에 "' + m[1] + m[2] + '" 이(가) 적힌 메일** — 최근 180일 ' + L.length + '건' + (K.length ? '\n- 프로젝트: ' + K.slice(0, 6).map(function (k) { return k + ' ' + P5[k]; }).join(' · ') + '\n\n' + L.slice(0, 8).map(function (r) { return mline(r, r.c); }).join('\n') : '') + '\n\n같은 숫자가 다른 뜻으로 적힌 메일도 섞일 수 있습니다.' + T0;
     };
+    // 📝 [2026-12-21 실측] "KGI 75 이번 달 진행 상황 3줄로 요약해줘" — 프로젝트를 붙이면 세 줄이 아니라 현황 표가 나왔다. 그 프로젝트 메일에서 된 것·막힌 것·할 일 한 줄씩
+    window._qaProjThree = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var days = /이번\s*달|이달|한\s*달/.test(q) ? Math.max(7, new Date().getDate()) : /지난\s*주|이번\s*주|금주/.test(q) ? 7 : 14;
+        var L = await mailsOf('p3:' + days, ns.slice(0, 1), days, function () { return true; }); if (!L.length) return '📝 **' + ns[0] + '** — 최근 ' + days + '일 메일이 없어 세 줄로 줄일 것이 없습니다.' + T0;
+        var dn = L.filter(function (r) { return /완료(?!\s*(예정|여부|되면|후))|발송|출하|픽업|승인(됨|함|\s*완료)|확정|전달(함|됨)|입고/.test(r.c); })[0], bl = L.filter(function (r) { return r.b && r !== dn; })[0], td = L.filter(function (r) { return r.d && r !== dn && r !== bl; })[0];
+        return '📝 **' + ns[0] + '** — 최근 ' + days + '일 메일 ' + L.length + '건에서 세 줄\n\n1. **된 것** — ' + (dn ? md(dn.t) + ' ' + cut(dn.c, 170) : '끝났다고 적힌 것이 없습니다') + '\n2. **막힌 것** — ' + (bl ? md(bl.t) + ' ' + cut(bl.b, 160) : '문제로 적힌 것이 없습니다') + '\n3. **할 일** — ' + (td ? md(td.t) + ' ' + cut(td.d, 170) : '할 일로 적힌 것이 없습니다') + '\n\n메일에서 하나씩 고른 것이라 더 중요한 것이 있을 수 있습니다. 전체는 "' + ns[0] + ' 이번 주 뭐 있었어" 로 보세요.' + T0;
+    };
+    // 📦 [2026-12-21 실측] "STELLAR 32 TPR 샘플 몇 대 보냈어" — 그 프로젝트 메일에서 샘플을 보냈다는 문장과 수량
+    window._qaSampleSent = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var tok = (q.match(/\b(MVD|TVD|TPR|UPR|LWR|UPPER|LOWER|TOP|TOPPER|[A-Z]\d{2,3}[A-Z]?)\b/i) || [])[1] || '', QN = /(\d{1,5})\s*(대|ea|set|sets|세트|pcs|개|units?)\b/i;
+        var tok0 = tok; for (var pass = 0; pass < 2; pass++) {
+        var L = await mailsOf('ss2:' + tok, ns.slice(0, 1), 240, function (o) { var S = (o.n + '\n' + o.c + '\n' + o.d + '\n' + o.b).split(/\n|(?<=[.다음함])\s/).filter(function (x) { return /샘플|시료|시제품|sample/i.test(x) && /발송|송부|출고|보냈|보냄|shipping|shipped|ship|픽업|전달/i.test(x) && QN.test(x) && (!tok || new RegExp('\\b(' + ({ TPR: 'TPR|Topper', UPR: 'UPR|Upper', LWR: 'LWR|Lower', TVD: 'TVD|Top\\s*Video' }[tok.toUpperCase()] || tok) + ')\\b', 'i').test(x + ' ' + o.n)); }); return S.length ? S[0].trim() : false; });
+        if (L.length || !tok) break; tok = ''; }
+        return (tok0 && !tok ? 'ℹ️ "' + tok0.toUpperCase() + '" 가 같이 적힌 샘플 발송 문장이 없어 모델 이름은 빼고 찾았습니다.\n\n' : '') + '📦 **' + ns[0] + (tok ? ' ' + tok.toUpperCase() : '') + ' 샘플 보낸 이야기** — 최근 8달 메일에 수량과 함께 적힌 것 ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 10).map(function (r) { var m = QN.exec(r.k) || []; return '- ' + md(r.t) + ' **' + (m[0] || '') + '** — ' + cut(r.n, 40) + '\n  - ' + cut(r.k, 160); }).join('\n') + '\n\n메일 문장의 숫자를 그대로 옮긴 것이라 같은 샘플이 두 번 적혔을 수 있습니다. 합계는 내지 않았습니다.' : '\n\n보냈다는 말과 수량이 같이 적힌 메일을 찾지 못했습니다.') + T0;
+    };
     // 🔥 지금 그 단계인 프로젝트를 열린 이슈 많은 순으로
     window._qaStageIssue = async function (q) {
         var d = await views(), K = STG.filter(function (x) { return x[1].test(q); })[0], J = await teamJira('AND resolution = Unresolved ORDER BY created DESC', 800); if (!d || !K || !J) return null; var t0 = t00(), L = []; d.V.forEach(function (v) { var m = (v.ms || []).filter(function (x) { return K[2].test(x.name) && x.at <= t0 && x.end >= t0; })[0]; if (m) L.push({ v: v, m: m, j: J.I.filter(function (i) { return J.own(i) === v.name; }) }); }); L.sort(function (a, b) { return b.j.length - a.j.length || a.m.end - b.m.end; });
@@ -6148,6 +6163,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/(\d{1,2})\s*(월|\/)\s*\d{1,2}\s*일?/.test(q) && /(끝나|마감|까지|완료)/.test(q) && /(일|업무|거|것|뭐)/.test(q) && !projIn(q) && !/등록|추가|알람|바꿔|회의|메일\s*(써|보)|기억|#G|sap|근무|~/i.test(q)) return '_qaDueOn';
         if (projIn(q) && /견적/.test(q) && /얼마|금액|가격|비용/.test(q) && !/써\s*줘|초안|#G|\d{6}|냈어\?$|상태|제출|언제/.test(q)) return '_qaHowMuch';   // 견적 금액 — 메일에 적힌 값 그대로(2026-12-21)
         if (projIn(q) && /양산\s*(수량|물량|량)|출하\s*(수량|물량)|몇\s*(대|세트|set|ea)\s*(양산|출하|나가)/i.test(q) && !/샘플|proto|프로토|vina|비나|써\s*줘|#G/i.test(q)) return '_qaShipQty';   // 양산 수량 — 출하 수량 메일(2026-12-21)
+        if (projIn(q) && /세\s*줄|3\s*줄|한\s*줄로|짧게\s*(요약|정리)/.test(q) && /요약|정리|상황|진행|말해/.test(q) && !/#G|써\s*줘|초안|jira|지라/i.test(q)) return '_qaProjThree';
+        if (projIn(q) && /샘플|시료|시제품|sample/i.test(q) && /몇\s*(대|개|세트|set|ea)|수량|얼마나/i.test(q) && /보냈|보낸|발송|송부|출고|나갔|shipping/i.test(q) && !/#G|써\s*줘|초안/.test(q)) return '_qaSampleSent';
         if (/메일/.test(q) && /급한|긴급|시급|급해|중요한/.test(q) && !projIn(q) && !/써\s*줘|초안|보내|답장|#G/.test(q)) return '_qaUrgentMail';
         if (projIn(q) && /(다음에|이제|앞으로)\s*(뭐|뭘|무엇|무슨|할\s*일)|뭐\s*(부터|하면\s*(돼|되|될))|뭘\s*해야/.test(q) && !/#G|jira|단계가\s*뭐/i.test(q)) return '_qaNextFor';
         if (/(화난|화낸|화가|불만|클레임|컴플레인|항의|재촉|독촉)/.test(q) && /메일|고객|있어|누가|어디|뭐/.test(q) && !/써\s*줘|초안|작성|#G/.test(q)) return '_qaAngry';
