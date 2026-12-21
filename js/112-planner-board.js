@@ -763,6 +763,13 @@
             + '\n' + T('· 손대지 않은 JIRA 자동 카드는 JIRA 카드에 있어 여기선 뺍니다', '· Untouched JIRA auto cards are in the JIRA card')
             + '\n' + T('· N일째 = 지금 상태가 된 뒤 지난 날수', '· N d = days in the current status');
     }
+    function blockedTip() {
+        var who = S.who ? (isAll() ? '팀 전원의' : '그 사람의') : '내';
+        return T('막힌 것 = ' + who + ' 이슈 카드 중 상태가 막힘인 카드 수 + 오늘 일일 노트에 적은 막힌 일 수', 'Blocked = issue cards marked Blocked + blockers written in today\'s note')
+            + '\n' + T('· 노트는 오늘 날짜만(지난 날 막힌 일은 지속 업무 카드에)', '· Today\'s note only (older ones are in Continuing)')
+            + '\n' + T('· 프로젝트 범위 밖은 빼고 셉니다', '· Outside the project scope is not counted')
+            + '\n' + T('· 누르면 막힌 카드가 있으면 이슈 카드로, 없으면 노트로', '· Click → issue cards if any are blocked, else the note');
+    }
     function noteTip() {
         var who = S.who ? (isAll() ? '팀 전원이' : '그 사람이') : '내가';
         if (!isWeek()) return T('기간 노트 = ' + who + ' 고른 기간에 적은 일일 노트를 업무별 한 줄로(최근 ' + C.noteDays + '일까지)', 'Notes in the period, one line per task')
@@ -784,7 +791,7 @@
             + '\n' + T('· 노트에서 현황을 한 일로 바꾸면 끝나서 빠집니다', '· Switch to Done in the note to close it')
             + '\n' + (S.who ? T('· 누르면 마지막으로 적은 날의 노트(보기 전용)', '· Click to see the last note') : T('· 줄을 누르면 오늘 노트에 담겨 열립니다', '· Click a row to open it in today\'s note'));
     }
-    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : id === 'jira' ? jiraTip() : id === 'ledger' ? ledgerTip() : ''; }
+    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : id === 'jira' ? jiraTip() : id === 'ledger' ? ledgerTip() : id === 'blocked' ? blockedTip() : ''; }
     function card(id, icon, title, count, body, foot, go, tool, tip) {
         var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
         return '<section class="pb-card" id="pb-' + id + '" data-pb-card="' + id + '">'
