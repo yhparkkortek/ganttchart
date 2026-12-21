@@ -1068,6 +1068,40 @@ _DRAFT_JS = r"""
     log.push({ field: '체크:' + want, id: el.id, ok: !!el.checked, val: want });
   }
 
+  // 3-b9) 🔀 [2026-12-21 사용자 신고 "RD3-2610-039 기안 복사 — 값이 밀려서 채워짐"] 원본이 **옛 양식 버전**이면 칸 번호(editorForm_N)가
+  //   지금 양식과 어긋난다(실측: 지금 양식이 위에 칸 하나가 더 있어 N 이 1씩 커졌다 → 제품명 자리에 모델, 고객 자리에 의뢰부서…).
+  //   그래서 칸마다 '왼쪽 라벨 + 열 머리글 + (체크칸이면 보기 글자) + 같은 자리 몇 번째' 로 원본과 지금 양식을 짝지어 번호를 바꾼다.
+  //   두 양식의 번호가 그대로 맞으면 아무것도 안 바꾼다. 짝을 못 찾은 칸은 넣지 않고 기록한다(엉뚱한 칸에 넣는 것보다 낫다).
+  if (cfg.srcDoc) {
+    try {
+      const nz = s => String(s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, '').toLowerCase();
+      const isVal = c => !!(c && c.querySelector && c.querySelector('[data-id^="editorForm_"],[id^="editorForm_"]'));
+      const txt = c => (c ? (c.innerText != null && c.ownerDocument === document ? c.innerText : c.textContent) : '') || '';
+      const sigOf = (el, fid) => {
+        const td = el.closest('td'); if (!td) return '';
+        const tr = td.closest('tr'), tb = tr && tr.closest('table'); if (!tr || !tb) return '';
+        let lab = ''; const pv = td.previousElementSibling; if (pv && !isVal(pv)) lab = nz(txt(pv)).slice(0, 30);
+        let head = ''; const idx = [...tr.children].indexOf(td), rows = [...tb.rows];
+        for (let r = rows.indexOf(tr) - 1; r >= 0 && !head; r--) { const c = rows[r].children[idx]; if (!c || isVal(c)) continue; const t = nz(txt(c)); if (t && t.length < 30) head = t; }
+        const suf = String(fid).replace(/^editorForm_\d+/, '');
+        return lab + '|' + head + '|' + suf;
+      };
+      const build = (root, attr) => { const m = {}, cnt = {}; [...root.querySelectorAll('[' + attr + '^="editorForm_"]')].forEach(el => { const fid = el.getAttribute(attr); if (!/^editorForm_\d+/.test(fid) || m[fid]) return; const s0 = sigOf(el, fid); const n = cnt[s0] = (cnt[s0] || 0) + 1; m[fid] = s0 + '#' + n; }); return m; };
+      const srcRoot = new DOMParser().parseFromString(String(cfg.srcDoc), 'text/html');
+      const S = build(srcRoot, 'data-id'), N = build(document, 'id'), inv = {};
+      Object.keys(N).forEach(k => { if (!inv[N[k]]) inv[N[k]] = k; });
+      const keys = Object.keys(cfg.idVals || {}).concat(Object.keys(cfg.checkIds || {}));
+      const same = keys.filter(k => S[k] && N[k] && S[k] === N[k]).length, diff = keys.filter(k => S[k] && N[k] !== S[k]).length;
+      if (diff) {
+        const moveKeys = (obj) => { const out = {}; let moved = 0, lost = []; Object.keys(obj || {}).forEach(k => { const to = S[k] ? inv[S[k]] : (N[k] ? k : null); if (to) { if (to !== k) moved++; out[to] = obj[k]; } else if (String(obj[k] || '').trim() && obj[k] !== false) lost.push(k); }); return { out, moved, lost }; };
+        const a = moveKeys(cfg.idVals), b = moveKeys(cfg.checkIds);
+        cfg.idVals = a.out; cfg.checkIds = b.out;
+        log.push({ field: '칸 다시 짝짓기', ok: !(a.lost.length + b.lost.length), same, moved: a.moved + b.moved, lost: a.lost.concat(b.lost),
+                   why: '원본이 옛 양식이라 칸 번호가 달라 라벨로 짝지었습니다 — ' + (a.moved + b.moved) + '칸 옮김' + ((a.lost.length + b.lost.length) ? ', 짝 없는 칸 ' + (a.lost.length + b.lost.length) + '개는 비움' : '') });
+      }
+    } catch (e) { log.push({ field: '칸 다시 짝짓기', ok: false, why: String(e && e.message || e) }); }
+  }
+
   // 3-c) ☑ 체크박스를 원본 그대로(켜고 **끄기**까지) — 새 양식의 기본 체크가 남지 않게(2026-12-10)
   for (const [id, on] of Object.entries(cfg.checkIds || {})) {
     const el = document.getElementById(id);
@@ -1667,6 +1701,7 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
     except Exception as e:
         out['apprError'] = str(e)
     if _doc.get('docBodyContent'):
+        out['srcDocHtml'] = _doc.get('docBodyContent')   # 🔀 칸 번호가 바뀐 양식 버전에서 칸을 라벨로 다시 짝짓는 데 쓴다(2026-12-21)
         try:
             _ck, _rp = _apv_rows_checks(_doc.get('docBodyContent'))
             if _ck:
@@ -1764,7 +1799,8 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
                        body_edits=(body_edits if copy_body else None),
                        body_pair_count=src.get('bodyPairCount') or 0,
                        check_ids=src.get('checkIds') or {}, repeat=src.get('repeat') or [],
-                       id_vals=id_vals, appr_groups=(src.get('apprGroups') if appr_line else None))
+                       id_vals=id_vals, appr_groups=(src.get('apprGroups') if appr_line else None),
+                       src_doc=src.get('srcDocHtml') or '')
 
     _notes = []
     if _date_note:
@@ -1838,7 +1874,7 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
 
 
 def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None, body_html=None,
-                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None, id_vals=None,
+                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None, id_vals=None, src_doc='',
                    appr_groups=None):
     """결재 양식에 값을 채우고 **임시저장**한다. 상신(결재요청)은 하지 않는다.
 
@@ -1867,7 +1903,7 @@ def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None
     add_log = []
 
     cfg = json.dumps({'subject': subject, 'fields': fields or {},
-                      'checkIds': check_ids or {}, 'repeat': repeat or [], 'idVals': id_vals or {},
+                      'checkIds': check_ids or {}, 'repeat': repeat or [], 'idVals': id_vals or {}, 'srcDoc': src_doc or '',
                       'apprGroups': appr_groups or [],
                       'checks': checks or [], 'dryRun': bool(dry_run),
                       'bodyHtml': body_html or '',
