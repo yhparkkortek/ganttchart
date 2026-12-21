@@ -763,6 +763,18 @@
             + '\n' + T('· 손대지 않은 JIRA 자동 카드는 JIRA 카드에 있어 여기선 뺍니다', '· Untouched JIRA auto cards are in the JIRA card')
             + '\n' + T('· N일째 = 지금 상태가 된 뒤 지난 날수', '· N d = days in the current status');
     }
+    function noteTip() {
+        var who = S.who ? (isAll() ? '팀 전원이' : '그 사람이') : '내가';
+        if (!isWeek()) return T('기간 노트 = ' + who + ' 고른 기간에 적은 일일 노트를 업무별 한 줄로(최근 ' + C.noteDays + '일까지)', 'Notes in the period, one line per task')
+            + '\n' + T('· 같은 업무는 가장 최근 날의 상태(막힘 > 할 일 > 한 일)와 적은 날 수', '· Latest status and number of days written')
+            + '\n' + T('· 줄을 누르면 그 날 일일 노트로', '· Click a row to open that note');
+        return T('금주 노트 = ' + who + ' 이번 주에 적은 일일 노트', 'Notes written this week')
+            + '\n' + T('· 머리의 월~금 = 그 날 노트(초록 = 적은 날, 주말은 적었을 때만), 기본은 오늘', '· Mon–Fri buttons pick the day (green = written), today by default')
+            + '\n' + T('· 막힘 · 할 일 · 한 일 순, 프로젝트별로 묶음 — 업무 이름만 적은 것도 줄로', '· Blocked · To do · Done, grouped by project')
+            + '\n' + T('· 오늘 아직 안 적었으면 가장 최근에 적은 날의 할 일·막힌 일', '· Nothing today → To do / Blocked from the last note')
+            + '\n' + T('· 프로젝트 범위 밖 업무는 개수만', '· Tasks outside the scope are only counted')
+            + '\n' + T('· 줄을 누르면 그 날 일일 노트, G = 간트의 그 업무' + (S.who ? '' : ', ⏰ = 손으로 적은 업무에 알람'), '· Click = that note, G = Gantt' + (S.who ? '' : ', ⏰ = reminder'));
+    }
     function ledgerTip() {
         var stale = (window.DAILY_LEDGER || {}).staleDays || 5;
         return T('지속 업무 = ' + (S.who ? (isAll() ? '팀 전원이' : '그 사람이') : '내가') + ' 일일 노트에 적은 업무 중 마지막 현황이 한 일(완료)이 아닌 것', 'Continuing = tasks in the daily notes whose last status is not Done')
@@ -1171,9 +1183,9 @@
         var title = !isWeek() ? (S.who ? T('기간 노트', 'Notes') : T('내 노트(기간)', 'My notes')) : (S.who ? T('금주 노트', "This week's notes") : T('금주 내 노트', 'My week'));
         var week = isWeek(), day = selDay(), isToday = day === ymd(new Date()), tool = week ? weekDots(day) : '';
         var go = week && !isToday ? "window._pboardDay('" + day + "')" : (S.who ? 'window._pboardViewNote()' : "window.switchTab('daily')");
-        if (!S.note) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go, tool);
+        if (!S.note) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go, tool, noteTip());
         var picked = week && !isToday, sd = picked && S.selDoc && S.selDoc.date === day ? S.selDoc : null;
-        if (picked && !sd && !S.noteErr) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go, tool);
+        if (picked && !sd && !S.noteErr) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go, tool, noteTip());
         var doc = picked ? (sd && sd.doc) : S.note.doc, shown = 0, has = !!(doc && (doc.items || []).length), body = '', periodCount = 0;
         var TAG = { issue: T('막힘', 'Blocked'), next: T('할 일', 'To do'), note: T('한 일', 'Done') };
         var lines = function (d, date, keys) {
@@ -1241,7 +1253,7 @@
         var msg = S.noteErr || (sd && sd.err) || '', err = msg ? '<div class="pb-err">' + esc(msg) + '</div>' : '';
         if (picked && msg) body = '';
         var foot = (S.who ? '' : '<button class="pb-btn" onclick="window._pboardWrite(\'' + (picked ? day : '') + '\')">✏️ ' + esc(picked ? T(md(Date.parse(day + 'T00:00:00')) + ' 노트 쓰기', 'Write for ' + day) : T('내 노트 쓰기', 'Write')) + '</button>');
-        return card('note', 'notebook', title, has ? shown : (S.note.period ? periodCount : null), err + body, foot, go, tool);
+        return card('note', 'notebook', title, has ? shown : (S.note.period ? periodCount : null), err + body, foot, go, tool, noteTip());
     }
     function weekDots(sel) {
         var w = weekRange(), days = S.week || {}, t = ymd(new Date()), h = '<span class="pb-week" title="' + esc(T('요일을 누르면 그 날 노트(초록 = 적은 날)', 'Pick a day (green = has notes)')) + '">';
