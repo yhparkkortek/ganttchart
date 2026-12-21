@@ -1111,7 +1111,7 @@
         // 남은 낱말(프로젝트 이름·물음말·사람 빼고) — 제목에 있는 것, 없으면 설명·댓글까지 JIRA 로 찾는다
         var pj = String((r.data && (r.data.project || '')) + ' ' + all.map(function (x) { return String(x.key).split('-')[0]; }).join(' ')).toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ');
         var kw = (q.match(/[A-Za-z][A-Za-z0-9.]+|[가-힣]{2,}/g) || []).map(function (w) { return w.replace(/(에서|이랑|은|는|이|가|을|를|의|도)$/, ''); }).filter(function (w) {
-            return w.length >= 2 && !ppl[w] && pj.indexOf(w.toLowerCase()) < 0 && !/^(jira|지라|이슈|닫힌|닫은|열린|미해결|해결된|남은|관련|이번|지난|지난주|지난달|새로|생긴|있어|있나|있는|뭐야|뭐|목록|알려|알려줘|보여|보여줘|담당|보고|보고한|제기|올린|몇|건|개|프로젝트|것|거|전부|모두|만든|바뀐|제일|가장|오래|최근|먼저|늦|담당자별|사람별|보고자별|상태별|우선순위별)/i.test(w); });
+            return w.length >= 2 && !ppl[w] && pj.indexOf(w.toLowerCase()) < 0 && !/^(jira|지라|이슈|닫힌|닫은|열린|미해결|해결된|남은|관련|이번|지난|지난주|지난달|새로|생긴|있어|있나|있는|뭐야|뭐|목록|알려|알려줘|보여|보여줘|담당|보고|보고한|제기|올린|몇|건|개|프로젝트|것|거|전부|모두|만든|바뀐|제일|가장|오래|최근|먼저|늦|담당자별|사람별|보고자별|상태별|우선순위별|중에$|중$|에서$)/i.test(w); });
         var deep = '';
         if (kw.length) {
             var t1 = L.filter(function (x) { var s = String(x.summary || '').toLowerCase(); return kw.some(function (k) { return s.indexOf(k.toLowerCase()) >= 0; }); });
@@ -5604,6 +5604,10 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 📆 작년·올해에 걸친 프로젝트 수
     window._qaYearProj = async function (q) {
         var d = await views(); if (!d) return null; var y = new Date().getFullYear() - (/재작년/.test(q) ? 2 : /작년|지난\s*해/.test(q) ? 1 : 0), a = +new Date(y, 0, 1), b = +new Date(y + 1, 0, 1) - 1, L = d.V.filter(function (v) { return v.pg && v.pg.first <= b && v.pg.last >= a; }), N = L.filter(function (v) { return v.pg.first >= a; }), no = d.V.filter(function (v) { return !v.pg; }).length; L.sort(function (x, z) { return x.pg.first - z.pg.first; });
+        // ✅ [2026-12-21 실측] "올해 끝난 프로젝트 몇 개야" 가 '올해 일정이 있는 프로젝트 51개' 로 답했다 — 끝난 것 = 마지막 단계가 그해 안에서 이미 지난 것
+        if (/끝난|끝낸|끝났|완료(된|한|했)|종료(된|한|했)|마친|마무리(된|한)/.test(q)) { var now9 = Date.now(), E = d.V.filter(function (v) { return v.pg && v.pg.last >= a && v.pg.last <= Math.min(b, now9); }).sort(function (x, z) { return z.pg.last - x.pg.last; });
+            var C9 = []; try { var ix9 = window._msLoadProjectIndex ? await window._msLoadProjectIndex() : null; C9 = ((ix9 && ix9.projects) || (Array.isArray(ix9) ? ix9 : [])).filter(function (e) { var t = Date.parse(e.updated_at || '') || 0; return e.completed && t >= a && t <= b; }); } catch (e) { C9 = []; }
+            return '✅ **' + y + '년에 끝난 프로젝트** — 완료로 표시한 것 **' + C9.length + '개**' + (C9.length ? ' (' + C9.map(function (e) { return bare(e.file_name) + ' ' + md(Date.parse(e.updated_at)); }).join(', ') + ')' : '') + ' · 진행 중 ' + d.V.length + '개 중 간트 마지막 단계가 지난 것 **' + E.length + '개** (간트 마지막 단계의 날짜가 ' + y + '년 안이고 이미 지난 것)' + (E.length ? '\n\n| 마지막 단계 끝 | 프로젝트 | PM |\n|---|---|---|\n' + E.slice(0, 40).map(function (v) { return '| ' + [ymd(v.pg.last + 36e5), v.name, v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\n완료로 바꿔 앱 목록에서 빠진 프로젝트는 세지 못해 실제로는 더 많을 수 있습니다. 일정이 끝났어도 양산 지원 중인 프로젝트가 섞일 수 있습니다.' + T0; }
         return '📆 **' + y + '년** 일정이 있는 프로젝트 — 앱에 남아 있는 진행 중 ' + d.V.length + '개 중 **' + L.length + '개** (그해에 시작한 것 ' + N.length + '개)' + (L.length ? '\n\n| 시작 | 프로젝트 | PM |\n|---|---|---|\n' + L.slice(0, 40).map(function (v) { return '| ' + [ymd(v.pg.first + 36e5), v.name, v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 40 ? '\n\n외 ' + (L.length - 40) + '개' : '') : '') + '\n\n이미 끝나서 앱에 없거나 완료로 바꾼 프로젝트는 안 들어 있어, 실제로 한 개수는 더 많을 수 있습니다.' + (no ? ' 단계 날짜가 없는 ' + no + '개도 뺐습니다.' : '') + ' 제품 전체 이력은 프로젝트 목록 화면이 더 정확합니다.\n\n_(간트 단계 날짜 — AI 호출 0회)_';
     };
     // 🎌 휴일 — 앱의 공휴일 + 사람이 등록한 휴일
@@ -6163,7 +6167,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/견적/.test(q) && projIn(q) && /냈|제출|나갔|보냈|언제|상태|됐|들어갔|받았/.test(q) && !/써\s*줘|초안|#G|\d{6}|얼마/.test(q)) return '_qaQuoteState';
         if (nameIn(q) && /재촉|독촉|채근/.test(q) && !projIn(q)) return '_qaDeptAsk';
         if (/단계|마일스톤/.test(q) && /끝내|끝나|마쳐|마무리|완료/.test(q) && /올해|연내|연말|(이번|다음)\s*(주|달)/.test(q) && !projIn(q) && !/#G|메일/.test(q)) return '_qaStageDue';
-        if (/(작년|재작년|지난\s*해|올해)/.test(q) && /프로젝트/.test(q) && /몇\s*개|목록|한\s*(거|것|프로젝트)|뭐|시작/.test(q) && !/양산|생산|#G|메일/.test(q) && !projIn(q)) return '_qaYearProj';
+        if (/(작년|재작년|지난\s*해|올해)/.test(q) && /프로젝트/.test(q) && /몇\s*개|목록|한\s*(거|것|프로젝트)|뭐|시작|끝난|완료|종료|마친/.test(q) && !/양산|생산|#G|메일/.test(q) && !projIn(q)) return '_qaYearProj';
         if (projIn(q) && /어떻게\s*(하기로|처리|조치|해결)|대책|결론/.test(q) && /무너|떨어|찢|깨|휨|들뜸|불량|빛샘|현상|크랙|이슈|파손|유격|얼룩/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaTopicIssue';
         if (/(요즘|최근|요새).{0,8}(무슨\s*일|뭐\s*(해|하)|어떤\s*일|일\s*해)/.test(q) && nameIn(q) && !projIn(q)) return '_qaPersonLeft';
         var HOW = /(뭐야|뭔데|무엇|어떻게|어디서|기준|의미|방법|사용법|보려면|차이)/, OPEN = /열어|띄워|이동/;

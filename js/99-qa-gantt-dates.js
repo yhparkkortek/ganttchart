@@ -2044,6 +2044,10 @@
                 var inchProj = function (w) { var u = String(w).toUpperCase(), m = /^(\d{2,3}(\.\d)?)([A-Z][A-Z0-9]*)$|^([A-Z][A-Z0-9]*?)(\d{2,3}(\.\d)?)$/.exec(u); return !!m && pw.indexOf(m[3] || m[4]) >= 0; };
                 parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !inchProj(w) && !inEntWord(w) && !isProjTok(w) && !inEnt(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
             }
+            // 🗂 [2026-12-21 실측] 열린 프로젝트가 없으면(폰·텔레그램·새 탭) "다음 주 마감 업무 몇 건" 이 앱 자료 찾기로 빠졌다 → 내 프로젝트 전부로
+            if ((!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) && !window.currentDriveFileId && parsed) {
+                try { var srcM = await mineSourcesFor(q); if (srcM && srcM.srcs && srcM.srcs.length) { src = srcM; src.note = (src.note ? src.note + ' ' : '') + T('(열린 프로젝트가 없어 내가 맡은 프로젝트 전부로 봤습니다)', '(No project open — looked at all my projects)'); } } catch (e) { /* 옛 경로로 */ }
+            }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
                 return orig.apply(self, args);
