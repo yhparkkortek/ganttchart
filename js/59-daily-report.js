@@ -1121,6 +1121,15 @@
         }
         saveDraftLocal(); render();
     };
+    // 💬 [2026-12-21 사용자 요청 "오늘 한 일인데 계속 진행 중이면"] 오늘 한 일을 적은 업무에 — 현황이 할 일이면 계속(내일 이어짐), 한 일이면 종료
+    function stHintHtml(it, cur) {
+        if (!it || !String(it.note || '').trim()) return '';
+        var done = stOf(cur) === '완료';
+        return '<span style="display:block; margin-top:2px; font-size:10px; line-height:1.2; color:' + (done ? '#888' : 'var(--ui-accent, #00707d)') + '; cursor:help;" title="' + esc(done
+            ? T('현황이 한 일 — 이 업무는 오늘로 끝납니다(지속 업무 종료). 계속 진행이면 현황을 할 일로 두세요.', 'Done — this task ends today. Keep it as To do if it goes on.')
+            : T('오늘 한 일을 적었어도 현황이 할 일이면 계속 진행 중입니다 — 내일 노트의 ↪ 이어지는 업무에 다시 올라옵니다. 끝났으면 현황을 한 일로 바꾸세요.', 'Still in progress — it comes back tomorrow. Switch to Done when it is finished.')) + '">'
+            + esc(done ? T('■ 오늘 종료', '■ Ends today') : T('↪ 계속 · 내일 이어짐', '↪ Continues')) + '</span>';
+    }
     function statusSelectHtml(i, cur) {
         var st = stOf(cur);
         var opts = ['진행', '지연', '대기', '완료'].map(function (s) {
@@ -2074,7 +2083,7 @@
                 { id: 'stat', label: T('현황', 'Status'), w: DTW.stat, nowrap: true, align: 'center',
                   sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
                   opt: function (r) { return r.status ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : ''; },
-                  html: function (r) { return statusSelectHtml(r.i, r.status || r.it.status); } },
+                  html: function (r) { return statusSelectHtml(r.i, r.status || r.it.status) + '<div id="daily-st-hint-' + r.i + '">' + stHintHtml(r.it, r.status || r.it.status) + '</div>'; } },
             ]
         };
         // 📐 [2026-12-14 사용자 "한줄보기 정렬"] 제목 `오늘 한 일` 과 거르기 상자를 한 줄에
@@ -2291,7 +2300,11 @@
     window._dailyNote = function (i, v) { if (_doc.items[i]) { _doc.items[i].note = v; saveDraftLocal(); } };
     /** 업무 하나의 칸(오늘 한 일·해야 할 일·막힌 일). 다시 그리지 **않는다** — 타이핑 중이다. */
     window._dailyItemField = function (i, key, v) {
-        if (_doc.items[i]) { _doc.items[i][key] = v; saveDraftLocal(); }
+        if (_doc.items[i]) {
+            _doc.items[i][key] = v; saveDraftLocal();
+            var h = key === 'note' && document.getElementById('daily-st-hint-' + i);   // 다시 그리지 않고 안내만 — 치던 칸의 포커스를 지킨다
+            if (h) { var sel = h.parentNode && h.parentNode.querySelector('select'); h.innerHTML = stHintHtml(_doc.items[i], sel ? sel.value : _doc.items[i].status); }
+        }
     };
     window._dailyItemCat = function (i, v) {
         if (_doc.items[i]) { _doc.items[i].cat = String(v || '').trim(); saveDraftLocal(); render(); }

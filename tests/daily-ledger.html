@@ -89,6 +89,13 @@ f.onload = async function () {
 
     // ── D. 현황 상자 → 노트 + 간트(열린 프로젝트) ──
     W._dailyItemStatus(0, '대기'); await sleep(300);
+    var hintOf = function (n) { return (D.getElementById('daily-st-hint-' + n) || {}).textContent || ''; };
+    chk(hintOf(1) === '', '오늘 한 일을 안 적은 업무엔 안내 없음');
+    W._dailyItemField(1, 'note', '도면 1차 받음'); await sleep(100);
+    chk(/계속/.test(hintOf(1)), '오늘 한 일을 적고 현황이 할 일·막힘이면 ↪ 계속 · 내일 이어짐 — ' + hintOf(1));
+    W._dailyItemStatus(1, '완료'); await sleep(200);
+    chk(/종료/.test(hintOf(1)), '현황을 한 일로 바꾸면 ■ 오늘 종료 — ' + hintOf(1));
+    W._dailyItemStatus(1, '지연'); await sleep(200);
     chk(!W._dailyDebugDoc().items[0].end && !!W._dailyDebugDoc().items[0].start, '한 일에서 다른 상태로 바꾸면 끝 날짜가 빠진다(시작은 그대로)');
     W._dailyItemStatus(1, '완료'); await sleep(200);
     chk(W._dailyDebugDoc().items[1].end === dts, '진행 중이던 지속 업무를 한 일로 바꾸면 끝 = 그 노트 날짜');
