@@ -6133,6 +6133,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/(나\s*대신|내\s*대신|나\s*없(는|을)|내가\s*없|자리\s*비|휴가\s*(가면|동안|때)|인수인계|인계)/.test(q) && /(일|업무|해야|정리|뭐|목록)/.test(q) && !/신청|결재|등록|초안|#G/.test(q) && !projIn(q)) return '_qaHandover';
         if (/겹치|겹쳐|동시에/.test(q) && /일정|단계|시기|기간/.test(q) && projIn(q) && /(이랑|랑|하고|와|과|vs|,)/i.test(q)) return '_qaOverlap';
         if (/(\d{1,2})\s*(월|\/)\s*\d{1,2}\s*일?/.test(q) && /(끝나|마감|까지|완료)/.test(q) && /(일|업무|거|것|뭐)/.test(q) && !projIn(q) && !/등록|추가|알람|바꿔|회의|메일\s*(써|보)|기억|#G|sap|근무|~/i.test(q)) return '_qaDueOn';
+        if (projIn(q) && /견적/.test(q) && /얼마|금액|가격|비용/.test(q) && !/써\s*줘|초안|#G|\d{6}|냈어\?$|상태|제출|언제/.test(q)) return '_qaHowMuch';   // 견적 금액 — 메일에 적힌 값 그대로(2026-12-21)
+        if (projIn(q) && /양산\s*(수량|물량|량)|출하\s*(수량|물량)|몇\s*(대|세트|set|ea)\s*(양산|출하|나가)/i.test(q) && !/샘플|proto|프로토|vina|비나|써\s*줘|#G/i.test(q)) return '_qaShipQty';   // 양산 수량 — 출하 수량 메일(2026-12-21)
         if (/메일/.test(q) && /급한|긴급|시급|급해|중요한/.test(q) && !projIn(q) && !/써\s*줘|초안|보내|답장|#G/.test(q)) return '_qaUrgentMail';
         if (projIn(q) && /(다음에|이제|앞으로)\s*(뭐|뭘|무엇|무슨|할\s*일)|뭐\s*(부터|하면\s*(돼|되|될))|뭘\s*해야/.test(q) && !/#G|jira|단계가\s*뭐/i.test(q)) return '_qaNextFor';
         if (/(화난|화낸|화가|불만|클레임|컴플레인|항의|재촉|독촉)/.test(q) && /메일|고객|있어|누가|어디|뭐/.test(q) && !/써\s*줘|초안|작성|#G/.test(q)) return '_qaAngry';
@@ -6480,6 +6482,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             // 🧩 [2026-12-21 339차] "무라 이슈 확인해줘"·"펌웨어 오류 확인해줘" — 주제 말 + 문제 말 + 확인 말이면 이슈 히스토리(프로젝트→이슈 고르기)로. 전엔 메일 검색 결과만 늘어놓았다
             (function () { var t = String(q || '').trim(); if (t.length > 40 || /히스토리|history|육하|[6육]\s*하|jira|지라|카드(?!\s*리더)|목록|몇\s*(건|개)|건수|메일|써\s*줘|초안|버전|#G\d|[A-Z]{3,7}-\d/i.test(t)) return; if (!/이슈|문제|오류|불량|에러|error|버그|bug|결함|트러블|증상|현상|이상\s*(있|현상|증상)|고장|클레임|claim|불만/i.test(t) || !/확인|알려|정리|보여|있어|있었|뭐야|뭐\s*있|어때|살펴|봐\s*줘|찾아/.test(t)) return; var S = (window.QA_TOPIC_SYN || []).filter(function (x) { return x[0].test(t) && !/^(일정|수량|가격|양산|상향|하향|취소|변경|추가)$/.test(x[1]); }); if (S.length) q9h = t.replace(/\s*(확인|알려|정리|보여|살펴|찾아)\s*(해|좀)?\s*(줘|주세요|줄래|봐)?\s*[?？.]?$/, '').replace(/\s*(있어|있었어|있었나|있나|있니|뭐야|뭐\s*있어|어때)\s*[?？.]?$/, '') ; if (q9h) q9h = q9h.replace(/(이슈|문제점|문제|오류|불량|에러|error|버그|bug|결함|트러블|증상|현상|고장)(들|이|가|은|는)?/gi, ' ').replace(/\s+/g, ' ').trim() + ' 이슈 히스토리 정리해줘'; })();   // 문제 말은 거름 낱말이 아니다 — 남기면 제목에 '오류' 가 든 한 이슈로 좁혀졌다
             if (q9h) return { q: q9h };
+            // 🔥 [2026-12-21] "AMUSNET 프로젝트 중 제일 급한 거 뭐야" → 앱 자료 찾기로 빠졌다. 지연·막힘 순위(프로젝트 현황)로
+            if (/[A-Za-z]{3,}|스텔라|옵시디언|셔플러/.test(q) && /프로젝트|중에?\s/.test(q) && /(제일|가장|젤|젤로)\s*(급한|시급|급해|급하|위험|문제)|급한\s*(거|것|게|곳|데)|시급한/.test(q) && !/메일|써\s*줘|초안|#G|jira|지라/i.test(q)) return { q: q.replace(/(제일|가장|젤로?)\s*(급한|시급한?|급해|급하|위험한?|문제인?)\S*.*$/, '지연 많은 곳 어디야').replace(/급한\s*(거|것|게|곳|데).*$|시급한.*$/, '지연 많은 곳 어디야') };
             var h9 = window._qaHistOf ? window._qaHistOf(String(q || '').trim()) : null; if (h9 && (h9.syn.length || (/이슈|히스토리|육하|[6육]\s*하|경위|경과/.test(q) && h9.w.replace(/[A-Za-z0-9\s."\-_]|스텔라|옵시디언|셔플러/g, '').length < 2) || /#G\d|[A-Z]{3,7}-\d/.test(q) || (/육하|[6육]\s*하/.test(q) && h9.w.replace(/[\s\d]/g, '').length > 2))) return { direct: '_qaHist5W' };
             if (r) return { direct: r };
             /* 'SAP 에서 MV315 패널 종류 몇 개' — 자재 찾기(js/33)가 알아듣는 말로 바꿔 넘긴다 */
