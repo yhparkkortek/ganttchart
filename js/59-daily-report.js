@@ -2136,7 +2136,7 @@
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent', true) + '">🔍</button>' +
       // 🐛 [2026-11-30] ↺ 는 늘 그려 두고 검색어 유무로 보이기만 바꾼다(syncCandReset)
       '<button id="daily-cand-search-reset" onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + (_candQuery ? '' : ' display:none;') + '">↺</button>' +
-      '<button id="daily-quick-btn" onclick="window._dailyQuickFetch(this)" title="' + esc(T('색인·프로젝트 파일을 지금 기준으로 다시 훑어 오늘 후보를 최신으로 받습니다. 바뀐 프로젝트만 다시 읽어 보통 몇 초면 끝납니다. (새 메일을 받아 분석하는 것은 업무 보관함의 📬 받기)', 'Re-scan the project files now so today\'s candidates are up to date. Only changed projects are re-read. (Fetching new mail is the 📬 button in the task inbox.)')) + '" style="' + window._uiBtnStyle('accent') + ' margin-left:auto;">' + esc(T('⚡ 최신 업무 받기', '⚡ Fetch latest')) + '</button>' +
+      '<button id="daily-quick-btn" onclick="window._dailyQuickFetch(this)" title="' + esc(T('색인·프로젝트 파일을 지금 기준으로 다시 훑어 오늘 후보를 최신으로 받습니다. 바뀐 프로젝트만 다시 읽어 보통 몇 초면 끝납니다. (새 메일을 받아 분석하는 것은 업무 보관함의 📬 받기)', 'Re-scan the project files now so today\'s candidates are up to date. Only changed projects are re-read. (Fetching new mail is the 📬 button in the task inbox.)')) + '" class="daily-quick-btn" style="margin-left:auto;">' + esc(T('⚡ 최신 업무 받기', '⚡ Fetch latest')) + '</button>' +
       '<div id="daily-cand-bar" style="flex:1 1 100%; min-width:0; margin-top:2px;"></div>' +
     '</div>' +
     '</div>' +

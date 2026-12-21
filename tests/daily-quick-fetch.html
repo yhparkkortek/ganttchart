@@ -67,7 +67,8 @@ f.onload = async function () {
     chk(toasts.some(function (m) { return /새로 읽음 1/.test(m) && /초/.test(m); }), '결과를 알린다(확인·새로 읽음·초) — ' + (toasts[toasts.length - 1] || '없음'));
     W.showToast = st;
     chk(!btn.disabled, '끝나면 버튼이 다시 눌린다');
-    W.dailyCloseModal && W.dailyCloseModal();
+    chk(W.getComputedStyle(btn).backgroundColor !== 'rgba(0, 0, 0, 0)' && W.getComputedStyle(btn).color === 'rgb(255, 255, 255)' && parseInt(W.getComputedStyle(btn).height) >= 28, '버튼은 진한 채움 + 흰 글자 + 28px 이상(눈에 띄게)');
+    if (!/shot=1/.test(location.search)) W.dailyCloseModal && W.dailyCloseModal();
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; }
   out.push(pass + '/' + (pass + fail));
