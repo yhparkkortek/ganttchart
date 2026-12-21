@@ -1140,6 +1140,7 @@
         var sc = P.maxPx / Math.max(w, h), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));
         var info = Object.assign({ hits: [] }, pcb || {});
         info.model3d = model3dOf(layers, info); delete info.outlinePrims;
+        Object.defineProperty(info, '_layers', { value: layers, configurable: true });   // 🟩 STEP 에 배선·실크(js/140) — 저장·복사엔 안 실린다
         var body = layers.map(function (l, li) {
             return '<g data-l="' + li + '" fill="' + l.color + '" stroke="' + l.color + '" opacity="' + (l.op || 0.85) + '">' + layerSvg(l, li, [minX, minY, minX + w, minY + h], info.model3d && info.model3d.outline) + '</g>';
         }).join('');
@@ -1943,6 +1944,7 @@
         if (ro) ro.observe(host);
         fitView(opts.side || 'iso');
         var api = {
+            stepInfo: res && res.pcb,   // 🟩 도면 층(_layers) — STEP 배선·실크(js/140). m.pcb 는 js/94 가 따로 단다(부품 자동 맞춤이 그걸 본다)
             kinds: kinds, conns: conns, ghosts: ghosts, screws: screws, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
             view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); renderer.domElement.style.cursor = ''; draw(); }, measDims: function () { return meas.dims.map(function (dm) { return { d: dm.a.distanceTo(dm.b), off: dm.off.length(), a: dm.a.toArray(), b: dm.b.toArray(), s1: dm.s1, s2: dm.s2, lab: dm.lab.textContent }; }); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)

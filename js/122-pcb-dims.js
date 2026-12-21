@@ -154,7 +154,7 @@
     // ───────────── STEP(AP214) 쓰기 — solids: { name, rgb, pts:[[x,y]…], holes:[{x,y,r}], z0, z1 } | { name, rgb, cyl:{x,y,r}, z0, z1 } ─────────────
     window._pcbStep = function (title, solids) {
         var out = [], id = 0, dirs = {}, add = function (s) { out.push('#' + (++id) + '=' + s + ';'); return '#' + id; };
-        var R = function (v) { return (Math.abs(v) < 1e-9 ? 0 : v).toFixed(5).replace(/0+$/, ''); };
+        var R = function (v) { return (Math.abs(v) < 1e-9 ? 0 : v).toFixed(5).replace(/0+$/, ''); };   // ⚠️ 줄이지 말 것 — 방향 단위 벡터도 이걸 쓴다
         var A = function (s) { return String(s || '').replace(/[^\x20-\x7e]/g, '').replace(/'/g, "''").replace(/\\/g, '/').trim(); };
         var pt = function (p) { return add("CARTESIAN_POINT('',(" + p.map(R).join(',') + '))'); };
         var dir = function (p) { var k = p.map(R).join(','); return dirs[k] || (dirs[k] = add("DIRECTION('',(" + k + '))')); };
@@ -177,19 +177,27 @@
             var srf = add("CYLINDRICAL_SURFACE(''," + ax([c.x, c.y, z0], [0, 0, 1], [1, 0, 0]) + ',' + R(c.r) + ')');
             return { cb: cb, ct: ct, f: face([loop(inner ? [[cb, 0], [sm, 1], [ct, 1], [sm, 0]] : [[cb, 1], [sm, 1], [ct, 0], [sm, 0]])], srf, !inner) };
         };
-        var prism = function (s) {
-            var P = [], k;
-            s.pts.forEach(function (q) { var l = P[P.length - 1]; if (!l || Math.hypot(l[0] - q[0], l[1] - q[1]) > 0.002) P.push([q[0], q[1]]); });
+        var clean = function (pts, ccw) {   // 겹친 점을 빼고 방향을 맞춘다 — 바깥 = 반시계, 구멍(pholes) = 시계
+            var P = [];
+            pts.forEach(function (q) { var l = P[P.length - 1]; if (!l || Math.hypot(l[0] - q[0], l[1] - q[1]) > 0.002) P.push([q[0], q[1]]); });
             while (P.length > 3 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) <= 0.002) P.pop();
             var ar = 0; P.forEach(function (q, i) { var z = P[(i + 1) % P.length]; ar += q[0] * z[1] - z[0] * q[1]; });
             if (P.length < 3 || Math.abs(ar) < 1e-6) return null;
-            if (ar < 0) P.reverse();
-            var n = P.length, B = P.map(function (q) { return V([q[0], q[1], s.z0]); }), T = P.map(function (q) { return V([q[0], q[1], s.z1]); }), eb = [], et = [], ev = [], fs = [];
+            if ((ar > 0) !== ccw) P.reverse(); return P;
+        };
+        var walls = function (P, s, fs) {   // 둘레 옆면 → { eb, et } (밑·윗면 고리용)
+            var n = P.length, B = P.map(function (q) { return V([q[0], q[1], s.z0]); }), T = P.map(function (q) { return V([q[0], q[1], s.z1]); }), eb = [], et = [], ev = [], k;
             for (k = 0; k < n; k++) { eb.push(line(B[k], B[(k + 1) % n])); et.push(line(T[k], T[(k + 1) % n])); ev.push(line(B[k], T[k])); }
             for (k = 0; k < n; k++) { var j = (k + 1) % n, dx = P[j][0] - P[k][0], dy = P[j][1] - P[k][1], L = Math.hypot(dx, dy); fs.push(face([loop([[eb[k], 1], [ev[j], 1], [et[k], 0], [ev[k], 0]])], plane(B[k].p, [dy / L, -dx / L, 0], [dx / L, dy / L, 0]))); }
-            var hb = [], ht = []; (s.holes || []).forEach(function (h) { var r = ring(h, s.z0, s.z1, true); fs.push(r.f); hb.push(loop([[r.cb, 1]])); ht.push(loop([[r.ct, 0]])); });
-            fs.push(face([loop(eb.map(function (e) { return [e, 0]; }).reverse())].concat(hb), plane([P[0][0], P[0][1], s.z0], [0, 0, -1], [1, 0, 0])));
-            fs.push(face([loop(et.map(function (e) { return [e, 1]; }))].concat(ht), plane([P[0][0], P[0][1], s.z1], [0, 0, 1], [1, 0, 0])));
+            return { b: loop(eb.map(function (e) { return [e, 0]; }).reverse()), t: loop(et.map(function (e) { return [e, 1]; })) };
+        };
+        var prism = function (s) {
+            var P = clean(s.pts, true); if (!P) return null;
+            var fs = [], o = walls(P, s, fs), hb = [], ht = [];
+            (s.pholes || []).forEach(function (h) { var Q = clean(h, false); if (!Q) return; var w = walls(Q, s, fs); hb.push(w.b); ht.push(w.t); });
+            (s.holes || []).forEach(function (h) { var r = ring(h, s.z0, s.z1, true); fs.push(r.f); hb.push(loop([[r.cb, 1]])); ht.push(loop([[r.ct, 0]])); });
+            fs.push(face([o.b].concat(hb), plane([P[0][0], P[0][1], s.z0], [0, 0, -1], [1, 0, 0])));
+            fs.push(face([o.t].concat(ht), plane([P[0][0], P[0][1], s.z1], [0, 0, 1], [1, 0, 0])));
             return fs;
         };
         var ap = add("APPLICATION_CONTEXT('core data for automotive mechanical design processes')"); add("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000," + ap + ')');
@@ -197,9 +205,20 @@
         var pds = add("PRODUCT_DEFINITION_SHAPE('',''," + add("PRODUCT_DEFINITION('design',''," + add("PRODUCT_DEFINITION_FORMATION('',''," + pr + ')') + ',' + add("PRODUCT_DEFINITION_CONTEXT('part definition'," + ap + ",'design')") + ')') + ')');
         var ul = add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))'), ua = add('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))'), us = add('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())');
         var ctx = add('(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((' + add("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-04)," + ul + ",'distance_accuracy_value','')") + '))GLOBAL_UNIT_ASSIGNED_CONTEXT((' + ul + ',' + ua + ',' + us + "))REPRESENTATION_CONTEXT('',''))");
-        var org = ax([0, 0, 0], [0, 0, 1], [1, 0, 0]), sol = [], sty = [], styOf = {};
+        var org = ax([0, 0, 0], [0, 0, 1], [1, 0, 0]), sol = [], sty = [], styOf = {}, srf = [];
+        var sheet = function (s) {   // 두께 없는 면 하나(바깥 + pholes) — 동박·실크(js/140). 아랫면은 아래를 본다
+            var P = clean(s.pts, true); if (!P) return null; var up = s.down ? -1 : 1, z = s.down ? s.z0 : s.z1;
+            var rg = function (Q) { var Vs = Q.map(function (q) { return V([q[0], q[1], z]); }), es = Vs.map(function (v, k) { return line(v, Vs[(k + 1) % Vs.length]); }); return loop(es.map(function (e) { return [e, 1]; })); };
+            var ls2 = [rg(P)]; (s.pholes || []).forEach(function (h) { var Q = clean(h, false); if (Q) ls2.push(rg(Q)); });
+            return face(ls2, plane([P[0][0], P[0][1], z], [0, 0, up], [1, 0, 0]), up > 0);
+        };
         solids.forEach(function (s) {
             var fs;
+            if (s.sheet) {
+                var f1 = sheet(s); if (!f1) return; var sb = add("SHELL_BASED_SURFACE_MODEL('" + A(s.name) + "',(" + add("OPEN_SHELL('',(" + f1 + '))') + '))'), ck2 = (s.rgb || [0.6, 0.6, 0.6]).map(R).join(',');
+                if (!styOf[ck2]) styOf[ck2] = add('PRESENTATION_STYLE_ASSIGNMENT((' + add('SURFACE_STYLE_USAGE(.BOTH.,' + add("SURFACE_SIDE_STYLE('',(" + add('SURFACE_STYLE_FILL_AREA(' + add("FILL_AREA_STYLE('',(" + add("FILL_AREA_STYLE_COLOUR(''," + add("COLOUR_RGB(''," + ck2 + ')') + ')') + '))') + ')') + '))') + ')') + '))');
+                srf.push(sb); sty.push(add("STYLED_ITEM('color',(" + styOf[ck2] + '),' + sb + ')')); return;
+            }
             if (s.rod) fs = rod(s.rod.o, s.rod.a, s.rod.r, s.rod.n);
             else if (s.cyl) { var r = ring(s.cyl, s.z0, s.z1, false); fs = [r.f, face([loop([[r.ct, 1]])], plane([s.cyl.x, s.cyl.y, s.z1], [0, 0, 1], [1, 0, 0])), face([loop([[r.cb, 0]])], plane([s.cyl.x, s.cyl.y, s.z0], [0, 0, -1], [1, 0, 0]))]; }
             else fs = prism(s);
@@ -211,7 +230,8 @@
             }
             sol.push(b); sty.push(add("STYLED_ITEM('color',(" + styOf[ck] + '),' + b + ')'));
         });
-        add('SHAPE_DEFINITION_REPRESENTATION(' + pds + ',' + add("ADVANCED_BREP_SHAPE_REPRESENTATION('" + nm + "',(" + org + ',' + sol.join(',') + '),' + ctx + ')') + ')');
+        var absr = add("ADVANCED_BREP_SHAPE_REPRESENTATION('" + nm + "',(" + org + ',' + sol.join(',') + '),' + ctx + ')'); add('SHAPE_DEFINITION_REPRESENTATION(' + pds + ',' + absr + ')');
+        if (srf.length) add("SHAPE_REPRESENTATION_RELATIONSHIP('','',  " + absr + ',' + add("MANIFOLD_SURFACE_SHAPE_REPRESENTATION('" + nm + " artwork',(" + org + ',' + srf.join(',') + '),' + ctx + ')') + ')');
         add("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(" + sty.join(',') + '),' + ctx + ')');
         return "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('PCB with parts - body names carry the size source: FIX/BOM/PKG/EST'),'2;1');\nFILE_NAME('" + nm + ".step','" + new Date().toISOString().slice(0, 19) + "',(''),(''),'','KORTEK PM','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" + out.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n';
     };
@@ -221,6 +241,12 @@
     window._pcbStepOfMount = function (title, m, look, omit) {   // omit = 원본 3D 로 따로 넣을 자재(js/124)
         var b = m.board, ox = b.bbox[0], oy = b.bbox[1], th = b.th, sh = function (q) { return [q[0] - ox, q[1] - oy]; };
         var solids = [{ name: 'PCB ' + mm(th) + 'T', rgb: [0.12, 0.4, 0.16], pts: b.outline.map(sh), holes: m.bigHoles().map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.d / 2 }; }), z0: 0, z1: th }], n = { fix: 0, m3d: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, skip = 0, parts = 0;
+        // 🟩 배선·비아·실크(js/140) — look 'cu'. 구멍은 판에 뚫고, 동박·실크는 얇은 솔리드로
+        var cu = look === 'cu' && window._pcbStepCopper ? window._pcbStepCopper(m) : null, mv = function (q) { return [q[0] - ox, q[1] - oy]; };
+        if (cu) {
+            solids[0].holes = cu.holes.map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.r }; });
+            cu.solids.forEach(function (s) { solids.push({ name: s.name, rgb: s.rgb, z0: s.z0, z1: s.z1, sheet: true, down: s.down, pts: s.pts.map(mv), pholes: s.pholes ? s.pholes.map(function (h) { return h.map(mv); }) : null, holes: s.holes ? s.holes.map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.r }; }) : null }); });
+        }
         m.list().forEach(function (p) {
             if (p.mark) return;
             if (p.ghost) { skip++; return; }
@@ -249,7 +275,7 @@
             else { var c = Math.cos(p.rot), sn = Math.sin(p.rot); s.pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { var u = q[0] * p.sx / 2, v = q[1] * p.sy / 2; return [p.x - ox + u * c - v * sn, p.y - oy + u * sn + v * c]; }); }
             solids.push(s);
         });
-        return { text: window._pcbStep(title, solids), n: n, skip: skip, holes: solids[0].holes.length, solids: solids.length, parts: parts };
+        return { text: window._pcbStep(title, solids), n: n, skip: skip, holes: solids[0].holes.length, solids: solids.length, parts: parts, cu: cu ? cu.n : look === 'cu' ? { none: 1 } : null };
     };
 
     // ───────────── 📏 치수 칸(3D 화면 오른쪽) ─────────────
