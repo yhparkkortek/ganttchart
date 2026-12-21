@@ -2067,6 +2067,7 @@
         var d = await views(); if (!d || !d.V.length) return null;
         var V = d.V, men = /전체|모든|우리\s*팀/.test(q) ? null : (window._qaProjMentioned ? await window._qaProjMentioned(q) : null);
         var ft = '\n\n_(화면 **프로젝트 현황**과 같은 계산 — AI 호출 0회)_' + (d.errs.length ? '\nℹ️ 못 읽은 프로젝트 ' + d.errs.length + '개' : '');
+        if (men && men.entries && men.entries.length > 1 && /지연|늦어진|밀린|막힌|막힘/.test(q) && /많|어디|어느|몇/.test(q)) men = null;   // 여러 프로젝트 중 고르는 질문은 순위로
         if (men && men.entries && men.entries.length && men.entries.length <= 3) {
             var pick = men.entries.map(function (e) { return V.filter(function (v) { return v.name === bare(e.file_name); })[0]; }).filter(Boolean);
             if (pick.length) return pick.map(function (v) { return detail(v, pick.length > 1 ? 2 : P.top); }).join('\n\n---\n\n') + ft + '\n\n💡 같이 보면 좋은 것\n- ' + pick[0].name + ' 리스크 세 가지\n- 막힌 프로젝트 뭐야';
