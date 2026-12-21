@@ -6462,6 +6462,10 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/^메일목록 ▸/.test(String(q || '').trim()) && (window._qaSaidList || window._qaLine9)) return { direct: '_qaSaidPick', q: String(q).trim() };
             if (/^히스토리 ▸\S+$/.test(String(q || '').trim()) && (window._qaHistParts || window._qaHistAsk)) return { direct: '_qaHist5W', q: String(q).trim() };
             if (/(proto\s*[a-e]?|양산|빌드|\bES\b|\bPP\b|\bMP\b)\s*(단계)?\s*전(에|까지)/i.test(q) && /결정/.test(q) && projIn(q)) return { q: String(q).replace(/(proto\s*[a-e]?|양산|빌드|\bES\b|\bPP\b|\bMP\b)\s*(단계)?\s*전(에|까지)/i, ' ').replace(/\s+/g, ' ').trim() };
+            var q9h = '';
+            // 🧩 [2026-12-21 339차] "무라 이슈 확인해줘"·"펌웨어 오류 확인해줘" — 주제 말 + 문제 말 + 확인 말이면 이슈 히스토리(프로젝트→이슈 고르기)로. 전엔 메일 검색 결과만 늘어놓았다
+            (function () { var t = String(q || '').trim(); if (t.length > 40 || /히스토리|history|육하|[6육]\s*하|jira|지라|카드|목록|몇\s*(건|개)|건수|메일|써\s*줘|초안|버전|#G\d|[A-Z]{3,7}-\d/i.test(t)) return; if (!/이슈|문제|오류|불량|에러|error|버그|bug|결함|트러블|증상|현상|이상\s*(있|현상|증상)|고장|클레임|claim|불만/i.test(t) || !/확인|알려|정리|보여|있어|있었|뭐야|뭐\s*있|어때|살펴|봐\s*줘|찾아/.test(t)) return; var S = (window.QA_TOPIC_SYN || []).filter(function (x) { return x[0].test(t) && !/^(일정|수량|가격|포장|인증|도면|양산|상향|하향|취소|변경|추가)$/.test(x[1]); }); if (S.length) q9h = t.replace(/\s*(확인|알려|정리|보여|살펴|찾아)\s*(해|좀)?\s*(줘|주세요|줄래|봐)?\s*[?？.]?$/, '').replace(/\s*(있어|있었어|있었나|있나|있니|뭐야|뭐\s*있어|어때)\s*[?？.]?$/, '') ; q9h = q9h.replace(/(이슈|문제점|문제|오류|불량|에러|error|버그|bug|결함|트러블|증상|현상|고장)(들|이|가|은|는)?/gi, ' ').replace(/\s+/g, ' ').trim() + ' 이슈 히스토리 정리해줘'; })();   // 문제 말은 거름 낱말이 아니다 — 남기면 제목에 '오류' 가 든 한 이슈로 좁혀졌다
+            if (q9h) return { q: q9h };
             var h9 = window._qaHistOf ? window._qaHistOf(String(q || '').trim()) : null; if (h9 && (h9.syn.length || (/이슈|히스토리|육하|[6육]\s*하|경위|경과/.test(q) && h9.w.replace(/[A-Za-z0-9\s."\-_]|스텔라|옵시디언|셔플러/g, '').length < 2) || /#G\d|[A-Z]{3,7}-\d/.test(q) || (/육하|[6육]\s*하/.test(q) && h9.w.replace(/[\s\d]/g, '').length > 2))) return { direct: '_qaHist5W' };
             if (r) return { direct: r };
             /* 'SAP 에서 MV315 패널 종류 몇 개' — 자재 찾기(js/33)가 알아듣는 말로 바꿔 넘긴다 */
