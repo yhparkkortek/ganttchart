@@ -729,8 +729,8 @@
         return out;
     }
     // 💬 [2026-12-21 사용자 요청] 지연이 무엇을 세는지 말풍선으로
-    function lateTip() { return T('지연 = 완료일이 지났는데 아직 한 일(완료)이 아닌 업무\n· 사람이 직접 만든 간트 업무, 또는 붉은 바(핀셋)를 켠 메일 업무만 셉니다\n· 핀셋을 안 켠 메일 업무는 사건 기록이라 지연으로 세지 않습니다\n· 하위 업무가 있는 묶음 줄은 빼고 하위 업무만',
-        'Overdue = past the end date and not Done\n· Only tasks made by hand in the Gantt, or mail tasks with the red pin bar\n· Unpinned mail tasks are not counted\n· Group rows are skipped (leaf tasks only)'); }
+    function lateTip() { return T('지연 = 완료일이 지났는데 아직 한 일(완료)이 아닌 업무\n· 사람이 직접 만든 간트 업무, 또는 붉은 바(핀셋)를 켠 메일 업무만 셉니다\n· 핀셋을 안 켠 메일 업무는 사건 기록이라 지연으로 세지 않습니다\n· 하위 업무가 없는 끝 업무만 셉니다(묶음 줄은 빼고)',
+        'Overdue = past the end date and not Done\n· Only tasks made by hand in the Gantt, or mail tasks with the red pin bar\n· Unpinned mail tasks are not counted\n· Only end tasks with no sub-tasks (group rows skipped)'); }
     function tileTip(id) { return id === 'late' ? lateTip() : ''; }
     function card(id, icon, title, count, body, foot, go, tool, tip) {
         var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
