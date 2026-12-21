@@ -25,6 +25,8 @@
         minAutoScale: 60,                             // '쪽 수 줄이기' 가 내려갈 수 있는 바닥
         photoMinPx: 160,                              // 이보다 작은 그림(서명·도장)은 사진 맞춤에서 뺀다
         leadPushPx: 60,                               // 큰 칸의 첫 그림 앞 글이 이 높이 이하면 칸째 다음 쪽으로(크롬 실측 — 면 이름 한 줄)
+        landViewZoom: 0.85,
+        rowMinPx: { 'dev-proposal': 33 },             // 화면에서 한 줄 행 높이를 서식마다 맞춤 — 입력칸 줄 33px · 글만 있는 줄 25px 로 들쭉날쭉했다(2026-12-21 사용자 요청 "행 높이 통일")                           // 화면의 가로 쪽 글자 배율 — 인쇄 비율(180/267≈0.67)은 글이 너무 작다(2026-12-21 사용자 요청 "조금 키워줘")
         onePageSafety: 0.97,                          // 한 쪽에 맞춤 — 쪽 높이의 이 비율까지(재기와 실제 인쇄의 오차 여유)
         onePageMin: 0.4,                              // 한 쪽에 맞춤이 줄일 수 있는 바닥
         photoFitRatio: 0.85                           // 사진 맞춤 — 한 쪽 높이의 이 비율까지(구역 제목·파일 이름 줄이 같이 들어갈 여유, 0.9 는 경계에 걸렸다)
@@ -341,6 +343,9 @@
             + ' #tab-document .doc-land-sheet::before { content:attr(data-land-label); position:absolute; top:-1px; right:-1px; padding:3px 12px;'
             + '   font-size:15px; font-weight:600; color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; }'
             + ' #tab-document .doc-land-sheet > .doc-sec:first-child { margin-top:4px; } }'
+            + ' @media screen { #tab-document .doc-paper[data-row-h] table.doc-t td, #tab-document .doc-paper[data-row-h] table.doc-t th { height:var(--doc-row-h); box-sizing:border-box; }'
+            // 날짜 칸의 달력 단추(28px)가 그 줄만 37px 로 키웠다 — 입력칸 높이에 맞춘다
+            + ' #tab-document .doc-paper[data-row-h] .doc-date-wrap .ms-cal-btn { height:24px !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; } }'
             + ' @media print { .doc-land-sheet { display:contents !important; } }'
             + ' @page docLandPage { size: A4 landscape; margin: 15mm; }'
             + ' @media print { #tab-print-area .doc-pf-land { page: docLandPage; }'
@@ -604,10 +609,12 @@
         var cs = getComputedStyle(paper);
         var W = paper.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
         if (!(W > 100)) return;
+        // 글자 배율 z(인쇄 비율보다 크게) — 틀의 겉 폭은 종이 폭 그대로, 높이는 가로 종이 모양(W × 180/267)을 지킨다
+        var z = Math.max(LAND_K, Math.min(1, +POLICY.landViewZoom || LAND_K));
         paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
-            w.style.setProperty('--lk', String(LAND_K));
-            w.style.setProperty('--lw', (W / LAND_K) + 'px');   // 줄이기 전 폭(가로 종이 폭)
-            w.style.setProperty('--lh', W + 'px');               // 가로 종이 한 장 높이(줄이기 전) = W × (180/267) ÷ (180/267)
+            w.style.setProperty('--lk', String(z));
+            w.style.setProperty('--lw', (W / z) + 'px');             // 줄이기 전 폭
+            w.style.setProperty('--lh', (W * LAND_K / z) + 'px');    // 줄이기 전 높이 — 보이는 높이 = W × 180/267
         });
     };
     var _landRO = null;
@@ -615,6 +622,10 @@
         var paper = document.querySelector('#tab-document #doc-page-body .doc-paper');
         if (!paper) return;
         ensureStyle();
+        // 행 높이 맞춤 — 서식마다 값(POLICY.rowMinPx), 화면 전용(아래 @media screen 규칙이 --doc-row-h 를 읽는다)
+        var rh = (POLICY.rowMinPx || {})[formId()];
+        if (rh) { paper.setAttribute('data-row-h', ''); paper.style.setProperty('--doc-row-h', rh + 'px'); }
+        else { paper.removeAttribute('data-row-h'); paper.style.removeProperty('--doc-row-h'); }
         paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
             while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
             w.remove();
