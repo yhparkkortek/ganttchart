@@ -4038,3 +4038,14 @@ button.pj-more { min-height: 20px !important; font-family: inherit; color: var(-
 .daily-quick-btn:active { transform:translateY(1px); }
 .daily-quick-btn:disabled { animation:none; }
 @keyframes daily-quick-pulse { 0% { box-shadow:0 1px 4px rgba(0,0,0,.25), 0 0 0 0 rgba(0,112,125,.55); } 100% { box-shadow:0 1px 4px rgba(0,0,0,.25), 0 0 0 12px rgba(0,112,125,0); } }
+
+/* 💾 [2026-12-21 사용자 요청 "저장 버튼도 시인성 개선"] 일일 노트 쓰기 창 저장 — 진한 테마색 채움 + 흰 글자(⚡ 최신 업무 받기와 한 벌, 빛 깜빡임만 없음). 색은 테마 변수라 팔레트를 따른다. */
+.daily-save-btn {
+    box-sizing:border-box; padding:0 16px; border:none; border-radius:14px;
+    background:var(--ui-accent, #00707d); color:#fff; font-size:12.5px; font-weight:700;
+    cursor:pointer; white-space:nowrap; flex-shrink:0; box-shadow:0 1px 4px rgba(0,0,0,.25);
+    transition:filter .15s, transform .1s;
+}
+.daily-save-btn:hover { filter:brightness(1.15); }
+.daily-save-btn:active { transform:translateY(1px); }
+.daily-save-btn:disabled { filter:grayscale(.4) opacity(.7); cursor:default; }

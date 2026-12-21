@@ -2169,7 +2169,7 @@
       '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1 1 120px; min-width:100px; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
       '<button onclick="window._dailyAddManual()" style="height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;">+ ' + esc(T('추가', 'Add')) + '</button>' +
       // 🔧 [2026-11-11 3차 요청] "저장" 버튼은 업무 목록 박스 밖 — 일 종류와 같은 줄, 오른쪽 끝.
-      '<button id="daily-save-btn" onclick="window._dailySave()" style="margin-left:auto; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12.5px; font-weight:bold; cursor:pointer;">✅ ' + esc(T('저장', 'Save')) + '</button>' +
+      '<button id="daily-save-btn" class="daily-save-btn" onclick="window._dailySave()" style="margin-left:auto; height:' + DAILY_ROW_H + 'px;">✅ ' + esc(T('저장', 'Save')) + '</button>' +
     '</div>' +
     // 🗜 [2026-11-30 사용자 요청 "한 줄 띄고" — 두 줄: ① 간트에서 불러오기 | 기간 칩 | 업무 검색 🔍 ↺ ② 완료 숨김 · ≈ 비슷 · 훑는 중 · 열 필터 · 건수(#daily-cand-bar 가 한 줄을 다 쓴다)] 예전 '한 줄' — 이름표 · 기간 칩 · 업무 검색 · 🔍 ↺ (여기까지 정적: 타이핑이 안 날아간다)
     //    + #daily-cand-bar(배경 훑기가 다시 그리는 부분: 완료 숨김 · 🔗≈ 칩 · 훑는 중 안내 · 열 필터 · 건수). 폭이 모자라면 줄이 넘어간다(flex-wrap).

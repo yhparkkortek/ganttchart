@@ -68,6 +68,8 @@ f.onload = async function () {
     W.showToast = st;
     chk(!btn.disabled, '끝나면 버튼이 다시 눌린다');
     chk(W.getComputedStyle(btn).backgroundColor !== 'rgba(0, 0, 0, 0)' && W.getComputedStyle(btn).color === 'rgb(255, 255, 255)' && parseInt(W.getComputedStyle(btn).height) >= 28, '버튼은 진한 채움 + 흰 글자 + 28px 이상(눈에 띄게)');
+    var sv = D.getElementById('daily-save-btn'), cs = sv && W.getComputedStyle(sv);
+    chk(!!sv && cs.color === 'rgb(255, 255, 255)' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseInt(cs.height) >= 28 && cs.backgroundColor === W.getComputedStyle(btn).backgroundColor, '저장 버튼도 같은 진한 채움 + 흰 글자(최신 업무 받기와 한 벌)');
     if (!/shot=1/.test(location.search)) W.dailyCloseModal && W.dailyCloseModal();
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; }
