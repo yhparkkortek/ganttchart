@@ -2919,3 +2919,11 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 - 말투 5가지(#X · #X 이슈 확인해줘 · #X 이슈 있어? · #STELLAR #X · #X #TSP 이슈 정리해줘) × 36 = 180문장 → 고치기 전 **#만 있는 질문은 전부 실패**(앱 자료 찾기·AI), 말을 붙여도 18개 낱말을 모름
 - 고침: ① 해시태그는 # 를 떼고(붙여 쓴 영어는 띄움 FactoryMode→Factory Mode), 다른 말이 없으면 "… 이슈 히스토리 정리해줘" 로(#G12·#3 같은 번호는 그대로) ② JIRA 낱말 18묶음을 이슈 주제로 — TSP · Factory Mode · Tail · Aging · Cover · Base · GMN · Mount · 방치·저장 시험 · 운송 시험 · Gap · S-PCB · PE Box · 수축 · 일반 성능 · BK · 양면테이프 · 떨어짐, contrast 만 적어도 명암비, burn in(띄어 씀)도 잔상
 - 다시: 180문장 중 180 이 앱 자료 답 · #빛샘 → 12곳 고르기 · #STELLAR #TSP #Tail → 이슈 2건 고르기(GABJO-1 TSP Tail 접촉 Risk) · #FactoryMode 이슈 있어? → 2곳(AMUSNET Burn-in mode 전원 off/on 후 Factory mode)
+
+## 364차 (2026-12-21) — 어려운 문답만 Claude (사용자 결정 "어려운 질문만 Claude")
+
+- 배경: Claude 유료 키가 연결돼 있어도 주 모델로 직접 고를 때만 쓰였다(유료라 자동 전환·무료 폴백에서 뺐다, `_AI_PAID_PROVIDERS`). 그래서 코드 길로 못 답한 질문은 무료 모델이 조회 도구를 잘못 고르거나 포기했다
+- 고침(js/109 끝, `callAiBackend` 감쌈): 문답이 질문을 실어 부르는 AI 호출(`opts.question` — 일반 AI 답 js/04h · 조회 도구 고르기·결과 정리 js/40)만 **Claude Sonnet 5.5** 로 먼저. Claude 키가 없거나·쉬는 중이거나·실패하면 예전처럼 설정의 제공사로(실패는 `_issueLog` 'qa-claude-fail'). 메일 분석·요약 같은 다른 기능은 그대로, 이미 Claude 를 주 모델로 골랐으면 손대지 않는다. 앱 자료로 바로 답하는 질문은 AI 를 아예 안 부르니 비용이 안 든다
+- js/14a `_aiTryProviderCandidates` 가 `opts.model` 을 받는다(부르는 쪽이 모델을 정할 때)
+- 데이터·스위치: `QA_HARD_CLAUDE.model`(기본 claude-sonnet-5-5) · 끄기 localStorage `gantt_qa_claude_off=1`
+- 확인: 가짜 AI 경계(`_aiCallProvider`·`callAiBackend` 원본)로 네 경우 — 질문 있음 → Claude · 질문 없음 → 원래 길 · Claude 실패 → 원래 길 · 키 없음 → 원래 길. ⚠️ 실제 Claude 호출은 안 했다(유료). Claude 는 GAS 프록시(`gas/Code.gs` callAnthropic_)를 지나므로 그 배포가 안 돼 있으면 실패 → 무료 길로 넘어간다

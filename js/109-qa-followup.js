@@ -6581,3 +6581,26 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     var tmr = 0, mo = new MutationObserver(function () { clearTimeout(tmr); tmr = setTimeout(function () { deco(document.getElementById('gantt-qa-messages')); }, 250); });
     (function hook() { var box = document.getElementById('gantt-qa-messages'); if (box && !box._qaSrcObs) { box._qaSrcObs = 1; mo.observe(box, { childList: true, subtree: true }); deco(box); return; } setTimeout(hook, 2000); })();
 })();
+// 🧠 [2026-12-21 사용자 결정 "어려운 질문만 Claude"] 코드 길(앱 자료 답)로 못 답해 AI 로 넘어간 문답만 Claude 유료 모델로 먼저 보낸다.
+//   대상 = 문답이 질문을 실어 부르는 AI 호출(opts.question — 일반 AI 답·조회 도구 고르기·도구 결과 정리). 메일 분석·요약 같은 다른 기능은 그대로.
+//   Claude 키가 없거나 · 쉬는 중(쿨다운)이거나 · 실패하면 예전처럼 설정의 제공사(무료)로. 이미 Claude 를 주 모델로 골랐으면 손대지 않는다.
+//   모델·끄기는 데이터: QA_HARD_CLAUDE.model · localStorage gantt_qa_claude_off=1
+(function hardClaude9() {
+    if (window._qaHardClaudeInstalled || typeof window.callAiBackend !== 'function') { if (!window._qaHardClaudeInstalled) setTimeout(hardClaude9, 1500); return; }
+    window._qaHardClaudeInstalled = 1;
+    window.QA_HARD_CLAUDE = window.QA_HARD_CLAUDE || { model: 'claude-sonnet-5-5' };
+    var orig = window.callAiBackend;
+    window.callAiBackend = async function (apiKey, prompt, opts) {
+        opts = opts || {};
+        try {
+            var off = localStorage.getItem('gantt_qa_claude_off') === '1', cfg = (window.AI_PROVIDERS || {}).claude, key = cfg && localStorage.getItem(cfg.keyName);
+            if (opts.question && !off && key && !window._qaAiBlockedForTest && window.getActiveAiProvider && window.getActiveAiProvider() !== 'claude' && !(window._aiProviderInCooldown && window._aiProviderInCooldown('claude')) && window._aiCallProvider) {
+                var r = await window._aiCallProvider('claude', prompt, Object.assign({}, opts, { model: window.QA_HARD_CLAUDE.model, maxRetryPerModel: 1, retryDelayMs: 0, feature: opts.feature || '💬 AI 문답 (Claude)' }));
+                if (r && r.ok) { r._viaClaude = window.QA_HARD_CLAUDE.model; window._qaLastViaClaude = Date.now(); return r; }
+                try { if (window._issueLog) window._issueLog('qa-claude-fail', { err: String((r && r.error && r.error.message) || r && r.error || '').slice(0, 200) }); } catch (e) { }
+            }
+        } catch (e) { /* Claude 길이 깨져도 원래 길로 */ }
+        return orig.apply(this, arguments);
+    };
+})();
+

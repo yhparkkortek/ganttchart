@@ -531,7 +531,7 @@ window._aiThrottleGate = function() {
 async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_URL) {
     const cfg = window.AI_PROVIDERS[providerKey] || window.AI_PROVIDERS.gemini;
     // 활성 제공사면 사람이 고른(또는 예전에 자동전환된) 모델을 1순위로, 아니면 그 제공사의 기본 무료 모델부터.
-    const activeModel = window._aiProviderPreferredModel(providerKey);
+    const activeModel = opts.model || window._aiProviderPreferredModel(providerKey);   // opts.model — 부르는 쪽이 모델을 정할 때(어려운 문답만 Claude Sonnet, js/109 2026-12-21)
     // 시도 순서: 활성 모델 → 나머지 후보 모델(같은 provider, 중복 제거). 유료(tier:'paid') 모델은
     // 자동전환 후보에서 제외 — 무료 등급 키로는 애초에 호출이 안 돼서(실사용 확인: gemini-3.1-pro가
     // 무료 등급 한도 "limit: 0"으로 거부됨) 자동전환 후보에 넣어봐야 매번 헛되이 한 번 더 실패할 뿐.
