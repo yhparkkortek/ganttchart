@@ -1820,6 +1820,11 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
             _notes.append('여러 줄 표: 원본 둘째 줄부터 %d줄을 [행추가] 해서 채웠습니다.' % (_x.get('want') or 0))
         else:
             _notes.append('여러 줄 표: %s — 남은 줄은 직접 [행추가] 해서 채워 주세요.' % (_x.get('why') or '다 채우지 못했습니다'))
+    # 🔀 원본이 옛 양식 버전이라 칸을 라벨로 다시 짝지었으면 알린다 — 짝 없는 칸은 비워 두었으니 눈으로 채우게(2026-12-21)
+    for _x in [x for x in ((r or {}).get('log') or []) if x.get('field') == '칸 다시 짝짓기']:
+        _notes.append('원본이 옛 양식 버전이라 칸 번호가 달라, 칸 이름(라벨·열 머리글)으로 다시 짝지어 %d칸을 옮겼습니다.' % (_x.get('moved') or 0)
+                      + (' 짝을 못 찾은 칸 %d개는 비워 두었습니다 — 직접 확인해 주세요: %s' % (len(_x.get('lost') or []), ', '.join((_x.get('lost') or [])[:8])) if _x.get('lost') else '')
+                      + ('' if _x.get('ok', True) or _x.get('lost') else ' (짝짓기 실패: %s)' % _x.get('why')))
     _bad = [x for x in ((r or {}).get('log') or []) if str(x.get('field') or '').startswith('체크칸:') and not x.get('ok')]
     if _bad:
         _notes.append('체크박스 %d개가 원본과 다르게 남았습니다 — 눈으로 확인해 주세요.' % len(_bad))
