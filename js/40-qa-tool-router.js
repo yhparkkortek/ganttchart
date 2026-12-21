@@ -114,7 +114,16 @@
           not: /jira|지라|결재|회의실|그룹웨어\s*일정|(내|나의)\s*일정|일일\s*(업무\s*)?보고|팀원|우리\s*팀|팀\s*전체/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
         // 📅 [2026-12-14 실측] "이번 주 내 일정 정리해줘" — 주간 돌아보기(간트 업무)만 냈다. '내 일정' 은 그룹웨어 캘린더가 먼저 + 그 기간 내 마감 업무
         { re: /(내|나의)\s*일정|일정\s*(정리|알려|뭐|보여|있어)/, not: /회의실|예약|잡아|등록|추가|프로젝트\s*일정|마일스톤|단계/, id: 'gw_calendar',
-          argsFrom: function (q) { var r = window._gwPeriodRange ? window._gwPeriodRange(q, 7) : null; return r ? { from: r.from, to: r.to } : null; } },
+          // 📅 [2026-12-21 실측] "이번 주 내 일정 뭐야" 를 월요일~오늘(12/21~12/21)로만 찾았다 — _gwPeriodRange 는 지난 일(게시판·메일)용이라 끝이 오늘이다.
+          //    일정은 앞으로의 날이 중요하다: 이번 주 = 월~일, 이번 달 = 1일~말일, 다음 주·다음 달·내일·모레는 그 기간 전부
+          argsFrom: function (q) { var p2 = function (n) { return (n < 10 ? '0' : '') + n; }, ff = function (x) { return x.getFullYear() + '-' + p2(x.getMonth() + 1) + '-' + p2(x.getDate()); }, t = new Date(); t.setHours(0, 0, 0, 0); var mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7)); var sp = function (a, n) { var x = new Date(a); x.setDate(x.getDate() + n); return x; };
+              if (/다음\s*주|차주/.test(q)) return { from: ff(sp(mon, 7)), to: ff(sp(mon, 13)) };
+              if (/이번\s*주|금주/.test(q)) return { from: ff(mon), to: ff(sp(mon, 6)) };
+              if (/다음\s*달/.test(q)) return { from: ff(new Date(t.getFullYear(), t.getMonth() + 1, 1)), to: ff(new Date(t.getFullYear(), t.getMonth() + 2, 0)) };
+              if (/이번\s*달|이달/.test(q)) return { from: ff(new Date(t.getFullYear(), t.getMonth(), 1)), to: ff(new Date(t.getFullYear(), t.getMonth() + 1, 0)) };
+              if (/모레/.test(q)) return { from: ff(sp(t, 2)), to: ff(sp(t, 2)) };
+              if (/내일/.test(q)) return { from: ff(sp(t, 1)), to: ff(sp(t, 1)) };
+              var r = window._gwPeriodRange ? window._gwPeriodRange(q, 7) : null; return r ? { from: r.from, to: r.to } : null; } },
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', argsFrom: function (q) { return { q: q }; } },
         { re: /(공지|게시판|게시글|게시물).{0,25}(내용|본문|뭐라|뭐래|며칠|언제|요약|자세히|얼마|대상|마감)|(휴무\s*계획|연차\s*안내|근태\s*마감|법정\s*교육)/, not: /예약|규칙|발송|보내|등록|올려|써\s*줘|작성|메일|목록|제목만/, id: 'qa_board_read', argsFrom: function (q) { return { q: q }; } },
