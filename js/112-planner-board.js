@@ -738,7 +738,14 @@
             : T('기간 마감 = 완료일이 고른 기간 안에 있는 업무(한 일 포함)\n· 사람이 직접 만든 간트 업무, 또는 붉은 바(핀셋)를 켠 메일 업무만 셉니다\n· 하위 업무가 없는 끝 업무만 셉니다(묶음 줄은 빼고)',
                 'Due in period = end date in the period (Done included)\n· Only tasks made by hand in the Gantt, or mail tasks with the red pin bar\n· Only end tasks with no sub-tasks (group rows skipped)');
     }
-    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : ''; }
+    function mailTip() {
+        return isWeek()
+            ? T('이번 주 들어온 메일 업무 = 메일 분석으로 간트에 들어온 업무 중 시작일(메일 받은 날)이 이번 주 월~일이고 아직 한 일(완료)이 아닌 것\n· 핀셋과 상관없이 모두 셉니다\n· 하위 업무가 없는 끝 업무만 셉니다(묶음 줄은 빼고)\n· 새로 들어온 것부터',
+                'Mail tasks this week = tasks added from mail whose start (received) date is this Mon–Sun and not Done\n· Pinned or not\n· Only end tasks with no sub-tasks (group rows skipped)\n· Newest first')
+            : T('기간에 들어온 메일 업무 = 메일 분석으로 간트에 들어온 업무 중 시작일(메일 받은 날)이 고른 기간 안인 것(한 일 포함)\n· 핀셋과 상관없이 모두 셉니다\n· 하위 업무가 없는 끝 업무만 셉니다(묶음 줄은 빼고)',
+                'Mail tasks in period = tasks added from mail whose start (received) date is in the period (Done included)\n· Pinned or not\n· Only end tasks with no sub-tasks (group rows skipped)');
+    }
+    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : ''; }
     function card(id, icon, title, count, body, foot, go, tool, tip) {
         var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
         return '<section class="pb-card" id="pb-' + id + '" data-pb-card="' + id + '">'
@@ -1488,7 +1495,7 @@
                 ['ledger', ledgerCard()],
                 ['due', card('due', 'calendar-due', isWeek() ? T('이번 주 마감', 'Due this week') : T('기간 마감', 'Due in period'), S.tasks === null ? null : b.due.length, taskRows('due', b.due, function (x) { return md(x.end); }), '', mineOnly("window.switchTab('weekly')"), '', dueTip())],
                 ['mail', card('mail', 'mail', isWeek() ? T('이번 주 들어온 메일 업무', 'Mail tasks this week') : T('기간에 들어온 메일 업무', 'Mail tasks in period'), S.tasks === null ? null : b.mail.length,
-                   taskRows('mail', b.mail, function (x) { return md(x.start); }), '', mineOnly("window.switchTab('psummary')"))],
+                   taskRows('mail', b.mail, function (x) { return md(x.start); }), '', mineOnly("window.switchTab('psummary')"), '', mailTip())],
                 ['jira', jiraCard()],
                 // 🔖 [2026-12-21 사용자 요청 "카드 위치 초기화는 이 배치(첨부)로"] 기본 순서 = 노트·이슈 카드·지속 업무 / 마감·메일 업무·JIRA / 지연(맨 끝)
                 ['late', card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
