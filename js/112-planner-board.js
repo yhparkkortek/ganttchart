@@ -728,9 +728,14 @@
         });
         return out;
     }
-    function card(id, icon, title, count, body, foot, go, tool) {
+    // 💬 [2026-12-21 사용자 요청] 지연이 무엇을 세는지 말풍선으로
+    function lateTip() { return T('지연 = 완료일이 지났는데 아직 한 일(완료)이 아닌 업무\n· 사람이 직접 만든 간트 업무, 또는 붉은 바(핀셋)를 켠 메일 업무만 셉니다\n· 핀셋을 안 켠 메일 업무는 사건 기록이라 지연으로 세지 않습니다\n· 하위 업무가 있는 묶음 줄은 빼고 하위 업무만',
+        'Overdue = past the end date and not Done\n· Only tasks made by hand in the Gantt, or mail tasks with the red pin bar\n· Unpinned mail tasks are not counted\n· Group rows are skipped (leaf tasks only)'); }
+    function tileTip(id) { return id === 'late' ? lateTip() : ''; }
+    function card(id, icon, title, count, body, foot, go, tool, tip) {
+        var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
         return '<section class="pb-card" id="pb-' + id + '" data-pb-card="' + id + '">'
-            + '<header class="pb-card-h"' + (go ? ' onclick="' + go + '" title="' + esc(T('눌러서 열기', 'Open')) + '"' : '') + '>'
+            + '<header class="pb-card-h"' + (go ? ' onclick="' + go + '"' : '') + (htip ? ' title="' + esc(htip) + '"' : '') + '>'
             + '<span class="pb-card-grip" title="' + esc(T('머리를 잡고 끌어서 카드 위치 바꾸기', 'Drag the header to move the card')) + '">⠿</span>'
             + '<i class="ti ti-' + icon + '" aria-hidden="true"></i><span class="pb-card-t">' + esc(title) + '</span>' + (tool || '')
             + (count != null ? '<span class="pb-card-n">' + count + '</span>' : '')
@@ -1376,7 +1381,7 @@
             + noteLines(S.note && S.note.doc, 'issue').length;
         var decide = openCards().filter(function (c) { return c.status === '대기'; }).length;
         var tile = function (id, label, n, tone, to) {
-            return '<button class="pb-tile' + (n ? ' pb-' + tone : '') + '" data-pb-tile="' + id + '" onclick="window._pboardFocus(\'' + to + '\')">'
+            return '<button class="pb-tile' + (n ? ' pb-' + tone : '') + '" data-pb-tile="' + id + '" onclick="window._pboardFocus(\'' + to + '\')"' + (tileTip(id) ? ' title="' + esc(tileTip(id)) + '"' : '') + '>'
                 + '<span class="pb-tile-n">' + (n == null ? '…' : n) + '</span><span class="pb-tile-l">' + esc(label) + '</span></button>';
         };
         var ready = S.tasks !== null;
@@ -1480,7 +1485,7 @@
                 ['jira', jiraCard()],
                 // 🔖 [2026-12-21 사용자 요청 "카드 위치 초기화는 이 배치(첨부)로"] 기본 순서 = 노트·이슈 카드·지속 업무 / 마감·메일 업무·JIRA / 지연(맨 끝)
                 ['late', card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
-                   taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')]
+                   taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '', '', lateTip())]
             ])
             + '</div>';
         wireCards(page);
