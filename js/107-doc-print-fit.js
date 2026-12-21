@@ -25,6 +25,8 @@
         minAutoScale: 60,                             // '쪽 수 줄이기' 가 내려갈 수 있는 바닥
         photoMinPx: 160,                              // 이보다 작은 그림(서명·도장)은 사진 맞춤에서 뺀다
         leadPushPx: 60,                               // 큰 칸의 첫 그림 앞 글이 이 높이 이하면 칸째 다음 쪽으로(크롬 실측 — 면 이름 한 줄)
+        onePageSafety: 0.97,                          // 한 쪽에 맞춤 — 쪽 높이의 이 비율까지(재기와 실제 인쇄의 오차 여유)
+        onePageMin: 0.4,                              // 한 쪽에 맞춤이 줄일 수 있는 바닥
         photoFitRatio: 0.85                           // 사진 맞춤 — 한 쪽 높이의 이 비율까지(구역 제목·파일 이름 줄이 같이 들어갈 여유, 0.9 는 경계에 걸렸다)
     };
     var PX_PER_MM = 96 / 25.4;
@@ -48,7 +50,36 @@
     };
     var scaleOf = function () { var s = +fitOf().scale; return (s >= 30 && s <= 100) ? s : 100; };
     var fitPhotosOn = function () { return fitOf().fitPhotos !== false; };   // 기본 켬
-    var breaksOf = function () { return fitOf().breaks || {}; };
+    // 📐 [2026-12-21 사용자 요청 "가로 인쇄는 되는데 기본적으로 페이지 정리는 필요"] 서식이 정한 기본 쪽 정리 —
+    //  구역 정의의 print:{ newPage, land, onePage }(데이터, 지금은 개발발의서 js/91). 사람이 칩·⤓ 로 바꾸면
+    //  그 문서 통 printFit 에 true/false 로 덮는다(기본과 같아지면 지운다) — 기본이 없는 서식은 예전 그대로.
+    var defOf = function () {
+        var id = formId(), out = { breaks: {}, land: {}, one: {} };
+        var form = (window.DOC_FORMS || []).filter(function (x) { return x && x.id === id; })[0];
+        ((form && form.sections) || []).forEach(function (s) {
+            var pr = s && s.print;
+            if (!pr || !s.title) return;
+            var k = String(s.title).replace(/^#\s*/, '').trim();   // secKey 와 같은 모양
+            if (pr.newPage) out.breaks[k] = true;
+            if (pr.land) out.land[k] = true;
+            if (pr.onePage) out.one[k] = true;
+        });
+        return out;
+    };
+    var mergedOf = function (def, own) {
+        var o = {};
+        Object.keys(def).forEach(function (k) { o[k] = true; });
+        Object.keys(own || {}).forEach(function (k) { if (own[k]) o[k] = true; else delete o[k]; });
+        return o;
+    };
+    // 사람의 선택을 적는다 — 기본과 같으면 지운다(기본을 바꿔도 손대지 않은 문서는 따라간다)
+    var setOwn = function (name, k, on) {
+        var f = fitOf(true), def = defOf()[name] || {};
+        f[name] = f[name] || {};
+        if (!!on === !!def[k]) delete f[name][k]; else f[name][k] = !!on;
+        if (!Object.keys(f[name]).length) delete f[name];
+    };
+    var breaksOf = function () { return mergedOf(defOf().breaks, fitOf().breaks); };
     var dirty = function () { try { (window._markNonGanttDirty || window.markUnsavedChanges || function () {})(); } catch (e) {} };
     // 구역 제목 글 — 제목 줄에 붙는 단추(⤓ 새 쪽·▼ 접기) 글은 뺀다(단추가 붙었을 때와 아닐 때 열쇠가 달라졌다 — 설계입력기준서 실측)
     var secKey = function (el) {
@@ -67,6 +98,7 @@
             tr.classList.remove('doc-pf-start');
             if (tr.lastElementChild) tr.lastElementChild.removeAttribute('data-pf-lab');
         });
+        refitClone(clone);
         var z0 = parseFloat(clone.style.zoom) || 1;
         var w0 = parseFloat(clone.style.width) || pageW();
         var s = (scalePct || 100) / 100;
@@ -82,6 +114,7 @@
             el.style.setProperty('max-width', 'none', 'important');
             el.style.setProperty('box-sizing', 'border-box', 'important');
         });
+        fitOnePage(clone, z);
         if (fitPhotos) {
             var maxH = pageH() * POLICY.photoFitRatio / z;   // 사본 CSS px 로 — 줄인 만큼 더 커도 된다
             var maxHL = LAND_H() * POLICY.photoFitRatio / z;  // 가로 구역은 가로 쪽 높이로
@@ -101,6 +134,80 @@
         return z;
     };
 
+    // 📐 한 쪽에 맞춤(서식 print.onePage) — 그 구역부터 다음 '새 쪽' 구역 앞까지를 종이 한 장(가로 구역이면 가로 종이)에 들어가게
+    //  줄인다(엑셀 원본 시트의 '한 페이지에 맞춤'과 같은 뜻). 넓은 표(개발발의서 4번 min-width 980px)는 종이 폭까지 넓혀 깔고 줄여서
+    //  오른쪽이 잘리지 않는다. 한 장에 다 들어가니 rowspan 큰 표가 쪽 사이에서 크롬 배치로 늘어지는 일(실측 4번 표 3쪽)도 없다.
+    //  ⚠️ 인쇄 규칙이 얹힌 배치에서 재야 맞다 — 미리보기(measure)는 이미 얹혀 있고, 실제 인쇄는 beforeprint 가 잠깐 얹는다.
+    var oneBlockOf = function (sec) {
+        var els = [sec];
+        for (var n = sec.nextElementSibling; n; n = n.nextElementSibling) {
+            if (n.classList.contains('doc-sec') && (n.classList.contains('doc-pf-break') || n.classList.contains('doc-pf-one'))) break;
+            els.push(n);
+        }
+        return els;
+    };
+    // js/04f 는 사본 전체 폭을 재서 넓으면 **문서 전체**를 줄인다 — 넓은 표(4번 min-width 980px)가 한 쪽 맞춤 묶음 안에 있으면
+    //  그 묶음은 여기서 따로 맞추므로, 그 묶음을 빼고 다시 잰다(안 빼면 세로 쪽 글까지 0.68배로 작아졌다 — 실측)
+    var refitClone = function (clone) {
+        var blocks = [];
+        clone.querySelectorAll('.doc-sec.doc-pf-one').forEach(function (sec) { blocks = blocks.concat(oneBlockOf(sec)); });
+        if (!blocks.length) return;
+        var keep = blocks.map(function (el) { return el.style.getPropertyValue('display'); });
+        blocks.forEach(function (el) { el.style.setProperty('display', 'none', 'important'); });
+        var pw = pageW();
+        clone.style.removeProperty('zoom');
+        clone.style.setProperty('width', pw + 'px', 'important');
+        var sw = Math.max(clone.scrollWidth, clone.getBoundingClientRect().width);
+        if (sw > pw + 1) { clone.style.setProperty('width', sw + 'px', 'important'); clone.style.setProperty('zoom', String(pw / sw), 'important'); }
+        else clone.style.removeProperty('width');
+        blocks.forEach(function (el, i) { if (keep[i]) el.style.setProperty('display', keep[i]); else el.style.removeProperty('display'); });
+    };
+    var fitOnePage = function (clone, z) {
+        clone.querySelectorAll('.doc-sec.doc-pf-one').forEach(function (sec) {
+            var els = oneBlockOf(sec);
+            var land = sec.classList.contains('doc-pf-land');
+            var PW = land ? LAND_W() : pageW(), PH = (land ? LAND_H() : pageH()) * POLICY.onePageSafety;
+            els.forEach(function (el) {
+                el.classList.add('doc-pf-tight');   // 줄 여백을 줄인 인쇄 규칙(아래 ensureStyle) — 입력칸 높이가 줄마다 붙어 표가 길었다
+                el.querySelectorAll('.doc-xl-wrap').forEach(function (w) { w.style.setProperty('overflow', 'visible', 'important'); });
+                // 인쇄 규칙의 table-layout:auto 는 입력칸 열(성명·소속)을 글자보다 좁게 눌러 이름이 잘렸다(실측) — 열 폭을 정한 표(fixed)는 그 폭대로
+                el.querySelectorAll('table.doc-t').forEach(function (tb) { if (tb.style.tableLayout === 'fixed') tb.style.setProperty('table-layout', 'fixed', 'important'); });
+            });
+            var put = function (f) {
+                els.forEach(function (el) {
+                    el.style.setProperty('width', (PW / (z * f)) + 'px', 'important');
+                    el.style.setProperty('max-width', 'none', 'important');
+                    el.style.setProperty('box-sizing', 'border-box', 'important');
+                    if (f < 0.999) el.style.setProperty('zoom', String(f), 'important'); else el.style.removeProperty('zoom');
+                });
+            };
+            // 이 묶음이 문서의 첫 구역이면 위의 문서 제목(개발발의서)도 같은 쪽에 든다 — 높이에 넣는다
+            var firstSec = clone.querySelector('.doc-sec');
+            var head = firstSec === sec ? (sec.parentElement && sec.parentElement.firstElementChild) : null;
+            var size = function () {
+                var t = Infinity, b = -Infinity, l = Infinity, r = -Infinity;
+                els.forEach(function (el) {
+                    var q = el.getBoundingClientRect();
+                    if (!q.height && !q.width) return;
+                    t = Math.min(t, q.top); b = Math.max(b, q.bottom); l = Math.min(l, q.left); r = Math.max(r, q.right);
+                    el.querySelectorAll('table').forEach(function (tb) { var w = tb.getBoundingClientRect(); if (w.width) r = Math.max(r, w.right); });
+                });
+                if (head && head !== sec) { var hq = head.getBoundingClientRect(); if (hq.height) t = Math.min(t, hq.top); }
+                return { h: b - t, w: r - l };
+            };
+            // 새 쪽 맨 위에도 크롬은 구역 제목의 위 여백을 그대로 둔다(미리보기 measure 와 같은 규칙) — 그만큼 덜 쓴다
+            var mt = parseFloat(getComputedStyle(sec).marginTop) || 0;
+            var fits = function (f) { put(f); var m = size(); return !(m.h > 0) || (m.h + mt * z * f <= PH && m.w <= PW + 1); };
+            if (fits(1)) { put(1); return; }
+            // 들어가는 가장 큰 배율 — 줄이면 폭이 넓어져 줄바꿈이 줄고 높이도 같이 줄므로 한 번 계산으로는 지나치게 작아졌다(실측) → 반 나누기
+            var lo = POLICY.onePageMin, hi = 1;
+            if (!fits(lo)) { put(lo); return; }
+            for (var it = 0; it < 8; it++) { var mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+            put(lo);
+            if (window.__pfOneLog) window.__pfOneLog.push(secKey(sec) + ' ×' + lo.toFixed(3));
+        });
+    };
+
     // 실제 인쇄 — js/04f 의 beforeprint(사본 준비) 다음에 돈다
     window.addEventListener('beforeprint', function () {
         try {
@@ -109,7 +216,19 @@
             ensureStyle();   // '새 쪽' 인쇄 규칙이 든 style — 미리보기를 한 번도 안 켠 화면엔 아직 없다
             applyBreaks(pa && pa.firstElementChild);
             document.body.classList.toggle('doc-pf-has-land', !!(pa && pa.querySelector('.doc-pf-land')));
-            applyToClone(pa && pa.firstElementChild, scaleOf(), fitPhotosOn());
+            // 한 쪽에 맞춤은 인쇄 배치로 재야 한다 — 그 구역이 있을 때만 인쇄 규칙을 잠깐 얹고(미리보기 measure 와 같은 방법) 재고 뗀다
+            var tmp = null, hasOne = !!(pa && pa.querySelector('.doc-pf-one'));
+            if (hasOne) {
+                tmp = document.createElement('style');
+                tmp.textContent = printRulesText();
+                document.head.appendChild(tmp);
+                pa.classList.add('doc-pf-measure');
+                var pw = (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) * PX_PER_MM;
+                ['position:fixed', 'left:-99999px', 'top:0', 'display:block', 'width:' + pw + 'px', 'max-width:' + pw + 'px', 'margin:0', 'padding:0']
+                    .forEach(function (d) { var i = d.indexOf(':'); pa.style.setProperty(d.slice(0, i), d.slice(i + 1), 'important'); });
+            }
+            try { applyToClone(pa && pa.firstElementChild, scaleOf(), fitPhotosOn()); }
+            finally { if (tmp) { tmp.remove(); pa.classList.remove('doc-pf-measure'); pa.style.cssText = ''; } }
         } catch (e) { console.warn('[doc-print-fit] 인쇄 조절 실패 — 기본 인쇄', e); }
     });
 
@@ -154,12 +273,14 @@
     //  (예전엔 미리보기를 켠 동안 화면 문서에만 붙어, 미리보기를 끈 채 인쇄하면 구역 '새 쪽'이 빠질 수 있었다)
     var applyBreaks = function (root) {
         if (!root) return;
-        var br = breaksOf(), rb = rowBreaksOf(), land = landOf();
+        var br = breaksOf(), rb = rowBreaksOf(), land = landOf(), one = defOf().one;
         root.querySelectorAll('.doc-pf-land').forEach(function (el) { el.classList.remove('doc-pf-land'); });
+        root.querySelectorAll('.doc-pf-one').forEach(function (el) { el.classList.remove('doc-pf-one'); });
         keysOf(root).forEach(function (u) {
             var on = u.sec ? !!br[u.key.slice(2)] : !!rb[u.key.slice(2)];
             u.el.classList.toggle('doc-pf-break', on);
             // 🔄 가로 인쇄 구역 — 제목과 그 뒤 내용 상자(다음 구역 제목 앞까지)에 이름 붙은 쪽(page: docLandPage)
+            if (u.sec && one[u.key.slice(2)]) u.el.classList.add('doc-pf-one');
             if (u.sec && land[u.key.slice(2)]) {
                 u.el.classList.add('doc-pf-land');
                 for (var n = u.el.nextElementSibling; n && !n.classList.contains('doc-sec'); n = n.nextElementSibling) n.classList.add('doc-pf-land');
@@ -169,14 +290,11 @@
     // 🔄 [2026-12-09 사용자 요청 "페이지를 가로·세로 인쇄로 설정 — 쪽 나누기 점선에 칩"] 구역 단위 가로 인쇄 —
     //  크롬은 이름 붙은 쪽(@page docLandPage { size: A4 landscape })을 섞어 찍고 그 쪽에선 가로 폭으로 다시 배치한다(실측).
     //  표 줄 하나만 가로로는 못 한다(page 속성은 블록 상자에만 듣는다) → 그 쪽이 시작하는 구역 전체가 가로.
-    var landOf = function () { return fitOf().land || {}; };
+    var landOf = function () { return mergedOf(defOf().land, fitOf().land); };
     var LAND_W = function () { return (POLICY.pageMm.h - 2 * POLICY.pageMm.margin) * PX_PER_MM * POLICY.widthSafety; };
     var LAND_H = function () { return (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) * PX_PER_MM * POLICY.heightSafety; };
     window._docPrintFitLand = function (k) {
-        var f = fitOf(true);
-        f.land = f.land || {};
-        if (f.land[k]) delete f.land[k]; else f.land[k] = true;
-        if (!Object.keys(f.land).length) delete f.land;
+        setOwn('land', k, !landOf()[k]);
         dirty(); paint();
     };
     var MEASURE_CSS = '#tab-print-area.doc-pf-measure .doc-noprint, #tab-print-area.doc-pf-measure .doc-src,'
@@ -220,6 +338,10 @@
             + ' #doc-page-body .doc-pf-tagw { white-space:nowrap; }'
             + ' @page docLandPage { size: A4 landscape; margin: 15mm; }'
             + ' @media print { #tab-print-area .doc-pf-land { page: docLandPage; }'
+            // 가로 구역은 세로 종이 폭보다 넓게 깔리는데 문서 상자(overflow:auto)가 그 폭에서 잘랐다(실측: 가로 쪽 오른쪽 1/3 잘림)
+            + '   #tab-print-area #doc-page-body, #tab-print-area .doc-xl-wrap { overflow:visible !important; }'
+            + '   #tab-print-area .doc-pf-tight table.doc-t td, #tab-print-area .doc-pf-tight table.doc-t th { padding-top:1px !important; padding-bottom:1px !important; line-height:1.25 !important; }'
+            + '   #tab-print-area .doc-pf-tight .doc-in { padding-top:0 !important; padding-bottom:0 !important; min-height:0 !important; height:auto !important; line-height:1.25 !important; }'
             // 인쇄 상자가 position:absolute(styles.css)면 크롬이 그 안의 이름 붙은 쪽(가로)을 무시한다(실측 — 가로 0장) → 가로 구역이 있을 때만 일반 배치로
             + '   body.tab-printing-mode.doc-pf-has-land #tab-print-area { position:static !important; }'
             // 그렇게 일반 배치로 두면 마지막 칸의 아래 여백이 빈 쪽 하나를 더 만든다(실측 모델명세서 12쪽 = 빈 마지막 쪽) → 끝 여백을 없앤다
@@ -580,10 +702,7 @@
         dirty(); paint();
     };
     window._docPrintFitBreak = function (k) {
-        var f = fitOf(true);
-        f.breaks = f.breaks || {};
-        if (f.breaks[k]) delete f.breaks[k]; else f.breaks[k] = true;
-        if (!Object.keys(f.breaks).length) delete f.breaks;
+        setOwn('breaks', k, !breaksOf()[k]);
         dirty(); paint();
     };
     // ── 쪽 꼬리표 끌기 (2026-12-09 사용자 요청 "페이지 구분 점선을 마우스로 끌어 페이지 변경") ──────────
@@ -602,9 +721,9 @@
     };
     var setManual = function (u, on) {
         var f = fitOf(true), map;
-        if (u.sec) { map = f.breaks = f.breaks || {}; } else { map = f.rowBreaks = f.rowBreaks || {}; }
         var k = u.key.slice(2);
-        if (on) map[k] = true; else delete map[k];
+        if (u.sec) { setOwn('breaks', k, on); f = fitOf(true); }
+        else { map = f.rowBreaks = f.rowBreaks || {}; if (on) map[k] = true; else delete map[k]; }
         if (f.breaks && !Object.keys(f.breaks).length) delete f.breaks;
         if (f.rowBreaks && !Object.keys(f.rowBreaks).length) delete f.rowBreaks;
     };

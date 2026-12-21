@@ -777,7 +777,11 @@
             h += L.l === 'in' ? api.inp('inv|L' + L.r, { align: 'center' }) : '<td></td>';
             h += '</tr>';
         });
-        return h + '<tr><td colspan="11" style="border:none; font-size:11.5px; color:#888;">' + e(_t('작성시 원화기준으로 작성', 'Write in KRW')) + '</td></tr>';
+        // ⚠️ 바깥(js/67)은 `</table></div>` 만 붙인다 — 여기서 연 가로 스크롤 상자(doc-xl-wrap)를 닫지 않으면 그 `</div>` 가 이 상자를 닫아
+        //  구역 상자가 열린 채로 남고 **뒤 구역(첨부1·참여 인력)이 이 구역 안으로 들어갔다**(실측: 인쇄에서 4번 배율이 첨부1 까지 먹었다).
+        //  그래서 표와 상자를 여기서 닫고, 바깥이 닫을 빈 표 하나를 열어 둔다.
+        return h + '<tr><td colspan="11" style="border:none; font-size:11.5px; color:#888;">' + e(_t('작성시 원화기준으로 작성', 'Write in KRW')) + '</td></tr>'
+            + '</table></div><table class="doc-t" style="display:none;">';
     };
     var _invAoa = function (x) {
         var out = [{ cells: ['', '', '', '', _t('환율 (원/$)', 'Rate'), x.c('dp:rate')] },
@@ -814,7 +818,7 @@
     };
     var _pplCtx = function () { return window._dgCollect ? window._dgCollect() : { meta: {} }; };
     var PEOPLE_EXTRA = {
-        width: '62px',
+        width: '48px',   // 16달이 가로 종이 한 장에 읽을 크기로 들어가게(62px 면 인쇄 배율 0.67 — 실측)
         heads: function () { return _pplMonths(_pplCtx()).map(function (m) { return String(m.y).slice(2) + '년 ' + m.m + '월'; }); },
         froms: function (rowId) { return _pplMonths(_pplCtx()).map(function (m) { return { key: _pplMonthKey(rowId, _pplYm(m)) }; }); },
         foot: function (rowIds) { var ids = (rowIds || []).join(','); return { label: _t('합   계', 'Total'), froms: [''].concat(_pplMonths(_pplCtx()).map(function (m) { return 'dp:ppls:' + _pplYm(m) + ':' + ids; })) }; }
@@ -835,9 +839,12 @@
             var m = /^pplm\|([^|]+)\|(\d{4}-\d{2})$/.exec(key || '');
             return m ? { key: key, from: 'dp:pplm:' + m[1] + ':' + m[2], live: true, hint: '%' } : null;
         },
+        // 🖨 print — 인쇄 기본 쪽 정리(js/107, 데이터): newPage 새 쪽에서 시작 · land 가로 종이 · onePage 다음 새 쪽 앞까지 한 장에 맞춤.
+        //  [2026-12-21 사용자 요청] 원본 엑셀이 시트마다 한 장(한 페이지에 맞춤)이라 같은 묶음으로, 4번·첨부1 은 가로.
+        //  사람이 쪽 보기의 ⤓ 새 쪽·가로/세로 칩으로 바꾸면 그 문서에만 덮인다.
         sections: [
             {
-                title: '개발의뢰서 (접수)', cols: 2,
+                title: '개발의뢰서 (접수)', cols: 2, print: { onePage: true },
                 fields: [
                     { key: 'req|docNo', label: '의뢰서 문서번호', from: 'dp:req:문서번호' },
                     { key: 'req|date', label: '작성일', from: 'dp:req:작성일' },
@@ -887,11 +894,11 @@
                     { key: '기타', wide: true, area: true, rows: 2, hint: '예: 26년 상반기 1450원(경영계획) 환율 적용' }
                 ]
             },
-            REV_TABLE('dp_rev', 'First Release'),
-            { title: '3. 추정재료비목표', kind: 'custom', fields: COST_FIELDS, render: _costRender, aoa: _costAoa },
-            { title: '4. 제품개발투자비용', kind: 'custom', fields: INV_FIELDS, render: _invRender, aoa: _invAoa },
+            Object.assign(REV_TABLE('dp_rev', 'First Release'), { print: { newPage: true } }),
+            { title: '3. 추정재료비목표', print: { newPage: true, onePage: true }, kind: 'custom', fields: COST_FIELDS, render: _costRender, aoa: _costAoa },
+            { title: '4. 제품개발투자비용', print: { newPage: true, land: true, onePage: true }, kind: 'custom', fields: INV_FIELDS, render: _invRender, aoa: _invAoa },
             {
-                title: '첨부1. 인건비 산출 (개인별 수행업무 및 참여율)', cols: 2,
+                title: '첨부1. 인건비 산출 (개인별 수행업무 및 참여율)', cols: 2, print: { newPage: true, land: true, onePage: true },
                 fields: [
                     { key: 'a1|code', label: '프로젝트코드', from: 'meta.프로젝트코드', calc: true },
                     { key: 'a1|name', label: '프로젝트 명', from: 'meta.프로젝트명', calc: true },
@@ -903,7 +910,7 @@
                 ]
             },
             {
-                title: '# 참여 인력', kind: 'table', rowsId: 'dp_people', addRows: { id: 'dp_people', label: '사람 추가' },
+                title: '# 참여 인력', print: { land: true }, kind: 'table', rowsId: 'dp_people', addRows: { id: 'dp_people', label: '사람 추가' },
                 columns: ['소속', '성명', '직급', '수행업무', '참여율 (%)'], colWidths: ['90px', '80px', '90px', '110px', '70px'],
                 extraCols: PEOPLE_EXTRA,   // 🧾 원본 F~U열 — 달마다 참여율(적을 수 있음, 안 적으면 참여율 칸) + 합계 줄
                 rows: []    // 아래 getter — Summary 멤버 수만큼(빈 줄을 늘어놓지 않는다)
