@@ -2927,3 +2927,10 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 - js/14a `_aiTryProviderCandidates` 가 `opts.model` 을 받는다(부르는 쪽이 모델을 정할 때)
 - 데이터·스위치: `QA_HARD_CLAUDE.model`(기본 claude-sonnet-5-5) · 끄기 localStorage `gantt_qa_claude_off=1`
 - 확인: 가짜 AI 경계(`_aiCallProvider`·`callAiBackend` 원본)로 네 경우 — 질문 있음 → Claude · 질문 없음 → 원래 길 · Claude 실패 → 원래 길 · 키 없음 → 원래 길. ⚠️ 실제 Claude 호출은 안 했다(유료). Claude 는 GAS 프록시(`gas/Code.gs` callAnthropic_)를 지나므로 그 배포가 안 돼 있으면 실패 → 무료 길로 넘어간다
+
+## 365차 (2026-12-21) — 프로젝트 내용에서 모은 키워드로 묻기 (사용자 요청 "프로젝트 내용을 훑어서 키워드 수집하고 해당 키워드로 질문")
+
+- 53개 프로젝트 간트 업무 이름에서 많이 나온 말을 모았다(TEST TUNNING · TEMP/HUMIDITY · AGING · OQC · PACKING · VIBRATION · DROP · TOOLING · TFT · WIRELESS · CHARGER · BUTTON · METAL/PLASTIC · PROCUREMENT · DELIVERY · ETD/ETA · UNPACKING · THERMAL SHOCK · 회의록 · 입고 · 발주 · 원자재 · 라벨 · 도면 · 견적 · 승인원 · DR/DVR · E3 · VINA · PO · SPL …) → 46개 × 말투 4가지(X 이슈 확인해줘 · STELLAR 32 X 어떻게 됐어 · STELLAR 32 X 일정 언제야 · #X) = 184문장
+- 고치기 전: "X 이슈 확인해줘" 28/46 실패(주제 목록에 없는 말) · "STELLAR 32 X 일정 언제야" 40/46 실패
+- 고침: ① 주제 목록에 없는 말도 "X 이슈/문제/불량…" 꼴이면 자유 낱말로 이슈 히스토리(해시태그 길과 같게) ② `_qaTaskWhen` — 프로젝트 + 일정·언제·날짜·기간 이면(다른 길이 다 지나간 맨 끝) 그 프로젝트 간트에서 업무 이름에 그 말이 든 업무의 시작·끝·상태(지남·진행 중·N일 뒤), 메일 업무는 따로
+- 다시: 184문장 중 183 이 앱 자료 답(남은 1: "#Thermal Shock" — 띄어 쓴 해시태그는 첫 낱말만 태그) · STELLAR OQC 2건(5/28·9/14 한 일) · STELLAR Vibration 2건(날짜 지남) · KGI Tooling 1ST 2027-11-22(336일 뒤)
