@@ -745,7 +745,18 @@
             : T('기간에 들어온 메일 업무 = 메일 분석으로 간트에 들어온 업무 중 시작일(메일 받은 날)이 고른 기간 안인 것(한 일 포함)\n· 핀셋과 상관없이 모두 셉니다\n· 하위 업무가 없는 끝 업무만 셉니다(묶음 줄은 빼고)',
                 'Mail tasks in period = tasks added from mail whose start (received) date is in the period (Done included)\n· Pinned or not\n· Only end tasks with no sub-tasks (group rows skipped)');
     }
-    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : ''; }
+    function jiraTip() {
+        var moved = !isWeek() && _period.mode !== 'all';
+        var who = jiraByProject()
+            ? (moved ? T('JIRA = 보고 있는 프로젝트에 등록된 JIRA 코드의 이슈 중 고른 기간에 바뀐 것(해결 포함), 담당자와 상관없이', 'JIRA = issues of the projects\' JIRA codes changed in the period (any assignee)')
+                     : T('프로젝트 JIRA = 보고 있는 프로젝트(Summary 모델 카드의 JIRA 코드)의 미해결 이슈 전부, 담당자와 상관없이', 'Project JIRA = all unresolved issues of the projects\' JIRA codes (any assignee)'))
+            : (moved ? T('JIRA = 담당자가 ' + (S.who ? '그 사람' : '나') + '인 이슈 중 고른 기간에 바뀐 것(해결 포함)', 'JIRA = assigned issues changed in the period')
+                     : T((S.who ? '그 사람' : '내') + ' 담당 JIRA = 담당자가 ' + (S.who ? '그 사람' : '나') + '인 미해결 이슈 전부(프로젝트 상관없이)', 'Assigned unresolved issues (any project)'));
+        return who + '\n' + T('· 미응답 N일 = 담당자 댓글이 아직 없는 이슈(등록 후 날수, ' + ((window.JIRA_WAIT || {}).warnDays || 3) + '일 넘으면 주황) — 묶음 안 맨 위로', '· No reply N d = no comment from the assignee yet (days since created)')
+            + (S.who ? '' : '\n' + T('· 카드 머리의 거르기로 프로젝트 전체 / 내 담당을 바꿉니다', '· Switch Project / Mine with the filter on the card'))
+            + '\n' + T('· JIRA 에 로그인돼 있고 그 계정이 앱 로그인 계정과 같을 때만 읽습니다', '· Read only when JIRA is logged in with the same account');
+    }
+    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : id === 'jira' ? jiraTip() : ''; }
     function card(id, icon, title, count, body, foot, go, tool, tip) {
         var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
         return '<section class="pb-card" id="pb-' + id + '" data-pb-card="' + id + '">'
@@ -1340,7 +1351,7 @@
             if (S.jpTotal > S.jp.length) body += '<div class="pb-more">' + esc(T('최근 ' + S.jp.length + '건만 보입니다(전체 ' + S.jpTotal + '건).', 'Latest ' + S.jp.length + ' of ' + S.jpTotal + '.')) + '</div>';
             if (S.jpBad.length) body += '<div class="pb-err">' + esc(T('조회하지 못한 JIRA 코드: ', 'Unreadable JIRA codes: ') + S.jpBad.join(', ')) + '</div>';
         }
-        return card('jira', 'bug', moved ? T('기간에 바뀐 JIRA', 'JIRA updated') : jiraTitle(), waiting || err ? null : jiraTotalShown(), body, foot, S.who ? '' : "window.switchTab('jira')", tool);
+        return card('jira', 'bug', moved ? T('기간에 바뀐 JIRA', 'JIRA updated') : jiraTitle(), waiting || err ? null : jiraTotalShown(), body, foot, S.who ? '' : "window.switchTab('jira')", tool, jiraTip());
     }
     window._pboardJiraAll = function () { S.jiraAll = !S.jiraAll; paint(); };
 
