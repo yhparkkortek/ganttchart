@@ -1182,3 +1182,13 @@ AI가 왜 그렇게 답했는지 맥락이 사라져 더 헷갈린다 — 쓰기
   - 본문에 `temperature`·`thinking` 을 **안 보낸다** — Claude 5 계열은 temperature 를 400 으로 거절하고, thinking 은 생략 = 적응형. 응답은 `type:'text'` 블록만 합쳐 Gemini 모양으로 돌려준다. `stop_reason:'refusal'` 이면 빈 응답 오류 → 다음 후보.
 - **한도·오류**: 401 → 그 키 오류(재시도·다른 제공사 안 감, 글 그대로) · 429 → 같은 모델 다음 키 · 529 Overloaded → `_AI_INTERNAL_ERROR_RE` 에 넣어 그 모델은 두고 다음 후보로. 유료라 **자동 모델 전환 후보에서 빠지고**(Haiku 를 골랐는데 막혔다고 Sonnet·Opus 로 몰래 올라가지 않음) **무료 자동 폴백 목록(`_AI_FREE_FALLBACK_PROVIDER_ORDER`)에도 없다** — Gemini 가 막혀도 Claude 로 돈이 나가지 않는다. 유료 목록은 `_AI_PAID_PROVIDERS`(openai·claude) 한 곳 — 🧪 연결 시험은 활성일 때만, 429 안내는 유료용 문구(크레딧·사용 등급).
 - 검증 `tests/ai-claude-provider.html` 28/28(headless 크롬 새 프로필, 가짜는 GAS 프록시 fetch·confirm·alert·showToast — 설정 창 고르기·키 저장·메일 분석 `msCallGemini`·AI 문답 `sendGanttQaMessage` 는 진짜) · `node tests/gas-claude.test.js` 14/14(진짜 `doPost`, 가짜는 UrlFetchApp 등 GAS 경계) · 회귀 `tests/ai-multi-key.html` 48/48. ⚠️ **실제 Anthropic 키·배포된 GAS 로는 못 돌렸다.**
+
+## 🧠 Claude 에이전트 (2026-12-22, js/142)
+
+- **켜지는 조건 = 모델 선택**: AI 설정에서 제공사를 Claude 로 고른 사람만. 무료 제공사는 예전 길(js/40 `[[TOOL:]]` 글 태그) 그대로 — 유료 호출 0.
+- **다른 점**: 도구 목록을 Claude 에 진짜 도구로 넘기고(tool use), Claude 가 부른 도구를 앱이 실행해 결과를 되돌리는 걸 최대 10턴·16회까지. 예전 길은 4턴·6회, 글을 해석.
+- **안 바뀌는 것**: 도구 실행은 `_qaRunTool`(읽기 전용·인자 검사), 쓰기 도구는 초안 → 사람 확인, 로그인 게이트 한 번·재시도 금지, 코드로 답하는 질문은 여기 오기 전에 이미 답함.
+- **실패 처리**: SDK 못 받음·키 오류·거절·빈 답 → 예전 길로, `_issueLog('qa-claude-agent-fail')`.
+- **비용 감**: 도구 설명 약 4.7만 자(≈2만 토큰)가 매 호출에 실리지만 자동 캐시(`cache_control`)로 둘째 턴부터 0.1배. 모델은 Claude 에 저장한 것(없으면 Haiku 5.5).
+- **끄기**: `localStorage.gantt_qa_agent_off='1'`.
+- **확인한 것**: 하네스 15/15, 진짜 앱에서 도구 103개·앱 자료 찾기 한 바퀴(Claude 응답만 가짜), 브라우저→api.anthropic.com 길(가짜 키 401). **확인 못 한 것**: 실제 유료 호출로 답 품질·비용.

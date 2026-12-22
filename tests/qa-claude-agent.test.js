@@ -1,0 +1,86 @@
+// 🧠 Claude 에이전트(js/142) 점검 — 진짜 루프를 돌리고, 가짜는 경계 둘뿐: Claude SDK 클라이언트 · 도구 실행(_qaRunTool).
+//    가짜 Claude 는 호출 **순서가 아니라 내용**으로 분기한다(마지막 메시지에 tool_result 가 있는지·질문 글자).
+//    실제 유료 호출 0회. 사용: node tests/qa-claude-agent.test.js
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const noop = function () {}, store = { ai_provider: 'claude', claude_api_key: 'sk-test' };
+const w = { setTimeout: setTimeout, console: { log: noop, warn: noop, info: noop, error: noop },
+    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+    _t: k => k, getActiveAiProvider: () => store.ai_provider, _aiProviderPreferredModel: () => 'claude-sonnet-5-5',
+    AI_PROVIDERS: { claude: { keyName: 'claude_api_key' } } };
+w.window = w;
+const ran = [], issues = [];
+w._issueLog = (k, d) => issues.push(k);
+w.QA_TOOLS = [
+    { id: 'qa_task_search', mode: 'read', title: '간트 업무 찾기', desc: '업무 이름으로', params: [{ name: 'q', type: 'string', required: true }, { name: 'limit', type: 'int' }] },
+    { id: 'gw_mail', mode: 'read', title: '메일', desc: '그룹웨어 메일', requires: 'gw', params: [{ name: 'box', type: 'string', enum: ['inbox', 'sent'] }] }
+];
+w.QA_WRITE_TOOLS = [{ id: 'gw_mail_send', mode: 'write', title: '메일 발송', desc: '초안', params: [{ name: 'to', type: 'text' }] }];
+w.QA_ROW_CHIPS = { qa_task_search: 1 };
+w._qaToolById = id => w.QA_TOOLS.find(t => t.id === id) || null;
+w._qaWriteToolById = id => w.QA_WRITE_TOOLS.find(t => t.id === id) || null;
+w._qaRunTool = async (id, a) => { ran.push(id); return { ok: true, id: id, args: a, count: 1, rows: [{ n: 'OQC #G12' }] }; };
+w._qaToolResultsText = s => s.map(x => '[' + x.id + '] ' + (x.ok ? JSON.stringify(x.rows || x.message) : '실패: ' + x.message)).join('\n');
+w._qaMakeWriteDraft = (id, a) => ({ id: id, args: a });
+w._qaWriteDraftText = d => '✍️ 초안: ' + d.id;
+w._qaToolStepPrompt = () => '[오늘] 2026-12-22(월)\n이번 주 …\n판단 지침:\n- 규칙 하나(3번 형식)';
+w._gwEnsureLogin = async () => ({ ok: false, message: '그룹웨어 로그인 실패' });
+let origCalled = 0; w._qaToolLoop = async () => { origCalled++; return { reply: '예전 길' }; };
+const reqs = [];
+function fakeClient(script) {
+    const create = async req => {
+        reqs.push(req);
+        const last = req.messages[req.messages.length - 1], q = req.messages[0].content;
+        const hasRes = Array.isArray(last.content) && last.content.some(b => b.type === 'tool_result');
+        return script(q, hasRes, last, req);
+    };
+    return { messages: { create }, beta: { messages: { create } } };
+}
+vm.createContext(w);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', '142-qa-claude-agent.js'), 'utf8'), w);
+let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } else console.log('✅', m); };
+(async () => {
+    // ① 조회 → 결과 보고 답
+    w._qaClaudeAgentClient = fakeClient((q, hasRes, last) => hasRes
+        ? { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'OQC 는 #G12 입니다.' }], usage: {} }
+        : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'qa_task_search', input: { q: 'OQC' } }], usage: {} });
+    let r = await w._qaToolLoop('STELLAR OQC 일정 분석해줘', {});
+    ok(r && /#G12/.test(r.reply) && /Claude 에이전트/.test(r.reply), '조회 후 답 + 표시: ' + (r && r.reply || '').slice(0, 60));
+    ok(ran.join() === 'qa_task_search' && origCalled === 0, '도구 1회 실행·예전 길 안 탐');
+    ok(r.calls.length === 1 && r.calls[0].rows, 'calls 에 행 실림(칩 표)');
+    const t = reqs[0].tools; ok(t.length === 3 && t[0].input_schema.properties.limit.type === 'integer' && t[1].input_schema.properties.box.enum, '도구 스키마 변환');
+    ok(/\[실행/.test(t[2].description), '쓰기 도구는 [실행] 표시');
+    ok(!/3번 형식/.test(reqs[0].system) && /판단 지침/.test(reqs[0].system), '판단 지침 빌려 씀');
+    ok(Array.isArray(reqs[1].messages[1].content) && reqs[1].messages[1].content[0].type === 'tool_use', '응답 내용 통째로 되돌림(thinking·tool_use 블록 그대로)');
+    ok(reqs[0].betas && reqs[0].fallbacks === 'default', 'Sonnet 은 fallbacks');
+    // ② 로그인 실패 — 게이트 한 번, 도구 안 돌림
+    ran.length = 0; reqs.length = 0;
+    w._qaClaudeAgentClient = fakeClient((q, hasRes, last) => hasRes
+        ? { stop_reason: 'end_turn', content: [{ type: 'text', text: (last.content[0].is_error ? '그룹웨어는 못 봤습니다' : '?') }], usage: {} }
+        : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'a', name: 'gw_mail', input: {} }, { type: 'tool_use', id: 'b', name: 'gw_mail', input: { box: 'sent' } }], usage: {} });
+    r = await w._qaToolLoop('메일 확인', {});
+    ok(/못 봤/.test(r.reply) && ran.length === 0, '로그인 실패면 그 시스템 안 돌림');
+    ok(reqs[1].messages[2].content.length === 2, '결과 둘을 한 메시지로');
+    // ③ 쓰기 → 초안만
+    w._qaClaudeAgentClient = fakeClient(() => ({ stop_reason: 'tool_use', content: [{ type: 'text', text: '보낼게요' }, { type: 'tool_use', id: 'w', name: 'gw_mail_send', input: { to: 'a@b' } }], usage: {} }));
+    r = await w._qaToolLoop('메일 보내줘', {});
+    ok(r.draft && r.draft.id === 'gw_mail_send' && /초안/.test(r.reply), '실행 도구는 초안만');
+    // ④ 상한 — 끝없이 도구를 부르면 마지막 턴은 tool_choice none
+    reqs.length = 0;
+    w._qaClaudeAgentClient = fakeClient((q, h, l, req) => req.tool_choice.type === 'none'
+        ? { stop_reason: 'end_turn', content: [{ type: 'text', text: '여기까지' }], usage: {} }
+        : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'x' + reqs.length, name: 'qa_task_search', input: { q: 'a' } }], usage: {} });
+    r = await w._qaToolLoop('계속', {});
+    ok(/여기까지/.test(r.reply) && reqs.length === w.QA_CLAUDE_AGENT.maxTurns, '턴 상한에서 답으로 마무리 (' + reqs.length + ')');
+    // ⑤ 실패 → 예전 길
+    w._qaClaudeAgentClient = fakeClient(() => { throw new Error('CORS'); });
+    r = await w._qaToolLoop('아무거나', {});
+    ok(r.reply === '예전 길' && issues.indexOf('qa-claude-agent-fail') >= 0, '실패하면 예전 길 + 이슈 기록');
+    // ⑥ 무료 제공사면 손 안 댐
+    origCalled = 0; reqs.length = 0; store.ai_provider = 'gemini';
+    r = await w._qaToolLoop('아무거나', {});
+    ok(origCalled === 1 && reqs.length === 0, 'Claude 를 안 고르면 예전 길(유료 호출 0)');
+    store.ai_provider = 'claude'; store.gantt_qa_agent_off = '1'; origCalled = 0;
+    await w._qaToolLoop('x', {}); ok(origCalled === 1, '끄기 스위치');
+    console.log(fail ? '실패 ' + fail : '통과');
+    process.exit(fail ? 1 : 0);
+})();
