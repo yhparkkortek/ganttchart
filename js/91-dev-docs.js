@@ -587,7 +587,8 @@
     var _nz = function (v) { var n = parseFloat(_str(v).replace(/[,\s$₩원%]/g, '')); return isFinite(n) ? n : 0; };
     var _fUsd = function (n) { return (!isFinite(n) || !n) ? '' : (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
     var _fKrw = function (n) { return (!isFinite(n) || !n) ? '' : Math.round(n).toLocaleString('en-US'); };
-    var _rate = function (ctx) { return _nz(_dv(ctx, '환율 (원/$)')); };
+    //  💱 환율은 헤더 환율 하나(2026-12-22 사용자 요청으로 문서 안 환율 줄 삭제) — 예전에 이 문서에 따로 적어 둔 값은 이제 안 쓴다(화면에 없어 못 고치니까)
+    var _rate = function () { return window._fxRate ? window._fxRate() : 0; };
 
     // 3. 추정재료비목표 — 화면 줄 차례(원본 시트 8~40행)
     var COST_LAYOUT = [
@@ -621,8 +622,7 @@
     var _costRender = function (api) {
         var e = api.esc, h = '<table class="doc-t doc-xl" style="table-layout:fixed; width:100%;">'
             + COST_COLGROUP;
-        h += '<tr><td colspan="3" class="doc-lab" style="text-align:right;">' + e(_t('환율 (원/$)', 'Rate (KRW/$)')) + '</td>'
-           + api.inp('환율 (원/$)', { align: 'right' }) + '<td colspan="3" style="border:none;"></td></tr>';
+        // 💱 [2026-12-22 사용자 요청] 환율 줄은 뺐다 — 앱 전체가 헤더 환율 하나(js/141), 원본저장 엑셀엔 그 값이 들어간다
         h += '<tr><th>' + e(_t('구분', 'Group')) + '</th><th>No</th><th>' + e(_t('항목', 'Item')) + '</th><th>'
            + e(_t('영업 판가 재료비 (₩)', 'Material cost (₩)')) + '</th>'
            + api.inp('목표 열 이름', { cls: 'doc-lab', align: 'center', hint: _t('목표 ($)', 'Target ($)') })
@@ -647,8 +647,7 @@
         return h;
     };
     var _costAoa = function (x) {
-        var out = [{ cells: [_t('환율 (원/$)', 'Rate'), '', '', x.v('환율 (원/$)')] },
-                   { cells: [_t('구분', 'Group'), 'No', _t('항목', 'Item'), _t('영업 판가 재료비 (₩)', 'Material cost (₩)'), x.v('목표 열 이름') || _t('목표', 'Target'), x.v('비교 열 이름') || _t('비교', 'Compare'), _t('비고', 'Note')], kind: 'thead' }];
+        var out = [{ cells: [_t('구분', 'Group'), 'No', _t('항목', 'Item'), _t('영업 판가 재료비 (₩)', 'Material cost (₩)'), x.v('목표 열 이름') || _t('목표', 'Target'), x.v('비교 열 이름') || _t('비교', 'Compare'), _t('비고', 'Note')], kind: 'thead' }];
         COST_LAYOUT.forEach(function (L) {
             if (L.gap) return;
             var it = function (g, no, lab, r) { out.push({ cells: [g, no, lab, x.c('dp:cc:F:' + r), x.v('cost|' + r + '|G'), x.v('cost|' + r + '|H'), x.v('cost|' + r + '|I')] }); };
@@ -761,8 +760,6 @@
         var h = '<div class="doc-xl-wrap" style="overflow-x:auto;"><table class="doc-t doc-xl" style="table-layout:fixed; width:100%; min-width:980px;">'
             + '<colgroup><col style="width:30px"><col style="width:30px"><col style="width:20px"><col style="width:70px"><col style="width:110px">'
             + '<col style="width:170px"><col style="width:90px"><col style="width:110px"><col style="width:150px"><col><col style="width:50px"></colgroup>';
-        h += '<tr><td colspan="8" style="border:none;"></td><td class="doc-lab" style="text-align:right;">' + e(_t('환율 (원/$)', 'Rate (KRW/$)')) + '</td>'
-           + api.calc('dp:rate', { align: 'left' }) + '<td style="border:none;"></td></tr>';
         h += '<tr><th colspan="5">' + e(_t('구분', 'Group')) + '</th><th>' + e(_t('구성부품', 'Components')) + '</th><th>' + e(_t('추정 M.C ($)', 'Est. M.C ($)'))
            + '</th><th>' + e(_t('금액 (원단위)', 'Amount (KRW)')) + '</th><th>' + e(_t('산출기준', 'Basis')) + '</th><th>' + e(_t('비 고', 'Note'))
            + '</th><th>' + e(_t('수량', 'Qty')) + '</th></tr>';
@@ -788,8 +785,7 @@
             + '</table></div><table class="doc-t" style="display:none;">';
     };
     var _invAoa = function (x) {
-        var out = [{ cells: ['', '', '', '', _t('환율 (원/$)', 'Rate'), x.c('dp:rate')] },
-                   { cells: [_t('구분', 'Group'), _t('구성부품', 'Components'), _t('추정 M.C ($)', 'Est. M.C ($)'), _t('금액 (원단위)', 'Amount (KRW)'), _t('산출기준', 'Basis'), _t('비 고', 'Note'), _t('수량', 'Qty')], kind: 'thead' }];
+        var out = [{ cells: [_t('구분', 'Group'), _t('구성부품', 'Components'), _t('추정 M.C ($)', 'Est. M.C ($)'), _t('금액 (원단위)', 'Amount (KRW)'), _t('산출기준', 'Basis'), _t('비 고', 'Note'), _t('수량', 'Qty')], kind: 'thead' }];
         INV_LAYOUT.forEach(function (L) {
             out.push({ cells: [_invLabelOf(L) || (L.r === 21 ? '제품' : ''), L.g || '',
                 L.h === 'in' ? x.v('inv|H' + L.r) : (L.h ? x.c('dp:iv:H:' + L.r) : ''),
@@ -828,7 +824,7 @@
         foot: function (rowIds) { var ids = (rowIds || []).join(','); return { label: _t('합   계', 'Total'), froms: [''].concat(_pplMonths(_pplCtx()).map(function (m) { return 'dp:ppls:' + _pplYm(m) + ':' + ids; })) }; }
     };
     var DP_CALC = { cc: _costCalc, iv: _ivCalc, pplm: _pplCalc, ppls: _pplCalc,
-        rate: function (ctx) { var r = _rate(ctx); return { v: r ? r.toLocaleString('en-US') : '', src: _t('3. 추정재료비목표 ▸ 환율 (비우면 헤더 환율)', '3. cost sheet ▸ rate (blank = header rate)') }; },
+        rate: function (ctx) { var r = _rate(ctx); return { v: r ? r.toLocaleString('en-US') : '', src: _t('헤더 환율', 'header rate') }; },
         labor: function (ctx) { return { v: _fKrw(_ivI(ctx, 11)), src: _t('개발인건비 + 개발인건비/14 × 2 (원본 H4)', 'labor + labor/14 × 2') }; } };
 
     var DP_FORM = {
@@ -1081,7 +1077,7 @@
         (V.t.dp_rev || []).slice(0, 20).forEach(function (row, i) {
             ['B', 'C', 'D', 'E'].forEach(function (col, ci) { put(S2, col + (9 + i), row.cells[ci]); });
         });
-        put(S3, 'F6', f['환율 (원/$)']); put(S4, 'K8', f['환율 (원/$)']);
+        var _fxNow = _rate(); put(S3, 'F6', _fxNow ? String(_fxNow) : ''); put(S4, 'K8', _fxNow ? String(_fxNow) : '');   // 원본 엑셀 수식이 이 칸을 쓴다
         put(S3, 'G7', f['목표 열 이름']); put(S3, 'H7', f['비교 열 이름']);
         // 추정재료비 — 서식 줄은 엑셀 줄이 정해져 있다(사람이 더한 줄은 양식에 자리가 없어 안 나간다)
         window.DEV_COST_ROWS.forEach(function (r) {
@@ -1579,7 +1575,7 @@
 
     // 💱 [2026-12-22 사용자 요청] 금액 칸에 다른 통화로 적으면 이 문서 환율로 바꾼다 — M.C Table 과 같은 규칙.
     //   달러 칸(3번 목표·비교, 4번 추정 M.C)에 `12000원`·`₩12,000` → 달러, 원 칸(4번 금액, 개발인건비)에 `$100`·`100 USD` → 원.
-    //   환율 = 이 문서 `환율 (원/$)` 칸(비우면 헤더 환율). 원래 금액·환율은 그 칸의 말풍선(`fx|<칸>` 에 저장, 비고는 안 씀).
+    //   환율 = 헤더 환율(`_rate`). 원래 금액·환율은 그 칸의 말풍선(`fx|<칸>` 에 저장, 비고는 안 씀).
     //   ⚠️ 문서 칸은 `input` 마다 저장(js/67 body.oninput) — 칸을 벗어날 때(change) 값을 바꾸고 input 을 다시 보낸다.
     //   ⚠️ 그대로 두면 `_nz` 가 기호를 떼어 `12000원` 을 12,000 달러로 셌다.
     window.DP_MONEY_CELLS = window.DP_MONEY_CELLS || {
@@ -1588,9 +1584,7 @@
     };
     var USD_MARK2 = /\$|\busd\b|달러/i;
     var _dpRateNow = function () {
-        var fd = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {};
-        var own = _nz(fd['환율 (원/$)']);
-        return own > 0 ? own : (window._fxRate ? window._fxRate() : 0);
+        return _rate();
     };
     var _dpPaintTips = function () {
         var fd = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {};

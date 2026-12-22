@@ -221,9 +221,12 @@
             var calcOf = function (fr) { var td = body.querySelector('[data-doc-calc-from="' + fr + '"] .doc-calc-v'); return td ? td.textContent : '(없음)'; };
             eq('회로 합계(a) 목표 = 8~15 줄 합(24+0+4+0+4+0+0+2)', calcOf('dp:cc:G:16'), '34');
             // 💱 [2026-12-22] 환율 칸을 비우면 헤더 환율(js/141 `_fxRate`)로 계산한다 — 모든 문서가 같은 환율
-            eq('환율 칸이 비면 ₩ = 목표 × 헤더 환율', calcOf('dp:cc:F:8'), window._fxRate ? Math.round(24 * window._fxRate()).toLocaleString('en-US') : '');
-            var rateIn = q('환율 (원/$)'); rateIn.value = '1450'; rateIn.dispatchEvent(new Event('input', { bubbles: true }));
-            eq('환율을 적으면 ₩ = 목표 × 환율(24 × 1450)', calcOf('dp:cc:F:8'), '34,800');
+            //    (2026-12-22 사용자 요청) 문서 안 환율 줄은 없다 — 헤더 환율 하나
+            ok('문서에 환율 줄이 없다', !q('환율 (원/$)') && !body.querySelector('[data-doc-calc-from="dp:rate"]'));
+            eq('₩ = 목표 × 헤더 환율', calcOf('dp:cc:F:8'), window._fxRate ? Math.round(24 * window._fxRate()).toLocaleString('en-US') : '');
+            var _fxWas = localStorage.getItem('gantt_fx_manual_v1');
+            window._fxSetManual(1450); await sleep(60); body = document.getElementById('doc-page-body');
+            eq('헤더 환율을 바꾸면 ₩ = 목표 × 환율(24 × 1450)', calcOf('dp:cc:F:8'), '34,800');
             ok('재료 비율 = 총 합계 ÷ 영업판가', /%$/.test(calcOf('dp:cc:G:32')), calcOf('dp:cc:G:32'));
             eq('4번 원재료-회로자재 M.C = 3번 회로 합계', calcOf('dp:iv:H:12'), '34');
             var l12 = q('inv|L12'); l12.value = '20'; l12.dispatchEvent(new Event('input', { bubbles: true }));
@@ -247,7 +250,8 @@
             eq('합계도 같이(2월 15%)', sumOf('2026-02'), '15%');
             var m3b = q('pplm|f1|2026-03'); m3b.value = '15%'; m3b.dispatchEvent(new Event('input', { bubbles: true }));
             ok('참여율과 같은 값을 적으면 저장에서 빠진다', !Object.prototype.hasOwnProperty.call(window._docDataOf('dev-proposal').fields, 'pplm|f1|2026-03'));
-            ['환율 (원/$)', 'inv|L12', '개발인건비 (원)', 'ppl|1|pct'].forEach(function (k) { window._docResetField('dev-proposal', k); });
+            ['inv|L12', '개발인건비 (원)', 'ppl|1|pct'].forEach(function (k) { window._docResetField('dev-proposal', k); });
+            if (_fxWas) localStorage.setItem('gantt_fx_manual_v1', _fxWas); else window._fxSetManual(0);
             await sleep(40); body = document.getElementById('doc-page-body');
 
             // ── C. 원본저장(.xlsx) — 보낸 칸 ──
