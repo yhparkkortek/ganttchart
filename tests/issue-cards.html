@@ -92,6 +92,8 @@ f.onload = async function () {
 
     // ④ 같은 상태를 또 골라도 "N일째" 가 0 으로 돌아가지 않는다 · 상태가 바뀌면 statusAt 갱신
     W._wbSelect('bB'); await sleep(200);
+    var stSel = D.querySelector('select[onchange*="_wbField(\'status\'"]');
+    chk(!!stSel && /결정·요청 = 팀장/.test(stSel.title) && /간트 업무 상태와 따로/.test(stSel.title), '카드 상태 상자 말풍선 — 넷의 뜻·N일째·간트와 따로');
     var before = doc().bundles.filter(function (b) { return b.id === 'bB'; })[0].statusAt;
     W._wbField('status', '막힘'); await W._wbFlush();
     chk(doc().bundles.filter(function (b) { return b.id === 'bB'; })[0].statusAt === before, '같은 상태를 다시 골라도 statusAt 그대로(5일째 유지)');
