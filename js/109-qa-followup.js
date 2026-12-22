@@ -6252,7 +6252,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             }
             if (!iss9 && q.length < 45 && !/#G|메일|써\s*줘|초안|알람|결재/.test(q)) {
                 if ((/노트/.test(q) && ((/(내가|나|내)/.test(q) && /(안\s*쓴|안\s*적은|빠진|빼먹)/.test(q) && /날|며칠/.test(q)) || (/막힌|막혀/.test(q) && /(아직|안\s*풀|남은)/.test(q)) || (projIn(q) && /(누가|누구|사람)/.test(q) && /쓴|적은/.test(q)))) || (/(내가|나|내)\s/.test(q) && /프로젝트/.test(q) && /(시간|비중)/.test(q) && /(많이|제일|비중)/.test(q)) || (/(하기로|한다고|할\s*거라고)/.test(q) && /(안\s*한|못\s*한|남은)/.test(q) && !projIn(q) && !namesIn(q).length)) return '_qaNotePick';
-                if ((/문서/.test(q) && /(덜|안)\s*(채|차|쓴|적)/.test(q) && projIn(q)) || (/도면/.test(q) && /(리비전|\brev)/i.test(q) && projIn(q) && !/언제|바뀐|차이|이력/.test(q)) || (docWord(q) && /리비전|\brev/i.test(q) && /몇|최신|어디까지|마지막/.test(q))) return '_qaDocRev';
+                if ((/문서/.test(q) && /(덜|안)\s*(채|차|쓴|적)/.test(q) && projIn(q)) || (/도면/.test(q) && /(리비전|\brev)/i.test(q) && projIn(q) && !/언제|바뀐|차이|이력/.test(q)) || (docWord(q) && /리비전|\brev/i.test(q) && (/몇|최신|어디까지|마지막/.test(q) || /(리비전|\brev)\S*\s*[?？]?\s*$/i.test(q)))) return '_qaDocRev';
             }
             if (iss9 && q.length < 45 && !namesIn(q).length && !/[A-Z]{3,6}-\d|#G|댓글|메일|카드|초안|써\s*줘|등록|바꿔|번역/i.test(q) && ((/(빨리|빠르게)\s*(닫|끝|해결|처리)/.test(q) && /누가|누구|사람/.test(q)) || (/월별|달별|달마다|매달/.test(q) && /닫|생|몇|추이/.test(q)) || (/재발|다시\s*열|재오픈/.test(q) && !/방지|대책/.test(q)) || (/(해결책|해결\s*방법|대책).{0,8}(없|안)|고치지\s*않/.test(q) && /닫|끝/.test(q)) || (/크리티컬/.test(q) && /평균|며칠째/.test(q)) || (window.QA_ISSUE_COMP.filter(function (x) { return x[1].test(q); }).length >= 2 && /많|비교|몇/.test(q)) || (/몇\s*(개|건)/.test(q) && window.QA_ISSUE_COMP.some(function (x) { return x[1].test(q); }) && /관련|이슈\s*몇/.test(q) && !/이번|지난|오늘|어제|남은|열린/.test(q)))) return '_qaIssueStat';
             if (/^앞 메일 표에서/.test(q)) return '_qaMailTail';
@@ -6956,7 +6956,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._last9) return;
     var w = function (q) {
         var q0 = String(q || '').trim();
-            if (/개발\s*발의서|설계\s*입력\s*기준서|모델\s*명세서|라벨\s*사양서|sample\s*report|샘플\s*리포트|product\s*spec/i.test(q0) && /작성\s*(됐|했|되|돼|현황|여부|상태)|썼|다\s*채웠|얼마나\s*(썼|채웠)|리비전|revision|\brev\b|몇\s*번째\s*판/i.test(q0) && !/써\s*줘|만들어|초안|결재|기안|올려/.test(q0)) return { direct: '_qaDocStatusAns' };   // [2026-12-23 실측 948] '라벨 사양서 리비전' AI
+            if (/개발\s*발의서|설계\s*입력\s*기준서|모델\s*명세서|라벨\s*사양서|sample\s*report|샘플\s*리포트|product\s*spec/i.test(q0) && /작성\s*(됐|했|되|돼|현황|여부|상태)|썼|다\s*채웠|얼마나\s*(썼|채웠)/i.test(q0) && !/써\s*줘|만들어|초안|결재|기안|올려/.test(q0)) return { direct: '_qaDocStatusAns' };
         if (/사양서|데이터\s*시트|datasheet/i.test(q0) && /nas|있어|있나|파일|어디|올라/i.test(q0) && !/고객\s*사양|customer\s*spec|product\s*spec|모델\s*명세|라벨|써\s*줘|작성|만들/i.test(q0)) return { direct: '_qaPartSpecAns' };
         // 📋 [2026-12-22 실측] "이번 주 주간 정리에 들어갈 내 실적 뭐야" 가 AI 로 갔다 — 이번 주 내가 한 일(_qaMyDid)로
         if (/(주간\s*(정리|보고)|이번\s*주).{0,15}(내|제)\s*(실적|한\s*일)|(내|제)\s*(이번\s*주|주간)\s*(실적|한\s*일)/.test(q0) && !/써\s*줘|만들|초안|ppt/i.test(q0) && typeof window._qaMyDid === 'function') return { direct: '_qaMyDid', q: '이번 주 내가 한 일' };
