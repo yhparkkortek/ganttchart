@@ -109,6 +109,9 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
         : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'c1', name: 'qa_task_search', input: { q: 'x' } }], usage: { input_tokens: 40, output_tokens: 4 } });
     const md = await w._qaAgentCompare('OQC 비교');
     ok(/\| 결과 \| ✅ 답함 \| ✅ 답함 \|/.test(md) && /### Claude 답/.test(md) && /### Gemini 답/.test(md) && /판단 횟수 \| 2번 \| 2번/.test(md), '비교 표 + 두 답');
+    gbodies.length = 0; const md3 = await w._qaAgentCompare('OQC 비교', { gemini: 'gemini-3.1-pro-preview' });
+    ok(/gemini-3\.1-pro-preview:generateContent/.test(gbodies[0].url) && /\| 모델 \| claude-sonnet-5-5 \| gemini-3\.1-pro-preview \|/.test(md3), '비교에서만 모델 바꾸기');
+    const re = w.QA_AGENT_COMPARE.re; ok(re.exec('에이전트 비교 pro sonnet: 질문')[1].trim() === 'pro sonnet' && 'x 에이전트 비교: 질문'.replace(re,'') !== '질문' && '에이전트 비교: 질문'.replace(re,'') === '질문', '비교 명령 읽기');
     delete store.gemini_api_key; const md2 = await w._qaAgentCompare('x');
     ok(/키 없음/.test(md2), '키 없으면 그 칸에 이유');
     console.log(fail ? '실패 ' + fail : '통과');

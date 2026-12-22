@@ -183,7 +183,7 @@
     window._qaAgentLoop = async function (question, opts) {
         opts = opts || {};
         var C = window.QA_CLAUDE_AGENT, onStep = opts.onStep || function () {};
-        var A = ADAPTERS[opts.provider || 'claude'], model = A.model();
+        var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
@@ -249,13 +249,17 @@
     window._qaClaudeAgentLoop = function (question, opts) { return window._qaAgentLoop(question, Object.assign({}, opts, { provider: 'claude' })); };
 
     // ⚖️ "에이전트 비교: 질문" — 같은 질문을 Claude·Gemini 에이전트에 동시에, 결과를 나란히(사람이 부를 때만 — 두 쪽 다 호출이 나간다)
-    window.QA_AGENT_COMPARE = window.QA_AGENT_COMPARE || { re: /^\s*에이전트\s*비교\s*[:：]?\s*/ };
-    window._qaAgentCompare = async function (question) {
+    // "에이전트 비교 pro sonnet: 질문" 처럼 모델 별명을 붙이면 그 비교에서만 그 모델(설정은 안 바꾼다)
+    window.QA_AGENT_COMPARE = window.QA_AGENT_COMPARE || { re: /^\s*에이전트\s*비교((?:\s+[A-Za-z][\w.-]*)*)\s*[:：]\s*|^\s*에이전트\s*비교\s+/,
+        alias: { pro: ['gemini', 'gemini-3.1-pro-preview'], flash: ['gemini', 'gemini-3.5-flash'], lite: ['gemini', 'gemini-3.5-flash-lite'],
+                 haiku: ['claude', 'claude-haiku-5-5'], sonnet: ['claude', 'claude-sonnet-5-5'], opus: ['claude', 'claude-opus-5-5'] } };
+    window._qaAgentCompare = async function (question, models) {
+        models = models || {};
         var ids = ['claude', 'gemini'];
         var out = await Promise.all(ids.map(function (id) {
             var A = ADAPTERS[id];
             if (!A.hasKey()) return Promise.resolve({ id: id, err: '키 없음(AI 설정에 ' + A.label + ' 키를 넣어야 함)' });
-            return window._qaAgentLoop(question, { provider: id, compare: true }).then(function (r) { return { id: id, r: r }; }, function (e) { return { id: id, err: String(e && e.message || e).slice(0, 200), stat: window._qaAgentLast }; });
+            return window._qaAgentLoop(question, { provider: id, compare: true, model: models[id] }).then(function (r) { return { id: id, r: r }; }, function (e) { return { id: id, err: String(e && e.message || e).slice(0, 200), stat: window._qaAgentLast }; });
         }));
         var cell = function (o, f) { var s = o.r && o.r.stat; return s ? f(s) : '—'; };
         var rows = [['모델', function (s) { return s.model; }], ['판단 횟수', function (s) { return s.turns + '번'; }], ['조회 횟수', function (s) { return s.calls + '번'; }],
@@ -275,11 +279,13 @@
             var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '';
             var re = window.QA_AGENT_COMPARE.re;
             if (!q || !re.test(q) || !q.replace(re, '').trim()) return o.apply(this, arguments);
+            var mm = {}, al = window.QA_AGENT_COMPARE.alias || {};
+            String((re.exec(q) || [])[1] || '').trim().split(/\s+/).forEach(function (k) { var a = al[k.toLowerCase()]; if (a) mm[a[0]] = a[1]; });
             var qq = q.replace(re, '').trim(), H = window._ganttQaHistory = window._ganttQaHistory || [];
             inp.value = ''; H.push({ role: 'user', text: q });
             var wait = { role: 'ai', text: '⚖️ Claude·Gemini 에이전트가 같은 질문을 동시에 처리하는 중... (1~2분)', route: { cls: 'project', local: true } };
             H.push(wait); if (window._renderGanttQaMessages) try { window._renderGanttQaMessages(); } catch (e) { }
-            var md; try { md = await window._qaAgentCompare(qq); } catch (e) { md = '⚖️ 비교 실패: ' + String(e && e.message || e); }
+            var md; try { md = await window._qaAgentCompare(qq, mm); } catch (e) { md = '⚖️ 비교 실패: ' + String(e && e.message || e); }
             wait.text = md; if (window._renderGanttQaMessages) try { window._renderGanttQaMessages(); } catch (e) { }
         };
         Object.keys(o).forEach(function (k) { w[k] = o[k]; });
