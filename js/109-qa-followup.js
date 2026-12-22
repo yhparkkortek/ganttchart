@@ -1854,7 +1854,7 @@
                 if (vc && /(어느|어디|무슨|어떤)\s*(업체|회사|거래처|협력사)|납품\s*(하는|업체|처)|어디서\s*(사|구매|들여)/.test(vq) && !/공급업체|메일|재고|단가|가격/.test(vq)) res = { q: vc[1] + ' 공급업체 조회해줘' };
                 // 꼬리말("그 이슈 지금 상태")을 번호로 바꾼 질문도 AI 없이 답하는 길이 있으면 그리로 — 전엔 바꾼 뒤 바로 AI 로 갔다(2026-12-15 실측)
                 var dq = q;
-                if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct) { dq = res.q; res = { direct: r2.direct, q: res.q }; } else if (res.direct) dq = res.q; }   // [2026-12-22] 다시 물어도 길이 없는 바꾼 글(부품 말만 남긴 것 등)은 원래 답 함수에 그 글로
+                if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct && !(res.direct && r2.direct === '_qaNoProj')) { dq = res.q; res = { direct: r2.direct, q: res.q }; } else if (res.direct) dq = res.q; }   /* [2026-12-23 실측 936] 다시 고친 물음(… 관련 메일 보여줘)이 _qaNoProj('AUTOCALIBRATION 이라는 프로젝트 없음')로 덮였다 */   // [2026-12-22] 다시 물어도 길이 없는 바꾼 글(부품 말만 남긴 것 등)은 원래 답 함수에 그 글로
                 if (res && res.local) { push(q, res.local); return; }
                 if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { window._qaScanMiss = null; window._qaScanNote = ''; dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, missNote(dx)); return; } /* 🛟 [2026-12-23 실측 934] 'AMUSNET FLAT 전도 원인' — 고른 답 함수가 빈손이면 AI 로 갔다. 프로젝트를 말한 주제 질문이면 그 말이 든 JIRA·메일을 먼저 모은다 */ if (res.direct !== '_qaProjAsk' && res.direct !== '_qaTopicIssue' && /(^|[^A-Za-z])[A-Z]{3,}/.test(q) && !/써\s*줘|초안|#G|sap|재고|단가|가격|결재|그룹웨어|메일함|회의실|인사|연장|근무|예약|알람|\d{6}/i.test(q) && window._qaProjAsk) { var q9s = q.replace(/원인|이유|왜|대책|결론|어떻게\s*됐\S*|뭐야|뭐였어|알려\s*줘?|정리\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim(), dz = null; try { dz = (window._qaTopicIssue ? await window._qaTopicIssue(q9s) : null) || await window._qaProjAsk(q9s + ' 관련 메일 보여줘'); } catch (e) { dz = null; } if (typeof dz === 'string' && dz.length > 40) { push(q, '🔎 바로 맞는 답을 못 찾아, 그 말이 든 JIRA·메일을 모았습니다.\n\n' + missNote(dz)); return; } } res = res.q ? { q: res.q } : null; }
                 if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk, res.detail.mode); } catch (e) { dt = null; } if (dt) { push(q, dt); window._qaFuLastDetail = { pj: res.detail.pj, tk: res.detail.tk, at: (window._ganttQaHistory || []).length }; return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
@@ -2765,11 +2765,11 @@
     window._qaRoomResv = async function (q) {
         var w = week(/주|오늘|내일|어제|달/.test(q) ? q : '오늘'), f = function (t) { return ymd(t); }, r = await window._qaRunTool('gw_asset_reservations', { from: f(w[0]), to: f(Math.min(w[1], w[0] + 13 * DAY)) });
         if (!r || !r.ok) return toolErr(r);
-        var me = nameSet(person('내')), L = (r.rows || []).filter(function (x) { return /회의실|회의|room/i.test((x.asset || '') + ' ' + (x.item || '')) && !x.allday; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); });
+        var me = nameSet(person('내')), L = (r.rows || []).filter(function (x) { return /회의실|회의|room/i.test((x.asset || '') + ' ' + (x.item || '')) && !x.allday && !(String(x.start).slice(11, 16) <= '06:00' && String(x.end).slice(11, 16) >= '23:59'); }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); });
         var M = L.filter(function (x) { return me[x.user]; }), hm = function (v) { return String(v || '').slice(11, 16); }, dd = function (v) { var t = new Date(v); return (t.getMonth() + 1) + '/' + t.getDate() + '(' + '일월화수목금토'[t.getDay()] + ')'; };
         var ln = function (x) { return '| ' + [dd(x.start), hm(x.start) + '~' + hm(x.end), cut(x.item || x.asset, 30), x.user + (x.position ? ' ' + x.position : '')].map(cell).join(' | ') + ' |'; }, H = '\n\n| 날 | 시간 | 회의실 | 잡은 사람 |\n|---|---|---|---|\n';
         var C = {}; L.forEach(function (x) { var k = dd(x.start); C[k] = (C[k] || 0) + 1; });
-        return '🏢 **' + w[2] + ' 회의실 예약 ' + L.length + '건**' + (Object.keys(C).length ? ' — ' + Object.keys(C).map(function (k) { return k + ' ' + C[k]; }).join(' · ') : '') + '\n\n**내가 잡은 것 ' + M.length + '건**' + (M.length ? H + M.map(ln).join('\n') : '') + (L.length ? '\n\n**전체**' + H + L.slice(0, 30).map(ln).join('\n') + (L.length > 30 ? '\n\n외 ' + (L.length - 30) + '건' : '') : '') + '\n\n종일 예약은 뺐습니다. 회의 제목은 예약에 없어 회의실·잡은 사람만 보입니다.\n\n_(그룹웨어 예약 현황 — 읽기만, AI 호출 0회)_';
+        return '🏢 **' + w[2] + ' 회의실 예약 ' + L.length + '건**' + (Object.keys(C).length ? ' — ' + Object.keys(C).map(function (k) { return k + ' ' + C[k]; }).join(' · ') : '') + '\n\n**내가 잡은 것 ' + M.length + '건**' + (M.length ? H + M.map(ln).join('\n') : '') + (function () { var td9 = ymd(t00()), L2 = /지난|어제/.test(q) ? L : L.filter(function (x) { return String(x.start).slice(0, 10) >= td9; }); /* [2026-12-23 실측 936] 이번 주 현황에 이미 지난 날 예약이 30줄을 다 먹었다 → 오늘부터 */ return L2.length ? '\n\n**' + (L2.length < L.length ? '오늘부터' : '전체') + '**' + H + L2.slice(0, 30).map(ln).join('\n') + (L2.length > 30 ? '\n\n외 ' + (L2.length - 30) + '건' : '') : ''; })() + '\n\n종일 예약은 뺐습니다. 회의 제목은 예약에 없어 회의실·잡은 사람만 보입니다.\n\n_(그룹웨어 예약 현황 — 읽기만, AI 호출 0회)_';
     };
     window._qaRoomsNow = async function (q) { var r = await window._qaRunTool('gw_free_rooms', { q: q }); return r && r.ok && r.data && r.data.summary ? r.data.summary : toolErr(r); };
     // 📔 한 사람의 가장 최근 일일 노트
@@ -5623,8 +5623,9 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 🏭 VINA 생산 계획 이야기
     window._qaVinaPlan = async function (q) {
         var ns9 = null; if (projIn(q)) { var d9 = await views(); ns9 = d9 ? await projNames(q, d9.V) : null; if (ns9 && !ns9.length) ns9 = null; }   // 📁 [2026-12-21] 프로젝트를 말하면 그 프로젝트 메일만
-        var L = await mailsOf('vp', ns9, 21, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d; return /vina|비나|법인/i.test(h + o.sj) && /생산\s*(일정|계획|예정|진행)|양산|NPI|조립\s*(일정|예정)/i.test(h); });
-        return '🏭 **' + (ns9 ? ns9.slice(0, 2).join(', ') + ' ' : '') + 'VINA 생산 일정 이야기** — 최근 3주 메일 ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, r.c); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '') + '\n\n생산 계획표는 앱에 없습니다. 주별로 무엇을 만드는지는 메일에 적힌 날짜로 확인해 주세요.' + T0;
+        var fv9 = function (o) { var h = o.n + ' ' + o.c + ' ' + o.d; return /vina|비나|법인/i.test(h + o.sj) && /생산\s*(일정|계획|예정|진행)|양산|NPI|조립\s*(일정|예정)|초도\s*생산|E3\s*생산/i.test(h); }, dd9 = 21, L = await mailsOf('vp', ns9, 21, fv9);
+        if (!L.length && ns9) { dd9 = 90; L = await mailsOf('vp90', ns9, 90, fv9); }   /* [2026-12-23 실측 936] KGI 75 — 3주 안엔 없고 11/25 VINA NPI 생산일정 메일이 있었다 → 프로젝트를 말했으면 90일까지 */
+        return '🏭 **' + (ns9 ? ns9.slice(0, 2).join(', ') + ' ' : '') + 'VINA 생산 일정 이야기** — ' + (dd9 === 21 ? '최근 3주' : '최근 90일') + ' 메일 ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, r.c); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '') + '\n\n생산 계획표는 앱에 없습니다. 주별로 무엇을 만드는지는 메일에 적힌 날짜로 확인해 주세요.' + T0;
     };
     // 💹 M.C 에서 앞 리비전보다 비싸진 부품
     window._qaMcUp = async function (q) {
@@ -6179,7 +6180,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/ECO\d{4}[A-Z]{2}\d{2}/i.test(q) && /(내용|뭐|무슨|어떤|알려|설명|요약)/.test(q) && !/어디까지|결재|#G|써\s*줘|초안/.test(q)) return '_qaEcoNo';
             if (/JIRA|지라/i.test(q) && /(해결|조치|처리|고쳤|고쳐)/.test(q) && /어떻게|뭐로|방법/.test(q) && !/[A-Z]{3,}-\d|#G|몇|평균|써\s*줘|초안/.test(q)) return '_qaJiraHow';
             if (/JIRA|지라/i.test(q) && /(우리|우리\s*팀)\S*\s*.{0,6}(답|대응|회신|댓글)/.test(q) && /(해야|할|안\s*한|차례|남은)/.test(q) && !/[A-Z]{3,}-\d|#G|써\s*줘|초안|몇/.test(q)) return '_qaJiraWait';
-            if (/결재|기안/.test(q) && /반려/.test(q) && /(올린|올렸|내가|기안한|된\s*거|있어)/.test(q) && !namesIn(q).length && !/#G|왜|사유|써\s*줘|누가/.test(q)) return '_qaApprReject';
+            if (/결재|기안|문서/.test(q) && /반려/.test(q) && /(올린|올렸|내가|내\s|나의|기안한|된\s*거|있어|반려된)/.test(q) && !namesIn(q).length && !/#G|왜|사유|써\s*줘|누가/.test(q)) return '_qaApprReject';
             if (/(회의|미팅|조회)/.test(q) && /세\s*줄|3\s*줄|짧게/.test(q) && /(말할|보고할|얘기할|이야기할|발표할)/.test(q) && !projIn(q) && !/#G|써\s*줘/.test(q)) return '_qaThreeLines';
             if (projIn(q) && /(답\s*(했|줬|보냈|나갔)|회신\s*(했|줬|나갔))/.test(q) && !window.QA_REPLY_SYN.some(function (x) { return x[0].test(q); }) && !/안\s*(한|했)|못\s*(한|했)|고객이\s*답|#G|써\s*줘|초안/.test(q)) return '_qaAnsFor';
             if (namesIn(q).length === 1 && !projIn(q) && ((/(휴가|연차|자리|비우|없을\s*때|출장)/.test(q) && /(대신|넘겨|인수)/.test(q) && !/누가|누구/.test(q)) || (/(급하게|급한|당장|지금)/.test(q) && /해야\s*(하는|할)/.test(q))) && !/써\s*줘|초안|#G|JIRA/.test(q)) return '_qaPersonPend';
@@ -6589,6 +6590,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/미응답|무응답|답(변|이)?\s*(없|안)|응답\s*(없|안)/.test(q) && /jira|지라|이슈/i.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaJiraNoReply';
         if (/(우리\s*팀|팀원|팀\s*전체)/.test(q) && /(이번|다음|지난)\s*주|오늘/.test(q) && /마감/.test(q) && !/jira|지라|메일|노트/i.test(q)) return '_qaTeamDue';
         if (/남은\s*(일|업무|작업)/.test(q) && /담당자?\s*별|사람\s*별|누가|누구/.test(q)) return '_qaLeftByWho';
+        if (/(노트|일일\s*보고)/.test(q) && /막힌|막혀/.test(q) && /팀/.test(q) && /(지난|저번|이번)\s*(주|달)/.test(q)) return '_qaTeamBlocked';   // [2026-12-23 실측 936] '지난주 팀 일일 노트 막힌 일' 이 오늘 하루 것으로 — 기간이 있으면 팀 막힌 일(기간)
         if (/(노트|일일\s*보고)/.test(q) && /막힌|막혀|문제|이슈/.test(q) && /팀|모두|전체|다들/.test(q)) return '_qaNoteIssues';
         if (/이슈\s*카드/.test(q) && /새로|신규|새\s/.test(q) && /생긴|만든|추가|등록|뭐|있/.test(q) && !/만들어|등록해|추가해/.test(q)) return '_qaNewCards';
         if (/(단계|마일스톤)\s*(날짜|일정)?\S*\s*(안\s*적|비어|빈|없는|빠진)/.test(q) && /프로젝트|어디|누구/.test(q)) return '_qaNoStageDate';
@@ -6940,6 +6942,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/[A-Z]{3,}/.test(q0) && /(입고|도착|납기|납품|들어와|들어오)\s*(일정|날짜|예정)?\s*(은|는|이|가)?\s*언제|언제\s*(입고|도착|납품|들어와|들어오)/.test(q0) && !/써\s*줘|업무|간트|샘플\s*단계|proto|프로토/i.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-22 실측 931] "KGI 75 LED 크랙 다시 났어" 가 AI 로 — 재발 물음은 그 말이 든 JIRA·메일(최근 것)
         if (/[A-Z]{3,}/.test(q0) && /다시\s*(났|발생|생겼|나왔|터졌)|재발/.test(q0) && !/써\s*줘|방지|대책/.test(q0)) return { direct: '_qaRecurAns', q: q0.replace(/다시|재발\S*|났어|났나|났니|발생했어|생겼어|나왔어|터졌어|[?？]/g, ' ').replace(/\s+/g, ' ').trim() };
+        // [2026-12-23 실측 936] "Topper LED T0 금형 샘플 언제" 가 간트 금형 단계로 — T0·T1 샘플·금형 샘플은 메일에 적힌 날짜
+        if (/[A-Z]{3,}/.test(q0) && /\bT[0-3]\b|금형\s*샘플|사출\s*샘플|초도\s*샘플/i.test(q0) && /언제|날짜|일정|도착|입고/.test(q0) && !/써\s*줘|금형비|비용/.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-23 실측 935] "STELLAR 32 Flicker CONV 변경 신뢰성 결과" 가 신뢰성 단계 일정으로 — '시험' 말이 없어도 '신뢰성 … 결과' 는 결과 찾기
         if (/[A-Z]{3,}/.test(q0) && /신뢰성|환경\s*시험|낙하|진동|ESD|EMC/i.test(q0) && /결과|판정|합격|불합격|pass|fail/i.test(q0) && !/언제|일정|써\s*줘|몇\s*건|의뢰서|어떻게\s*됐|났어|났나|됐어|됐나/.test(q0)) return { direct: '_qaProjResult' };
         // [2026-12-22 실측 929] "SHUFFLER 3.0 패널 공급사 샘플 언제 와" — 업체가 보내는 샘플은 간트 단계가 아니라 메일에 적힌 날짜
@@ -7000,7 +7004,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-23 실측 935] "ZITRO ICONIC 49 VINA E3 개선 사항" AI → 'OO 사항' 은 그 말이 든 메일
         if (!r && /[A-Z]{3,}/.test(q) && /(개선|변경|요청|조치|협의|결정|특이|공유)\s*사항/.test(q) && !/#G|써\s*줘|초안|제안|추천|계획|비교/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/\s*사항\S*|뭐야|알려\s*줘?|정리\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         // [2026-12-23 실측 934] "AMUSNET 55J 계정대체 몇 건" AI → 그 말이 든 메일(건수가 맨 위에)
-        if (!r && /[A-Z]{3,}/.test(q) && /몇\s*건|건수/.test(q) && !/#G|써\s*줘|결재|jira|지라|이슈|업무|메일|출장|의뢰|신청|카드|노트/i.test(q)) return { direct: '_qaProjAsk', q: q.replace(/몇\s*건\S*|건수\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
+        if (!r && /[A-Z]{3,}/.test(q) && /몇\s*(건|번|회|차례)|건수|횟수/.test(q) && !/#G|써\s*줘|결재|jira|지라|이슈|업무|메일|출장|의뢰|신청|카드|노트/i.test(q)) return { direct: '_qaProjAsk', q: q.replace(/몇\s*(건|번|회|차례)\S*|건수\S*|횟수\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         // [2026-12-22 실측 933] "UNIDESA 14 신규 패널 적용 가능해" AI → 가능 여부를 물으면 그 말이 든 메일(회신)
         if (!r && /[A-Z]{3,}/.test(q) && /가능(해|한지|할까|하나|여부|성)|될까|되나|되는지/.test(q) && !/#G|써\s*줘|초안|회의실|예약|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/적용\s*가능\S*|가능(해|한지|할까|하나|여부|성)\S*|될까|되나|되는지|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         if (!r && /[A-Z]{3,}/.test(q) && /결론|결말|최종\s*(결정|결과)|결정\s*났|어떻게\s*(됐|결정)/.test(q) && !/#G|써\s*줘|초안|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/결론|결말|최종\s*(결정|결과)|결정\s*났\S*|어떻게\s*(됐|결정)\S*|뭐야|알려\s*줘?|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
@@ -7021,6 +7025,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             var none9 = typeof a === 'string' && /이야기가 없습니다|로 적힌 글은 찾지 못했습니다/.test(a), ttl9 = typeof a === 'string' ? ((/^🗂 \*\*([^\n]*)\*\*/m.exec(a) || [])[1] || '') : ''; if (typeof a !== 'string' || (!none9 && !ttl9) || /[A-Z][A-Z0-9]+-\d+/.test(q) || !window._jiraFetchIssuesByKeys) return a;   /* [2026-12-22 실측 933] 'E3 저온 노이즈 원인' 이 'Jira 이슈 현황 리마인드' 묶음을 골랐다 — 고른 이야기 제목에 물은 말이 없으면 JIRA 제목도 대 본다 */
             var g = await window._qaSourcesFor('모든 프로젝트 업무'), up = String(q).toUpperCase().replace(/[^A-Z0-9가-힣]+/g, ' ');
             var up9 = ' ' + up + ' ', sc9 = function (s) { var f = String(s.file || '').replace(/\.json$/i, '').toUpperCase().split(/[_\s]+/).filter(function (x) { return x.length >= 3 && !/^\d+(\.\d+)?$/.test(x); }); return f.filter(function (x) { return up9.indexOf(' ' + x + ' ') >= 0 || up.replace(/\s/g, '').indexOf(x) >= 0; }).length; }, all9 = (g && g.srcs || []).map(function (s) { return { s: s, n: sc9(s) }; }), mx9 = Math.max.apply(null, all9.map(function (x) { return x.n; }).concat([0])), srcs = mx9 ? all9.filter(function (x) { return x.n === mx9; }).map(function (x) { return x.s; }) : [];
+            try { var mm9 = window._qaProjMentioned ? await window._qaProjMentioned(q) : null, nm9 = (mm9 && mm9.entries || []).map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); if (nm9.length) { var ss9 = (g && g.srcs || []).filter(function (sx) { return nm9.indexOf(String(sx.file || '').replace(/\.json$/i, '')) >= 0; }); if (ss9.length) srcs = ss9; } } catch (e9) { }
             if (!srcs.length || srcs.length > 3) return a;   /* [2026-12-22 실측 934] OBSIDIAN 27 — 이름이 같은 프로젝트 둘이면 둘의 JIRA 를 같이 본다 */
             var keys = []; srcs.forEach(function (sx) { var td = (sx.open ? window.tabData : sx.td) || {}; (window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }); if (!keys.length) return a;
             var r = await window._jiraFetchIssuesByKeys(keys, { maxResults: 200 }); if (!r || !r.ok || !(r.issues || []).length) return a;
@@ -7048,6 +7053,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (typeof a !== 'string' || !/결과가 적힌 메일은 앱에 없습니다|^🧪/.test(a) || !window._jiraFetchIssuesByKeys) return a;   /* [2026-12-23 실측 935] 'Glass Pull 테스트 결과' — 메일 3건은 다른 이야기, JIRA GABKD-10 이 정답이었다 → 결과 메일이 있어도 제목이 맞는 JIRA 를 위에 */
             var g = await window._qaSourcesFor('모든 프로젝트 업무'), up = ' ' + String(q).toUpperCase().replace(/[^A-Z0-9가-힣]+/g, ' ') + ' ';
             var sc9 = function (s) { var f = String(s.file || '').replace(/\.json$/i, '').toUpperCase().split(/[_\s]+/).filter(function (x) { return x.length >= 3 && !/^\d+(\.\d+)?$/.test(x); }); return f.filter(function (x) { return up.indexOf(' ' + x + ' ') >= 0; }).length; }, all9 = (g && g.srcs || []).map(function (s) { return { s: s, n: sc9(s) }; }), mx9 = Math.max.apply(null, all9.map(function (x) { return x.n; }).concat([0])), srcs = mx9 ? all9.filter(function (x) { return x.n === mx9; }).map(function (x) { return x.s; }) : [];   /* 고객사 이름(AMUSNET)만 겹치면 여럿 — 맞는 낱말이 가장 많은 프로젝트 */
+            try { var mm9 = window._qaProjMentioned ? await window._qaProjMentioned(q) : null, nm9 = (mm9 && mm9.entries || []).map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); if (nm9.length) { var ss9 = (g && g.srcs || []).filter(function (sx) { return nm9.indexOf(String(sx.file || '').replace(/\.json$/i, '')) >= 0; }); if (ss9.length) srcs = ss9; } } catch (e9) { }   /* [2026-12-23 실측 936] 낱말 점수로는 OBSIDIAN27_DB 를 못 집고 Obsidian_55 를 집었다 — 앱의 프로젝트 찾기 결과를 먼저 */
             if (!srcs.length || srcs.length > 3) return a;
             var keys = []; srcs.forEach(function (sx) { var td = (sx.open ? window.tabData : sx.td) || {}; (window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }); if (!keys.length) return a;
             var fileW = String(srcs[0].file || '').toUpperCase();
@@ -7133,4 +7139,28 @@ window._qaRecurAns = async function (q) {
         } catch (e) { return a; }
     };
     w._tm9 = 1; window._qaTooling = w;
+})();
+// 🪐 [2026-12-23 실측 936] "…모드 오류 해결됐어" 처럼 메일엔 없고 JIRA 에만 있는 이슈 — 끝났나 물음이 "메일에 없어 모른다" 로 끝났다
+//    그 프로젝트 JIRA 제목에 물은 말이 둘 이상 맞으면 그 이슈의 상태로 답한다(읽기만)
+(function doneJira9() {
+    var o = window._qaDoneYet; if (typeof o !== 'function' || o._dj9) return;
+    var STOP = /^(해결|됐어|됐나|되었어|끝났|끝났어|완료|났어|나왔어|어떻게|지금|상태|이슈|문제|관련|알려|알려줘|정리|결과|고객)/;
+    var w = async function (q) {
+        var a = await o.apply(this, arguments);
+        try {
+            if (typeof a !== 'string' || !/이야기가 없어/.test(a) || !window._jiraFetchIssuesByKeys || !window._qaProjMentioned) return a;
+            var mm = await window._qaProjMentioned(q), nm = (mm && mm.entries || []).map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); if (!nm.length || nm.length > 3) return a;
+            var g = await window._qaSourcesFor('모든 프로젝트 업무'), keys = [];
+            (g && g.srcs || []).filter(function (sx) { return nm.indexOf(String(sx.file || '').replace(/\.json$/i, '')) >= 0; }).forEach(function (sx) { var td = (sx.open ? window.tabData : sx.td) || {}; (window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
+            if (!keys.length) return a;
+            var fw = nm.join(' ').toUpperCase(), words = (String(q).match(/[A-Za-z]{2,}|[가-힣]{2,}/g) || []).filter(function (x) { return !STOP.test(x) && fw.indexOf(x.toUpperCase()) < 0; });
+            if (words.length < 2) return a;
+            var r = await window._jiraFetchIssuesByKeys(keys, { maxResults: 200 }); if (!r || !r.ok) return a;
+            var best = null; (r.issues || []).forEach(function (it) { var t = String(it.summary || '').toLowerCase(), n = words.filter(function (x) { return t.indexOf(x.toLowerCase()) >= 0; }).length; if (n >= 2 && (!best || n > best.n)) best = { n: n, it: it }; });
+            if (!best) return a;
+            var it = best.it, done = it.resolution || /닫힘|해결|closed|resolved|done/i.test(String(it.status || ''));
+            return (done ? '✅ **JIRA ' + it.key + ' 는 끝났습니다**' : '⏳ **JIRA ' + it.key + ' 는 아직 열려 있습니다**') + ' — ' + String(it.summary || '').replace(/\|/g, '／').slice(0, 80) + ' · ' + (it.status || '') + (it.resolution ? ' (' + it.resolution + ')' : '') + (it.assignee ? ' · 담당 ' + it.assignee : '') + '\n메일에는 이 이야기가 없고 JIRA 에만 있습니다. 자세히는 "' + it.key + ' 지금 어떻게 됐어" 라고 물어보세요.\n\n_(JIRA 에서 지금 읽음 — AI 호출 0회)_';
+        } catch (e) { return a; }
+    };
+    w._dj9 = 1; window._qaDoneYet = w;
 })();
