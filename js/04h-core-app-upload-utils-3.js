@@ -11111,11 +11111,13 @@ ${docsJson}`;
             }
             // 🆕 [2026-09-29] BOM + 단가표시 + 기준환율 → 현재가격(USD/1EA) 열 추가
             var bmeta = cached.bomMeta;
-            if (bmeta && bmeta.showPrice && bmeta.exchangeRate > 0 && rows.length > 1) {
+            //  💱 [2026-12-22] 기준환율을 안 적었으면 헤더 환율(js/141 `_fxRate`)로 — 앱 전체 한 환율
+            var _bRate = bmeta && (bmeta.exchangeRate > 0 ? bmeta.exchangeRate : (window._fxRate ? window._fxRate() : 0));
+            if (bmeta && bmeta.showPrice && _bRate > 0 && rows.length > 1) {
                 var netprLabel = window._SAP_FIELD_LABEL_MAP['NETPR'] || '현재가격';
                 var netprIdx = rows[0].indexOf(netprLabel);
                 if (netprIdx >= 0) {
-                    var exchRate = bmeta.exchangeRate;
+                    var exchRate = _bRate;
                     rows[0].push('현재가격(USD/1EA)');
                     for (var ri = 1; ri < rows.length; ri++) {
                         var rawVal = (rows[ri][netprIdx] || '').toString().replace(/,/g, '');

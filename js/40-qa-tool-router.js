@@ -1407,10 +1407,11 @@
         var fxM = /(?:환율|달러|원\s*\/\s*달러|usd)[^\d]{0,12}(\d[\d,]{2,5})\s*원?/i.exec(q);
         if (fxM && out.length) {
             var toR = parseFloat(fxM[1].replace(/,/g, ''));
-            var curR = 0; try { curR = parseFloat(localStorage.getItem('gantt_bom_usd_rate') || ''); } catch (e) {}
+            var curR = window._fxRate ? window._fxRate() : 0;   // 💱 [2026-12-22] 헤더 환율(js/141) 한 곳
+            if (!(curR > 0)) { try { curR = parseFloat(localStorage.getItem('gantt_bom_usd_rate') || ''); } catch (e) {} }
             if (!(curR > 0)) curR = 1360;
             if (toR > 500 && toR < 3000) {
-                L.push('', '💱 환율 영향(코드 계산 — M.C 는 USD, 원화 재료비 = USD × 환율. 지금 앱 환율 ' + curR.toLocaleString() + '원(BOM 탭 환율 칸) → ' + toR.toLocaleString() + '원, ' + (toR >= curR ? '+' : '') + (Math.round((toR - curR) / curR * 1000) / 10) + '%)');
+                L.push('', '💱 환율 영향(코드 계산 — M.C 는 USD, 원화 재료비 = USD × 환율. 지금 앱 환율 ' + curR.toLocaleString() + '원(헤더 환율) → ' + toR.toLocaleString() + '원, ' + (toR >= curR ? '+' : '') + (Math.round((toR - curR) / curR * 1000) / 10) + '%)');
                 out.forEach(function (o) { var u = o.mpCost || 0; if (!u) return; L.push('   - ' + o.model + ' (MP ' + money(u) + '): ' + Math.round(u * curR).toLocaleString() + '원 → ' + Math.round(u * toR).toLocaleString() + '원 (대당 ' + (toR >= curR ? '+' : '') + Math.round(u * (toR - curR)).toLocaleString() + '원)'); });
                 L.push('   [답할 때] 위 숫자로 답하라("5~10%" 같은 추정 금지). 원화로 사는 부품이 섞여 있으면 실제 증가는 이보다 작다고 한 줄 덧붙여라.');
             }
