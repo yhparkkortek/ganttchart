@@ -851,7 +851,7 @@
     window.QA_BOM_WORD_ALIASES = window.QA_BOM_WORD_ALIASES || {
         '커넥터': ['connector', 'con>', 'wafer', 'header'], '하네스': ['harness', 'hn>', 'hn '], '케이블': ['cable', 'ffc', 'fpc'],
         '나사': ['screw', 'scr>'], '스크류': ['screw'], '패널': ['panel', 'lcm', 'fog'], '터치': ['tsp', 'touch'],
-        '컨버터': ['conv'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
+        '컨버터': ['conv', 'cnv', 'ledrv', 'inverter', 'inv>'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
         '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan'],
         // [2026-12-22 실측 916] "STELLAR 32 TPR 베이스 다이캐스트 단가" — BOM 내역은 BASE(D)>…CAST 라 한글 말이 0줄이었다
         '베이스': ['base'], '다이캐스트': ['cast', 'die'], '다이캐스팅': ['cast'], '사출': ['(m)>', 'abs', 'pc,', 'mold'], '커버': ['cover', 'back(', 'rear'], '리어': ['rear', 'back('],
@@ -1238,6 +1238,8 @@
                     mats.forEach(function (m) {
                         var md = String(m.description || '').toUpperCase().replace(/\s+/g, ''), mc = (String(m.ktkPn || '').match(/\d{6}/) || [''])[0];
                         if (md.length < 6 || !mc || desc.indexOf(md) < 0 || mc === String(r.IDNRK || '')) return;
+                        // [2026-12-22 실측 929] 주요자재 303373(PBA-AD ADONIS-QLW)이 BOM 에 그대로 있는데 그 밑의 맨 PCB 132487(이름에 같은 ADONIS-QLW)을 보고 '코드가 다르다' 고 했다 → 주요자재 코드가 BOM 에 있으면 경고하지 않는다
+                        if (rows.some(function (x) { return String(x.IDNRK || '') === mc; })) return;
                         var k = mc + '|' + r.IDNRK; if (warned[k]) return; warned[k] = 1;
                         L.push('   ⚠️ 프로젝트 개요 ▸ 주요자재엔 ' + (m.category || '') + ' = ' + mc + ' ' + (m.description || '') + ' 로 적혀 있는데 BOM 의 그 부품 코드는 ' + r.IDNRK + ' 이다 — BOM 코드(' + r.IDNRK + ')가 맞다, 답에 ' + mc + ' 를 쓰지 말고 주요자재를 고칠 것을 알려라');
                     });

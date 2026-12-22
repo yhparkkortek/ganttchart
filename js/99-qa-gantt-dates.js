@@ -1651,7 +1651,17 @@
                     if (open.length > 15) L.push(T('- … 외 ' + (open.length - 15) + '건', '- … ' + (open.length - 15) + ' more'));
                 }
             }
-        } else L.push(T('앞으로 남은 계획 마일스톤이 없습니다(계획 날짜가 비었거나 모두 지났습니다).', 'No upcoming planned milestone.'));
+        } else {
+            L.push(T('앞으로 남은 계획 마일스톤이 없습니다(계획 날짜가 비었거나 모두 지났습니다).', 'No upcoming planned milestone.'));
+            // [2026-12-22 실측 929] ZITRO DELUXE — 개요 마일스톤은 비었지만 간트 0레벨 단계에는 날짜가 있다 → 간트의 다음 단계를 같이 보인다
+            var gd9 = src.gd || [], ci9 = src.ci || {}, nx9 = null;
+            for (var g9 = 1; g9 < gd9.length; g9++) {
+                var r9 = gd9[g9]; if (!r9 || r9._level !== 0) continue;
+                var s9 = r9._calcStartTs ? day0(r9._calcStartTs).getTime() : (ci9.start >= 0 ? tsOf(r9[ci9.start]) : 0);
+                if (s9 && s9 > today && (!nx9 || s9 < nx9.ts)) nx9 = { ts: s9, name: String(r9._origDev || r9[ci9.wbs] || '').trim() };
+            }
+            if (nx9 && nx9.name) L.push(T('간트의 다음 단계: **' + cell(nx9.name) + '** — ' + new Date(nx9.ts).getFullYear() + '/' + ymd(nx9.ts) + ' 시작 (D-' + Math.round((nx9.ts - today) / 86400000) + ')', 'Next gantt stage: ' + nx9.name));
+        }
         if (ms.missing.length) L.push('', T('ℹ️ 계획 날짜가 빈 단계: ', 'ℹ️ Empty plan: ') + ms.missing.join(', ') + T(' — 프로젝트 개요 ▸ 마일스톤에서 채울 수 있습니다.', ''));
         return L;
     }
