@@ -204,7 +204,50 @@
         setTimeout(function () { document.addEventListener('mousedown', _outside, true); }, 0);
     };
 
+    // ── 🧮 M.C Table — 원화로 적으면 헤더 환율로 달러 환산 (2026-12-22 사용자 결정) ─────────────
+    //  금액 칸(Cost·NRE·영업판가)에 `12000원`·`₩12,000`·`12000 KRW` 처럼 원화 표시를 붙여 적으면 바꾸는 즉시
+    //  `÷ 지금 환율` 로 달러가 되고, 그 줄 Note 에 원래 원화·적용 환율을 남긴다(나중에 환율이 바뀌어도 근거가 남게).
+    //  표시 없는 숫자는 예전처럼 달러. 판정 어휘는 데이터(`FX_KRW_MARK`).
+    //  ⚠️ tbody 에 **capture** 로 단다 — 이력 큐(js/22i)·영업판가 저장(inline onchange)보다 먼저 값을 바꿔야
+    //     저장·이력에 원화 글자가 안 남는다.
+    window.FX_KRW_MARK = window.FX_KRW_MARK || /[원₩￦]|\bkrw\b/i;
+    var MC_MONEY = { protoCost: 1, protoNre: 1, protoBCost: 1, protoBNre: 1, mpCost: 1, mpNre: 1 };
+    window._fxKrwToUsd = function (text) {
+        var s = String(text == null ? '' : text);
+        if (!window.FX_KRW_MARK.test(s)) return null;
+        var n = parseFloat(s.replace(/[^0-9.\-]+/g, ''));
+        var r = window._fxRate();
+        if (!isFinite(n) || !r) return null;
+        var usd = Math.round(n / r * 100) / 100;   // M.C 표가 다시 그릴 때 2자리로 맞추므로 처음부터 2자리
+        return { krw: n, usd: usd, rate: r };
+    };
+    var _mcInstall = function () {
+        var tb = document.getElementById('mctable-body');
+        if (!tb || tb._fxKrw) return;
+        tb._fxKrw = true;
+        tb.addEventListener('change', function (e) {
+            var el = e.target;
+            if (!el || el.tagName !== 'INPUT') return;
+            var fld = el.dataset.field;
+            var isSales = !fld && /mcUpdateSalesPriceDetail/.test(el.getAttribute('onchange') || '');
+            if (!MC_MONEY[fld] && !isSales) return;
+            var c = window._fxKrwToUsd(el.value);
+            if (!c) return;
+            el.value = '$' + c.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            var memo = '₩' + Math.round(c.krw).toLocaleString('en-US') + ' @' + _fmt(c.rate);
+            var tr = el.closest('tr'), note = tr && tr.querySelector('input[data-field="note"]');
+            if (note && fld) {
+                var old = note.value;
+                note.dataset._histOld = old;
+                note.value = (old ? old + ' · ' : '') + memo;
+                note.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (window.showToast) window.showToast(_t('원화 → 달러 환산: ', 'KRW → USD: ') + memo + ' = $' + c.usd.toFixed(2), 'info');
+        }, true);
+    };
+
     var _start = function () {
+        _mcInstall();
         _paintChip();
         window._fxRefresh(false);
         setInterval(function () { window._fxRefresh(false); }, 30 * 60000);
