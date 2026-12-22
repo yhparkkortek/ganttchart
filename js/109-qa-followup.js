@@ -5954,6 +5954,18 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             + T.map(function (t) { t.L.sort(function (a, b) { return a.d < b.d ? 1 : -1; }); return '| ' + [t.n, t.L.length, Object.keys(t.P).length, t.L[0].d.slice(5) + ' ' + cut(t.L[0].t, 60) + ' (' + cut(t.L[0].f, 24) + ')'].map(cell).join(' | ') + ' |'; }).join('\n')
             + '\n\n- 같은 문제 문장은 여러 프로젝트에 있어도 한 번만 셌고, 주제로 못 나눈 것이 ' + etc + '건 있습니다.\n- 메일 분석이 적은 [문제점]만 봤습니다. 많이 나온 순서이지 심각한 순서는 아닙니다.\n\n_(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_\n\n💡 같이 보면 좋은 것\n- ' + T[0].L[0].f + ' 리스크 세 가지';
     };
+    // 📋 [2026-12-22 실측 916] "이번 달 신뢰성 시험 의뢰 몇 건 올라갔어" 가 AI 로 갔다 — 전자결재 통합검색(읽기만)에서 그 양식 이름이 든 문서를 기간으로 세고 올린 사람별로
+    window._qaApvFormCount = async function (q) {
+        var m = /([가-힣A-Za-z]{2,}(?:\s+[가-힣A-Za-z]{2,}){0,2})\s*(의뢰서?|신청서?|품의서?|보고서|요청서)/.exec(String(q).replace(/(이번|지난|저번|다음)\s*(달|주)|오늘|어제|우리\s*팀|내가?/g, ' ')); if (!m) return null;
+        var kw = m[1].trim().split(/\s+/)[0], fm = m[2].replace(/서$/, '');
+        if (window._gwEnsureLogin) { var l = await window._gwEnsureLogin(function () {}); if (l && l.ok === false) return '🏢 그룹웨어에 로그인되어 있지 않아 확인하지 못했습니다.'; }
+        var d; try { d = await (await fetch(B + '/gw/approval/search?onlyApprovalForm=0&duration=3&limit=50&keyword=' + encodeURIComponent(kw))).json(); } catch (e) { return null; }
+        var w = monthOf(q) || (/주|오늘|어제|\d{1,2}\s*월/.test(q) ? week(q) : monthOf('이번 달')), nt = function (v) { return String(v || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(); };
+        var A = (d.items || []).map(function (x) { return { t: nt(x.title), f: nt(x.formName), w: x.drafter || '-', a: String(x.at || '').slice(0, 10), s: /COMPLETE/i.test(x.status || x.docStatus || '') ? '완료' : '진행 중' }; });
+        var L = A.filter(function (x) { var tt = +new Date(x.a); return (x.f + ' ' + x.t).indexOf(kw) >= 0 && new RegExp(fm).test(x.f + ' ' + x.t) && tt >= w[0] && tt <= w[1]; }), C = {};
+        L.forEach(function (x) { C[x.w] = (C[x.w] || 0) + 1; }); var ks = Object.keys(C).sort(function (a, b) { return C[b] - C[a]; });
+        return '📋 **' + w[2] + ' "' + kw + ' ' + fm + '" 결재 문서 ' + L.length + '건**' + (ks.length ? ' — ' + ks.map(function (k) { return k + ' ' + C[k]; }).join(' · ') : '') + (L.length ? '\n\n| 올린 날 | 올린 사람 | 결재 | 양식 | 제목 |\n|---|---|---|---|---|\n' + L.slice(0, 25).map(function (x) { return '| ' + [x.a, x.w, x.s, cut(x.f, 24), cut(x.t, 70)].map(cell).join(' | ') + ' |'; }).join('\n') : '') + ((d.items || []).length >= 50 ? '\n\n검색 결과 50건까지만 봤습니다 — 실제로는 더 있을 수 있습니다.' : '') + '\n\n전자결재 통합검색에서 "' + kw + '" 이 들어간 문서 중 양식·제목에 "' + fm + '" 이 있는 것만 셌습니다(내가 볼 수 있는 문서만).' + '\n\n_(그룹웨어 전자결재 검색 — AI 호출 0회)_';
+    };
     window._qaTrips = async function (q) {
         if (window._gwEnsureLogin) { var l = await window._gwEnsureLogin(function () {}); if (l && l.ok === false) return '🏢 그룹웨어에 로그인되어 있지 않아 확인하지 못했습니다.'; }
         var d; try { d = await (await fetch(B + '/gw/approval/search?onlyApprovalForm=0&duration=3&limit=50&keyword=' + encodeURIComponent('출장'))).json(); } catch (e) { return null; }
@@ -6162,7 +6174,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/누가\s*(하고|맡고|맡아|처리하고|보고|진행하고|챙기고)/.test(q) && !iss9 && !/#G|\d{6}|프로젝트|결재|지금\s*뭐/.test(q)) return '_qaWhoDoing';
             if (/\S\s+(온|들어온)\s*(거|것)\s*(있|없)/.test(q) && !/(공지|게시)/.test(q) && askWords(q).length && !iss9 && !namesIn(q).length && !/(메일|오늘|어제|이번|지난|아침|밤|고객|회의록|결재|#G)/.test(q)) return '_qaAnyTopic';
             if (projIn(q) && /왜/.test(q) && /(깨졌|깨진|부서졌|떨어졌|망가졌|안\s*됐|안\s*된|안\s*돼|꺼졌|나갔대)/.test(q) && !iss9 && !/#G|메일|\d{6}/.test(q)) return '_qaWhyAbout';
-            if (/언제\s*(쯤\s*)?(끝나|나와|나오|돼|되나|되지|마무리|완료)/.test(q) && !iss9 && !/(양산|단계|프로젝트\s*(가|는)?\s*언제|#G|메일|결재|휴가|출장|회의|BOM|이번|다음|일정|마일스톤|샘플\s*언제)/.test(q) && askWords(q).length >= (projIn(q) ? 1 : 2)) return '_qaWhenTopic';
+            // [2026-12-22 실측 916] "UNIDESA 14 AFTER SALES 자재 언제 나가" — '나가' 가 없어 업무 일정 목록으로 갔다 → 나가·출고·입고·도착도 그 일의 날짜 찾기로
+            if (/언제\s*(쯤\s*)?(끝나|나와|나오|돼|되나|되지|마무리|완료|나가|나가나|나가요|출고|입고|도착|들어와|들어오)/.test(q) && !iss9 && !/(양산|단계|프로젝트\s*(가|는)?\s*언제|#G|메일|결재|휴가|출장|회의|BOM|이번|다음|일정|마일스톤|샘플\s*언제|모자라|부족|재고|몇\s*대)/.test(q) && askWords(q).length >= (projIn(q) ? 1 : 2)) return '_qaWhenTopic';
             if (namesIn(q).length === 1 && /(어디\s*(야|있|계시|갔|임)|자리에\s*있|출근\s*(했|함))/.test(q) && !/#G|메일|파일|자료|프로젝트/.test(q)) return '_qaWhereIs';
             if (/(누구한테|누구에게|누구보고)\s*(부탁|요청|시켰|시키|했|말했|맡겼|보냈)/.test(q) && !/#G|써\s*줘|물어/.test(q) && !iss9) return '_qaAskedWhom';
             if (doneKind(q) && /(나|어|니|지|까|대|음|남|었|됨)\s*[?？]?$/.test(q) && !iss9 && !namesIn(q).length && !/(왜|몇|언제|누가|누구|뭐|무슨|어디|얼마|어떻게|문제|신뢰성|답|회신|결재|노트|일일|메일|프로젝트|#G|\d{6}|지난|이번|오늘|어제|단계|양산)/.test(q)) return '_qaDoneYet';
@@ -6800,6 +6813,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/(다음\s*)?마일\s*스톤\s*까지.{0,6}(남은|해야|할\s*일)|다음\s*마일\s*스톤.{0,6}(남은\s*(일|업무)|할\s*일)/.test(q0) && !/써\s*줘|초안|우선\s*순위|골라|판단/.test(q0)) return { direct: '_qaNextMsAns' };
         // 🔧 [2026-12-22 실측 916] "STELLAR 32 컨버터 보드 R21 ECO 내용" 이 AI 로, "… ECO 뭐야" 는 부품 쓰임으로 갔다 → 그 프로젝트의 그 낱말 메일(ECO 번호를 모를 때)
         if (/\bECO\b/i.test(q0) && /내용|뭐야|뭐였|뭐\s*바뀌|무슨|어떤/.test(q0) && !/ECO\s?\d{4}|몇|건수|목록|써\s*줘|기안|올려|초안/i.test(q0) && /[A-Z]{3,}/.test(q0.replace(/\bECO\b/ig, ''))) { var qe9 = q0.replace(/\s*(내용|뭐야|뭐였어|뭐\s*바뀌었어|무슨\s*내용이야|어떤\s*내용이야)\s*[?？]?\s*$/, '') + ' 관련 메일 보여줘', re9 = o.call(this, qe9); if (re9 && re9.direct === '_qaProjAsk') return { direct: '_qaProjAsk', q: qe9 }; }
+        // 📋 결재 양식별 건수
+        if (/(몇\s*(건|개)|건수|얼마나)/.test(q0) && /(의뢰서?|신청서?|품의서?|요청서)/.test(q0) && /올라|올린|올렸|들어온|나갔|나간|기안|있었/.test(q0) && !/출장|써\s*줘|초안|#G/.test(q0)) return { direct: '_qaApvFormCount' };
         // 🔔 JIRA 알림 메일 수
         if (/jira|지라/i.test(q0) && /알림/.test(q0) && /몇|얼마나|받은|왔/.test(q0) && !/꺼|켜|설정|보내/.test(q0)) return { direct: '_qaJiraMailAns' };
         // ✅ 결재 끝난 내 기안
@@ -6813,6 +6828,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/edid|체크\s*섬|checksum/i.test(q) && !/써\s*줘|넣어|바꿔|불러/.test(q)) return { direct: '_qaResAns' };
         if (/중점\s*(관리)?\s*(프로젝트)?\s*(목록|뭐|어디|몇|보여|알려)|(내|제)\s*중점/.test(q) && !/추가|빼|넣어|등록/.test(q)) return { direct: '_qaFocusAns' };
         if (/이슈\s*카드/.test(q) && /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !/만들|등록/.test(q)) return { direct: '_qaCardsOf' };
+        // [2026-12-22 실측 916] "지난주 내가 쓴 일일 노트 요약" 이 AI 로 갔다 → 내 일일 노트(같은 질문의 '보여줘' 와 같은 길)
+        if (/(내가\s*(쓴|적은)|(^|\s)(내|제|나의)\s).{0,8}(일일\s*)?(노트|보고)/.test(q) && /요약|정리|보여|뭐|알려/.test(q) && !/써\s*줘|만들|초안|팀|ppt/i.test(q) && typeof window._qaMyDaily === 'function') return { direct: '_qaMyDaily', q: q.replace(/요약해?\s*(줘)?|정리해?\s*(줘)?/, '보여줘') };
         // [2026-12-22 실측 916] "내 이슈 카드 중 결정 기다리는 거" 가 AI 로 갔다
         if (/이슈\s*카드/.test(q) && /막힌|막힘|막혀|결정|요청|대기|해결|진행\s*중|몇|목록|뭐|있어/.test(q) && !/만들|등록|추가|지워|써\s*줘|요약/.test(q)) return { direct: '_qaCardsOf' };
         if (/고객\s*도면/.test(q) && /첨부|있어|있나|올라|등록|몇/.test(q) && !/올려\s*줘|넣어|지워/.test(q)) return { direct: '_qaCustDrawAns' };
@@ -6823,6 +6840,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/라벨.{0,15}도안/.test(q) && /없|안\s*된|빠진|누락|등록|있/.test(q) && !/찾아\s*줘|올려|받아/.test(q)) return { direct: '_qaDocStatusAns' };
         if (/(고객|ktk|코텍)\s*(pn|p\/n|품번|파트\s*넘버|모델\s*명)|프로젝트\s*코드/i.test(q) && !/써\s*줘|바꿔|고쳐|등록|jira|결재|조회|sap|오더|\*/i.test(q)) return { direct: '_qaProjInfoAns' };
         if (/(펌웨어|f\/w|\bfw\b|edid)\s*(버전|ver|version|뭐|몇)/i.test(q) && /[A-Za-z]{3,}/.test(q.replace(/f\/w|fw|edid|ver(sion)?/ig, '')) && !/써\s*줘|바꿔|올려|업데이트\s*해|이력|히스토리|변경|바뀐|언제/.test(q)) return { direct: '_qaSpecValAns' };
+        // [2026-12-22 실측 916] "STELLAR 32 TPR 베이스 다이캐스트 단가" 가 AI 로 갔다 → 저장된 BOM 에서 그 부품(단가 칸 포함)
+        if (/단가/.test(q) && /베이스|base|다이\s*캐스트|die\s*cast|커버|cover|패널|panel|보드|커넥터|글라스|glass|하네스|tsp|lcm|브라켓|bracket|금형|사출|메탈|metal/i.test(q) && /[A-Z]{3,}/.test(q) && !/\d{6}|재료비|판가|m\.?c|비싼|싼\s*(거|것)|비교|바뀐|견적|금형비|올려|써\s*줘|환율|원화|달러|경기|영향|전망|재고/i.test(q)) return { direct: '_qaBomFindAns' };
         if (/bom/i.test(q) && /몇\s*(개|종|줄)|쓰여|쓰이|쓰는|들어가|들어\s*있|있어/.test(q) && !/바뀐|변경|비교|차이|단가|비싼|싼|얼마|가격|불러|받아|조회해|다른|주요\s*자재|\d{6}/.test(q)) return { direct: '_qaBomFindAns' };
         return r;
     };
