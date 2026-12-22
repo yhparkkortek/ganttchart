@@ -4269,12 +4269,21 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 🧰 [2026-12-22 실측 914] 도구 하나의 글을 그대로 답으로 — 프로젝트 정보(고객 PN)·다음 마일스톤·저장된 BOM 찾기가 AI 로 갔다
     var toolTxt9 = async function (id, q, ic, tail) {
         if (!window._qaRunTool) return null;
-        var r = await window._qaRunTool(id, { q: String(q || '').slice(0, 80) }); var sm = r && r.ok && r.data && String(r.data.summary || '');
+        var r = await window._qaRunTool(id, { q: String(q || '').slice(0, 80) }); var sm = r && r.ok && r.data && String(r.data.summary || '').replace(/\s*—\s*이 숫자를 그대로 쓸 것/g, '').replace(/\s*—\s*물으면\s*"[^"]*"\s*고 답하라/g, '');   // AI 에게 준 안내 문구는 사람 답에서 뺀다
         if (sm && /\n_\([^\n]*\)_\s*$/.test(sm)) return ic + ' ' + sm.replace(/^■\s*/, '').replace(/^🏁\s*/, ''); return sm ? ic + ' ' + sm.replace(/^■\s*/, '').replace(/^🏁\s*/, '') + '\n\n_(' + tail + ' — AI 호출 0회)_' : null;
     };
-    window._qaMatBomAns = function (q) { return toolTxt9('qa_mat_bom_mismatch', q, '🧩', '프로젝트 개요 주요자재 ↔ 저장된 BOM 그대로'); };
+    window._qaMatBomAns = async function (q) {
+        var a = await toolTxt9('qa_mat_bom_mismatch', q, '🧩', '프로젝트 개요 주요자재 ↔ 저장된 BOM 그대로'); if (!a) return a;
+        // [2026-12-22 실측 926] "STELLAR 32 TVD BOM 에 없는 주요자재" 에 팀 전체 불일치(다른 프로젝트 5건)만 보였다 → 물은 프로젝트·모델 줄만, 없으면 없다고
+        var tk = (String(q).toUpperCase().match(/[A-Z]{4,}/g) || []).filter(function (t) { return !/^(PANEL|GLASS|BOARD)$/.test(t); }), un = (String(q).toUpperCase().match(/\b(MVD|TVD|TPR|BTN|PTD|UPPER|LOWER)\b/g) || []);
+        if (!tk.length) return a;
+        var L = a.split('\n'), keep = L.filter(function (l) { if (!/^- \*\*/.test(l)) return true; var u = l.toUpperCase(); return tk.some(function (t) { return u.indexOf(t) >= 0; }) && (!un.length || un.some(function (x) { return u.indexOf('[' + x + ']') >= 0; })); });
+        var n = keep.filter(function (l) { return /^- \*\*/.test(l); }).length;
+        return n ? keep.join('\n') : '🧩 **' + tk.join(' ') + (un.length ? ' ' + un.join('·') : '') + ' — 주요자재 코드와 저장된 BOM 이 어긋난 줄이 없습니다** (BOM 을 받은 모델만 대조됩니다 — BOM 이 없으면 BOM 탭에서 조회)\n\n_(프로젝트 개요 주요자재 ↔ 저장된 BOM 그대로 — AI 호출 0회)_';
+    };
     window._qaProjInfoAns = async function (q) { var a = await toolTxt9('qa_project_info', q, '📘', '프로젝트 개요·모델 카드 그대로'); return a ? a.replace(/\s*—\s*물으면\s*"비어 있다"\s*고 답하라/g, '').replace(/\n\(프로젝트 개요 ▸ 멤버·모델 카드·주요자재에서 읽음\.[^\n]*\)/, '') : a; };   // AI 에게 주는 안내 문구는 사람 답에서 뺀다
     window._qaNextMsAns = function (q) { return toolTxt9('qa_next_milestone', q, '🏁', '프로젝트 개요 마일스톤·간트 그대로'); };
+    window._qaBomHave = function (q) { return toolTxt9('qa_project_bom', q, '🔩', '앱에 저장된 BOM 그대로'); };
     window._qaBomFindAns = async function (q) {
         var a = await toolTxt9('qa_project_bom', q, '🔩', '앱에 저장된 BOM 그대로');
         // [2026-12-22 실측 924] "COSMIC 듀얼 탑퍼 사출 업체 어디야" — 저장된 BOM 이 없으면 거기서 끝났다 → 그 낱말 메일도 같이(업체 이름은 메일에 자주 적힌다)
@@ -5503,6 +5512,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window._qaCustPeople = async function (q) {
         var tk = (String(q).match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).map(function (x) { return x.toLowerCase(); }); if (!tk.length || !(custIn(q) || /lnw/i.test(q))) return null; var L = await mailsOf('cp:' + tk.join(), null, 180, function (o) { var e = (/[\w.\-+]+@([\w.\-]+)/.exec(o.se) || []); return e[1] && !/kortek/i.test(e[1]) && tk.some(function (t) { return e[1].toLowerCase().indexOf(t) >= 0; }) ? (o.se.replace(/\s*<.*$/, '').replace(/"/g, '').trim() || e[0]) + '|' + e[0].toLowerCase() : false; }), W = {};
         L.forEach(function (r) { var a = r.k.split('|'), x = W[a[1]] = W[a[1]] || { n: a[0], e: a[1], c: 0, t: 0, p: {}, s: '' }; x.c++; if (r.t > x.t) { x.t = r.t; x.s = r.n; } r.ps.forEach(function (p) { x.p[p] = 1; }); }); var K = Object.keys(W).map(function (k) { return W[k]; }).sort(function (a, b) { return b.c - a.c; }), nm = tk.join(' ').toUpperCase();
+        // [2026-12-22 실측 926] "KGI 75 고객 담당자 누구야" — KGI 이름이 든 주소가 없어(konamigaming.com) 0명으로 끝났다 → 그 프로젝트에 메일을 보낸 바깥 사람으로
+        if (!K.length && typeof window._qaCustContacts === 'function') { var z9 = null; try { z9 = await window._qaCustContacts(q + ' 연락처'); } catch (e) { z9 = null; } if (z9) return z9; }
         return '📇 **' + nm + ' 쪽에서 메일을 보낸 사람** — 최근 180일 ' + K.length + '명' + (K.length ? '\n\n| 이름 | 메일 | 건수 | 마지막 | 프로젝트 | 마지막 이야기 |\n|---|---|---|---|---|---|\n' + K.slice(0, 15).map(function (x) { var p = Object.keys(x.p); return '| ' + [x.n, x.e, x.c, md(x.t), p.slice(0, 2).join(', ') + (p.length > 2 ? ' 외 ' + (p.length - 2) : ''), cut(x.s, 40)].map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n이 이름이 든 주소로 온 메일이 간트에 없습니다. 영업이나 우리 쪽을 거쳐 온 메일만 있는 것일 수 있습니다.') + '\n\n간트에 들어온 메일의 보낸 사람만 모은 것이라 직책이나 담당 구분은 알 수 없습니다.' + T0;
     };
     // ✅ 그 기간에 끝난(계획일이 지난) 단계
@@ -6066,7 +6077,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     function code2(q) { var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || []; return (String(q).match(/(^|[^A-Za-z0-9])[A-Za-z]\d(?![A-Za-z0-9])/g) || []).some(function (x) { var t = x.replace(/[^A-Za-z0-9]/g, '').toUpperCase(); return L.some(function (e) { return (' ' + bare(e.file_name).toUpperCase().replace(/[_\s.,()\-]+/g, ' ') + ' ').indexOf(' ' + t + ' ') >= 0; }); }); }
     function custIn(q) { var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], tk = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).map(function (x) { return x.toUpperCase(); }); return tk.some(function (t) { return t !== 'LNW' && L.some(function (e) { return String(e.customer || String(e.file_name || '').split(/[_\s]/)[0]).split('>')[0].trim().toUpperCase() === t; }); }); }
     /** 질문에 우리 프로젝트 이름(파일 이름 낱말)이 있나(색인 캐시, 동기) */
-    function projIn(q) { if (custIn(q) || code2(q)) return true; var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], N = L.map(function (e) { return ' ' + bare(e.file_name).toUpperCase().replace(/[_\s.,()]+/g, ' ') + ' '; }); return (String(q).replace(/([A-Za-z]{4,})(\d{2})(?!\d)/g, '$1$2 $1').match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).some(function (t) { return !/^(LNW|JIRA|BOM|PCB|MVD|TVD|TPR)$/i.test(t) && N.some(function (n) { return n.indexOf(' ' + t.toUpperCase() + ' ') >= 0 || (/^[A-Za-z]{5,}$/.test(t) && new RegExp(' ' + t.toUpperCase() + '\\d{1,3} ').test(n)); }); }); }
+    function projIn(q) { if (custIn(q) || code2(q)) return true; var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], N = L.map(function (e) { return ' ' + bare(e.file_name).toUpperCase().replace(/[_\s.,()]+/g, ' ') + ' '; }), qn9 = ' ' + String(q).toUpperCase().replace(/[_\s.,()]+/g, ' ') + ' '; if (/_/.test(q) && N.some(function (n) { return n.trim().length >= 5 && qn9.indexOf(n) >= 0; })) return true;   /* [2026-12-22 실측 926] "LNW_32.0 프로젝트 …" — 파일 이름을 통째로 적어도 이름 낱말이 숫자뿐이면 못 알아봤다 */ return (String(q).replace(/([A-Za-z]{4,})(\d{2})(?!\d)/g, '$1$2 $1').match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).some(function (t) { return !/^(LNW|JIRA|BOM|PCB|MVD|TVD|TPR)$/i.test(t) && N.some(function (n) { return n.indexOf(' ' + t.toUpperCase() + ' ') >= 0 || (/^[A-Za-z]{5,}$/.test(t) && new RegExp(' ' + t.toUpperCase() + '\\d{1,3} ').test(n)); }); }); }
     /** 꼬리 질문인데 프로젝트를 안 적었고, 앞 답에 굵게 적힌 프로젝트가 하나뿐이며 열린 것이 아니면 그 이름 */
     function lastProj(q) {
         if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(q) || q.length > 60 || /#G\d|[A-Z]{3,}-\d|\d{6}/.test(q)) return ''; var t = String((lastAnswer() || {}).text || ''), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName), H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf('**' + n + '**') >= 0; });
@@ -6900,6 +6911,10 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/(시험|테스트|측정|평가)\s*(항목\s*별\s*|별\s*)?결과/.test(q0) && /[A-Z]{3,}/.test(q0) && !/언제|일정|메일|jira|지라|써\s*줘|#G|광학|의뢰|몇\s*건|어떻게\s*(됐|되|돼)|어디까지/i.test(q0)) return { direct: '_qaProjResult' };
         // [2026-12-22 실측 918] "다음 주 마감인 결재 문서" 가 AI 로 갔다 — 결재 문서에는 마감일 칸이 없어 내가 처리할 결재 대기로
         if (/결재/.test(q0) && /마감|기한|급한/.test(q0) && !/써\s*줘|올려|완료|끝난/.test(q0)) return { direct: '_qaMyApprIn' };
+        // [2026-12-22 실측 926] "OBSIDIAN 27 E3 2차 생산 언제" 가 간트 ES 단계(2028)로 갔다 — 'N차' 생산·출하는 간트 단계가 아니라 메일에 적힌 날짜
+        if (/(E3|\bES\b|\bPP\b|양산|생산|출하|선적)\s*\d\s*차|\d\s*차\s*(E3|ES|PP|생산|양산|출하|선적)/i.test(q0) && /언제|날짜|일정/.test(q0) && !/써\s*줘|#G|몇\s*(대|개)/.test(q0)) return { direct: '_qaWhenTopic' };
+        // [2026-12-22 실측 926] "UNIDESA 14 BOM 받았어" 가 메일에 BOM 이야기가 있는지로 답했다 → 앱에 저장된 BOM 이 있는지(받은 날·줄 수)
+        if (/\bbom\b\s*(을|를|이|은|는)?\s*(받았|받아\s*놨|저장(했|돼|되어|된)|있어|있나|조회했|가져왔)\S*\s*[?？]?\s*$/i.test(q0) && /[A-Z]{3,}/.test(q0.replace(/\bbom\b/ig, '')) && !/써\s*줘|받아\s*줘|조회해|불러|변경|바뀐|차이|에\s*없|\d{6}/.test(q0)) return { direct: '_qaBomHave', q: q0.replace(/\bbom\b.*$/i, 'BOM') };
         // 📋 결재 양식별 건수
         if (/(몇\s*(건|개)|건수|얼마나)/.test(q0) && /(의뢰서?|신청서?|품의서?|요청서)/.test(q0) && /올라|올린|올렸|들어온|나갔|나간|기안|있었/.test(q0) && !/출장|써\s*줘|초안|#G/.test(q0)) return { direct: '_qaApvFormCount' };
         // 🔔 JIRA 알림 메일 수
@@ -6929,6 +6944,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 924] "STELLAR 32 TVD BOM 에 없는 주요자재" 가 AI 로 갔다 → 주요자재 ↔ BOM 맞대기 도구
         if (/주요\s*자재/.test(q) && /bom/i.test(q) && /없는|빠진|안\s*맞|다른|다르|불일치|차이|안\s*들어/.test(q) && !/써\s*줘|고쳐|바꿔/.test(q)) return { direct: '_qaMatBomAns' };
         if (/(고객|ktk|코텍)\s*(pn|p\/n|품번|파트\s*넘버|모델\s*명)|프로젝트\s*코드/i.test(q) && !/써\s*줘|바꿔|고쳐|등록|jira|결재|조회|sap|오더|\*/i.test(q)) return { direct: '_qaProjInfoAns' };
+        // [2026-12-22 실측 926] "OBSIDIAN 27 DB 코드 뭐야" 가 AI 로 갔다 — 부품 약칭(DB·TSP·LCM·ADB·PBA·FOG) + 코드는 저장된 BOM 의 그 줄
+        if (/\b(DB|TSP|LCM|ADB|PBA|FOG|CONV|BLU)\s*(코드|품번|번호|자재\s*코드)/i.test(q) && /[A-Z]{4,}/.test(q.replace(/\b(DB|TSP|LCM|ADB|PBA|FOG|CONV|BLU)\b/ig, '')) && !/써\s*줘|바꿔|등록|\d{6}|sap|조회/i.test(q)) return { direct: '_qaBomFindAns', q: q.replace(/코드|품번|번호|뭐야|뭐였어|알려\s*줘?|[?？]/g, ' ').replace(/\s+/g, ' ').trim() };
         // [2026-12-22 실측 920] "STELLAR 32 TPR 캔들 PN 뭐야" 가 AI 로 갔다 — 고객 PN 칸이 아닌 부품·옵션의 PN 은 메일에 적혀 있다(외래어는 QA_LOANWORDS 로 영문도)
         if (/\bPN\b|p\/n|파트\s*넘버|품번/i.test(q) && /[A-Z]{3,}/.test(q) && /패널|panel|터치|tsp|컨트롤러|보드|ad\s*bd|컨버터|glass|글라스|커넥터|하네스|스케일러|scaler/i.test(q) && !/써\s*줘|바꿔|등록|\d{6}|sap|조회|고객|ktk/i.test(q)) return { direct: '_qaBomFindAns', q: q.replace(/\b(PN|P\/N)\b|파트\s*넘버|품번|뭐야|뭐였어|알려\s*줘?|어떻게\s*돼|[?？]/ig, ' ').replace(/\s+/g, ' ').trim() };
         if (/\bPN\b|p\/n|파트\s*넘버|품번/i.test(q) && /[A-Z]{3,}/.test(q) && !/써\s*줘|바꿔|등록|\d{6}|sap|조회/i.test(q)) return { direct: '_qaProjAsk', q: q.replace(/\s*(뭐야|뭐였어|뭐|알려\s*줘?|어떻게\s*돼)\s*[?？]?\s*$/, '') + ' 관련 메일 보여줘' };
