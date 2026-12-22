@@ -295,6 +295,7 @@
         if (!window._qaRunTool) return null;
         var r = await window._qaRunTool('qa_project_mc', { q: String(q || '').slice(0, 80) });
         var sm = r && r.ok && r.data && String(r.data.summary || '');
+        if (sm) sm = sm.split('\n').filter(function (l) { return !/품목\("[^"]*" 든 줄\) 0줄/.test(l); }).join('\n');   // 판가 낱말로 품목을 찾다 0줄이 붙던 것
         return sm ? '💲 ' + sm.replace(/^■\s*/, '') + '\n\n_(재료비(M.C) 표 그대로 — AI 호출 0회)_' : null;
     };
     // 📝 [2026-12-22 실측] "KGI 75 개발 의뢰서에 예상 판매가 얼마로 적혀 있어" 가 AI 로 갔다 — 불러온 개발 의뢰서(문서 ▸ 개발발의서 [📂 불러오기], tabData.devRequest)의 칸
@@ -324,9 +325,10 @@
     };
     // 🧩 [2026-12-22 실측] "STELLAR 32 기구뷰어에 3D 파일 올라가 있어"·"BOM 부품 중 기구뷰어에 안 찍힌 거" 가 AI 로 갔다 — 기구뷰어 현황 도구(js/40 qa_bom_placement)
     window._qaBomPlaceAns = async function (q) {
-        if (!window._qaRunTool) return null;
-        var r = await window._qaRunTool('qa_bom_placement', { q: String(q || '').slice(0, 80) });
-        var sm = r && r.ok && r.data && String(r.data.summary || (typeof r.data === 'string' ? r.data : ''));
+        // 물은 프로젝트가 열려 있지 않으면 그 파일로 계산(도구는 열린 프로젝트만 봤다 — '자료가 없다' 로 끝났다)
+        var g = window._qaSourcesFor ? await window._qaSourcesFor(q) : null, s0 = g && (g.srcs || [])[0], sm = '';
+        if (s0 && !s0.open && window.bomPlacementSummary) { try { var x = window.bomPlacementSummary({ td: s0.td || {} }); sm = x && x.summary ? '**' + String(s0.file || '').replace(/\.json$/i, '') + '**\n' + x.summary : ''; } catch (e) { sm = ''; } }
+        if (!sm) { if (!window._qaRunTool) return null; var r = await window._qaRunTool('qa_bom_placement', { q: String(q || '').slice(0, 80) }); sm = r && r.ok && r.data && String(r.data.summary || (typeof r.data === 'string' ? r.data : '')); }
         return sm ? '🧩 ' + sm.replace(/^■\s*/, '') + '\n\n_(BOM ▸ 기구뷰어 그대로 — AI 호출 0회)_' : null;
     };
     // 📄 [2026-12-22 실측] "OBSIDIAN 27 패널 사양서 NAS에 있어" 에 '패널 업체' 가 나왔다 — 부품 사양서 파일 도구(js/40 qa_part_spec_files, NAS PARTS/<구분>)
@@ -334,7 +336,7 @@
         if (!window._qaRunTool) return null;
         var r = await window._qaRunTool('qa_part_spec_files', { q: String(q || '').slice(0, 80) });
         var sm = r && r.ok && r.data && String(r.data.summary || (typeof r.data === 'string' ? r.data : ''));
-        return sm ? '📄 ' + sm.replace(/^■\s*/, '') + '\n\n_(NAS 부품 사양서 폴더 그대로 — AI 호출 0회)_' : null;
+        return sm ? (/^[\u2600-\u27BF\uD83C-\uDBFF]/.test(sm) ? '' : '📄 ') + sm.replace(/^■\s*/, '') + '\n\n_(NAS 부품 사양서 폴더 그대로 — AI 호출 0회)_' : null;
     };
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
