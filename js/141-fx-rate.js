@@ -349,8 +349,53 @@
         document.head.appendChild(st);
     };
 
+    // ── 🧱 프로젝트 개요 ▸ 모델 카드 주요자재 `Cost($)` — 원화로 적으면 헤더 환율로 달러 (2026-12-22 사용자 요청) ────
+    //  M.C 와 같은 규칙·같은 말풍선. 행 데이터는 정해진 칸만 모으므로(js/22c collectMaterialRows) 원래 금액은
+    //  `tabData.matCostFx['<모델 번호>|<행 번호>'] = {memo, v}` 에 따로 두고, 칸 값이 그때 넣은 달러(v) 그대로일 때만 말풍선을 단다
+    //  (행이 밀리거나 사람이 고치면 저절로 안 보인다).
+    var _matInput = function (el) {
+        if (!el || el.tagName !== 'INPUT' || el.getAttribute('data-field') !== 'cost' || !el.hasAttribute('data-idx')) return null;
+        var box = el.closest('[id^="sum-materials-rows-"]');
+        var m = box && /^sum-materials-rows-[ab]-(\d+)$/.exec(box.id);
+        return m ? m[1] + '|' + el.getAttribute('data-idx') : null;
+    };
+    var _matStore = function () { var td = window.tabData = window.tabData || {}; return (td.matCostFx = td.matCostFx || {}); };
+    var _matPaint = function () {
+        var st = (window.tabData || {}).matCostFx || {};
+        [].forEach.call(document.querySelectorAll('[id^="sum-materials-rows-"] input[data-field="cost"][data-idx]'), function (el) {
+            var k = _matInput(el), r = k && st[k], on = !!(r && String(el.value).trim() === r.v);
+            el.classList.toggle('fx-conv', on);
+            if (on) el.title = _memoTip(r.memo); else if (el.title && /^(원래 금액|Entered as)/.test(el.title)) el.removeAttribute('title');
+        });
+    };
+    var _matInstall = function () {
+        if (document._fxMat) return; document._fxMat = true;
+        document.addEventListener('change', function (e) {
+            var el = e.target, k = _matInput(el);
+            if (!k) return;
+            var c = window._fxKrwToUsd(el.value), st = _matStore();
+            if (!c) { if (st[k] && String(el.value).trim() !== st[k].v) { delete st[k]; _matPaint(); } return; }
+            var v = '$' + c.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            el.value = v;
+            var memo = '₩' + Math.round(c.krw).toLocaleString('en-US') + ' @' + _fmt(c.rate);
+            st[k] = { memo: memo, v: v };
+            if (typeof window._markNonGanttDirty === 'function') window._markNonGanttDirty();
+            _matPaint();
+            if (window.showToast) window.showToast(_t('원화 → 달러 환산: ', 'KRW → USD: ') + memo + ' = ' + v, 'info');
+        }, true);   // capture — 카드 저장(change)보다 먼저 값을 바꾼다
+        var host = document.getElementById('tab-summary');
+        if (host && window.MutationObserver) {
+            var pend = false;
+            new MutationObserver(function () { if (pend) return; pend = true; setTimeout(function () { pend = false; _matPaint(); }, 60); })
+                .observe(host, { childList: true, subtree: true });
+        }
+        _matPaint();
+    };
+    window._fxMatPaint = _matPaint;
+
     var _start = function () {
         _mcInstall();
+        _matInstall();
         _partsInstall();
         _paintChip();
         window._fxRefresh(false);
