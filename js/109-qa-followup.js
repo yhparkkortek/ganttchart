@@ -3908,7 +3908,7 @@
         var f0 = E.findIndex(function (x) { return x.s.some(function (s) { return X.top(s); }); }); E = E.filter(function (x, i) { return x.sum || (x.m >= 1 && i >= f0); }); var all = []; E.forEach(function (x) { x.s.forEach(function (s) { all.push({ x: x, s: s }); }); });
         var src = function (x) { return x.w + ', ' + mdY(x.t) + (x.i >= 0 ? ' #G' + x.i + (x.q ? ' 안의 원문' : '') : ''); }, line = function (z) { return (z.x.q ? '"' + cut(z.s, 230) + '"' : cut(z.s, 230)) + ' (' + src(z.x) + ')'; }, uniq = function (A, n) { var h = {}, O = []; A.forEach(function (z) { var k = z.s.replace(/[^가-힣a-z0-9]/gi, '').slice(0, 30); if (!h[k] && O.length < n) { h[k] = 1; O.push(z); } }); return O; };
         var rqs = all.filter(function (z) { return X.top(z.s) && (HIST_ASK.test(z.s) || /investigat|issue|발생|불량|현상/i.test(z.s)); }), rq = (/^JIRA 등록/.test((all[0] || {}).s || '') ? all[0] : null) || rqs.filter(function (z) { return !z.x.k && !z.x.inl; })[0] || rqs.filter(function (z) { return !z.x.k; })[0] || rqs[0] || all[0], req = rq.x, rqL = uniq([rq].concat(req.s.filter(function (s) { return s !== rq.s && (X.top(s) || /\?/.test(s)); }).map(function (s) { return { x: req, s: s }; })), 3);
-        var why = uniq(all.filter(function (z) { return HIST_WHY.test(z.s) && z.x === req && !/원인\s*(분석|확인|파악|검토)/.test(z.s); }).concat(all.filter(function (z) { return z.x !== req && /원인|때문|사유|인해|인한|간섭(으로|\s*누름)|\bcaus(e|ed|ing)\b|due to/i.test(z.s) && !/(원인|사유|이유)\S{0,4}.{0,12}(분석|확인|파악|검토|요구|수립)/.test(z.s) && (X.top(z.s) || z.x.sum); })).sort(function (a, b) { var w = function (s) { return (/원인\s*(:|은|는|으로)|때문|간섭|눌림|마모|노이즈|\bcaus/i.test(s) ? 2 : 0) - (/필요|요청|재작업|부족/.test(s) ? 2 : 0); }; return w(b.s) - w(a.s) || a.x.t - b.x.t; }), 3);
+        var why = uniq(all.filter(function (z) { return HIST_WHY.test(z.s) && z.x === req && !/원인\s*(분석|확인|파악|검토)/.test(z.s) && !/회의\s*안내|일시\s*:?\s*20\d\d|미팅\s*안내|참석\s*(대상|요청)/.test(z.s); }).concat(all.filter(function (z) { return z.x !== req && /원인|때문|사유|인해|인한|간섭(으로|\s*누름)|\bcaus(e|ed|ing)\b|due to/i.test(z.s) && !/(원인|사유|이유)\S{0,4}.{0,12}(분석|확인|파악|검토|요구|수립)/.test(z.s) && !/회의\s*안내|일시\s*:?\s*20\d\d|미팅\s*안내|참석\s*(대상|요청)/.test(z.s) && (X.top(z.s) || z.x.sum); })).sort(function (a, b) { var w = function (s) { return (/원인\s*(:|은|는|으로)|때문|간섭|눌림|마모|노이즈|\bcaus/i.test(s) ? 2 : 0) - (/필요|요청|재작업|부족/.test(s) ? 2 : 0); }; return w(b.s) - w(a.s) || a.x.t - b.x.t; }), 3);
         var aft = all.filter(function (z) { return z.x.t >= req.t && z.x !== req; }), fix = uniq(aft.filter(function (z) { return HIST_FIX.test(z.s) && histDone(z.s) && !/회의록|검토\s*요청/.test(z.s) && (X.top(z.s) || /ECO\d/.test(z.s)); }).sort(function (a, b) { return (/방안|ECO|조정|교체|도피|보강/.test(b.s) ? 2 : 0) + (X.top(b.s) ? 1 : 0) - (/방안|ECO|조정|교체|도피|보강/.test(a.s) ? 2 : 0) - (X.top(a.s) ? 1 : 0) || b.x.t - a.x.t; }).filter(function (z, i, A) { return !/방안|ECO|조정|교체|도피|보강/.test(A[0].s) || /방안|ECO|조정|교체|도피|보강/.test(z.s); }), 2), fT = fix.length ? Math.max.apply(null, fix.map(function (z) { return z.x.t; })) - DAY : 0, eS = function (s) { return (/확정|완료|승인|통과|해결|approved|closed|fixed/i.test(s) ? 2 : 0) + (X.top(s) ? 2 : 0) - (/첨부|attach/i.test(s) ? 3 : 0); }, fxK = fix.map(function (z) { return z.s; }), end = uniq(aft.filter(function (z) { return histDone(z.s) && fxK.indexOf(z.s) < 0 && z.x.t >= fT && eS(z.s) > 0; }).sort(function (a, b) { return eS(b.s) - eS(a.s) || b.x.t - a.x.t; }), 1), last = E[E.length - 1], td = os.filter(function (o) { return o.d; }).pop();
         // 아직 확정 전이면 '이렇게 하려고 한다' 는 안이라도 보여 준다
         var plan = fix.length ? [] : uniq(all.filter(function (z) { return !/확인\s*부탁|검토\s*요청/.test(z.s) && /변경|교체|조정|보강|도피|재\s*부착|삭제|추가\s*(적용|제안|검토)|대안|options?\b/i.test(z.s) && (/->|→|변경\s*(전|후)|\d/.test(z.s) || /예정|검토|하였|제안/.test(z.s)) && (X.top(z.s) || (z.x.sum && num.test(z.s)) || /jira|댓글/i.test(z.x.n || '')) && !/항목을?\s*변경|변경\s*사항이\s*접수|변경\s*및\s*등록|등록됨/.test(z.s); }).sort(function (a, b) { return (/->|→|변경\s*(전|후)/.test(b.s) ? 2 : 0) + (X.top(b.s) ? 1 : 0) - (/->|→|변경\s*(전|후)/.test(a.s) ? 2 : 0) - (X.top(a.s) ? 1 : 0) || b.x.t - a.x.t; }), 1);
@@ -7006,8 +7006,12 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 924] "ZITRO ICONIC 2차 선적 몇 대야" 가 AI 로 갔다 — 다른 길이 없을 때만: 그 낱말이 든 메일의 수량
         if (/몇\s*(개|ea|대|세트|장|pcs|박스|box)/i.test(q) && /[A-Z]{3,}/.test(q) && !/#G|써\s*줘|초안|업무|이슈|jira|지라|메일\s*몇|결재|프로젝트\s*몇|몇\s*개\s*프로젝트|bom|proto|프로토|다음\s*샘플|언제/i.test(q)) return { direct: '_qaTopicQty' };
         // [2026-12-22 실측 932] "STELLAR 32 BOE 보증 면제 결론" 이 이력 찾기에서 빈손 → AI — 프로젝트 + 결론·최종 물음은 그 말이 든 메일로
+        // [2026-12-23 실측 942] "AMUSNET 55C TSP 입고 지연 사유"·"ZITRO ICONIC 2차 선적 인보이스 금액" AI → 그 말이 든 메일
+        if (!r && /[A-Z]{3,}/.test(q) && (/(지연|불량|변경|취소|홀딩|보류|반려)\s*(사유|이유)\s*(는|가|좀)?\s*(뭐야|알려\s*줘)?\s*[?？]?\s*$/.test(q) || /(인보이스|invoice|패킹\s*리스트)\s*(금액|얼마|총액)?\s*[?？]?\s*$/i.test(q)) && !/써\s*줘|초안|#G|\d{6}/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/\s*(사유|이유)\s*(는|가|좀)?\s*(뭐야|알려\s*줘)?\s*[?？]?\s*$/, '').replace(/\s*(금액|얼마|총액)\s*[?？]?\s*$/, '') + ' 관련 메일 보여줘' };
+        // [2026-12-23 실측 942] "UNIDESA 14 INX 패널 샘플 언제 와" 가 간트 PROTO 단계로 → 그 부품 샘플 날짜가 적힌 메일
+        if (!r && /[A-Z]{3,}/.test(q) && /(패널|자재|부품|원자재|글라스|glass|TSP|터치|커넥터|LED|PCB|금형)\s*샘플\S*\s*.{0,6}언제/i.test(q) && !/써\s*줘|초안|#G/.test(q)) return { direct: '_qaWhenTopic' };
         // [2026-12-23 실측 941] "STELLAR 32 TPR LED PCBA 몇 종류" AI → 저장된 BOM 에서 그 부품 종류 수
-        if (!r && /[A-Z]{3,}/.test(q) && /(PCBA|PBA|LED|커넥터|저항|콘덴서|캐패시터|다이오드|IC|칩|하네스|케이블|나사|스크류)\S*\s*(가|이|은|는)?\s*몇\s*(종류|가지|종)/i.test(q) && !/#G|써\s*줘|초안|\d{6}/.test(q)) return { direct: '_qaBomFindAns', q: q.replace(/몇\s*(종류|가지|종)\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() };
+        if (!r && /[A-Z]{3,}/.test(q) && /(PCBA|PBA|LED|커넥터|저항|콘덴서|캐패시터|다이오드|IC|칩|하네스|케이블|나사|스크류)\S*\s*(가|이|은|는)?\s*몇\s*(종류|가지|종)/i.test(q) && !/#G|써\s*줘|초안|\d{6}/.test(q)) return { direct: '_qaBomFindAns', q: q.replace(/몇\s*(종류|가지|종)\S*|[?？]/g, ' ').replace(/\b(LED|CNV|CONV|ADB|TOUCH|TSP)\s*(PCBA|PBA)\b/ig, function (m, k) { return 'PBA-' + k.toUpperCase(); }).replace(/\s+/g, ' ').trim() };   /* [2026-12-23 실측 942] 'LED PCBA' → BOM 내역 'PBA-LED>' (PCBA 는 BOM 에 없는 말이라 LED 가 든 칩까지 17종을 셌다) */
         // [2026-12-23 실측 939] "OBSIDIAN 27 MVD 견적 메일" AI → '<주제> 메일' 은 그 말이 든 메일
         if (!r && /[A-Z]{3,}/.test(q) && /\S\s*메일\s*(들)?\s*[?？]?\s*$/.test(q) && !/#G|써\s*줘|초안|답장|보낸|받은|안\s*읽|그룹웨어|메일함|고객|최근|이번|지난|저번|오늘|어제|요즘/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/메일\s*(들)?\s*[?？]?\s*$/, '').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };   /* 모델 말은 지우지 않는다 — 'OBSIDIAN 27 MVD' 는 프로젝트 이름 */
         // [2026-12-23 실측 939] "LNW K43 EC 패널 교체 수량" AI → 그 말과 수량이 적힌 메일 문장
@@ -7211,4 +7215,26 @@ window._qaRecurAns = async function (q) {
         } catch (e) { return a; }
     };
     w._ps9 = 1; window._qaProjSched = w;
+})();
+// ⏳ [2026-12-23 실측 942] "KGI 75 E3 생산 일정 언제" — 간트엔 E3 가 568일 뒤인데 JIRA 엔 12/17 'VINA E3 초도 생산' 이슈가 있었다. 간트 단계가 반년 넘게 뒤면 최근 JIRA 에 그 단계 말이 있는지 보고 알린다
+(function stageLeftJira9() {
+    var o = window._qaStageLeft; if (typeof o !== 'function' || o._sj9) return;
+    var STG9 = [[/E3|\bES\b/i, /E3|(^|[^A-Z])ES([^A-Z]|$)/i], [/DVR/i, /DVR/i], [/\bPP\b|파일럿/i, /(^|[^A-Z])PP([^A-Z]|$)|PILOT/i], [/양산|\bMP\b/i, /양산|MASS|(^|[^A-Z])MP([^A-Z]|$)/i]];
+    var w = async function (q) {
+        var a = await o.apply(this, arguments);
+        try {
+            if (typeof a !== 'string' || !/\*\*(\d+)일 뒤 시작\*\*/.test(a) || !window._jiraFetchIssuesByKeys || !window._qaProjMentioned) return a;
+            var far = Math.max.apply(null, (a.match(/\*\*(\d+)일 뒤 시작\*\*/g) || []).map(function (x) { return +x.replace(/\D/g, ''); })); if (far < 180) return a;
+            var K = STG9.filter(function (x) { return x[0].test(q); })[0]; if (!K) return a;
+            var mm = await window._qaProjMentioned(q), nm = (mm && mm.entries || []).map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); if (!nm.length || nm.length > 3) return a;
+            var g = await window._qaSourcesFor('모든 프로젝트 업무'), keys = [];
+            (g && g.srcs || []).filter(function (sx) { return nm.indexOf(String(sx.file || '').replace(/\.json$/i, '')) >= 0; }).forEach(function (sx) { var td = (sx.open ? window.tabData : sx.td) || {}; (window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
+            if (!keys.length) return a;
+            var r = await window._jiraFetchIssuesByKeys(keys, { maxResults: 200 }); if (!r || !r.ok) return a;
+            var lim = Date.now() - 90 * 864e5, H = (r.issues || []).filter(function (it) { return K[1].test(String(it.summary || '')) && new Date(it.created || it.updated || 0).getTime() >= lim; }).sort(function (x, y) { return String(y.created || '').localeCompare(String(x.created || '')); });
+            if (!H.length) return a;
+            return '⚠️ **간트엔 이 단계가 ' + far + '일 뒤로 적혀 있지만, 최근 JIRA 에 이미 이 단계 이슈가 ' + H.length + '건 있습니다** — 간트 단계 날짜가 실제와 다를 수 있습니다.\n' + H.slice(0, 4).map(function (it) { return '- ' + String(it.created || '').slice(5, 10).replace('-', '/') + ' **' + it.key + '** ' + it.summary + ' · ' + (it.status || ''); }).join('\n') + '\n\n' + a;
+        } catch (e) { return a; }
+    };
+    w._sj9 = 1; window._qaStageLeft = w;
 })();

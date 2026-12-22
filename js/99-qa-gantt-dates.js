@@ -189,7 +189,7 @@
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
         // 👥 [2026-12-10 실측] "STELLAR 지연 업무 담당자별로 정리해줘" — 날짜순 표 하나로만 냈다. 담당자로 묶는다
         var byWho = /담당자?\s*별|사람\s*별|담당자\s*(로|기준)|by\s*owner/i.test(String(q || ''));
-        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, noOwner: noOwner, notStarted: notStarted && kind.id === 'due', mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
+        return { kind: kind, period: per || null, upto: upto, remainNow: /남은|앞으로|남아\s*있/.test(s), open: openOnly || upto, role: role, noOwner: noOwner, notStarted: notStarted && kind.id === 'due', mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -1412,6 +1412,8 @@
         var lo = r ? r[0].getTime() : 0, hi = r ? r[1].getTime() : 0;
         var today = day0(now || new Date()).getTime();
         if (parsed.upto && r && lo > today) lo = today;
+        // [2026-12-23 실측 942] "이번 달 남은 내 마감" 이 12/1 부터 지난 마감까지 냈다 — '남은'·'앞으로' 는 오늘부터
+        if (r && lo < today && hi >= today && parsed.kind && parsed.kind.id === 'due' && parsed.remainNow) lo = today;
         var out = [], mailSkipped = 0;
         for (var i = 1; i < gd.length; i++) {
             var row = gd[i];
