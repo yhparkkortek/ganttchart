@@ -1577,6 +1577,50 @@
     DP_FORM.importPick = _importPick;
     DI_FORM.importPick = _importPick;
 
+    // 💱 [2026-12-22 사용자 요청] 금액 칸에 다른 통화로 적으면 이 문서 환율로 바꾼다 — M.C Table 과 같은 규칙.
+    //   달러 칸(3번 목표·비교, 4번 추정 M.C)에 `12000원`·`₩12,000` → 달러, 원 칸(4번 금액, 개발인건비)에 `$100`·`100 USD` → 원.
+    //   환율 = 이 문서 `환율 (원/$)` 칸(비우면 헤더 환율). 그 줄 비고 칸이 있으면 `₩12,000 @1,333.26` 를 남긴다.
+    //   ⚠️ 문서 칸은 `input` 마다 저장(js/67 body.oninput) — 칸을 벗어날 때(change) 값을 바꾸고 input 을 다시 보낸다.
+    //   ⚠️ 그대로 두면 `_nz` 가 기호를 떼어 `12000원` 을 12,000 달러로 셌다.
+    window.DP_MONEY_CELLS = window.DP_MONEY_CELLS || {
+        usd: [/^cost\|\d+\|[GH]$/, /^inv\|H\d+$/],
+        krw: [/^inv\|I\d+$/, /^개발인건비 \(원\)$/]
+    };
+    var USD_MARK2 = /\$|\busd\b|달러/i;
+    var _dpRateNow = function () {
+        var fd = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {};
+        var own = _nz(fd['환율 (원/$)']);
+        return own > 0 ? own : (window._fxRate ? window._fxRate() : 0);
+    };
+    var _dpNoteKey = function (key) {
+        var m = /^cost\|(\d+)\|[GH]$/.exec(key); if (m) return 'cost|' + m[1] + '|I';
+        m = /^inv\|[HI](\d+)$/.exec(key); if (m) return 'inv|K' + m[1];
+        return '';
+    };
+    document.addEventListener('change', function (e) {
+        var el = e.target, key = el && el.getAttribute && el.getAttribute('data-doc-key');
+        if (!key || !el.closest || !el.closest('#doc-page-body')) return;
+        var M = window.DP_MONEY_CELLS, hit = function (arr) { return arr.some(function (re) { return re.test(key); }); };
+        var toUsd = hit(M.usd), toKrw = !toUsd && hit(M.krw);
+        if (!toUsd && !toKrw) return;
+        var s = String(el.value || ''), krwM = (window.FX_KRW_MARK || /[원₩￦]|\bkrw\b/i).test(s), usdM = USD_MARK2.test(s);
+        if (krwM === usdM || (toUsd && !krwM) || (toKrw && !usdM)) return;   // 표시가 칸 통화와 같거나 없음 → 그대로
+        var n = parseFloat(s.replace(/[^0-9.\-]+/g, '')), r = _dpRateNow();
+        if (!isFinite(n) || !(r > 0)) return;
+        var rTxt = r.toLocaleString('en-US', { maximumFractionDigits: 2 });
+        var memo = toUsd ? '₩' + Math.round(n).toLocaleString('en-US') + ' @' + rTxt : '$' + n.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ' @' + rTxt;
+        var out = toUsd ? String(Math.round(n / r * 100) / 100) : Math.round(n * r).toLocaleString('en-US');
+        el.value = out;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        var nk = _dpNoteKey(key), note = nk ? document.querySelector('#doc-page-body [data-doc-key="' + nk.replace(/"/g, '\\"') + '"]') : null;
+        if (note) {
+            var cur = String(note.value || '').trim();
+            note.value = cur ? cur + ' · ' + memo : memo;
+            note.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (window.showToast) window.showToast((toUsd ? _t('원화 → 달러 환산: ', 'KRW → USD: ') : _t('달러 → 원화 환산: ', 'USD → KRW: ')) + memo + ' = ' + (toUsd ? '$' : '₩') + out, 'info');
+    }, true);
+
     window.DOC_FORMS = window.DOC_FORMS || [];
     [DP_FORM, DI_FORM].forEach(function (fm) {
         if (!window.DOC_FORMS.some(function (f) { return f.id === fm.id; })) window.DOC_FORMS.push(fm);
