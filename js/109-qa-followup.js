@@ -5365,7 +5365,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
     // 📅 [2026-12-22] 'STELLAR 32 OQC 언제 했어/몇 번 했어' — 줄 찾기(_qaProjAsk)가 못 찾으면(null → AI 로 새던 것) 업무 이름으로 간트 날짜·담당
     (function () { var pr = window._qaProjResult; if (pr && !pr._tw) { var w2 = async function (q) { var a = await pr(q); return a != null ? a : await window._qaTaskWhen(q); }; w2._tw = 1; window._qaProjResult = w2; } })();
-    (function () { var pa = window._qaProjAsk; if (!pa || pa._tw) return; var w = async function (q) { var a = await pa(q); return a != null ? a : await window._qaTaskWhen(q); }; w._tw = 1; window._qaProjAsk = w; })();
+    (function () { var pa = window._qaProjAsk; if (!pa || pa._tw) return; var w = async function (q) { /* [2026-12-22 실측] "AMUSNET 55C 이번 달 고객 메일 요약해줘" 가 업무 일정으로 샜다 — 고객 메일은 고객이 보낸 요청으로 */ if (/고객/.test(q) && /메일|요청|말|요약/.test(q) && window._qaCustAsk) { var c9 = await window._qaCustAsk(q); if (c9) return c9; } var a = await pa(q); return a != null ? a : (/메일|요약/.test(q) ? null : await window._qaTaskWhen(q)); }; w._tw = 1; window._qaProjAsk = w; })();
     // 📅 [2026-12-22] 프로젝트 없이 업무 키워드만 — "OQC 일정 언제야 / 다음 주 Drop 일정 / Tooling 남은 프로젝트 / ESD 담당자 누구야"
     //   팀 프로젝트 간트에서 이름에 그 말이 든 업무를 프로젝트마다 하나씩(가장 가까운 것), 기간 말(이번·다음 주/달·올해)이 있으면 그 안만
     window.QA_TASK_ALL = window.QA_TASK_ALL || { stop: /^(일정|언제|날짜|기간|마감|며칠|업무|알려|보여|뭐|어때|이야|있어|있나|있니|나와|돼|해|했|줘|시작|끝|결과|담당|누구|누가|몇|번|진행|상황|정리|남은|남았|아직|안|한|프로젝트|어디|이번|다음|지난|올해|금년|작년|주|달|월|관련|메일|에서|해야|예정|계획|지연|늦|밀린|완료|내|맡은|거|것|곳|결과)/ };
