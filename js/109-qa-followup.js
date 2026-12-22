@@ -2719,7 +2719,7 @@
     };
     // 🧪 프로젝트의 그 시험·검토 결과
     window._qaProjResult = async function (q) {
-        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var up = ns.join(' ').toUpperCase(), W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2 && !/^(시험|테스트|검토|측정|분석|결과|인치)/.test(w) && up.indexOf(w.toUpperCase()) < 0 && !/^[A-Za-z0-9]+(인치)?$/.test(w); }).slice(0, 3), G = W.map(synOf);
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var up = ns.join(' ').toUpperCase(), W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2 && !/^(시험|테스트|검토|측정|분석|결과|인치)/.test(w) && up.indexOf(w.toUpperCase()) < 0 && !/^[0-9.]+(인치)?$/.test(w) && !/^(알려|알려줘|보여|보여줘|나왔|어때|어땠)/.test(w); }).slice(0, 3), G = W.map(synOf);   // [2026-12-22] 영문 낱말(Drop·Aging·ESD)까지 다 빼서 아무 메일이나 나오던 것 — 숫자만 뺀다
         var L = await mailsOf('pres:' + W.join(','), ns, 120, function (o) { var h = (o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b + ' ' + o.sj).toLowerCase(); return /결과|result|report|판정|합격|불합격|pass|fail/i.test(h) && G.every(function (g) { return g.some(function (x) { return h.indexOf(String(x).toLowerCase()) >= 0; }); }); }); if (!L.length) return null;
         return '🧪 **' + ns.join(' · ') + (W.length ? ' ' + W.join(' ') : '') + ' 결과** — 메일 ' + L.length + '건, 최근 것부터\n\n' + L.slice(0, 8).map(function (r) { return mline(r, r.c) + (r.b ? '\n  - 문제점: ' + cut(r.b, 140) : ''); }).join('\n') + (L.length > 8 ? '\n- 외 ' + (L.length - 8) + '건' : '') + '\n\n수치와 합격 여부는 첨부 자료에 있는 경우가 많습니다. 메일 원문을 같이 확인해 주세요.' + T0;
     };
@@ -5250,6 +5250,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return '📅 **' + nm + ' — "' + W.join(', ') + '" 업무 일정** (간트 업무 ' + P.length + '건' + (M.length ? ' · 메일로 들어온 업무 ' + M.length + '건' : '') + ')' + (P.length ? '\n\n| 업무 | 시작 | 끝 | 상태 | | 담당 |\n|---|---|---|---|---|---|\n' + P.slice(0, 15).map(function (x) { return '| ' + [(x.i >= 0 ? '#G' + x.i + ' ' : '') + cut(x.n, 50), x.a ? ymd(x.a + 36e5) : '-', x.b ? ymd(x.b + 36e5) : '-', window._ganttStatusLabel ? window._ganttStatusLabel(x.st) : x.st, lab(x), cut(x.who || '-', 20)].map(cell).join(' | ') + ' |'; }).join('\n') + (P.length > 15 ? '\n\n외 ' + (P.length - 15) + '건' : '') : '') + (M.length ? '\n\n**메일로 들어온 업무** (최근 것)\n' + M.sort(function (a, b) { return b.a - a.a; }).slice(0, 5).map(function (x) { return '- ' + md(x.a) + ' ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + cut(x.n, 60); }).join('\n') : '') + '\n\n간트에 적힌 계획 날짜입니다. 실제 진행은 메일·담당자에게 확인해 주세요.' + T0;
     };
     // 📅 [2026-12-22] 'STELLAR 32 OQC 언제 했어/몇 번 했어' — 줄 찾기(_qaProjAsk)가 못 찾으면(null → AI 로 새던 것) 업무 이름으로 간트 날짜·담당
+    (function () { var pr = window._qaProjResult; if (pr && !pr._tw) { var w2 = async function (q) { var a = await pr(q); return a != null ? a : await window._qaTaskWhen(q); }; w2._tw = 1; window._qaProjResult = w2; } })();
     (function () { var pa = window._qaProjAsk; if (!pa || pa._tw) return; var w = async function (q) { var a = await pa(q); return a != null ? a : await window._qaTaskWhen(q); }; w._tw = 1; window._qaProjAsk = w; })();
     // 🔥 지금 그 단계인 프로젝트를 열린 이슈 많은 순으로
     window._qaStageIssue = async function (q) {
@@ -6319,7 +6320,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제|날짜|며칠|일자/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
         if ((projIn(q) || /(이번|다음|금|차)\s*주|이번\s*달|이달|다음\s*달/.test(q) && /프로젝트|어디|어느/.test(q)) && /(출하|선적)\s*(일정|일|날짜|예정)/.test(q) && !/수량|물량|샘플|#G|써\s*줘|초안|이슈/.test(q)) return '_qaShipSched';
         if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|출하|선적|의뢰서|발의서|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
-        if (projIn(q) && /(결과|담당자?\s*(누구|는\s*누구)|누가\s*(해|했|맡))/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|견적|샘플|시험\s*결과서/i.test(q)) return '_qaTaskWhen';   // 📅 [2026-12-22] 'STELLAR 32 OQC 결과/담당자 누구야'
+        if (projIn(q) && /(결과|담당자?\s*(누구|는\s*누구)|누가\s*(해|했|맡))/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|견적|샘플|시험\s*결과서/i.test(q)) return /결과/.test(q) ? '_qaProjResult' : '_qaTaskWhen';   // 📅 [2026-12-22] 'STELLAR 32 OQC 결과/담당자 누구야' — 결과는 메일 속 결과 → 없으면 업무 일정
         if (projIn(q) && /일정|언제|날짜|기간|마감일|며칠/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|회의실|휴가|그룹웨어/i.test(q)) return '_qaTaskWhen';   // 📅 [2026-12-21] 'STELLAR 32 OQC 일정 언제야' — 업무 이름으로 간트 날짜(맨 끝: 앞의 길이 먼저)
         if (projIn(q) && /(이유|왜|원인|까닭|때문)/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|sap|사양|추론|일반적/i.test(q)) return '_qaWhyAbout';
         return '';
