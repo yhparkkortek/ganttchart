@@ -851,7 +851,7 @@
     window.QA_BOM_WORD_ALIASES = window.QA_BOM_WORD_ALIASES || {
         '커넥터': ['connector', 'con>', 'wafer', 'header'], '하네스': ['harness', 'hn>', 'hn '], '케이블': ['cable', 'ffc', 'fpc'],
         '나사': ['screw', 'scr>'], '스크류': ['screw'], '패널': ['panel', 'lcm', 'fog'], '터치': ['tsp', 'touch'],
-        '컨버터': ['conv', 'cnv', 'ledrv', 'inverter', 'inv>'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
+        '컨버터': ['conv', 'cnv', 'inverter', 'inv>'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
         '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan'],
         // [2026-12-22 실측 916] "STELLAR 32 TPR 베이스 다이캐스트 단가" — BOM 내역은 BASE(D)>…CAST 라 한글 말이 0줄이었다
         '베이스': ['base'], '다이캐스트': ['cast', 'die'], '다이캐스팅': ['cast'], '사출': ['(m)>', 'abs', 'pc,', 'mold'], '커버': ['cover', 'back(', 'rear'], '리어': ['rear', 'back('],
