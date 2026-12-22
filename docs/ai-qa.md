@@ -1208,3 +1208,4 @@ AI가 왜 그렇게 답했는지 맥락이 사라져 더 헷갈린다 — 쓰기
 | 답 | 후보 3개(ALT3 KTS270DPS09·CSOT LD550EQE-FPA1·LG) 표 + 27" 적용 여부·추천 | "확인되지 않았다" 한 문단 |
 
 - Gemini 고친 것: 빈 선택지('')가 든 도구 스키마는 Gemini 가 요청을 통째로 400 · 503 과부하는 두 번까지 다시.
+- `에이전트 비교 pro:` (Gemini 3.1 Pro): Gemini 429 "quota — check your plan and billing". 무료 등급 키는 Pro 할당량이 0이라 결제 연결된 키가 있어야 비교할 수 있다. 같은 질문의 Claude(Haiku) 답은 이번엔 ALT3(KTS270DPS09)를 못 찾고 "27인치 후보 없음"으로 냈다 — 같은 질문에도 실행마다 조회 경로가 달라 결과가 흔들린다(Haiku). 비교 별명: pro·flash·lite·haiku·sonnet·opus(`QA_AGENT_COMPARE.alias`).
