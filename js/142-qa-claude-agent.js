@@ -156,8 +156,13 @@
             var body = Object.assign({}, st.body0, { contents: st.contents,
                 toolConfig: { functionCallingConfig: { mode: last ? 'NONE' : 'AUTO' } },
                 generationConfig: { temperature: 0.1, maxOutputTokens: 8192 } });
-            var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(st.model) + ':generateContent',
-                { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.key }, body: JSON.stringify(body) });
+            var r;
+            for (var tr = 0; tr < 3; tr++) {   // 503(과부하)·429 는 잠깐 쉬고 두 번까지 다시(실측 503 "high demand")
+                r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(st.model) + ':generateContent',
+                    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.key }, body: JSON.stringify(body) });
+                if (r.status !== 503 && r.status !== 429) break;
+                await new Promise(function (res) { setTimeout(res, 3000 * (tr + 1)); });
+            }
             var j = await r.json().catch(function () { return null; });
             if (!r.ok || !j) throw new Error('Gemini HTTP ' + r.status + ' ' + String(j && j.error && j.error.message || '').slice(0, 160));
             var cand = (j.candidates || [])[0], content = cand && cand.content, um = j.usageMetadata || {};
