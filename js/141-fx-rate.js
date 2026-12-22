@@ -206,7 +206,7 @@
 
     // ── 🧮 M.C Table — 원화로 적으면 헤더 환율로 달러 환산 (2026-12-22 사용자 결정) ─────────────
     //  금액 칸(Cost·NRE·영업판가)에 `12000원`·`₩12,000`·`12000 KRW` 처럼 원화 표시를 붙여 적으면 바꾸는 즉시
-    //  `÷ 지금 환율` 로 달러가 되고, 그 줄 Note 에 원래 원화·적용 환율을 남긴다(나중에 환율이 바뀌어도 근거가 남게).
+    //  `÷ 지금 환율` 로 달러가 되고, 원래 원화·적용 환율은 그 칸의 말풍선으로 남긴다(나중에 환율이 바뀌어도 근거가 남게, Note 는 안 씀).
     //  표시 없는 숫자는 예전처럼 달러. 판정 어휘는 데이터(`FX_KRW_MARK`).
     //  ⚠️ tbody 에 **capture** 로 단다 — 이력 큐(js/22i)·영업판가 저장(inline onchange)보다 먼저 값을 바꿔야
     //     저장·이력에 원화 글자가 안 남는다.
@@ -238,10 +238,44 @@
         var usd = Math.round(n / r * 100) / 100;   // M.C 표가 다시 그릴 때 2자리로 맞추므로 처음부터 2자리
         return { krw: n, usd: usd, rate: r };
     };
+    var _memoTip = function (memo) { return _t('원래 금액 ', 'Entered as ') + memo.replace(' @', _t(' · 환율 ', ' · rate ')); };
+    var _mcMemoGet = function (tr) {
+        var h = tr && tr.querySelector('input[data-field="fxMemo"]');
+        try { return h && h.value ? JSON.parse(h.value) || {} : {}; } catch (e) { return {}; }
+    };
+    var _mcMemoSet = function (tr, fld, memo) {
+        if (!tr) return;
+        var m = _mcMemoGet(tr);
+        if (memo) m[fld] = memo; else delete m[fld];
+        var h = tr.querySelector('input[data-field="fxMemo"]');
+        var s = Object.keys(m).length ? JSON.stringify(m) : '';
+        if (!h) {
+            if (!s) return;
+            var td = (tr.querySelector('input[data-field="note"]') || {}).parentNode || tr.lastElementChild;
+            if (!td) return;
+            h = document.createElement('input'); h.type = 'hidden'; h.setAttribute('data-field', 'fxMemo'); td.appendChild(h);
+        }
+        h.value = s;
+        if (typeof window._markNonGanttDirty === 'function') window._markNonGanttDirty();
+    };
+    // 표가 다시 그려질 때마다 숨은 칸의 기록을 그 칸의 말풍선·점선 밑줄로
+    var _mcPaintTips = function () {
+        var tb = document.getElementById('mctable-body'); if (!tb) return;
+        [].forEach.call(tb.querySelectorAll('input[data-field="fxMemo"]'), function (h) {
+            var tr = h.closest('tr'), m = _mcMemoGet(tr);
+            Object.keys(m).forEach(function (f) {
+                var el = tr.querySelector('input[data-field="' + f + '"]');
+                if (el && !el.classList.contains('fx-conv')) { el.classList.add('fx-conv'); el.title = _memoTip(m[f]); }
+            });
+        });
+    };
     var _mcInstall = function () {
         var tb = document.getElementById('mctable-body');
         if (!tb || tb._fxKrw) return;
         tb._fxKrw = true;
+        var pend = false;
+        new MutationObserver(function () { if (pend) return; pend = true; setTimeout(function () { pend = false; _mcPaintTips(); }, 30); }).observe(tb, { childList: true });
+        _mcPaintTips();
         tb.addEventListener('change', function (e) {
             var el = e.target;
             if (!el || el.tagName !== 'INPUT') return;
@@ -249,16 +283,17 @@
             var isSales = !fld && /mcUpdateSalesPriceDetail/.test(el.getAttribute('onchange') || '');
             if (!MC_MONEY[fld] && !isSales) return;
             var c = window._fxKrwToUsd(el.value);
-            if (!c) return;
+            if (!c) {   // 달러로 다시 고쳤으면 옛 원화 기록은 뗀다
+                if (fld && el.classList.contains('fx-conv')) { _mcMemoSet(el.closest('tr'), fld, ''); el.classList.remove('fx-conv'); el.removeAttribute('title'); }
+                return;
+            }
             el.value = '$' + c.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             var memo = '₩' + Math.round(c.krw).toLocaleString('en-US') + ' @' + _fmt(c.rate);
-            var tr = el.closest('tr'), note = tr && tr.querySelector('input[data-field="note"]');
-            if (note && fld) {
-                var old = note.value;
-                note.dataset._histOld = old;
-                note.value = (old ? old + ' · ' : '') + memo;
-                note.dispatchEvent(new Event('change', { bubbles: true }));
-            }
+            //  🗨 (2026-12-22 사용자 지적 "Note 란에 왜") 원래 원화는 Note 가 아니라 **그 칸의 말풍선**으로 —
+            //  줄의 숨은 칸 `fxMemo`(JSON {칸: 기록}, js/22g 가 그려 주고 저장이 읽는다)에 남긴다.
+            if (fld) _mcMemoSet(el.closest('tr'), fld, memo);
+            el.title = _memoTip(memo);
+            el.classList.add('fx-conv');
             if (window.showToast) window.showToast(_t('원화 → 달러 환산: ', 'KRW → USD: ') + memo + ' = $' + c.usd.toFixed(2), 'info');
         }, true);
     };
@@ -309,7 +344,8 @@
         window.addEventListener('fxrate:change', function () { _partsAnnotate(host); });
         _partsAnnotate(host);
         var st = document.createElement('style');
-        st.textContent = 'td[data-fx]::after{content:"\\A" attr(data-fx);white-space:pre;color:#888;font-size:11px;font-weight:400;}';
+        st.textContent = 'td[data-fx]::after{content:"\\A" attr(data-fx);white-space:pre;color:#888;font-size:11px;font-weight:400;}'
+            + 'input.fx-conv{text-decoration:underline dotted #999;text-underline-offset:3px;cursor:help;}';
         document.head.appendChild(st);
     };
 

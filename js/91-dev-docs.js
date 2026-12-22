@@ -1579,7 +1579,7 @@
 
     // 💱 [2026-12-22 사용자 요청] 금액 칸에 다른 통화로 적으면 이 문서 환율로 바꾼다 — M.C Table 과 같은 규칙.
     //   달러 칸(3번 목표·비교, 4번 추정 M.C)에 `12000원`·`₩12,000` → 달러, 원 칸(4번 금액, 개발인건비)에 `$100`·`100 USD` → 원.
-    //   환율 = 이 문서 `환율 (원/$)` 칸(비우면 헤더 환율). 그 줄 비고 칸이 있으면 `₩12,000 @1,333.26` 를 남긴다.
+    //   환율 = 이 문서 `환율 (원/$)` 칸(비우면 헤더 환율). 원래 금액·환율은 그 칸의 말풍선(`fx|<칸>` 에 저장, 비고는 안 씀).
     //   ⚠️ 문서 칸은 `input` 마다 저장(js/67 body.oninput) — 칸을 벗어날 때(change) 값을 바꾸고 input 을 다시 보낸다.
     //   ⚠️ 그대로 두면 `_nz` 가 기호를 떼어 `12000원` 을 12,000 달러로 셌다.
     window.DP_MONEY_CELLS = window.DP_MONEY_CELLS || {
@@ -1592,11 +1592,22 @@
         var own = _nz(fd['환율 (원/$)']);
         return own > 0 ? own : (window._fxRate ? window._fxRate() : 0);
     };
-    var _dpNoteKey = function (key) {
-        var m = /^cost\|(\d+)\|[GH]$/.exec(key); if (m) return 'cost|' + m[1] + '|I';
-        m = /^inv\|[HI](\d+)$/.exec(key); if (m) return 'inv|K' + m[1];
-        return '';
+    var _dpPaintTips = function () {
+        var fd = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {};
+        [].forEach.call(document.querySelectorAll('#doc-page-body input[data-doc-key]'), function (el) {
+            var memo = fd['fx|' + el.getAttribute('data-doc-key')];
+            if (memo) { el.classList.add('fx-conv'); el.title = _t('원래 금액 ', 'Entered as ') + memo.replace(' @', _t(' · 환율 ', ' · rate ')); }
+        });
     };
+    (function () {   // 문서가 다시 그려질 때마다(js/67 은 본문을 통째로 다시 쓴다)
+        var go = function () {
+            var host = document.getElementById('doc-page-body'); if (!host || host._fxTipObs) return;
+            var pend = false;
+            host._fxTipObs = new MutationObserver(function () { if (pend) return; pend = true; setTimeout(function () { pend = false; _dpPaintTips(); }, 40); });
+            host._fxTipObs.observe(host, { childList: true });
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+    })();
     document.addEventListener('change', function (e) {
         var el = e.target, key = el && el.getAttribute && el.getAttribute('data-doc-key');
         if (!key || !el.closest || !el.closest('#doc-page-body')) return;
@@ -1604,7 +1615,11 @@
         var toUsd = hit(M.usd), toKrw = !toUsd && hit(M.krw);
         if (!toUsd && !toKrw) return;
         var s = String(el.value || ''), krwM = (window.FX_KRW_MARK || /[원₩￦]|\bkrw\b/i).test(s), usdM = USD_MARK2.test(s);
-        if (krwM === usdM || (toUsd && !krwM) || (toKrw && !usdM)) return;   // 표시가 칸 통화와 같거나 없음 → 그대로
+        if (krwM === usdM || (toUsd && !krwM) || (toKrw && !usdM)) {   // 표시가 칸 통화와 같거나 없음 → 그대로(옛 원화 기록은 뗀다)
+            var fd0 = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {};
+            if (fd0['fx|' + key] && window._docSetField) { window._docSetField(DP_FORM_ID, 'fx|' + key, ''); el.classList.remove('fx-conv'); el.removeAttribute('title'); }
+            return;
+        }
         var n = parseFloat(s.replace(/[^0-9.\-]+/g, '')), r = _dpRateNow();
         if (!isFinite(n) || !(r > 0)) return;
         var rTxt = r.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -1612,12 +1627,9 @@
         var out = toUsd ? String(Math.round(n / r * 100) / 100) : Math.round(n * r).toLocaleString('en-US');
         el.value = out;
         el.dispatchEvent(new Event('input', { bubbles: true }));
-        var nk = _dpNoteKey(key), note = nk ? document.querySelector('#doc-page-body [data-doc-key="' + nk.replace(/"/g, '\\"') + '"]') : null;
-        if (note) {
-            var cur = String(note.value || '').trim();
-            note.value = cur ? cur + ' · ' + memo : memo;
-            note.dispatchEvent(new Event('input', { bubbles: true }));
-        }
+        //   🗨 원래 금액은 비고가 아니라 그 칸의 말풍선(2026-12-22 사용자 지적) — 저장은 숨은 열쇠 `fx|<칸>`
+        if (window._docSetField) window._docSetField(DP_FORM_ID, 'fx|' + key, memo);
+        _dpPaintTips();
         if (window.showToast) window.showToast((toUsd ? _t('원화 → 달러 환산: ', 'KRW → USD: ') : _t('달러 → 원화 환산: ', 'USD → KRW: ')) + memo + ' = ' + (toUsd ? '$' : '₩') + out, 'info');
     }, true);
 

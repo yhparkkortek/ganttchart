@@ -1053,7 +1053,9 @@ window.populateTabData = function() {
                     rowHtml += '<td style="border-left:2px solid #2c5f8a;"><input type="text" class="u-input" data-field="mpCost" value="' + fmtCur(r.mpCost) + '" style="color:' + priceColor + '; text-align:center;"></td>'
                         + '<td><input type="text" class="u-input" data-field="mpNre" value="' + fmtCur(r.mpNre) + '" style="color:' + priceColor + '; text-align:center;"></td>';
                 }
-                rowHtml += '<td><input type="text" class="u-input" data-field="note" value="' + _escTabVal(r.note) + '" style="color:' + otherColor + ';"></td></tr>';
+                // 💱 [2026-12-22] 원화로 적어 달러로 바꾼 칸의 원래 금액(js/141) — 숨은 칸으로 저장, 칸 말풍선으로 보인다
+                rowHtml += '<td><input type="text" class="u-input" data-field="note" value="' + _escTabVal(r.note) + '" style="color:' + otherColor + ';">'
+                    + (r.fxMemo ? '<input type="hidden" data-field="fxMemo" value="' + _escTabVal(r.fxMemo) + '">' : '') + '</td></tr>';
                 htmlChunks.push(rowHtml);
 
                 const itemHasNre = /\betc\b|\bNRE\b/.test(String(r.item || ''));  // 💡 "etc."(소문자)를 기준으로 사용 — 대문자 "ETC" 항목명과 구분. 구버전 "NRE" 표기도 계속 인식
