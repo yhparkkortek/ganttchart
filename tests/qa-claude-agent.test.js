@@ -5,8 +5,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const noop = function () {}, store = { ai_provider: 'claude', claude_api_key: 'sk-test' };
 const w = { setTimeout: setTimeout, setInterval: () => 0, console: { log: noop, warn: noop, info: noop, error: noop },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    _t: k => k, getActiveAiProvider: () => store.ai_provider, _aiProviderPreferredModel: () => 'claude-sonnet-5-5',
-    AI_PROVIDERS: { claude: { keyName: 'claude_api_key' } } };
+    _t: k => k, getActiveAiProvider: () => store.ai_provider, _aiProviderPreferredModel: p => (p === 'gemini' ? 'gemini-3.5-flash' : 'claude-sonnet-5-5'),
+    AI_PROVIDERS: { claude: { keyName: 'claude_api_key' }, gemini: { keyName: 'gemini_api_key' } } };
 w.window = w;
 const ran = [], issues = [];
 w._issueLog = (k, d) => issues.push(k);
@@ -88,6 +88,29 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(w._qaFollowupResolve('STELLAR OQC 언제야').direct === '_qaX' && resolved === 1, '단순 조회는 그대로 코드 길');
     ok(w._qaFollowupResolve._planner === 1, '붙은 표시 유지');
     store.ai_provider = 'gemini'; ok(w._qaFollowupResolve('원인 후보 제안해줘').direct === '_qaX', '무료 제공사면 건너뛰지 않음');
+    // ⑧ Gemini 어댑터 — 가짜는 fetch 경계(내용으로 분기: 마지막 contents 에 functionResponse 가 있나)
+    const gbodies = [];
+    w.fetch = async (url, o) => { const b = JSON.parse(o.body); gbodies.push({ url, b, h: o.headers });
+        const lastC = b.contents[b.contents.length - 1], hasRes = (lastC.parts || []).some(p => p.functionResponse);
+        const cand = hasRes ? { content: { role: 'model', parts: [{ text: 'Gemini 답 #G12' }] } }
+            : { content: { role: 'model', parts: [{ functionCall: { name: 'qa_task_search', args: { q: 'OQC' } }, thoughtSignature: 'sig' }] } };
+        return { ok: true, status: 200, json: async () => ({ candidates: [cand], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10 } }) }; };
+    store.gemini_api_key = 'AIza-test'; store.ai_provider = 'gemini'; ran.length = 0;
+    origCalled = 0; r = await w._qaToolLoop('OQC 일정 분석', {});
+    ok(origCalled === 1 && gbodies.length === 0, 'Gemini 는 스위치 없으면 예전 길');
+    store.gantt_qa_agent_gemini = '1'; r = await w._qaToolLoop('OQC 일정 분석', {});
+    ok(/Gemini 답/.test(r.reply) && /Gemini 에이전트/.test(r.reply) && ran.join() === 'qa_task_search', 'Gemini 에이전트 한 바퀴');
+    const fd = gbodies[0].b.tools[0].functionDeclarations;
+    ok(fd.find(f => f.name === 'qa_task_search').parameters && gbodies[0].h['x-goog-api-key'] === 'AIza-test' && /gemini-3\.5-flash:generateContent/.test(gbodies[0].url), 'Gemini 요청 모양');
+    ok(gbodies[1].b.contents[1].parts[0].thoughtSignature === 'sig' && gbodies[1].b.contents[2].parts[0].functionResponse.name === 'qa_task_search', 'thoughtSignature 그대로·결과 되돌림');
+    // ⑨ 비교 — 두 쪽 모두
+    delete store.gantt_qa_agent_gemini; store.ai_provider = 'claude';
+    w._qaClaudeAgentClient = fakeClient((q, hasRes) => hasRes ? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Claude 답' }], usage: { input_tokens: 50, output_tokens: 5 } }
+        : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'c1', name: 'qa_task_search', input: { q: 'x' } }], usage: { input_tokens: 40, output_tokens: 4 } });
+    const md = await w._qaAgentCompare('OQC 비교');
+    ok(/\| 결과 \| ✅ 답함 \| ✅ 답함 \|/.test(md) && /### Claude 답/.test(md) && /### Gemini 답/.test(md) && /판단 횟수 \| 2번 \| 2번/.test(md), '비교 표 + 두 답');
+    delete store.gemini_api_key; const md2 = await w._qaAgentCompare('x');
+    ok(/키 없음/.test(md2), '키 없으면 그 칸에 이유');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

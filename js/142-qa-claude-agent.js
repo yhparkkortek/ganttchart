@@ -29,9 +29,11 @@
     window._qaClaudeAgentOn = function () {
         try {
             if (localStorage.getItem('gantt_qa_agent_off') === '1' || window._qaAiBlockedForTest) return false;
-            if (!window.getActiveAiProvider || window.getActiveAiProvider() !== 'claude') return false;
+            var p = window.getActiveAiProvider && window.getActiveAiProvider();
+            if (p === 'gemini' && localStorage.getItem('gantt_qa_agent_gemini') === '1') return 'gemini';   // 무료 한도가 작아 스스로 켤 때만
+            if (p !== 'claude') return false;
             var cfg = (window.AI_PROVIDERS || {}).claude;
-            return !!(cfg && localStorage.getItem(cfg.keyName));
+            return cfg && localStorage.getItem(cfg.keyName) ? 'claude' : false;
         } catch (e) { return false; }
     };
 
@@ -106,54 +108,111 @@
 
     var GATES = { gw: '_gwEnsureLogin', insa: '_insaEnsureLogin', jira: '_jiraEnsureLogin' };
 
-    window._qaClaudeAgentLoop = async function (question, opts) {
+    // ── 모델별 호출부(어댑터) — 루프는 하나, 다른 건 "어떻게 보내고 어떻게 읽나" 뿐 ──────────────
+    //   각 어댑터: init(system, tools, question) → 대화 상태 / call(st, last) → { kind:'tool'|'end'|'refusal', text, uses:[{id,name,input}], usage:{in,out,cache} }
+    //             pushResults(st, [{use, text, ok}])
+    var ADAPTERS = {};
+    ADAPTERS.claude = {
+        label: 'Claude',
+        model: function () { return window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5'; },
+        hasKey: function () { var c = (window.AI_PROVIDERS || {}).claude; return !!(c && localStorage.getItem(c.keyName)); },
+        init: async function (system, tools, question, model) {
+            return { cl: await client(), model: model, system: system, tools: tools, messages: [{ role: 'user', content: String(question || '') }] };
+        },
+        call: async function (st, last) {
+            var C = window.QA_CLAUDE_AGENT;
+            var req = { model: st.model, max_tokens: C.maxTokens, system: st.system, tools: st.tools, messages: st.messages,
+                tool_choice: last ? { type: 'none' } : { type: 'auto' }, output_config: { effort: C.effort }, cache_control: { type: 'ephemeral' } };
+            var resp = /haiku/.test(st.model) ? await st.cl.messages.create(req)
+                : await st.cl.beta.messages.create(Object.assign({ betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, req));
+            var u = (resp && resp.usage) || {};
+            if (!resp || resp.stop_reason === 'refusal') return { kind: 'refusal', usage: {} };
+            st.messages.push({ role: 'assistant', content: resp.content });   // thinking 블록까지 통째로 되돌린다
+            var uses = (resp.content || []).filter(function (b) { return b && b.type === 'tool_use'; }).map(function (b) { return { id: b.id, name: b.name, input: b.input || {} }; });
+            return { kind: resp.stop_reason === 'tool_use' && uses.length ? 'tool' : 'end', uses: uses,
+                text: (resp.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(),
+                usage: { in: u.input_tokens || 0, out: u.output_tokens || 0, cache: u.cache_read_input_tokens || 0 } };
+        },
+        pushResults: function (st, rs) {
+            st.messages.push({ role: 'user', content: rs.map(function (r) { return { type: 'tool_result', tool_use_id: r.use.id, content: r.text, is_error: !r.ok }; }) });   // 한 메시지에 결과 전부
+        }
+    };
+    // 🔷 [2026-12-22 사용자 요청 "Gemini 도구 호출로도 만들어서 비교"] Gemini 함수 호출(REST, 브라우저에서 직접) — 무료 하루 한도가 작아
+    //    평소엔 켜지 않는다(에이전트 비교·켜기 스위치 gantt_qa_agent_gemini=1 일 때만).
+    function gemSchema(sch) {
+        if (!sch || !sch.properties || !Object.keys(sch.properties).length) return null;   // 빈 object 는 Gemini 가 거부
+        return sch;
+    }
+    ADAPTERS.gemini = {
+        label: 'Gemini',
+        model: function () { return window._aiProviderPreferredModel ? window._aiProviderPreferredModel('gemini') : 'gemini-3.5-flash-lite'; },
+        hasKey: function () { var c = (window.AI_PROVIDERS || {}).gemini; return !!(c && localStorage.getItem(c.keyName)); },
+        init: async function (system, tools, question, model) {
+            var fd = tools.map(function (t) { var o = { name: t.name, description: t.description }, ps = gemSchema(t.input_schema); if (ps) o.parameters = ps; return o; });
+            return { model: model, key: localStorage.getItem(window.AI_PROVIDERS.gemini.keyName), body0: { systemInstruction: { parts: [{ text: system }] }, tools: [{ functionDeclarations: fd }] },
+                contents: [{ role: 'user', parts: [{ text: String(question || '') }] }], n: 0 };
+        },
+        call: async function (st, last) {
+            var body = Object.assign({}, st.body0, { contents: st.contents,
+                toolConfig: { functionCallingConfig: { mode: last ? 'NONE' : 'AUTO' } },
+                generationConfig: { temperature: 0.1, maxOutputTokens: 8192 } });
+            var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(st.model) + ':generateContent',
+                { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.key }, body: JSON.stringify(body) });
+            var j = await r.json().catch(function () { return null; });
+            if (!r.ok || !j) throw new Error('Gemini HTTP ' + r.status + ' ' + String(j && j.error && j.error.message || '').slice(0, 160));
+            var cand = (j.candidates || [])[0], content = cand && cand.content, um = j.usageMetadata || {};
+            if (!content) return { kind: 'refusal', usage: {} };
+            st.contents.push(content);   // thoughtSignature 까지 그대로 되돌린다
+            var parts = content.parts || [];
+            var uses = parts.filter(function (pt) { return pt.functionCall; }).map(function (pt) { return { id: 'g' + (st.n++), name: pt.functionCall.name, input: pt.functionCall.args || {} }; });
+            return { kind: uses.length ? 'tool' : 'end', uses: uses,
+                text: parts.filter(function (pt) { return pt.text && !pt.thought; }).map(function (pt) { return pt.text; }).join('').trim(),
+                usage: { in: um.promptTokenCount || 0, out: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0), cache: um.cachedContentTokenCount || 0 } };
+        },
+        pushResults: function (st, rs) {
+            st.contents.push({ role: 'user', parts: rs.map(function (r) { return { functionResponse: { name: r.use.name, response: { content: r.text, ok: r.ok } } }; }) });
+        }
+    };
+
+    // 공용 루프 — opts.provider('claude'|'gemini', 기본 claude) · opts.compare(초안을 대기 상태로 남기지 않음)
+    window._qaAgentLoop = async function (question, opts) {
         opts = opts || {};
         var C = window.QA_CLAUDE_AGENT, onStep = opts.onStep || function () {};
-        var model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-sonnet-5-5';   // AI 설정에서 Claude 에 고른 모델
-        var cl = await client();
+        var A = ADAPTERS[opts.provider || 'claude'], model = A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
-        var messages = [{ role: 'user', content: String(question || '') }];
-        var steps = [], calls = [], gate = {}, nCalls = 0;
-        var t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
+        var st = await A.init(system, tools, question, model);
+        var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
+        var stat = function (turn) { return { provider: A.label, model: model, turns: turn, calls: nCalls, ms: Date.now() - t0, usage: usage }; };
 
         for (var turn = 1; turn <= C.maxTurns; turn++) {
             var last = turn === C.maxTurns || nCalls >= C.maxCalls;
-            onStep('🧠 ' + window._t('Claude 에이전트가 ' + (turn === 1 ? '무엇을 할지 판단 중...' : '결과를 보고 다음을 판단 중... (' + turn + '/' + C.maxTurns + ')'),
-                'Claude agent ' + (turn === 1 ? 'planning...' : 'reasoning (' + turn + '/' + C.maxTurns + ')')));
-            var req = {
-                model: model, max_tokens: C.maxTokens, system: system, tools: tools, messages: messages,
-                tool_choice: last ? { type: 'none' } : { type: 'auto' },
-                output_config: { effort: C.effort },
-                cache_control: { type: 'ephemeral' }
-            };
-            var resp;
-            if (/haiku/.test(model)) resp = await cl.messages.create(req);
-            else resp = await cl.beta.messages.create(Object.assign({ betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, req));
-            if (resp && resp.usage) { usage.in += resp.usage.input_tokens || 0; usage.out += resp.usage.output_tokens || 0; usage.cache += resp.usage.cache_read_input_tokens || 0; }
-            if (!resp || resp.stop_reason === 'refusal') throw new Error('Claude 거절(refusal)');
-            messages.push({ role: 'assistant', content: resp.content });   // thinking 블록까지 통째로 되돌린다
-            var uses = (resp.content || []).filter(function (b) { return b && b.type === 'tool_use'; });
-            var text = (resp.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
+            onStep('🧠 ' + window._t(A.label + ' 에이전트가 ' + (turn === 1 ? '무엇을 할지 판단 중...' : '결과를 보고 다음을 판단 중... (' + turn + '/' + C.maxTurns + ')'),
+                A.label + ' agent ' + (turn === 1 ? 'planning...' : 'reasoning (' + turn + '/' + C.maxTurns + ')')));
+            var r = await A.call(st, last);
+            usage.in += r.usage.in || 0; usage.out += r.usage.out || 0; usage.cache += r.usage.cache || 0;
+            if (r.kind === 'refusal') throw new Error(A.label + ' 거절·빈 응답');
 
-            if (resp.stop_reason !== 'tool_use' || !uses.length) {
-                if (!text) throw new Error('Claude 빈 답 (' + resp.stop_reason + ')');
-                var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(text, steps, question) : text;
+            if (r.kind !== 'tool') {
+                if (!r.text) throw new Error(A.label + ' 빈 답');
+                var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question) : r.text;
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
-                window._qaClaudeAgentLast = { model: model, turns: turn, calls: nCalls, ms: Date.now() - t0, usage: usage };
-                return { reply: g + '\n\n_🧠 Claude 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls };
+                window._qaAgentLast = stat(turn);
+                return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
 
             // ✍️ 실행 도구를 불렀으면 초안을 만들고 끝(실행은 사람이)
-            var w = uses.find(function (u) { return !window._qaToolById(u.name) && window._qaWriteToolById && window._qaWriteToolById(u.name); });
+            var w = r.uses.find(function (u) { return !window._qaToolById(u.name) && window._qaWriteToolById && window._qaWriteToolById(u.name); });
             if (w && window._qaMakeWriteDraft) {
+                var keep = window._qaPendingWrite;
                 var draft = window._qaMakeWriteDraft(w.name, w.input || {}, { steps: steps, question: question });
-                return { draft: draft, calls: calls, reply: (text ? text + '\n\n' : '') + window._qaWriteDraftText(draft) };
+                if (opts.compare) window._qaPendingWrite = keep;   // 비교에선 확인 대기로 남기지 않는다
+                return { draft: opts.compare ? null : draft, calls: calls, stat: stat(turn), reply: (r.text ? r.text + '\n\n' : '') + window._qaWriteDraftText(draft) };
             }
 
             var results = [];
-            for (var i = 0; i < uses.length; i++) {
-                var u = uses[i], tool = window._qaToolById(u.name), step;
+            for (var i = 0; i < r.uses.length; i++) {
+                var u = r.uses[i], tool = window._qaToolById(u.name), step;
                 if (!tool) step = { ok: false, id: u.name, args: u.input || {}, message: '없는 도구다 — 목록의 도구만 쓸 수 있다.' };
                 else if (nCalls >= C.maxCalls) step = { ok: false, id: u.name, args: u.input || {}, message: '조회 횟수 상한(' + C.maxCalls + ')에 닿았다 — 지금까지 조회한 것으로 답하라.' };
                 else {
@@ -176,12 +235,52 @@
                     }
                 }
                 steps.push(step);
-                results.push({ type: 'tool_result', tool_use_id: u.id, content: resultText(step), is_error: !step.ok });
+                results.push({ use: u, text: resultText(step), ok: !!step.ok });
             }
-            messages.push({ role: 'user', content: results });   // 한 메시지에 결과 전부
+            A.pushResults(st, results);
         }
         throw new Error('턴 상한');
     };
+    window._qaClaudeAgentLoop = function (question, opts) { return window._qaAgentLoop(question, Object.assign({}, opts, { provider: 'claude' })); };
+
+    // ⚖️ "에이전트 비교: 질문" — 같은 질문을 Claude·Gemini 에이전트에 동시에, 결과를 나란히(사람이 부를 때만 — 두 쪽 다 호출이 나간다)
+    window.QA_AGENT_COMPARE = window.QA_AGENT_COMPARE || { re: /^\s*에이전트\s*비교\s*[:：]?\s*/ };
+    window._qaAgentCompare = async function (question) {
+        var ids = ['claude', 'gemini'];
+        var out = await Promise.all(ids.map(function (id) {
+            var A = ADAPTERS[id];
+            if (!A.hasKey()) return Promise.resolve({ id: id, err: '키 없음(AI 설정에 ' + A.label + ' 키를 넣어야 함)' });
+            return window._qaAgentLoop(question, { provider: id, compare: true }).then(function (r) { return { id: id, r: r }; }, function (e) { return { id: id, err: String(e && e.message || e).slice(0, 200), stat: window._qaAgentLast }; });
+        }));
+        var cell = function (o, f) { var s = o.r && o.r.stat; return s ? f(s) : '—'; };
+        var rows = [['모델', function (s) { return s.model; }], ['판단 횟수', function (s) { return s.turns + '번'; }], ['조회 횟수', function (s) { return s.calls + '번'; }],
+            ['걸린 시간', function (s) { return Math.round(s.ms / 1000) + '초'; }], ['입력 토큰', function (s) { return s.usage.in.toLocaleString() + (s.usage.cache ? ' (캐시 ' + s.usage.cache.toLocaleString() + ')' : ''); }],
+            ['출력 토큰', function (s) { return s.usage.out.toLocaleString(); }]];
+        var md = '⚖️ **에이전트 비교** — "' + question + '"\n\n| 항목 | ' + out.map(function (o) { return ADAPTERS[o.id].label; }).join(' | ') + ' |\n|---|' + out.map(function () { return '---'; }).join('|') + '|\n'
+            + '| 결과 | ' + out.map(function (o) { return o.err ? '❌ ' + o.err.replace(/\|/g, '/') : '✅ 답함'; }).join(' | ') + ' |\n'
+            + rows.map(function (rw) { return '| ' + rw[0] + ' | ' + out.map(function (o) { return cell(o, rw[1]); }).join(' | ') + ' |'; }).join('\n');
+        out.forEach(function (o) { if (o.r) md += '\n\n---\n### ' + ADAPTERS[o.id].label + ' 답\n\n' + String(o.r.reply || '').replace(/\n\n_🧠 [^\n]*_$/, ''); });
+        return md + '\n\n_도구 실행은 두 쪽 모두 앱의 같은 조회 함수(읽기 전용) · 실행 초안은 비교에선 대기로 남기지 않음_';
+    };
+    (function wrapSend() {
+        var o = window.sendGanttQaMessage;
+        if (typeof o !== 'function') { setTimeout(wrapSend, 1500); return; }
+        if (o._agentCompare) return;
+        var w = async function () {
+            var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '';
+            var re = window.QA_AGENT_COMPARE.re;
+            if (!q || !re.test(q) || !q.replace(re, '').trim()) return o.apply(this, arguments);
+            var qq = q.replace(re, '').trim(), H = window._ganttQaHistory = window._ganttQaHistory || [];
+            inp.value = ''; H.push({ role: 'user', text: q });
+            var wait = { role: 'ai', text: '⚖️ Claude·Gemini 에이전트가 같은 질문을 동시에 처리하는 중... (1~2분)', route: { cls: 'project', local: true } };
+            H.push(wait); if (window._renderGanttQaMessages) try { window._renderGanttQaMessages(); } catch (e) { }
+            var md; try { md = await window._qaAgentCompare(qq); } catch (e) { md = '⚖️ 비교 실패: ' + String(e && e.message || e); }
+            wait.text = md; if (window._renderGanttQaMessages) try { window._renderGanttQaMessages(); } catch (e) { }
+        };
+        Object.keys(o).forEach(function (k) { w[k] = o[k]; });
+        w._agentCompare = 1;
+        window.sendGanttQaMessage = w;
+    })();
 
     // 판단을 묻는 질문이면 바로 답하기(js/109)를 건너뛴다 — js/109 가 늦게 _qaFollowupResolve 를 다시 씌울 수 있어 주기적으로 확인
     window._qaClaudeAgentSynth = function (q) { return window._qaClaudeAgentOn() && window.QA_CLAUDE_AGENT.synth.test(String(q || '')); };
@@ -205,7 +304,7 @@
                 // 빠진 게 분명한 실행 요청은 예전처럼 먼저 되묻는다(AI 0회)
                 var vg = window._qaVagueGuide ? window._qaVagueGuide(question) : '';
                 if (vg) return { reply: vg, calls: [] };
-                try { return await window._qaClaudeAgentLoop(question, opts); }
+                try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn() })); }
                 catch (e) {
                     console.warn('[Claude 에이전트] 예전 길로:', e && e.message);
                     try { if (window._issueLog) window._issueLog('qa-claude-agent-fail', { err: String(e && e.message || e).slice(0, 200) }); } catch (e2) { }
