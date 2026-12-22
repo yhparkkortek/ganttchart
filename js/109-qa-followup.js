@@ -322,6 +322,20 @@
             + (T.length ? '\n\n' + T.slice(0, 15).map(function (r, i) { return (i + 1) + '. ' + (on(r) ? '' : '(꺼짐) ') + nm(r); }).join('\n') + (T.length > 15 ? '\n외 ' + (T.length - 15) + '개' : '') : '')
             + '\n\n실제로 보내는지는 설정 메뉴의 알람 스위치(종류마다)를 따른다.\n\n_(알람 화면과 같은 목록 — AI 호출 0회)_';
     };
+    // 🧩 [2026-12-22 실측] "STELLAR 32 기구뷰어에 3D 파일 올라가 있어"·"BOM 부품 중 기구뷰어에 안 찍힌 거" 가 AI 로 갔다 — 기구뷰어 현황 도구(js/40 qa_bom_placement)
+    window._qaBomPlaceAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_bom_placement', { q: String(q || '').slice(0, 80) });
+        var sm = r && r.ok && r.data && String(r.data.summary || (typeof r.data === 'string' ? r.data : ''));
+        return sm ? '🧩 ' + sm.replace(/^■\s*/, '') + '\n\n_(BOM ▸ 기구뷰어 그대로 — AI 호출 0회)_' : null;
+    };
+    // 📄 [2026-12-22 실측] "OBSIDIAN 27 패널 사양서 NAS에 있어" 에 '패널 업체' 가 나왔다 — 부품 사양서 파일 도구(js/40 qa_part_spec_files, NAS PARTS/<구분>)
+    window._qaPartSpecAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_part_spec_files', { q: String(q || '').slice(0, 80) });
+        var sm = r && r.ok && r.data && String(r.data.summary || (typeof r.data === 'string' ? r.data : ''));
+        return sm ? '📄 ' + sm.replace(/^■\s*/, '') + '\n\n_(NAS 부품 사양서 폴더 그대로 — AI 호출 0회)_' : null;
+    };
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         // 📄 [2026-12-22 실측] "KGI 75 개발발의서 작성됐어" 가 메일만 보고 '알 수 없다' — 앱 문서 화면에 쓰는 문서면 문서 현황에서
@@ -6434,7 +6448,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제|날짜|며칠|일자/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
         if ((projIn(q) || /(이번|다음|금|차)\s*주|이번\s*달|이달|다음\s*달/.test(q) && /프로젝트|어디|어느/.test(q)) && /(출하|선적)\s*(일정|일|날짜|예정)/.test(q) && !/수량|물량|샘플|#G|써\s*줘|초안|이슈/.test(q)) return '_qaShipSched';
         if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|출하|선적|의뢰서|발의서|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
-        if (!projIn(q) && !custIn(q) && q.length < 40 && /일정|언제|있어\s*\??$|있나|남은\s*프로젝트|안\s*한\s*프로젝트|담당자?\s*누구|몇\s*번\s*했|누가\s*(해|했|맡)|어디까지|끝난\s*(프로젝트|곳)|완료된\s*(프로젝트|곳)|결과\s*(알려|보여|어때|나왔)|관련\s*메일/.test(q) && !/#G|[A-Z]{3,}-\d|\d{6}|jira|지라|회의실|휴가|그룹웨어|연차|출장|결재|나의|우리\s*팀|팀원|사람|단계|마일스톤|양산|출하|샘플|라이브러리|고객\s*사양|사양|스펙|BOM|재고|단가/i.test(q) && /[A-Za-z]{2,}|승인원|도면|라벨|펌웨어|금형|포장|고온|저온|진동|낙하|에이징|신뢰성|인증/.test(q)) return '_qaTaskAll';   // 📅 [2026-12-22] 'OQC 일정 언제야' 프로젝트 없이
+        if (!projIn(q) && !custIn(q) && q.length < 40 && /일정|언제|있어\s*\??$|있나|남은\s*프로젝트|안\s*한\s*프로젝트|담당자?\s*누구|몇\s*번\s*했|누가\s*(해|했|맡)|어디까지|끝난\s*(프로젝트|곳)|완료된\s*(프로젝트|곳)|결과\s*(알려|보여|어때|나왔)|관련\s*메일/.test(q) && !/#G|[A-Z]{3,}-\d|\d{6}|jira|지라|회의실|휴가|그룹웨어|연차|출장|결재|나의|우리\s*팀|팀원|사람|단계|마일스톤|양산|출하|샘플|라이브러리|고객\s*사양|사양|스펙|BOM|재고|단가|의뢰서|발의서|판가|판매\s*가/i.test(q) && /[A-Za-z]{2,}|승인원|도면|라벨|펌웨어|금형|포장|고온|저온|진동|낙하|에이징|신뢰성|인증/.test(q)) return '_qaTaskAll';   // 📅 [2026-12-22] 'OQC 일정 언제야' 프로젝트 없이
         if (projIn(q) && q.length < 50 && /(관련\s*)?메일\s*(보여|알려|찾아|있어)|요약해\s*줘|정리해\s*줘|남은\s*(일|것|거)|뭐래|뭐라고|누가\s*요청|요청한\s*(사람|건|게)/.test(q) && askWords(q).filter(function (w) { return !/^(관련|메일|요약|정리|남은|고객|누가|요청|뭐래|뭐라|보여|알려|찾아|있어|해줘)/.test(w); }).length && !/#G|[A-Z]{3,}-\d|\d{6}|써\s*줘|초안|답장|발송|보내/.test(q)) return '_qaProjAsk';   // 🔎 [2026-12-22] 'STELLAR 32 OQC 관련 메일 보여줘 / 요약해줘 / 남은 일 / 고객이 뭐래' — 그 말이 든 간트 일정·메일
         if (projIn(q) && /(결과|담당자?\s*(누구|는\s*누구)|누가\s*(해|했|맡))/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|견적|샘플|시험\s*결과서/i.test(q)) return /결과/.test(q) ? '_qaProjResult' : '_qaTaskWhen';   // 📅 [2026-12-22] 'STELLAR 32 OQC 결과/담당자 누구야' — 결과는 메일 속 결과 → 없으면 업무 일정
         if (projIn(q) && /일정|언제|날짜|기간|마감일|며칠/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|회의실|휴가|그룹웨어/i.test(q)) return '_qaTaskWhen';   // 📅 [2026-12-21] 'STELLAR 32 OQC 일정 언제야' — 업무 이름으로 간트 날짜(맨 끝: 앞의 길이 먼저)
@@ -6742,6 +6756,9 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     var w = function (q) {
         var q0 = String(q || '').trim();
             if (/개발\s*발의서|설계\s*입력\s*기준서|모델\s*명세서|라벨\s*사양서|sample\s*report|샘플\s*리포트|product\s*spec/i.test(q0) && /작성\s*(됐|했|되|돼|현황|여부|상태)|썼|다\s*채웠|얼마나\s*(썼|채웠)/.test(q0) && !/써\s*줘|만들어|초안|결재|기안|올려/.test(q0)) return { direct: '_qaDocStatusAns' };
+        if (/사양서|데이터\s*시트|datasheet/i.test(q0) && /nas|있어|있나|파일|어디|올라/i.test(q0) && !/고객\s*사양|customer\s*spec|product\s*spec|모델\s*명세|라벨|써\s*줘|작성|만들/i.test(q0)) return { direct: '_qaPartSpecAns' };
+        // 📋 [2026-12-22 실측] "이번 주 주간 정리에 들어갈 내 실적 뭐야" 가 AI 로 갔다 — 이번 주 내가 한 일(_qaMyDid)로
+        if (/(주간\s*(정리|보고)|이번\s*주).{0,15}(내|제)\s*(실적|한\s*일)|(내|제)\s*(이번\s*주|주간)\s*(실적|한\s*일)/.test(q0) && !/써\s*줘|만들|초안|ppt/i.test(q0) && typeof window._qaMyDid === 'function') return { direct: '_qaMyDid', q: '이번 주 내가 한 일' };
         var r = o.apply(this, arguments); if (r) return r; q = String(q || '').trim();
         if (/(parts|파츠|부품|패널|ad\s*bd|ad\s*보드|컨버터|터치).{0,20}라이브러리|라이브러리에\s*.{0,25}(있|등록|쓰는|사용)/i.test(q) && !/채울|채워|채우|등록해|추가해|만들|고객\s*사양/.test(q)) return { direct: '_qaPartsLibAns' };
         if (/(고객\s*사양|customer\s*spec)/i.test(q) && /(적혀|적힌|들어\s*가|있어|있나|뭐|얼마|몇|값|알려|어떻게\s*돼)/.test(q) && !/(바뀐|최근|안\s*맞|서로|안\s*적|안\s*들어|어느\s*프로젝트|빈|비어|빠진|안\s*채운|누락|미입력|바꿔|고쳐|채워|변경\s*(이력|내역)|이력|vs|비교|차이|다른\s*줄)/i.test(q) && q.length < 60) return { direct: '_qaSpecValAns' };
@@ -6750,9 +6767,11 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/중점\s*(관리)?\s*(프로젝트)?\s*(목록|뭐|어디|몇|보여|알려)|(내|제)\s*중점/.test(q) && !/추가|빼|넣어|등록/.test(q)) return { direct: '_qaFocusAns' };
         if (/이슈\s*카드/.test(q) && /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !/만들|등록/.test(q)) return { direct: '_qaCardsOf' };
         if (/고객\s*도면/.test(q) && /첨부|있어|있나|올라|등록|몇/.test(q) && !/올려\s*줘|넣어|지워/.test(q)) return { direct: '_qaCustDrawAns' };
-        if (/(영업\s*)?판가|판매\s*가|재료\s*비율|m\.?c\s*(합계|얼마|최신|total)|재료비\s*(합계|얼마|최신)/i.test(q) && !/의뢰서|비교|차이|r\d\s*(랑|이랑|vs)|바뀐|이력/i.test(q) && !/써\s*줘|넣어|바꿔/.test(q)) return { direct: '_qaMcAns' };
+        if (/(영업\s*)?판가|판매\s*가|재료\s*비율|m\.?c\s*(합계|얼마|최신|total)|재료비\s*(합계|얼마|최신)/i.test(q) && !/의뢰서|비교|차이|r\d\s*(랑|이랑|vs)|바뀐|이력|방법|낮추|줄이|높은\s*편|낮은\s*편|적정|왜|어떻게/i.test(q) && !/써\s*줘|넣어|바꿔/.test(q)) return { direct: '_qaMcAns' };
         if (/의뢰서/.test(q) && /얼마|뭐|적혀|적힌|몇|알려|어떻게/.test(q) && !/결재|기안|올려|써\s*줘|비교|m\.?c|재료비/i.test(q)) return { direct: '_qaDevReqAns' };
         if (/(업무|간트)?\s*알람/.test(q) && /몇\s*(개|건)|목록|뭐\s*(걸려|있)|걸려\s*있|설정된/.test(q) && !/등록|만들어|켜|꺼|지워|추가/.test(q)) return { direct: '_qaAlarmCountAns' };
+        if (/기구\s*뷰어|부품\s*배치|도면\s*뷰어/.test(q) && /3d|파일|자료|안\s*찍|누락|진행|몇|올라|찍힌/i.test(q) && !/열어|보여\s*줘\s*$|찍어|올려\s*줘/.test(q)) return { direct: '_qaBomPlaceAns' };
+        if (/라벨.{0,15}도안/.test(q) && /없|안\s*된|빠진|누락|등록|있/.test(q) && !/찾아\s*줘|올려|받아/.test(q)) return { direct: '_qaDocStatusAns' };
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._last9 = 1; window._qaFollowupResolve = w;
