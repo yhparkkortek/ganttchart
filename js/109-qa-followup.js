@@ -1856,7 +1856,7 @@
                 var dq = q;
                 if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct) { dq = res.q; res = { direct: r2.direct, q: res.q }; } else if (res.direct) dq = res.q; }   // [2026-12-22] 다시 물어도 길이 없는 바꾼 글(부품 말만 남긴 것 등)은 원래 답 함수에 그 글로
                 if (res && res.local) { push(q, res.local); return; }
-                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { window._qaScanMiss = null; window._qaScanNote = ''; dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, missNote(dx)); return; } res = res.q ? { q: res.q } : null; }
+                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { window._qaScanMiss = null; window._qaScanNote = ''; dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, missNote(dx)); return; } /* 🛟 [2026-12-23 실측 934] 'AMUSNET FLAT 전도 원인' — 고른 답 함수가 빈손이면 AI 로 갔다. 프로젝트를 말한 주제 질문이면 그 말이 든 JIRA·메일을 먼저 모은다 */ if (res.direct !== '_qaProjAsk' && res.direct !== '_qaTopicIssue' && /(^|[^A-Za-z])[A-Z]{3,}/.test(q) && !/써\s*줘|초안|#G|sap|재고|단가|가격|결재|그룹웨어|메일함|회의실|인사|연장|근무|예약|알람|\d{6}/i.test(q) && window._qaProjAsk) { var q9s = q.replace(/원인|이유|왜|대책|결론|어떻게\s*됐\S*|뭐야|뭐였어|알려\s*줘?|정리\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim(), dz = null; try { dz = (window._qaTopicIssue ? await window._qaTopicIssue(q9s) : null) || await window._qaProjAsk(q9s + ' 관련 메일 보여줘'); } catch (e) { dz = null; } if (typeof dz === 'string' && dz.length > 40) { push(q, '🔎 바로 맞는 답을 못 찾아, 그 말이 든 JIRA·메일을 모았습니다.\n\n' + missNote(dz)); return; } } res = res.q ? { q: res.q } : null; }
                 if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk, res.detail.mode); } catch (e) { dt = null; } if (dt) { push(q, dt); window._qaFuLastDetail = { pj: res.detail.pj, tk: res.detail.tk, at: (window._ganttQaHistory || []).length }; return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
                 // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
                 //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
@@ -3301,7 +3301,7 @@
     window._qaWhenTopic = async function (q) {
         var d = await views(); if (!d) return null; var ns = projIn(q) ? (await projNames(q, d.V)).slice(0, 5) : [], W = askWords(q).filter(function (w) { return !/^(끝|나와|나오|돼|되|가능|다시|하는|언제|정도|쯤|마무리|완료|바뀌|바꿔|바뀐|변경돼|적용돼|였어|였나|했어)/.test(w); }).map(function (w) { return w.replace(/(하는|한|할)?(거|건|것)$/, '') || w; }).filter(function (w) { return w.length >= 2; }).slice(0, 3); if (!W.length) return null; var R = W.map(topicRx), y = new Date().getFullYear(), L = await mailsOf('when:' + W.join('+'), ns.length ? ns : null, 45, function (o) { var t = o.n + ' ' + o.sj + ' ' + o.c + ' ' + o.d; return String(R.filter(function (r) { return r.test(t); }).length || '') || 0; }), mx = Math.max.apply(null, L.map(function (r) { return +r.k; }).concat([0])); if (!mx) return null; L = L.filter(function (r) { return +r.k === mx; });
         var H = []; L.forEach(function (r) { (r.c + '. ' + r.d).split(/(?<=[.。])\s+|\n/).forEach(function (z) { var cand9 = null, m, re = /(?:(20\d\d)[-.\/년]\s*)?(?<!\d)(\d{1,2})\s*[-.\/월]\s*(\d{1,2})\s*일?(?!\d)/g; while ((m = re.exec(z))) { var mo = +m[2], dd = +m[3]; if (mo < 1 || mo > 12 || dd < 1 || dd > 31 || (!/월|일/.test(m[0]) && !/까지|예정|완료|시작/.test(z)) || (!m[1] && /^\d{1,2}\s*\.\s*\d/.test(m[0]) && !/^\s*(까지|부터|예정|\([월화수목금토일])/.test(z.slice(m.index + m[0].length)))) continue; var t = +new Date(m[1] ? +m[1] : y + (mo < new Date().getMonth() - 5 ? 1 : 0), mo - 1, dd); if (t < t00() - (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? 120 : 1) * DAY || t > t00() + 200 * DAY) continue; cand9 = { t: t, z: z.trim(), r: r }; if (!/최종|연기|변경|→|->|미뤄|늦춰/.test(z)) break; } if (cand9) H.push(cand9); });   /* [2026-12-22 실측 933] '18일 → 19일, 21일을 거쳐 최종 24일로 연기' — 첫 날짜(18·21일)가 아니라 마지막 날짜 */ });
-        var sn = {}; H = H.filter(function (x) { var k = x.t + x.r.n; if (sn[k]) return false; sn[k] = 1; return true; }).sort(function (a, b) { return b.r.t - a.r.t || a.t - b.t; }); return '⏳ **' + (ns.length ? ns.slice(0, 3).join(', ') + ' ' : '') + '"' + W.join(' ') + '"** — ' + (H.length ? (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '날짜가 적힌 곳 ' : '앞으로의 날짜가 적힌 곳 ') + H.length + '군데' : '**' + (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '그 날짜가' : /도착|입고|들어와|들어오|언제\s*(와|오)/.test(q) ? '도착·입고 날짜가' : /나가|출고|발송|출하/.test(q) ? '나가는 날짜가' : '끝나는 날이') + ' 적힌 메일이 없습니다** (아래 가장 최근 이야기를 봐 주세요)') + (H.length ? '\n' + H.slice(0, 6).map(function (x) { return '- **' + md(x.t + 36e5) + '** — ' + cut(x.z, 150) + '\n  - ' + md(x.r.t) + ' ' + cut(x.r.n, 40) + ' · ' + x.r.ps[0]; }).join('\n') : '') + '\n\n**가장 최근 이야기**\n' + L.slice(0, 3).map(function (r) { return mline(r, r.b || r.c); }).join('\n') + T0;
+        var sn = {}; H = H.filter(function (x) { var k = x.t + x.r.n; if (sn[k]) return false; sn[k] = 1; return true; }).sort(function (a, b) { return b.r.t - a.r.t || a.t - b.t; }); return '⏳ **' + (ns.length ? ns.slice(0, 3).join(', ') + ' ' : '') + '"' + W.join(' ') + '"** — ' + (H.length ? (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '날짜가 적힌 곳 ' : '앞으로의 날짜가 적힌 곳 ') + H.length + '군데' : '**' + (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '그 날짜가' : /납기|납품/.test(q) ? '납기 날짜가' : /도착|입고|들어와|들어오|언제\s*(와|오)/.test(q) ? '도착·입고 날짜가' : /나가|출고|발송|출하/.test(q) ? '나가는 날짜가' : '끝나는 날이') + ' 적힌 메일이 없습니다** (아래 가장 최근 이야기를 봐 주세요)') + (H.length ? '\n' + H.slice(0, 6).map(function (x) { return '- **' + md(x.t + 36e5) + '** — ' + cut(x.z, 150) + '\n  - ' + md(x.r.t) + ' ' + cut(x.r.n, 40) + ' · ' + x.r.ps[0]; }).join('\n') : '') + '\n\n**가장 최근 이야기**\n' + L.slice(0, 3).map(function (r) { return mline(r, r.b || r.c); }).join('\n') + T0;
     };
     // 👷 그 건 누가 하고 있나 — 그 이야기 메일의 할 일에 적힌 이름 + 보낸 사람
     window._qaWhoDoing = async function (q) {
@@ -3859,7 +3859,7 @@
     window.QA_SYN_BROAD = window.QA_SYN_BROAD || { '인증': /인증$|RoHS/, 'LED': /^LED BAR$/, '기구': /형합|금형|나사|베젤|브라켓|사출|다이캐스팅|판금|버튼|조립/, 'BLU': /LED BAR|광학시트|디밍/, '파손': /^$/ };
     window._qaSynNarrow = function (L) { var B = window.QA_SYN_BROAD || {}; return (L || []).filter(function (x) { var re = B[x[1]]; return !(re && L.some(function (y) { return y !== x && y[1] !== x[1] && re.test(y[1]); })); }); };
     window._qaHistOf = function (q) {
-        var core = window._qaHistCore(q), sy0 = core ? window.QA_TOPIC_SYN.filter(function (x) { return x[0].test(q) && !/^(일정|수량|가격|포장|인증|도면|양산|상향|하향|취소|변경|추가)$/.test(x[1]); }) : []; if (core && !sy0.length && !(/이슈\s*(정리|요약)/.test(q) && !/jira|지라|카드|메일/i.test(q))) return null; if (q.length > 80 || (!core && !/히스토리|history|육하\s*원칙|[6육]\s*하\s*원칙|5W1H|경위|경과|자초지종|처음부터\s*(지금|끝|현재)까지|이력\s*(을|를)?\s*(정리|알려|보여|요약)|어떻게\s*(진행|흘러|돼|되어)\S*\s*(왔|온)|진행\s*과정/i.test(q)) || /써\s*줘|초안|펌웨어\s*버전|휴가|근무|리비전|출고\s*이력|수정\s*이력|변경\s*이력/.test(q)) return null; var w = q.replace(/확인\s*해\s*줘|확인\s*좀|히스토리|history|육하\s*원칙|[6육]\s*하\s*원칙|5W1H|경위|경과|자초지종|처음부터\s*(지금|끝|현재)까지|이력|어떻게\s*(진행|흘러|돼|되어)\S*\s*(왔|온)\S*|진행\s*과정/gi, ' ').replace(core ? /(근본\s*)?원인\S*|해결\S*|대책\S*|결론\S*|조치\S*|결국|왜|뭐\S*|무엇\S*|어떻게\S*|했어|됐어|되었어|바뀐|누가|정했\S*|결정했\S*|거야|건지|이유\S*|생긴|생겼\S*|발생\S*/g : /@@@/, ' ').replace(/짧게|간단히|세\s*줄(로)?|\S*만\s*알려/g, ' ').replace(/날짜\s*순|시간\s*순|순서대로/g, ' ').replace(/고객사?|거래선|프로젝트|특정|관련|요청|문의|이슈|업무|문제|내용|이야기|진행|동안|전체|정리|요약|알려|보여|만들|뽑아?|설명|해\s*줘|해주세요|해봐|부탁|좀|에\s*대한|대해(서)?|어떻게|됐는지|되었는지|됐어|되었어|됐나|지금|현재|요즘|최근|그동안|상태|상황|있었어|있어|있나|있니|자재|부품|제품|모델|해줘|줘/g, ' '); return { syn: window._qaSynNarrow(window.QA_TOPIC_SYN.filter(function (x) { return x[0].test(w); })), w: w };
+        var core = window._qaHistCore(q), sy0 = core ? window.QA_TOPIC_SYN.filter(function (x) { return x[0].test(q) && !/^(일정|수량|가격|포장|인증|도면|양산|상향|하향|취소|변경|추가)$/.test(x[1]); }) : []; if (core && !sy0.length && !(/이슈\s*(정리|요약)/.test(q) && !/jira|지라|카드|메일/i.test(q))) return null; if (q.length > 80 || (!core && !/히스토리|history|육하\s*원칙|[6육]\s*하\s*원칙|5W1H|경위|경과|자초지종|처음부터\s*(지금|끝|현재)까지|이력\s*(을|를)?\s*(정리|알려|보여|요약)|어떻게\s*(진행|흘러|돼|되어)\S*\s*(왔|온)|진행\s*과정/i.test(q)) || /써\s*줘|초안|펌웨어\s*버전|휴가|근무|리비전|출고\s*이력|수정\s*이력|변경\s*이력/.test(q)) return null; var w = q.replace(/확인\s*해\s*줘|확인\s*좀|히스토리|history|육하\s*원칙|[6육]\s*하\s*원칙|5W1H|경위|경과|자초지종|처음부터\s*(지금|끝|현재)까지|이력|어떻게\s*(진행|흘러|돼|되어)\S*\s*(왔|온)\S*|진행\s*과정/gi, ' ').replace(core ? /(근본\s*)?원인\S*|해결\S*|대책\S*|결론\S*|조치\S*|결국|왜|뭐\S*|무엇\S*|어떻게\S*|했어|됐어|되었어|바뀐|누가|정했\S*|결정했\S*|거야|건지|이유\S*|생긴|생겼\S*|발생\S*/g : /@@@/, ' ').replace(/짧게|간단히|세\s*줄(로)?|\S*만\s*알려/g, ' ').replace(/날짜\s*순|시간\s*순|순서대로/g, ' ').replace(/고객사?|거래선|프로젝트|특정|관련|요청|문의|이슈|업무|문제|내용|이야기|진행|동안|전체|정리|요약|알려|보여|만들|뽑아?|설명|해\s*줘|해주세요|해봐|부탁|좀|에\s*대한|대해(서)?|어떻게|됐는지|되었는지|정해졌\S*|정해진\S*|결정됐\S*|결정났\S*|나왔\S*|됐어|되었어|됐나|지금|현재|요즘|최근|그동안|상태|상황|있었어|있어|있나|있니|자재|부품|제품|모델|해줘|줘/g, ' '); return { syn: window._qaSynNarrow(window.QA_TOPIC_SYN.filter(function (x) { return x[0].test(w); })), w: w };
     };
     // 🧵 [2026-12-17 사용자 지시 "짬뽕으로 답하지 말고, 어느 프로젝트의 어느 이슈인지 먼저 고르게 하고, 하나의 원인·과정·해결책·결과로"]
     //   메일 본문에 쌓인 원문을 한 통씩 나눈다 → 이슈 하나의 주고받은 순서가 나온다
@@ -6934,6 +6934,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 929] "이번 주 결재 기다리는 문서" · "결재 대기 문서 보여줘" 가 AI 로 — 내가 결재할 문서함
         if (/결재/.test(q0) && /기다리는|대기|밀린|(?<!기)안\s*한/.test(q0) && !/써\s*줘|올려|완료|끝난|반려|기안|내가\s*올린|올린\s*거|상신/.test(q0)) return { direct: '_qaMyApprIn' };
         // [2026-12-22 실측 930] "AMUSNET 55C EC 패널 언제 바뀌어" 가 간트 업무 이름 찾기로('EC' 가 ELECTRICAL 에 걸림) → 바뀌는 날은 메일에 적힌 날짜
+        if (/[A-Z]{3,}/.test(q0) && /언제\s*(가능|돼|되나|될까|되는지)/.test(q0) && !/써\s*줘|회의실|예약|샘플\s*단계/.test(q0)) return { direct: '_qaWhenTopic' };   // [2026-12-23 실측 934] "PBA 계정대체 언제 가능" 이 간트 업무 이름 찾기로
         if (/[A-Z]{3,}/.test(q0) && /언제\s*(바뀌|바꿔|바뀐|변경|적용)/.test(q0) && !/써\s*줘|이력|몇\s*번/.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-22 실측 932] "AMUSNET 55C TSP 자재 입고 언제" 가 간트 업무 이름 찾기(TSP TUNNING)로 — 자재 입고·도착·납기는 메일에 적힌 날짜
         if (/[A-Z]{3,}/.test(q0) && /(입고|도착|납기|납품|들어와|들어오)\s*(일정|날짜|예정)?\s*(은|는|이|가)?\s*언제|언제\s*(입고|도착|납품|들어와|들어오)/.test(q0) && !/써\s*줘|업무|간트|샘플\s*단계|proto|프로토/i.test(q0)) return { direct: '_qaWhenTopic' };
@@ -6992,6 +6993,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 924] "ZITRO ICONIC 2차 선적 몇 대야" 가 AI 로 갔다 — 다른 길이 없을 때만: 그 낱말이 든 메일의 수량
         if (/몇\s*(개|ea|대|세트|장|pcs|박스|box)/i.test(q) && /[A-Z]{3,}/.test(q) && !/#G|써\s*줘|초안|업무|이슈|jira|지라|메일\s*몇|결재|프로젝트\s*몇|몇\s*개\s*프로젝트|bom|proto|프로토|다음\s*샘플|언제/i.test(q)) return { direct: '_qaTopicQty' };
         // [2026-12-22 실측 932] "STELLAR 32 BOE 보증 면제 결론" 이 이력 찾기에서 빈손 → AI — 프로젝트 + 결론·최종 물음은 그 말이 든 메일로
+        // [2026-12-23 실측 934] "AMUSNET 55J 계정대체 몇 건" AI → 그 말이 든 메일(건수가 맨 위에)
+        if (!r && /[A-Z]{3,}/.test(q) && /몇\s*건|건수/.test(q) && !/#G|써\s*줘|결재|jira|지라|이슈|업무|메일|출장|의뢰|신청|카드|노트/i.test(q)) return { direct: '_qaProjAsk', q: q.replace(/몇\s*건\S*|건수\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         // [2026-12-22 실측 933] "UNIDESA 14 신규 패널 적용 가능해" AI → 가능 여부를 물으면 그 말이 든 메일(회신)
         if (!r && /[A-Z]{3,}/.test(q) && /가능(해|한지|할까|하나|여부|성)|될까|되나|되는지/.test(q) && !/#G|써\s*줘|초안|회의실|예약|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/적용\s*가능\S*|가능(해|한지|할까|하나|여부|성)\S*|될까|되나|되는지|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         if (!r && /[A-Z]{3,}/.test(q) && /결론|결말|최종\s*(결정|결과)|결정\s*났|어떻게\s*(됐|결정)/.test(q) && !/#G|써\s*줘|초안|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/결론|결말|최종\s*(결정|결과)|결정\s*났\S*|어떻게\s*(됐|결정)\S*|뭐야|알려\s*줘?|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
@@ -7012,8 +7015,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             var none9 = typeof a === 'string' && /이야기가 없습니다|로 적힌 글은 찾지 못했습니다/.test(a), ttl9 = typeof a === 'string' ? ((/^🗂 \*\*([^\n]*)\*\*/m.exec(a) || [])[1] || '') : ''; if (typeof a !== 'string' || (!none9 && !ttl9) || /[A-Z][A-Z0-9]+-\d+/.test(q) || !window._jiraFetchIssuesByKeys) return a;   /* [2026-12-22 실측 933] 'E3 저온 노이즈 원인' 이 'Jira 이슈 현황 리마인드' 묶음을 골랐다 — 고른 이야기 제목에 물은 말이 없으면 JIRA 제목도 대 본다 */
             var g = await window._qaSourcesFor('모든 프로젝트 업무'), up = String(q).toUpperCase().replace(/[^A-Z0-9가-힣]+/g, ' ');
             var up9 = ' ' + up + ' ', sc9 = function (s) { var f = String(s.file || '').replace(/\.json$/i, '').toUpperCase().split(/[_\s]+/).filter(function (x) { return x.length >= 3 && !/^\d+(\.\d+)?$/.test(x); }); return f.filter(function (x) { return up9.indexOf(' ' + x + ' ') >= 0 || up.replace(/\s/g, '').indexOf(x) >= 0; }).length; }, all9 = (g && g.srcs || []).map(function (s) { return { s: s, n: sc9(s) }; }), mx9 = Math.max.apply(null, all9.map(function (x) { return x.n; }).concat([0])), srcs = mx9 ? all9.filter(function (x) { return x.n === mx9; }).map(function (x) { return x.s; }) : [];
-            if (srcs.length !== 1) return a;
-            var td = (srcs[0].open ? window.tabData : srcs[0].td) || {}, keys = window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []; if (!keys.length) return a;
+            if (!srcs.length || srcs.length > 3) return a;   /* [2026-12-22 실측 934] OBSIDIAN 27 — 이름이 같은 프로젝트 둘이면 둘의 JIRA 를 같이 본다 */
+            var keys = []; srcs.forEach(function (sx) { var td = (sx.open ? window.tabData : sx.td) || {}; (window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }); if (!keys.length) return a;
             var r = await window._jiraFetchIssuesByKeys(keys, { maxResults: 200 }); if (!r || !r.ok || !(r.issues || []).length) return a;
             var SY = window.QA_TOPIC_SYN || [], fileW = String(srcs[0].file || '').toUpperCase();
             var words = (String(q).match(/[A-Za-z]{2,}|[가-힣]{2,}/g) || []).filter(function (x) { return !STOP.test(x) && fileW.indexOf(x.toUpperCase()) < 0; });
@@ -7039,8 +7042,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (typeof a !== 'string' || a.indexOf('결과가 적힌 메일은 앱에 없습니다') < 0 || !window._jiraFetchIssuesByKeys) return a;
             var g = await window._qaSourcesFor('모든 프로젝트 업무'), up = ' ' + String(q).toUpperCase().replace(/[^A-Z0-9가-힣]+/g, ' ') + ' ';
             var sc9 = function (s) { var f = String(s.file || '').replace(/\.json$/i, '').toUpperCase().split(/[_\s]+/).filter(function (x) { return x.length >= 3 && !/^\d+(\.\d+)?$/.test(x); }); return f.filter(function (x) { return up.indexOf(' ' + x + ' ') >= 0; }).length; }, all9 = (g && g.srcs || []).map(function (s) { return { s: s, n: sc9(s) }; }), mx9 = Math.max.apply(null, all9.map(function (x) { return x.n; }).concat([0])), srcs = mx9 ? all9.filter(function (x) { return x.n === mx9; }).map(function (x) { return x.s; }) : [];   /* 고객사 이름(AMUSNET)만 겹치면 여럿 — 맞는 낱말이 가장 많은 프로젝트 */
-            if (srcs.length !== 1) return a;
-            var td = (srcs[0].open ? window.tabData : srcs[0].td) || {}, keys = window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []; if (!keys.length) return a;
+            if (!srcs.length || srcs.length > 3) return a;
+            var keys = []; srcs.forEach(function (sx) { var td = (sx.open ? window.tabData : sx.td) || {}; (window._jiraProjectKeysOf ? window._jiraProjectKeysOf(td.jiraLinksByUnit || {}) : []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }); if (!keys.length) return a;
             var fileW = String(srcs[0].file || '').toUpperCase();
             var words = (String(q).match(/[A-Za-z]{2,}|[가-힣]{2,}/g) || []).filter(function (x) { return !STOP.test(x) && fileW.indexOf(x.toUpperCase()) < 0; }).map(function (x) { return x.replace(/(시험|테스트)$/, '') || x; }).filter(function (x) { return x.length >= 2; });
             if (!words.length) return a;
@@ -7104,8 +7107,24 @@ window._qaRecurAns = async function (q) {
             var ws = m[1].trim().split(/\s+/); if (ws.length < 2) return a;
             var drop = ws[ws.length - 1], q2 = String(q).replace(drop, ' ').replace(/\s+/g, ' ');
             var b = await o.call(this, q2);
-            return typeof b === 'string' && !/이야기가 없어/.test(b) ? '🔎 "' + ws.join(' ') + '" 가 다 든 메일은 없어 **"' + drop + '" 는 빼고** 찾았습니다.\n\n' + b : a;
+            return typeof b === 'string' && !/이야기가 없어/.test(b) ? '🔎 "' + ws.join(' ') + '" — 이 말들이 다 든 메일은 없어 **"' + drop + '" 없이** 다시 찾았습니다.\n\n' + b : a;
         } catch (e) { return a; }
     };
     w._dr9 = 1; window._qaDoneYet = w;
+})();
+// 💰 [2026-12-23 실측 934] "COSMIC 듀얼 아연 다이캐스팅 금형비 얼마" — M.C 에 금형 금액이 없다고만 했다. 메일에 금형비 금액이 적혀 있으면 그 문장을 같이 보인다
+(function toolingMail9() {
+    var o = window._qaTooling; if (typeof o !== 'function' || o._tm9) return;
+    var w = async function (q) {
+        var a = await o.apply(this, arguments);
+        try {
+            if (typeof a !== 'string' || a.indexOf('금액이 적힌 것이 없습니다') < 0 || typeof window._qaProjAsk !== 'function') return a;
+            var b = await window._qaProjAsk(String(q).replace(/얼마\S*|비용|금액|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘');
+            if (typeof b !== 'string') return a;
+            var money = /(₩|\$|USD|KRW|원|만\s*원|천\s*원|RMB|CNY|위안)\s*[\d,.]+|[\d,.]+\s*(원|만\s*원|천만|억|USD|KRW|\$|RMB|CNY|위안)/i;
+            var ln = b.split('\n').filter(function (x) { return money.test(x) && /금형|tool|mold|NRE/i.test(x); }).slice(0, 6);
+            return a + '\n\n**메일에 적힌 금형비** ' + (ln.length ? ln.length + '줄\n' + ln.join('\n') : '— 금액이 적힌 문장은 메일 요약에 없습니다(첨부 견적서에 있을 수 있습니다).');
+        } catch (e) { return a; }
+    };
+    w._tm9 = 1; window._qaTooling = w;
 })();
