@@ -4540,7 +4540,7 @@ def issue_export():
 # _run_flask_with_port_retry 참고). 외부에서 kill되면 이 스레드가 블로킹 중이던
 # proc.communicate()가 TimeoutExpired 없이 정상적으로(빈 출력과 함께) 리턴한다.
 _SAP_PROC_LOCK = threading.Lock()
-_SAP_PROC_STATE = {'proc': None, 'cancelled': False}
+_SAP_PROC_STATE = {'procs': {}}      # 도는 브릿지 프로세스 → 취소됐나(🪟 BOM 칸이 있어 둘 이상일 수 있다)
 
 # 🚦 [2026-12-22 사용자 요청 "BOM 조회하고 연속으로 다른 BOM / 계정대체 여러 개를 동시에 명령해도 모두 답을"]
 #   SAP 창은 하나라 진짜로 동시에 돌리면 서로 화면을 옮긴다(2026-12-15 만들던 예약이 날아간 사고).
@@ -4550,9 +4550,15 @@ _SAP_PROC_STATE = {'proc': None, 'cancelled': False}
 SAP_QUEUE_POLICY = {
     'maxWaitSec': 1200,     # 이보다 오래 기다리면 돌리지 않고 이유를 돌려준다(앞 작업이 멈춘 것)
     'free': ('fetch_screen', 'dump_screen_tree', 'dump_windows_dialogs'),
+    # 🪟 [2026-12-22 사용자 요청 "BOM 전개만 세션 나눠서"] 이 작업들은 앱 전용 SAP 세션(칸)에서 돈다 —
+    #    위 줄과 따로, 칸 수만큼 동시에. 창 밖 자원(클립보드·윈도우 대화상자·사용자별 기억값)을 쓰는
+    #    작업은 넣지 말 것(BOM 구성품 보강 ZMM009·예약·출력은 그래서 줄에 남는다). 브릿지 SAP_SLOT_POLICY 와 짝.
+    'slotActions': ('fetch_bom',),
+    'slots': 2,
 }
 _SAP_QUEUE_COND = threading.Condition()
-_SAP_QUEUE = {'next': 0, 'serving': 0, 'gen': 0, 'running': '', 'waiting': [], 'skip': set()}
+_SAP_QUEUE = {'next': 0, 'serving': 0, 'gen': 0, 'running': '', 'waiting': [], 'skip': set(),
+              'slotsBusy': {}, 'slotWait': 0}
 
 
 def _sap_queue_advance_locked():
@@ -4591,6 +4597,34 @@ def _sap_queue_enter(action):
         return tk, time.time() - t0, ''
 
 
+def _sap_slot_enter(action):
+    """(칸 번호, 기다린 초, 오류). 빈 칸이 날 때까지 기다린다."""
+    t0 = time.time()
+    with _SAP_QUEUE_COND:
+        gen = _SAP_QUEUE['gen']
+        _SAP_QUEUE['slotWait'] += 1
+        try:
+            while True:
+                if _SAP_QUEUE['gen'] != gen:
+                    return None, time.time() - t0, 'cancelled'
+                for k in range(1, SAP_QUEUE_POLICY['slots'] + 1):
+                    if k not in _SAP_QUEUE['slotsBusy']:
+                        _SAP_QUEUE['slotsBusy'][k] = action
+                        return k, time.time() - t0, ''
+                left = SAP_QUEUE_POLICY['maxWaitSec'] - (time.time() - t0)
+                if left <= 0:
+                    return None, time.time() - t0, 'timeout'
+                _SAP_QUEUE_COND.wait(min(left, 2.0))
+        finally:
+            _SAP_QUEUE['slotWait'] -= 1
+
+
+def _sap_slot_leave(k):
+    with _SAP_QUEUE_COND:
+        _SAP_QUEUE['slotsBusy'].pop(k, None)
+        _SAP_QUEUE_COND.notify_all()
+
+
 def _sap_queue_leave(tk):
     with _SAP_QUEUE_COND:
         if _SAP_QUEUE['serving'] == tk:
@@ -4604,7 +4638,9 @@ def sap_queue_status():
     """지금 도는 SAP 작업과 기다리는 작업(조회만)."""
     with _SAP_QUEUE_COND:
         return jsonify({'ok': True, 'running': _SAP_QUEUE['running'],
-                        'waiting': [a for _, a in _SAP_QUEUE['waiting']]})
+                        'waiting': [a for _, a in _SAP_QUEUE['waiting']],
+                        'slots': {str(k): a for k, a in _SAP_QUEUE['slotsBusy'].items()},
+                        'slotWaiting': _SAP_QUEUE['slotWait']})
 
 
 def _run_sap_bridge(extra_args, timeout, log_prefix):
@@ -4612,6 +4648,26 @@ def _run_sap_bridge(extra_args, timeout, log_prefix):
     action = extra_args[0] if extra_args else 'fetch_screen'
     if action in SAP_QUEUE_POLICY['free']:
         return _run_sap_bridge_now(extra_args, timeout, log_prefix)
+    if action in SAP_QUEUE_POLICY['slotActions'] and SAP_QUEUE_POLICY['slots'] > 0:
+        k, waited, qerr = _sap_slot_enter(action)
+        if qerr == 'cancelled':
+            return {'ok': False, 'error': '⏹ 사용자 요청으로 중단되었습니다(SAP 차례를 기다리던 작업).', 'cancelled': True}, 200
+        if qerr:
+            return {'ok': False, 'busy': True,
+                    'error': f'앞의 BOM 조회가 {int(waited)}초 넘게 끝나지 않아 실행하지 않았습니다 — SAP 창에 멈춘 팝업이 없는지 확인한 뒤 다시 눌러 주세요.'}, 200
+        if k:
+            try:
+                data, status = _run_sap_bridge_now(extra_args, timeout, log_prefix, env={'KORTEK_SAP_SLOT': str(k)})
+            finally:
+                _sap_slot_leave(k)
+            if not (isinstance(data, dict) and data.get('slotUnavailable')):
+                if isinstance(data, dict):
+                    data['sapSlot'] = k
+                    if waited >= 1:
+                        data['queuedSec'] = round(waited, 1)
+                return data, status
+            # 전용 세션을 못 쓰면(로그인 안 됨·세션 한도 등) 예전처럼 첫 세션 줄로 — 거기서 로그인도 한다
+            print(f"[{log_prefix}] {data.get('error')} → 첫 세션 줄로 돌림")
     tk, waited, qerr = _sap_queue_enter(action)
     if qerr == 'cancelled':
         return {'ok': False, 'error': '⏹ 사용자 요청으로 중단되었습니다(SAP 차례를 기다리던 작업).', 'cancelled': True}, 200
@@ -4629,7 +4685,7 @@ def _run_sap_bridge(extra_args, timeout, log_prefix):
         _sap_queue_leave(tk)
 
 
-def _run_sap_bridge_now(extra_args, timeout, log_prefix):
+def _run_sap_bridge_now(extra_args, timeout, log_prefix, env=None):
     """sap_bridge_32.py를 32비트 Python 서브프로세스로 실행하고 JSON 결과를 돌려주는 공용
     헬퍼 — /sap-fetch와 /sap-open-document가 똑같이 쓴다(2026-09-14, 두 번째 엔드포인트
     추가하면서 중복 제거)."""
@@ -4640,14 +4696,14 @@ def _run_sap_bridge_now(extra_args, timeout, log_prefix):
     try:
         proc = subprocess.Popen(
             ['py', '-3-32', _SAP_BRIDGE_PATH] + extra_args,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace'
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+            env=(dict(os.environ, **env) if env else None)
         )
     except FileNotFoundError:
         return {'ok': False, 'error': 'Python 런처(py.exe)를 찾을 수 없습니다 — Python 공식 설치 상태를 확인하세요.'}, 500
 
     with _SAP_PROC_LOCK:
-        _SAP_PROC_STATE['proc'] = proc
-        _SAP_PROC_STATE['cancelled'] = False
+        _SAP_PROC_STATE['procs'][proc] = False
 
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
@@ -4658,14 +4714,11 @@ def _run_sap_bridge_now(extra_args, timeout, log_prefix):
         except Exception:
             stdout, stderr = '', ''
         with _SAP_PROC_LOCK:
-            if _SAP_PROC_STATE.get('proc') is proc:
-                _SAP_PROC_STATE['proc'] = None
+            _SAP_PROC_STATE['procs'].pop(proc, None)
         return {'ok': False, 'error': f'{timeout}초 안에 끝나지 않았습니다. SAP GUI에 응답 대기 중인 팝업이 떠 있지 않은지 확인해주세요.'}, 500
 
     with _SAP_PROC_LOCK:
-        was_cancelled = _SAP_PROC_STATE.get('cancelled', False)
-        if _SAP_PROC_STATE.get('proc') is proc:
-            _SAP_PROC_STATE['proc'] = None
+        was_cancelled = _SAP_PROC_STATE['procs'].pop(proc, False)
     if was_cancelled:
         print(f"[{log_prefix}] 사용자 요청으로 중단됨")
         return {'ok': False, 'error': '⏹ 사용자 요청으로 중단되었습니다.', 'cancelled': True}, 200
@@ -4710,14 +4763,15 @@ def sap_cancel():
         _SAP_QUEUE['gen'] += 1
         _SAP_QUEUE_COND.notify_all()
     with _SAP_PROC_LOCK:
-        proc = _SAP_PROC_STATE.get('proc')
-        if proc is None or proc.poll() is not None:
+        live = [pr for pr in _SAP_PROC_STATE['procs'] if pr.poll() is None]
+        if not live:
             return jsonify({'ok': True, 'cancelled': bool(dropped), 'dropped': dropped})
-        _SAP_PROC_STATE['cancelled'] = True
-        try:
-            proc.kill()
-        except Exception:
-            pass
+        for pr in live:
+            _SAP_PROC_STATE['procs'][pr] = True
+            try:
+                pr.kill()
+            except Exception:
+                pass
     print('[SAP 중단] 사용자 요청으로 진행 중인 SAP 작업을 종료했습니다.')
     return jsonify({'ok': True, 'cancelled': True})
 

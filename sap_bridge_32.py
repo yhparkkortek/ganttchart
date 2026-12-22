@@ -289,8 +289,161 @@ def _sap_bring_windows_to_front():
         pass
 
 
+# 🪟 [2026-12-22 사용자 요청 "BOM 전개만 세션 나눠서"] BOM 전개는 앱 전용 SAP 세션(창)에서 돈다 —
+#   사람이 쓰는 창과 다른 작업(계정대체·출력 등, 첫 세션)을 건드리지 않고 동시에 돌 수 있게.
+#   전개는 창 안에서만 읽고 끝난다(클립보드·윈도우 대화상자 안 씀 — 그런 작업은 나누면 섞인다).
+#   세션은 SAP GUI 의 "새 세션 생성"(GuiSession.CreateSession)으로 열고, 어느 창이 몇 번 칸인지는
+#   이 PC 파일에 적어 둔다. 못 쓰면(로그인 안 됨·세션 한도·창이 바쁨) slotUnavailable 로 알리고
+#   백엔드가 예전처럼 첫 세션 줄로 다시 돌린다.
+SAP_SLOT_POLICY = {
+    'actions': ('fetch_bom',),
+    'createWaitSec': 12,     # 새 세션 창이 뜨기를 기다리는 한도
+    'busyWaitSec': 5,        # 세션을 만들 원본 창이 바쁠 때 기다리는 한도
+}
+_SLOT_SESSION = [None]       # 칸 모드면 이 세션을 쓴다(_get_sap_session 이 돌려준다)
+
+
+def _sap_slot_file():
+    return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'kortek_sap_slots.json')
+
+
+def _sap_slot_ids():
+    """{칸 번호(문자열): 세션 Id} — 앱이 만든 전용 세션들."""
+    try:
+        with open(_sap_slot_file(), encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _sap_slot_save(slot, sid):
+    d = _sap_slot_ids()
+    d[str(slot)] = sid
+    try:
+        with open(_sap_slot_file(), 'w', encoding='utf-8') as f:
+            json.dump(d, f)
+    except Exception:
+        pass
+
+
+def _sap_get_slot_session(slot):
+    """(세션, 오류). 그 칸의 전용 세션을 찾고, 없으면 새 세션을 만든다. 로그인은 하지 않는다
+    (로그인은 첫 세션 줄 한 곳에서만 — 두 프로세스가 같이 로그인하면 실패가 겹친다)."""
+    import win32com.client
+    try:
+        app = win32com.client.GetObject('SAPGUI').GetScriptingEngine
+        conn = app.Children(0)
+        sessions = [conn.Children(i) for i in range(conn.Children.Count)]
+    except Exception as e:
+        return None, 'SAP 이 열려 있지 않음(%s)' % e
+    if not sessions:
+        return None, 'SAP 세션 없음'
+    try:
+        if not (sessions[0].Info.User or '').strip():
+            return None, 'SAP 로그인 안 됨'
+    except Exception:
+        return None, 'SAP 로그인 상태를 못 읽음'
+    want = _sap_slot_ids().get(str(slot))
+    for s in sessions:
+        try:
+            if want and s.Id == want:
+                return s, ''
+        except Exception:
+            pass
+    # 새로 만든다 — 만드는 일은 칸끼리 겹치지 않게(누가 만든 새 창인지 헷갈린다)
+    try:
+        import win32event
+        h = win32event.CreateMutex(None, False, 'Local\\kortek_sap_slot_create')
+        if win32event.WaitForSingleObject(h, 20000) not in (0, 0x80):
+            return None, '다른 칸이 세션을 만드는 중'
+    except Exception:
+        h = None
+    try:
+        sessions = [conn.Children(i) for i in range(conn.Children.Count)]
+        before = set()
+        for s in sessions:
+            try:
+                before.add(s.Id)
+            except Exception:
+                pass
+        slot_ids = set(_sap_slot_ids().values())
+        # 원본은 쉬고 있는 창 — 다른 칸 전용 창을 먼저(사람이 쓰는 첫 창은 되도록 안 건드린다)
+        src = None
+        t_end = time.time() + SAP_SLOT_POLICY['busyWaitSec']
+        while src is None and time.time() < t_end:
+            for s in sorted(sessions, key=lambda x: 0 if _sid(x) in slot_ids else 1):
+                try:
+                    if not s.Busy:
+                        src = s
+                        break
+                except Exception:
+                    pass
+            if src is None:
+                time.sleep(0.3)
+        if src is None:
+            return None, 'SAP 창이 모두 바쁨'
+        try:
+            src.CreateSession()
+        except Exception as e:
+            return None, '새 세션을 만들지 못함(%s)' % e
+        t_end = time.time() + SAP_SLOT_POLICY['createWaitSec']
+        new = None
+        while time.time() < t_end and new is None:
+            time.sleep(0.3)
+            try:
+                for i in range(conn.Children.Count):
+                    s = conn.Children(i)
+                    if _sid(s) and _sid(s) not in before:
+                        new = s
+                        break
+            except Exception:
+                pass
+        if new is None:
+            return None, '새 세션 창이 뜨지 않음(SAP 세션 수 한도일 수 있음)'
+        t_end = time.time() + SAP_SLOT_POLICY['createWaitSec']
+        while time.time() < t_end:
+            try:
+                if not new.Busy:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.2)
+        try:
+            new.findById('wnd[0]').Iconify()      # 사람 화면을 가리지 않게 작업표시줄로
+        except Exception:
+            pass
+        _sap_slot_save(slot, _sid(new))
+        return new, ''
+    finally:
+        if h is not None:
+            try:
+                win32event.ReleaseMutex(h)
+            except Exception:
+                pass
+
+
+def _sid(s):
+    try:
+        return s.Id
+    except Exception:
+        return ''
+
+
+def _sap_slot_tidy(session):
+    """앞 조회가 남긴 팝업을 닫는다 — 전용 창이라 사람 화면이 아니다."""
+    for _ in range(3):
+        try:
+            session.findById('wnd[1]').sendVKey(12)
+            time.sleep(0.2)
+        except Exception:
+            break
+
+
 def _get_sap_session():
     """SAP 세션을 돌려준다. 자동 로그인 설정이 있으면, 꺼져 있거나 로그아웃된 SAP는 먼저 로그인한다."""
+    if _SLOT_SESSION[0] is not None:
+        return _SLOT_SESSION[0]
     cfg = _load_login_config()
     if cfg is None:
         session = _get_sap_session_raw()
@@ -334,6 +487,14 @@ def _get_sap_session_raw():
     connection = application.Children(0)
     if connection.Children.Count == 0:
         raise RuntimeError('SAP 연결은 있지만 열려 있는 세션(화면)이 없습니다.')
+    # 🪟 [2026-12-22] BOM 전용 세션(위 SAP_SLOT_POLICY)은 건너뛴다 — 사람이 첫 창을 닫아 전용 창이
+    #    맨 앞이 되면, 다른 작업이 BOM 이 도는 창을 가로채게 된다. 전용 창만 남았으면 그걸 쓴다.
+    slot_ids = set(_sap_slot_ids().values())
+    if slot_ids:
+        for i in range(connection.Children.Count):
+            s = connection.Children(i)
+            if _sid(s) not in slot_ids:
+                return s
     return connection.Children(0)
 
 
@@ -9175,7 +9336,25 @@ def main():
         return
     try:
         action = sys.argv[1] if len(sys.argv) > 1 else 'fetch_screen'
-        _lock, _lock_err = _sap_lock_acquire(action)     # 프로세스가 끝나면 저절로 풀린다
+        _slot = (os.environ.get('KORTEK_SAP_SLOT') or '').strip()
+        if _slot and action in SAP_SLOT_POLICY['actions']:
+            # 🪟 전용 세션 칸 — 첫 세션 잠금 대신 그 칸 잠금만 잡는다(다른 작업과 동시에 돌려고)
+            try:
+                import win32event
+                _lock = win32event.CreateMutex(None, False, 'Local\\kortek_sap_slot' + _slot)
+                if win32event.WaitForSingleObject(_lock, 3000) not in (0, 0x80):
+                    raise RuntimeError('그 칸이 아직 쓰는 중')
+                sess, why = _sap_get_slot_session(_slot)
+            except Exception as e:
+                sess, why = None, str(e)
+            if sess is None:
+                print(json.dumps({'ok': False, 'slotUnavailable': True, 'error': 'BOM 전용 세션을 못 씀: ' + why}, ensure_ascii=False))
+                return
+            _SLOT_SESSION[0] = sess
+            _sap_slot_tidy(sess)
+            _lock_err = ''
+        else:
+            _lock, _lock_err = _sap_lock_acquire(action)     # 프로세스가 끝나면 저절로 풀린다
         if _lock_err:
             print(json.dumps({'ok': False, 'busy': True, 'error': _lock_err}, ensure_ascii=False))
             return
