@@ -237,6 +237,59 @@
         if (inp) inp.focus();
     }
     // 반환: { local: text } 이면 바로 답, { q: 새 질문 } 이면 바꿔 넘김, null 이면 그대로
+    // 🧩 [2026-12-22 실측] "PARTS AD BD 라이브러리에 리얼텍 스케일러 쓰는 보드 뭐 있어" 가 AI 로 넘어갔다 — 라이브러리 조회 도구(js/40 qa_parts_library) 결과를 그대로 표로(AI 0회)
+    window._qaPartsLibAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_parts_library', { q: String(q || '').slice(0, 80) });
+        if (!r || !r.ok) return null;
+        var R = r.rows || [], sm = String((r.data && r.data.summary) || '');
+        var C = ['이름', '제조사', '크기', '해상도', '품목코드', '설명'].filter(function (k) { return R.some(function (x) { return x && x[k]; }); });
+        return '🧩 **' + sm.replace(/^팀 공용 /, '') + '**' + (R.length ? '\n\n| ' + C.join(' | ') + ' |\n|' + C.map(function () { return '---'; }).join('|') + '|\n'
+            + R.slice(0, 25).map(function (x) { return '| ' + C.map(function (k) { return String(x[k] || '-').replace(/\|/g, '/').replace(/\s+/g, ' ').trim(); }).join(' | ') + ' |'; }).join('\n') + (R.length > 25 ? '\n\n앞 25개만 보였습니다.' : '')
+            : '\n\n맞는 항목이 없습니다. 이름·제조사 낱말을 바꿔 물어 주세요.') + '\n\n_(PARTS 라이브러리 그대로 — AI 호출 0회)_';
+    };
+    // 📋 [2026-12-22 실측] "OBSIDIAN 27 고객 사양에 터치 펌웨어 버전 적혀 있어" 가 AI 로 갔다 — 고객 사양 값 찾기 도구(js/40 qa_spec_values) 결과를 그대로
+    window._qaSpecValAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_spec_values', { q: String(q || '').slice(0, 80) });
+        var sm = r && r.ok && r.data && String(r.data.summary || '');
+        return sm ? '📋 ' + sm.replace(/^■\s*/, '') + '\n\n_(고객 사양 표 그대로 — AI 호출 0회)_' : null;
+    };
+    // ✍️ [2026-12-22 실측] "SHUFFLER 4.3 모델명세서 승인란 누가 서명했어" 에 관련 메일만 나왔다 — 문서 작성 현황 도구(js/40 qa_doc_status, 승인란 서명 포함) 결과를 그대로
+    window._qaDocStatusAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_doc_status', { q: String(q || '').slice(0, 80) });
+        var sm = r && r.ok && r.data && String(r.data.summary || '');
+        return sm ? '📄 ' + sm.replace(/^■\s*/, '') + '\n\n_(문서 화면 그대로 — AI 호출 0회)_' : null;
+    };
+    // 🖥 [2026-12-22 실측] "OBSIDIAN 27 EDID 체크섬 뭐야" 가 AI 로 갔다 — 지원 해상도·EDID 도구(js/40 qa_project_resolution) 결과를 그대로
+    window._qaResAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_project_resolution', { q: String(q || '').slice(0, 80) });
+        var sm = r && r.ok && r.data && String(r.data.summary || '');
+        return sm ? '🖥 ' + sm.replace(/^■\s*/, '') + '\n\n_(지원 해상도·EDID 그대로 — AI 호출 0회)_' : null;
+    };
+    // ⭐ [2026-12-22 실측] "중점 관리 프로젝트 목록 보여줘" 가 AI 로 갔다 — 프로젝트 불러오기 창에서 체크한 내 중점 프로젝트(js/139)
+    window._qaFocusAns = async function () {
+        if (!window._focusList) return null;
+        try { if (window._focusSync) await window._focusSync(); } catch (e) { /* 이 PC 사본으로 */ }
+        var L = window._focusList() || [];
+        return '⭐ **내 중점 관리 프로젝트** — ' + L.length + '개' + (L.length ? '\n\n' + L.map(function (x, i) { return (i + 1) + '. ' + String(x.name || x.id || '').replace(/\.json$/i, ''); }).join('\n')
+            : '\n\n아직 없습니다. 프로젝트 불러오기 창에서 줄마다 있는 체크 칸으로 고를 수 있습니다.') + '\n\n_(프로젝트 불러오기 창의 ⭐ 체크 그대로 — 앱을 처음 열 때 이 프로젝트들이 같이 열립니다. AI 호출 0회)_';
+    };
+    // 📐 [2026-12-22 실측] "STELLAR 32 고객 도면 첨부돼 있어" 가 AI 로 갔다 — 고객 사양 아래 '고객 도면·파일' 상자(문서 숨은 서식 cust-drawing, 모델마다)
+    window._qaCustDrawAns = async function (q) {
+        var g = window._qaSourcesFor ? await window._qaSourcesFor(q) : null; if (!g || !(g.srcs || []).length) return null;
+        var out = g.srcs.slice(0, 3).map(function (s) {
+            var td = (s.open ? window.tabData : s.td) || {}, D = td.documents || {}, L = [];
+            Object.keys(D).filter(function (k) { return k.indexOf('cust-drawing') === 0; }).forEach(function (k) {
+                var A = ((D[k] || {}).att || {}).att_cust_drawing || [], u = k.replace(/^cust-drawing[@#]?/, '').replace(/^#/, '') || '(모델 구분 없음)';
+                if (A.length) L.push('- ' + u + ': ' + A.length + '개 — ' + A.slice(0, 4).map(function (f) { return String(f.orig || f.name || ''); }).join(', ') + (A.length > 4 ? ' 외 ' + (A.length - 4) : ''));
+            });
+            return '**' + String(s.file || '').replace(/\.json$/i, '') + '** — ' + (L.length ? '첨부 있음\n' + L.join('\n') : '고객 도면·파일 상자에 첨부가 없습니다');
+        });
+        return '📐 **고객 도면 첨부**\n\n' + out.join('\n\n') + '\n\n_(고객 사양 화면 아래 \'고객 도면 · 파일\' 상자 그대로 — AI 호출 0회)_';
+    };
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         if (!q || q.length > 80) return null;
@@ -2561,8 +2614,8 @@
     };
     // 🏁 그 기간 안에 끝나야 하는 단계 — 프로젝트 전체
     window._qaStageDue = async function (q) {
-        var d = await views(); if (!d) return null; var n0 = new Date(), t0 = t00(), w = /올해|연내|연말/.test(q) ? [t0, +new Date(n0.getFullYear() + 1, 0, 1) - 1, '올해 안'] : /다음\s*달/.test(q) ? [+new Date(n0.getFullYear(), n0.getMonth() + 1, 1), +new Date(n0.getFullYear(), n0.getMonth() + 2, 1) - 1, '다음 달'] : week(q), L = [], me = /(^|\s)(내|제|나의)\s/.test(q) ? nameSet(person('내')) : null; d.V.forEach(function (v) { if (me && !Object.keys(v.ow).some(function (o) { return me[o]; })) return; (v.ms || []).forEach(function (m) { if (m.end >= Math.max(w[0], t0) && m.end <= w[1]) L.push({ v: v, m: m }); }); }); L.sort(function (a, b) { return a.m.end - b.m.end; }); var by = {}; L.forEach(function (x) { by[x.v.pm || '-'] = (by[x.v.pm || '-'] || 0) + 1; });
-        return '🏁 **' + w[2] + '(~' + md(w[1]) + ')에 끝나야 하는 단계** — ' + L.length + '개' + (L.length ? '\n- PM별: ' + Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).map(function (k) { return k + ' ' + by[k]; }).join(' · ') + '\n\n| 끝 | 프로젝트 | 단계 | 남은 날 | PM |\n|---|---|---|---|---|\n' + L.slice(0, 40).map(function (x) { return '| ' + [md(x.m.end), x.v.name, x.m.name, Math.round((x.m.end - t0) / DAY) + '일', x.v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 40 ? '\n\n외 ' + (L.length - 40) + '개' : '') : '') + '\n\n간트의 단계 날짜이고 표준 일정이라 실제와 다를 수 있습니다.\n\n_(진행 중 프로젝트 ' + d.V.length + '개 — AI 호출 0회)_';
+        var d = await views(); if (!d) return null; var n0 = new Date(), t0 = t00(), nd9 = /(\d+)\s*(일|주)\s*(안|이내|내|동안)/.exec(q), w = nd9 ? [t0, t0 + (+nd9[1]) * (nd9[2] === '주' ? 7 : 1) * DAY - 1, nd9[1] + (nd9[2] === '주' ? '주' : '일') + ' 안'] : /올해|연내|연말/.test(q) ? [t0, +new Date(n0.getFullYear() + 1, 0, 1) - 1, '올해 안'] : /다음\s*달/.test(q) ? [+new Date(n0.getFullYear(), n0.getMonth() + 1, 1), +new Date(n0.getFullYear(), n0.getMonth() + 2, 1) - 1, '다음 달'] : week(q), L = [], me = /(^|\s)(내|제|나의)\s/.test(q) ? nameSet(person('내')) : null; d.V.forEach(function (v) { if (me && !Object.keys(v.ow).some(function (o) { return me[o]; })) return; (v.ms || []).forEach(function (m) { if (m.end >= Math.max(w[0], t0) && m.end <= w[1]) L.push({ v: v, m: m }); }); }); L.sort(function (a, b) { return a.m.end - b.m.end; }); var by = {}; L.forEach(function (x) { by[x.v.pm || '-'] = (by[x.v.pm || '-'] || 0) + 1; });
+        return '🏁 **' + w[2] + '(~' + md(w[1]) + ')' + (/있는|잡힌|예정/.test(q) ? '에 끝나는 단계(마일스톤)' : '에 끝나야 하는 단계') + '** — ' + L.length + '개' + (L.length ? '\n- PM별: ' + Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).map(function (k) { return k + ' ' + by[k]; }).join(' · ') + '\n\n| 끝 | 프로젝트 | 단계 | 남은 날 | PM |\n|---|---|---|---|---|\n' + L.slice(0, 40).map(function (x) { return '| ' + [md(x.m.end), x.v.name, x.m.name, Math.round((x.m.end - t0) / DAY) + '일', x.v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 40 ? '\n\n외 ' + (L.length - 40) + '개' : '') : '') + '\n\n간트의 단계 날짜이고 표준 일정이라 실제와 다를 수 있습니다.\n\n_(진행 중 프로젝트 ' + d.V.length + '개 — AI 호출 0회)_';
     };
     // 📍 "이중원은 지금 어디 있어" — 앱은 위치를 모른다. 단서(출장 이야기·마지막으로 보낸 메일)만
     window._qaWhere = async function (q) {
@@ -2950,8 +3003,12 @@
     window._qaCardsOf = async function (q) {
         await ident(); if (!window.wbSummaries) return null; var d = await views(), ns = d ? await projNames(q, d.V) : [], nm = namesIn(q)[0] || '', R = roster(), me9 = meKey(), my = R.filter(function (r) { return r.me || String(r.key || '').toLowerCase() === me9; })[0] || {}, P9 = R.filter(function (r) { return r.active !== false && r.key && (nm ? r.name === nm : (!my.team || r.team === my.team)); }), A = [], bad = []; if (nm && !P9.length) return '🎯 **' + nm + '** 님은 일일 노트 명단에 계정이 없어 이슈 카드를 찾을 수 없습니다.' + T0;
         for (var i = 0; i < P9.length; i++) { var mine = String(P9[i].key).toLowerCase() === me9, r; try { r = await window.wbSummaries(undefined, mine ? '' : P9[i].key); } catch (e) { r = { error: 1 }; } if (r && r.error) { bad.push(P9[i].name); continue; } ((r || {}).rows || []).forEach(function (x) { if (x.autoKey) return; if (ns.length && !(x.projs || []).some(function (p) { return ns.indexOf(bare(p)) >= 0; })) return; A.push({ w: P9[i].name, x: x }); }); }
-        var wS = /막힌|막힘/.test(q) ? '막힘' : /결정|요청/.test(q) ? '대기' : /해결(된|한)/.test(q) ? '해결' : /진행\s*중/.test(q) ? '진행' : '', aN = A.length; if (wS) A = A.filter(function (a) { return a.x.status === wS; }); var O = { '막힘': 0, '대기': 1, '진행': 2, '해결': 3 }, LB = { '대기': '결정·요청', '진행': '진행 중' }; A.sort(function (a, b) { return (O[a.x.status] == null ? 9 : O[a.x.status]) - (O[b.x.status] == null ? 9 : O[b.x.status]); });
-        return '🎯 **' + (nm ? nm + ' 님이 만든 ' : '') + (ns.length ? ns.join(', ') + ' ' : '') + '이슈 카드 ' + (wS ? '중 ' + (LB[wS] || wS) + '인 것 ' + A.length + '장** (모두 ' + aN + '장)' : A.length + '장**') + (A.length ? '\n\n| 상태 | 카드 | ' + (nm ? '' : '만든 사람 | ') + '업무 | 프로젝트 | 기한 |\n|---|---|' + (nm ? '' : '---|') + '---|---|---|\n' + A.slice(0, 25).map(function (a) { var x = a.x; return '| ' + [(LB[x.status] || x.status) + (x.statusDays ? ' ' + x.statusDays + '일째' : ''), cut(x.title, 50)].concat(nm ? [] : [a.w], [x.count + '건' + (x.blocked ? ' (막힌 것 ' + x.blocked + ')' : ''), (x.projs || []).slice(0, 2).map(bare).join(', ') + ((x.projs || []).length > 2 ? ' 외 ' + (x.projs.length - 2) : '') || '-', x.due || '-']).map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n' + (wS && aN ? '그 상태인 카드는 없습니다.' : nm ? '아직 만든 카드가 없습니다.' : '내 카드와 팀원 카드에 이 프로젝트가 걸린 것이 없습니다. 이슈 카드 화면에서 새로 만들 수 있습니다.')) + (bad.length ? '\n\n읽지 못한 사람: ' + bad.join(', ') : '') + T0;
+        var wS = /막힌|막힘|막혀/.test(q) ? '막힘' : /결정|요청/.test(q) ? '대기' : /해결(된|한)/.test(q) ? '해결' : /진행\s*중/.test(q) ? '진행' : '', aN = A.length; if (wS) A = A.filter(function (a) { return a.x.status === wS; });
+        // ⏳ [2026-12-22 실측] "이슈 카드 중에 2주 넘게 막혀 있는 거" — 날수 조건을 안 읽었다 → 그 상태로 N일 넘은 것만
+        var dm9 = /(\d+)\s*(일|주|달|개월)\s*(넘|이상|넘은|넘게|째)/.exec(q), minD = dm9 ? +dm9[1] * ({ '일': 1, '주': 7, '달': 30, '개월': 30 })[dm9[2]] : 0; if (minD) A = A.filter(function (a) { return (+a.x.statusDays || 0) >= minD; }); var O = { '막힘': 0, '대기': 1, '진행': 2, '해결': 3 }, LB = { '대기': '결정·요청', '진행': '진행 중' }; A.sort(function (a, b) { return (O[a.x.status] == null ? 9 : O[a.x.status]) - (O[b.x.status] == null ? 9 : O[b.x.status]); });
+        // 👥 [2026-12-22 실측] "이슈 카드 담당자별로 몇 개씩" — 사람별 수를 첫 줄에
+        var byP9 = {}; A.forEach(function (a) { byP9[a.w] = (byP9[a.w] || 0) + 1; }); var byL9 = /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !nm ? '\n- 만든 사람별: ' + Object.keys(byP9).sort(function (a, b) { return byP9[b] - byP9[a]; }).map(function (k) { return k + ' ' + byP9[k]; }).join(' · ') : '';
+        return '🎯 **' + (nm ? nm + ' 님이 만든 ' : '') + (ns.length ? ns.join(', ') + ' ' : '') + '이슈 카드 ' + (wS ? '중 ' + (LB[wS] || wS) + (minD ? ' ' + minD + '일 넘은' : '') + '인 것 ' + A.length + '장** (모두 ' + aN + '장)' : A.length + '장**') + byL9 + (A.length ? '\n\n| 상태 | 카드 | ' + (nm ? '' : '만든 사람 | ') + '업무 | 프로젝트 | 기한 |\n|---|---|' + (nm ? '' : '---|') + '---|---|---|\n' + A.slice(0, 25).map(function (a) { var x = a.x; return '| ' + [(LB[x.status] || x.status) + (x.statusDays ? ' ' + x.statusDays + '일째' : ''), cut(x.title, 50)].concat(nm ? [] : [a.w], [x.count + '건' + (x.blocked ? ' (막힌 것 ' + x.blocked + ')' : ''), (x.projs || []).slice(0, 2).map(bare).join(', ') + ((x.projs || []).length > 2 ? ' 외 ' + (x.projs.length - 2) : '') || '-', x.due || '-']).map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n' + (wS && aN ? '그 상태인 카드는 없습니다.' : nm ? '아직 만든 카드가 없습니다.' : '내 카드와 팀원 카드에 이 프로젝트가 걸린 것이 없습니다. 이슈 카드 화면에서 새로 만들 수 있습니다.')) + (bad.length ? '\n\n읽지 못한 사람: ' + bad.join(', ') : '') + T0;
     };
     // 🏁 여러 프로젝트(고객사 하나)의 양산일 나란히 — 간트 날짜와 최근 메일에 적힌 말
     window._qaMpSide = async function (q) {
@@ -3587,7 +3644,10 @@
     };
     // 💰↔ 재료비 리비전 비교 — "R2랑 R3 뭐가 달라졌어 / 왜 올랐어" (같은 구분·항목 안에서 사양이 같은 줄끼리, 없으면 자리로 짝)
     window._qaMcDiff = async function (q) {
-        var d = await views(), ns = d ? await projNames(q, d.V) : [], g = await window._qaSourcesFor(q); if (!ns.length || !g) return null; var nC = function (x) { return parseFloat(String(x == null ? '' : x).replace(/[^0-9.\-]/g, '')) || 0; }, us = unitsIn(q), want = (q.match(/(?<![A-Z])R\s*\d+/gi) || []).map(function (x) { return 'R' + x.replace(/\D/g, ''); }), key = function (s) { return String(s || '').toUpperCase().replace(/[^가-힣A-Z0-9]/g, '').slice(0, 22); }, $ = function (v) { return (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2); }, sg = function (v) { return (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(2); }, o = [];
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], g = await window._qaSourcesFor(q); if (!ns.length || !g) return null;
+        // [2026-12-22 실측] "STELLAR TVD 재료비 R1·R2 차이" 에 LANDMARK MARQUEE 가 끼었다 — 질문의 프로젝트 이름 낱말(4자+)이 든 것만
+        var nw9 = (q.toUpperCase().match(/[A-Z][A-Z0-9]{3,}/g) || []).filter(function (w) { return !/^(TOTAL|SPEC|PROTO)$/.test(w); }), ns9 = ns.filter(function (n) { return nw9.some(function (w) { return String(n).toUpperCase().indexOf(w) >= 0; }); }); if (ns.length > 1 && ns9.length) ns = ns9;
+        var nC = function (x) { return parseFloat(String(x == null ? '' : x).replace(/[^0-9.\-]/g, '')) || 0; }, us = unitsIn(q), want = (q.match(/(?<![A-Z])R\s*\d+/gi) || []).map(function (x) { return 'R' + x.replace(/\D/g, ''); }), key = function (s) { return String(s || '').toUpperCase().replace(/[^가-힣A-Z0-9]/g, '').slice(0, 22); }, $ = function (v) { return (v < 0 ? '-' : '') + '$' + Math.abs(v).toFixed(2); }, sg = function (v) { return (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(2); }, o = [];
         (g.srcs || []).filter(function (s) { return ns.indexOf(bare(s.file)) >= 0; }).slice(0, 3).forEach(function (s) {
             var td = (s.open ? window.tabData : s.td) || {}, U = Object.assign({}, td.mcRevisionsByUnit || { '': td.mcRevisions || {} }); if (s.open && window.mcActiveUnit && td.mcRevisions) U[window.mcActiveUnit] = td.mcRevisions; var any = 0;
             Object.keys(U).filter(function (u) { return !us.length || us.indexOf(u) >= 0; }).forEach(function (u) {
@@ -5872,7 +5932,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/^자재 \d{6} (대체|승인원|이슈|단가|제조사|모델|사용처)/.test(q)) return '_qaPartAsk';
             if (/(?<!\d)\d{6}(?!\d)/.test(q) && q.length < 36 && !/#G|메일|[A-Z]{4,6}-\d/.test(q) && (/대체할|대체품|대체재/.test(q) || (/승인원/.test(q) && /언제|올라왔|올렸/.test(q)) || (/\d\s*(개|대|EA)/i.test(q) && /사면|얼마/.test(q) && !/BOM|견적/.test(q)))) return '_qaPartAsk';
             if (namesIn(q).length && !projIn(q) && q.length < 40 && !/써\s*줘|초안|보내\s*줘|#G/.test(q)) { if (/연락처|전화\s*번호|(메일|이메일)\s*주소/.test(q) && !/에게|한테|업체|고객/.test(q)) return '_qaPersonCard'; if (namesIn(q).length === 1 && /(맡은|담당하는|담당|하는|무슨)\s*프로젝트/.test(q) && !/비교|이슈|일정|지연|마감|주로|몇\s*개/.test(q)) return '_qaPersonProj'; if (namesIn(q).length === 1 && /(마지막|제일\s*최근|가장\s*최근).{0,10}메일|메일.{0,10}마지막/.test(q)) return '_qaPersonMail'; if (namesIn(q).length === 1 && /담당\s*이슈/.test(q) && /남은|뭐/.test(q)) return '_qaPersonIssues'; }
-            if (/(막힌|결정\S*|요청\S*)\s*이슈\s*카드|이슈\s*카드\S*\s*.{0,6}막힌/.test(q) && !/만들|등록|왜|원인|내\s|제\s/.test(q)) return '_qaCardsOf';
+            if (/(막힌|결정\S*|요청\S*)\s*이슈\s*카드|이슈\s*카드\S*\s*.{0,16}(막힌|막혀|막힘)/.test(q) && !/만들|등록|왜|원인|내\s|제\s/.test(q)) return '_qaCardsOf';
             if (/그룹웨어/.test(q) && /일정/.test(q) && !/등록|추가|잡아|만들|예약|써\s*줘|겹치|비는|빈\s/.test(q) && q.length < 40) return '_qaGwCal';
             if (/(to\s*do|투두|칸반)\S*\s*(보드|카드)/i.test(q) && !/등록|추가|만들|옮겨|써\s*줘/.test(q) && q.length < 40) return '_qaTodoBoard';
             if (/미입고/.test(q) && /(구매\s*오더|발주|\bPO\b)/i.test(q) && /(내|나|제)\s|^내/.test(q) && !/\d{6}|프로젝트|처리|써\s*줘/.test(q)) return '_qaMyPO';
@@ -6248,6 +6308,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/견적/.test(q) && projIn(q) && /냈|제출|나갔|보냈|언제|상태|됐|들어갔|받았/.test(q) && !/써\s*줘|초안|#G|\d{6}|얼마/.test(q)) return '_qaQuoteState';
         if (nameIn(q) && /재촉|독촉|채근/.test(q) && !projIn(q)) return '_qaDeptAsk';
         if (/단계|마일스톤/.test(q) && /끝내|끝나|마쳐|마무리|완료/.test(q) && /올해|연내|연말|(이번|다음)\s*(주|달)/.test(q) && !projIn(q) && !/#G|메일/.test(q)) return '_qaStageDue';
+        // 🏁 [2026-12-22 실측] "다음 30일 안에 마일스톤 있는 프로젝트" 가 AI 로 갔다 — N일·N주 안 / 이번·다음 주·달에 잡힌 단계
+        if (/단계|마일스톤/.test(q) && /(\d+)\s*(일|주)\s*(안|이내|내|동안)|(이번|다음)\s*(주|달)/.test(q) && /있는|잡힌|예정/.test(q) && /프로젝트|어디|뭐/.test(q) && !projIn(q) && !/#G|메일|끝난|끝낸|완료된/.test(q)) return '_qaStageDue';
         if (/(작년|재작년|지난\s*해|올해)/.test(q) && /프로젝트/.test(q) && /몇\s*개|목록|한\s*(거|것|프로젝트)|뭐|시작|끝난|완료|종료|마친/.test(q) && !/양산|생산|#G|메일/.test(q) && !projIn(q)) return '_qaYearProj';
         if (projIn(q) && /어떻게\s*(하기로|처리|조치|해결)|대책|결론/.test(q) && /무너|떨어|찢|깨|휨|들뜸|불량|빛샘|현상|크랙|이슈|파손|유격|얼룩/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaTopicIssue';
         if (/(요즘|최근|요새).{0,8}(무슨\s*일|뭐\s*(해|하)|어떤\s*일|일\s*해)/.test(q) && nameIn(q) && !projIn(q)) return '_qaPersonLeft';
@@ -6339,7 +6401,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제|날짜|며칠|일자/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
         if ((projIn(q) || /(이번|다음|금|차)\s*주|이번\s*달|이달|다음\s*달/.test(q) && /프로젝트|어디|어느/.test(q)) && /(출하|선적)\s*(일정|일|날짜|예정)/.test(q) && !/수량|물량|샘플|#G|써\s*줘|초안|이슈/.test(q)) return '_qaShipSched';
         if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|출하|선적|의뢰서|발의서|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
-        if (!projIn(q) && !custIn(q) && q.length < 40 && /일정|언제|있어\s*\??$|있나|남은\s*프로젝트|안\s*한\s*프로젝트|담당자?\s*누구|몇\s*번\s*했|누가\s*(해|했|맡)|어디까지|끝난\s*(프로젝트|곳)|완료된\s*(프로젝트|곳)|결과\s*(알려|보여|어때|나왔)|관련\s*메일/.test(q) && !/#G|[A-Z]{3,}-\d|\d{6}|jira|지라|회의실|휴가|그룹웨어|연차|출장|결재|나의|우리\s*팀|팀원|사람|단계|마일스톤|양산|출하|샘플/i.test(q) && /[A-Za-z]{2,}|승인원|도면|라벨|펌웨어|금형|포장|고온|저온|진동|낙하|에이징|신뢰성|인증/.test(q)) return '_qaTaskAll';   // 📅 [2026-12-22] 'OQC 일정 언제야' 프로젝트 없이
+        if (!projIn(q) && !custIn(q) && q.length < 40 && /일정|언제|있어\s*\??$|있나|남은\s*프로젝트|안\s*한\s*프로젝트|담당자?\s*누구|몇\s*번\s*했|누가\s*(해|했|맡)|어디까지|끝난\s*(프로젝트|곳)|완료된\s*(프로젝트|곳)|결과\s*(알려|보여|어때|나왔)|관련\s*메일/.test(q) && !/#G|[A-Z]{3,}-\d|\d{6}|jira|지라|회의실|휴가|그룹웨어|연차|출장|결재|나의|우리\s*팀|팀원|사람|단계|마일스톤|양산|출하|샘플|라이브러리|고객\s*사양|사양|스펙|BOM|재고|단가/i.test(q) && /[A-Za-z]{2,}|승인원|도면|라벨|펌웨어|금형|포장|고온|저온|진동|낙하|에이징|신뢰성|인증/.test(q)) return '_qaTaskAll';   // 📅 [2026-12-22] 'OQC 일정 언제야' 프로젝트 없이
         if (projIn(q) && q.length < 50 && /(관련\s*)?메일\s*(보여|알려|찾아|있어)|요약해\s*줘|정리해\s*줘|남은\s*(일|것|거)|뭐래|뭐라고|누가\s*요청|요청한\s*(사람|건|게)/.test(q) && askWords(q).filter(function (w) { return !/^(관련|메일|요약|정리|남은|고객|누가|요청|뭐래|뭐라|보여|알려|찾아|있어|해줘)/.test(w); }).length && !/#G|[A-Z]{3,}-\d|\d{6}|써\s*줘|초안|답장|발송|보내/.test(q)) return '_qaProjAsk';   // 🔎 [2026-12-22] 'STELLAR 32 OQC 관련 메일 보여줘 / 요약해줘 / 남은 일 / 고객이 뭐래' — 그 말이 든 간트 일정·메일
         if (projIn(q) && /(결과|담당자?\s*(누구|는\s*누구)|누가\s*(해|했|맡))/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|견적|샘플|시험\s*결과서/i.test(q)) return /결과/.test(q) ? '_qaProjResult' : '_qaTaskWhen';   // 📅 [2026-12-22] 'STELLAR 32 OQC 결과/담당자 누구야' — 결과는 메일 속 결과 → 없으면 업무 일정
         if (projIn(q) && /일정|언제|날짜|기간|마감일|며칠/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|메일|jira|지라|회의실|휴가|그룹웨어/i.test(q)) return '_qaTaskWhen';   // 📅 [2026-12-21] 'STELLAR 32 OQC 일정 언제야' — 업무 이름으로 간트 날짜(맨 끝: 앞의 길이 먼저)
@@ -6641,3 +6703,19 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
 })();
 
+// 🧯 [2026-12-22] 다른 규칙이 하나도 안 걸렸을 때만 — 고객 사양 값·PARTS 라이브러리(앞에 두면 제 길이 있는 질문까지 빼앗았다: '고객 사양 최근에 바뀐 값'·'휘도 안 적힌 프로젝트')
+(function lastResolve9() {
+    var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._last9) return;
+    var w = function (q) {
+        var r = o.apply(this, arguments); if (r) return r; q = String(q || '').trim();
+        if (/(parts|파츠|부품|패널|ad\s*bd|ad\s*보드|컨버터|터치).{0,20}라이브러리|라이브러리에\s*.{0,25}(있|등록|쓰는|사용)/i.test(q) && !/채울|채워|채우|등록해|추가해|만들|고객\s*사양/.test(q)) return { direct: '_qaPartsLibAns' };
+        if (/(고객\s*사양|customer\s*spec)/i.test(q) && /(적혀|적힌|들어\s*가|있어|있나|뭐|얼마|몇|값|알려|어떻게\s*돼)/.test(q) && !/(바뀐|최근|안\s*맞|서로|안\s*적|안\s*들어|어느\s*프로젝트|빈|비어|빠진|안\s*채운|누락|미입력|바꿔|고쳐|채워|변경\s*(이력|내역)|이력|vs|비교|차이|다른\s*줄)/i.test(q) && q.length < 60) return { direct: '_qaSpecValAns' };
+        if (/(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/.test(q) && !/써\s*줘|넣어|바꿔|붙여/.test(q)) return { direct: '_qaDocStatusAns' };
+        if (/edid|체크\s*섬|checksum/i.test(q) && !/써\s*줘|넣어|바꿔|불러/.test(q)) return { direct: '_qaResAns' };
+        if (/중점\s*(관리)?\s*(프로젝트)?\s*(목록|뭐|어디|몇|보여|알려)|(내|제)\s*중점/.test(q) && !/추가|빼|넣어|등록/.test(q)) return { direct: '_qaFocusAns' };
+        if (/이슈\s*카드/.test(q) && /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !/만들|등록/.test(q)) return { direct: '_qaCardsOf' };
+        if (/고객\s*도면/.test(q) && /첨부|있어|있나|올라|등록|몇/.test(q) && !/올려\s*줘|넣어|지워/.test(q)) return { direct: '_qaCustDrawAns' };
+        return r;
+    };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._last9 = 1; window._qaFollowupResolve = w;
+})();

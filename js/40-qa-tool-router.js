@@ -2871,6 +2871,10 @@
     // 📚 [2026-12-14 실측] "PARTS 라이브러리에 등록된 패널 중 32인치" 가 Project list(제품 목록)로 답했다 — 팀 공용 부품 라이브러리를 읽는다(읽기만)
     var _PARTS_LIB_KINDS = { panel: /패널|panel|lcd|lcm/i, adbd: /ad\s*b|a\/d|스케일러|scaler|ad보드|에이디/i, convbd: /컨버터|converter|conv/i,
                             touchctrl: /터치\s*(컨트롤|ic|칩)|touch\s*c/i, tspglass: /tsp|글라스|유리|glass|터치\s*센서/i };
+    // 🔤 [2026-12-22 실측] "AD BD 라이브러리에 리얼텍 스케일러 쓰는 보드" — 라이브러리는 영문(Realtek)이라 한글 업체·부품 이름이 0건으로 빠졌다. 한글 → 영문 표기(데이터)
+    window.QA_PART_WORD_ALIAS = window.QA_PART_WORD_ALIAS || { '리얼텍': 'realtek', '미디어텍': 'mediatek', '노바텍': 'novatek', '하이딥': 'hideep', '일리텍': 'ilitek', '이티아이': 'eeti',
+        '시냅틱스': 'synaptics', '파라데이': 'faraday', '패러데이': 'faraday', '스케일러': 'scaler', '컨버터': 'converter', '엘지': 'lg', '삼성': 'samsung', '이노룩스': 'innolux',
+        '비오이': 'boe', '에이유오': 'auo', '샤프': 'sharp', '티안마': 'tianma', '씨에스오티': 'csot', '하이맥스': 'himax', '실리콘웍스': 'silicon works', '터치': 'touch' };
     window._qaPartsLibrary = async function (args) {
         var q = String((args && args.q) || ''), kind = String((args && args.kind) || '');
         if (!kind) Object.keys(_PARTS_LIB_KINDS).some(function (k) { if (_PARTS_LIB_KINDS[k].test(q)) { kind = k; return true; } return false; });
@@ -2881,7 +2885,9 @@
         var words = q.replace(/(\d{1,2}(?:\.\d)?)\s*(인치|inch|"|”|형)/ig, ' ').replace(/PARTS|라이브러리|등록된|중|뭐|있어|알려줘|목록|보여줘|패널|부품|제품|모델|\?/gi, ' ').split(/\s+/).filter(function (w) { return w.length >= 2; });
         // 어느 항목에도 없는 말('AD보드'·'쓰는'·'거')은 빼고 걸리는 말끼리만(빠진 말은 요약에 밝힌다)
         var hayAll = list.map(function (x) { return JSON.stringify(x).toLowerCase(); }), droppedW = [];
-        words = words.filter(function (w) { var ok = hayAll.some(function (h) { return h.indexOf(w.toLowerCase()) >= 0; }); if (!ok) droppedW.push(w); return ok; });
+        var AL = window.QA_PART_WORD_ALIAS || {}, alt = function (w) { var lw = w.toLowerCase().replace(/(을|를|이|가|은|는|의|로|으로|에서|에)$/, ''); return [lw].concat(Object.keys(AL).filter(function (k) { return lw.indexOf(k) === 0 && AL[k]; }).map(function (k) { return AL[k]; })); };
+        var has = function (h, w) { return alt(w).some(function (a) { return h.indexOf(a) >= 0; }); };
+        words = words.filter(function (w) { var ok = hayAll.some(function (h) { return has(h, w); }); if (!ok) droppedW.push(w); return ok; });
         var rows = list.map(function (x) {
             var sp = x.specs || {}, size = parseFloat(String(sp['Diagonal Size'] || '').replace(/[^0-9.]/g, '')) || null;
             return { 이름: x.model || sp['Part Name'] || '', 제조사: x.brand || sp['Panel Brand'] || sp.Brand || '', 크기: sp['Diagonal Size'] || '', 해상도: sp['Dot Resolution'] || sp['Max/Native Resolution'] || '',
@@ -2889,7 +2895,7 @@
                      _size: size, _hay: JSON.stringify(x).toLowerCase() };
         }).filter(function (r) {
             if (want != null && (r._size == null || Math.abs(r._size - want) > 0.6)) return false;
-            return words.every(function (w) { return r._hay.indexOf(w.toLowerCase()) >= 0; });
+            return words.every(function (w) { return has(r._hay, w); });
         }).map(function (r) { delete r._size; delete r._hay; return r; });
         return { rows: rows.slice(0, 60), summary: '팀 공용 부품 라이브러리(PARTS ▸ ' + kind + ') ' + list.length + '개 중 ' + rows.length + '개' + (want != null ? ' (' + want + '인치 ±0.6)' : '') + (rows.length > 60 ? ' — 앞 60개만' : '') + (words.length ? ' · 찾은 말: ' + words.join(', ') : '') + (droppedW.length ? ' · 라이브러리에 없는 말이라 뺌: ' + droppedW.join(', ') : '') };
     };
