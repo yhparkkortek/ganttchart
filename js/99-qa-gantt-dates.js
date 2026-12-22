@@ -125,6 +125,8 @@
                   : /(가장|제일)\s*(늦은|늦게|나중)/.test(s) ? 'lastDue' : /(가장|제일)\s*(이른|빠른|먼저|급한)/.test(s) ? 'firstDue' : '');
         var topM = order ? s.match(/(\d{1,2})\s*(개|건|가지|items?)/) : null, top = topM ? +topM[1] : 0;
         if (order) s = s.replace(/(가장|제일)\s*(늦은|늦게|나중|이른|빠른|먼저|급한)\s*(거|것|업무|일)?|(가장|제일)\s*(오래(된|묵은)?|최근)|오래된\s*(순|것|거|일)?|오래\s*묵은|최근\s*(순|것|거)|oldest|newest|latest/gi, ' ').replace(/\d{1,2}\s*(개|건|가지|items?)/, ' ');
+        // [2026-12-23 실측 938] "AMUSNET 55J 다음 주 마감" — '업무' 말이 없어 AI 로 갔다. 기간 + 마감·시작 으로 끝나면 업무를 묻는 것
+        if (/(이번|다음|지난|저번)\s*(주|달)|오늘|내일|이번\s*분기/.test(s) && /(마감|시작)\s*(인\s*거|되는\s*거|뭐야|있어|알려\s*줘)?\s*[?？]?\s*$/.test(s) && !/업무|일정|할\s*일|작업/.test(s)) s = s + ' 업무';
         if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정\s*해야|결정할\s*(것|거|일|업무)/i.test(s)) || P.judge.test(s)) return null;
         // 📔 [2026-12-11 실측] "박용훈이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
         if (/일일\s*(업무\s*)?보고|데일리\s*리포트|daily\s*report/i.test(s)) return null;
@@ -633,7 +635,9 @@
     window.QA_PROJ_KO_ALIAS = window.QA_PROJ_KO_ALIAS || {
         '스텔라': 'STELLAR', '옵시디언': 'OBSIDIAN', '오브시디언': 'OBSIDIAN', '셔플러': 'SHUFFLER', '카스카다': 'KASCADA', '코스믹': 'COSMIC',
         '판타지': 'FANTASY', '랜드마크': 'LANDMARK', '호라이즌': 'HORIZON', '아뮤즈넷': 'AMUSNET', '지트로': 'ZITRO', '코나미': 'KONAMI',
-        '인트라롯': 'INTRALOT', '아이코닉': 'ICONIC', '일루전': 'ILLUSION', '미디어텍': 'MEDIATEK', '게임스테이션': 'GAMESTATION', '아마틱': 'AMATIC'
+        '인트라롯': 'INTRALOT', '아이코닉': 'ICONIC', '일루전': 'ILLUSION', '미디어텍': 'MEDIATEK', '게임스테이션': 'GAMESTATION', '아마틱': 'AMATIC',
+        // [2026-12-23 실측 938] "COSMIC 듀얼" 이 코스믹 5개 중 Dual 을 못 골랐다 — 모델 이름의 한글 표기
+        '듀얼': 'DUAL', '프로파일': 'PROFILE', '아이덱': 'IDECK', '업라이트': 'UPRIGHT', '슬림슬롯': 'SLIM SLOT', '스플렌디덤': 'SPLENDIDUM', '디럭스': 'DELUXE', '프라임': 'PRIME'
     };
     window._qaKoAlias = function (q) {
         var s0 = String(q || ''), A = window.QA_PROJ_KO_ALIAS || {};
