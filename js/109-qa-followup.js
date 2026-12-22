@@ -2836,7 +2836,7 @@
     };
     // 🧪 프로젝트의 그 시험·검토 결과
     window._qaProjResult = async function (q) {
-        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var up = ns.join(' ').toUpperCase(), W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2 && !/^(시험|테스트|검토|측정|분석|결과|인치)/.test(w) && up.indexOf(w.toUpperCase()) < 0 && !/^[0-9.]+(인치)?$/.test(w) && !/^(알려|알려줘|보여|보여줘|나왔|어때|어땠)/.test(w); }).slice(0, 3), G = W.map(synOf);   // [2026-12-22] 영문 낱말(Drop·Aging·ESD)까지 다 빼서 아무 메일이나 나오던 것 — 숫자만 뺀다
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var up = ns.join(' ').toUpperCase(), W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2 && !/^(시험|테스트|검토|측정|분석|결과|인치|항목|각각|전부|모든|평가)/.test(w) && up.indexOf(w.toUpperCase()) < 0 && !/^[0-9.]+(인치)?$/.test(w) && !/^(알려|알려줘|보여|보여줘|나왔|어때|어땠)/.test(w); }).slice(0, 3), G = W.map(synOf);   // [2026-12-22] 영문 낱말(Drop·Aging·ESD)까지 다 빼서 아무 메일이나 나오던 것 — 숫자만 뺀다
         var L = await mailsOf('pres:' + W.join(','), ns, 120, function (o) { var h = (o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b + ' ' + o.sj).toLowerCase(); return /결과|result|report|판정|합격|불합격|pass|fail/i.test(h) && G.every(function (g) { return g.some(function (x) { return h.indexOf(String(x).toLowerCase()) >= 0; }); }); }); if (!L.length) return null;
         return '🧪 **' + ns.join(' · ') + (W.length ? ' ' + W.join(' ') : '') + ' 결과** — 메일 ' + L.length + '건, 최근 것부터\n\n' + L.slice(0, 8).map(function (r) { return mline(r, r.c) + (r.b ? '\n  - 문제점: ' + cut(r.b, 140) : ''); }).join('\n') + (L.length > 8 ? '\n- 외 ' + (L.length - 8) + '건' : '') + '\n\n수치와 합격 여부는 첨부 자료에 있는 경우가 많습니다. 메일 원문을 같이 확인해 주세요.' + T0;
     };
