@@ -141,12 +141,14 @@
         // [2026-12-14 실측] "SHUFFLER 3.0 이번 주 마감인데 아직 시작 안 한 업무" — '시작' 에 걸려 이번 주 *시작* 업무를 냈다. 마감 + '시작 안 한' 이면 마감 업무 중 안 끝난 것
         var notStarted = /(시작|착수)\s*(안|않|못|전)|안\s*(시작|착수)|미착수|손\s*(안|못)\s*댄/.test(s);
         if (notStarted && /마감|끝나|due/i.test(s)) kind = P.kinds.find(function (k) { return k.id === 'due'; });
+        // [2026-12-22 실측 918] "이번 주 새로 만든 간트 업무 몇 개야" — 종류 말이 없어 AI 로 갔다. 새로 생긴·들어온·만든 업무 = 시작일이 그 기간 안(아래 fresh)
+        if (!kind && /새로\s*(생긴|들어온|올라온|만든|만들어진|추가된|추가한|등록된|잡힌)|신규\s*(업무|일|작업)/.test(s) && /업무|일|작업|task/i.test(s)) kind = P.kinds.find(function (k) { return k.id === 'start'; });
         if (!kind) return null;
         // 🧩 [2026-12-11 실측] "STELLAR 이번 주 새로 생긴 막힌 일이나 결정 요청 있어?" — 막힌 일 하나로만 읽어 0건. 둘 다 말하면 둘 다
         if ((kind.id === 'blocked' || kind.id === 'decision') && /막힌|막혔|막혀|블록|blocked/i.test(s) && /결정|요청\s*(대기|사항|건)?/.test(s))
             kind = { id: 'issue', ko: T('막힌 일·결정·요청', 'Blocked/Decision'), en: 'Blocked/Decision', re: /$^/ };
         if (kind.id === 'todo' && /정리|요약|분석|챙길|우선순위|계획/.test(s)) return null;   // "다음 주 할 일 정리해줘" 는 주간 돌아보기 도구가 정리한다
-        var fresh = /새로\s*(생긴|들어온|올라온)|새로운|신규|새로\s*생|new\b/i.test(s);   // 새로 생긴 = 시작일이 그 기간 안
+        var fresh = /새로\s*(생긴|들어온|올라온|만든|만들어진|추가된|추가한|등록된|잡힌)|새로운|신규|새로\s*생|new\b/i.test(s);   // 새로 생긴 = 시작일이 그 기간 안
         var per = P.periods.find(function (p) { return p.re.test(s); });
         var exD = !per && /(20\d\d)-(\d{1,2})-(\d{1,2})\s*까지/.exec(s);
         if (exD) { var exS = exD[1] + '-' + pad2(exD[2]) + '-' + pad2(exD[3]); per = { id: 'date:' + exS, re: /20\d\d-\d{1,2}-\d{1,2}/, ko: exS, en: exS }; }
