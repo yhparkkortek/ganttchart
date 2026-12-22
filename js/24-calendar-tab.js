@@ -253,6 +253,8 @@ window.calShowDayPopup = function(dateKey, targetIdx) {
         }
     }
     overlay.style.display = 'flex';
+    // 📅 [2026-12-22] 이미 열려 있던 창이면 캘린더 창을 누를 때 그 뒤로 깔린 채 내용만 바뀌었다 — 앞으로 올리고, 덮고 있으면 캘린더 왼쪽으로
+    if (window._modalShowBeside) window._modalShowBeside('cal-day-popup-modal', 'cal-day-popup-overlay');
 };
 window.closeCalDayPopup = function(e) {
     if (e && e.target !== document.getElementById('cal-day-popup-overlay')) return;

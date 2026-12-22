@@ -663,7 +663,44 @@ window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-n
 //    데이터: 새 창 id → 그 창이 왼쪽에 붙어도 되는 '먼저 열린 창'(CSS 선택자) 목록.
 window.MODAL_FIT_STACK_LEFT = window.MODAL_FIT_STACK_LEFT || {
     'jira-issue-box':  ['#pv-box[data-view="jira"]'],   // pv-box = 업무 플래너의 화면 창, data-view = 지금 보이는 화면(js/112)
-    'jira-search-box': ['#pv-box[data-view="jira"]']
+    'jira-search-box': ['#pv-box[data-view="jira"]'],
+    // 📅 [2026-12-22 사용자 요청] 캘린더를 오른쪽에 열어 둔 채 캘린더에서 여는 창 — 날짜·업무 내용, 그 메일 원문, 그 날 노트 쓰기·열람
+    'cal-day-popup-modal': ['#pv-box[data-view="calendar"]'],
+    'inbox-mailraw-box':   ['#pv-box[data-view="calendar"]'],
+    'daily-box':           ['#pv-box[data-view="calendar"]'],
+    'daily-view-box':      ['#pv-box[data-view="calendar"]']
+};
+// 왼쪽에 이만큼(px)은 남아야 옮긴다 — 없으면 MODAL_FIT_POLICY.minFloorW. 표가 있는 노트 쓰기 창은 좁으면 내용 칸이 눌린다(1366 화면 486px, 실측)
+window.MODAL_FIT_STACK_MIN_W = window.MODAL_FIT_STACK_MIN_W || { 'daily-box': 600 };
+window._modalStackFloor = function(boxId) { return window.MODAL_FIT_STACK_MIN_W[boxId] || (window.MODAL_FIT_POLICY || {}).minFloorW || 420; };
+// 먼저 열려 있는 짝 창들(위 목록). 사람이 옮겨 둔 창도 센다(왼쪽에 자리가 없으면 부르는 쪽이 원래 자리로 연다).
+window._modalStackBases = function(boxId) {
+    const box = document.getElementById(boxId);
+    const sels = (window.MODAL_FIT_STACK_LEFT || {})[boxId] || [];
+    return sels.map(function (sel) { return document.querySelector(sel); }).filter(function (o) {
+        return o && box && o !== box && !o.contains(box) && !box.contains(o) && window._mreszIsShown(o);
+    });
+};
+// 이 자리(l,t,w,h)에 두면 먼저 열린 창을 덮는데 왼쪽에 자리가 있나 — 그러면 기억해 둔 자리 대신 왼쪽에 붙인다
+window._modalStackCovers = function(boxId, l, t, w, h) {
+    const bases = window._modalStackBases(boxId);
+    if (!bases.length) return false;
+    const r = window._modalFitRect(boxId);
+    if (!r) return false;
+    const edge = Math.min.apply(null, bases.map(function (o) { return o.getBoundingClientRect().left; }));
+    if (edge - (r.gap || 10) - r.fullL < window._modalStackFloor(boxId)) return false;
+    return bases.some(function (o) {
+        const b = o.getBoundingClientRect();
+        return Math.min(l + w, b.right) - Math.max(l, b.left) > 24 && Math.min(t + h, b.bottom) - Math.max(t, b.top) > 24;
+    });
+};
+// 이미 열려 있는 창의 내용만 바꿀 때 — 앞으로 올리고, 먼저 열린 창을 덮고 있으면 왼쪽으로 옮긴다
+window._modalShowBeside = function(boxId, rootId) {
+    if (window.bringModalToFront) window.bringModalToFront(rootId);
+    const box = document.getElementById(boxId);
+    if (!box || !window._mreszIsShown(box)) return;
+    const c = box.getBoundingClientRect();
+    if (window._modalStackCovers(boxId, c.left, c.top, c.width, c.height)) window._modalFitWide(boxId, true);
 };
 window._modalFitSeq = window._modalFitSeq || 0;
 window._modalFitWide = function(boxId, fresh) {
@@ -674,20 +711,15 @@ window._modalFitWide = function(boxId, fresh) {
     if (fresh || !box.dataset.fitSeq) box.dataset.fitSeq = String(++window._modalFitSeq);
     const mySeq = +box.dataset.fitSeq;
     let leftEdge = Infinity;
-    const stackOn = (window.MODAL_FIT_STACK_LEFT || {})[boxId] || [];
-    (window.MODAL_FIT_WIDE || []).forEach(function (id) {
-        if (id === boxId) return;
-        const o = document.getElementById(id);
-        if (!o || !stackOn.some(function (sel) { return o.matches(sel); }) || o.dataset.fitDocked !== '1' || !window._mreszIsShown(o) || !((+o.dataset.fitSeq || 0) < mySeq)) return;
-        if (o.contains(box) || box.contains(o)) return;
+    window._modalStackBases(boxId).forEach(function (o) {
+        if (!((+o.dataset.fitSeq || 0) < mySeq)) return;
         leftEdge = Math.min(leftEdge, o.getBoundingClientRect().left);
     });
     box.dataset.fitStack = '0';
     if (isFinite(leftEdge)) {
         const right2 = Math.round(leftEdge) - (r.gap || 10);
         const w2 = Math.min(r.w, right2 - r.fullL);
-        const P = window.MODAL_FIT_POLICY || {};
-        if (w2 >= (P.minFloorW || 420)) { r.w = w2; r.l = right2 - w2; box.dataset.fitStack = '1'; }
+        if (w2 >= window._modalStackFloor(boxId)) { r.w = w2; r.l = right2 - w2; box.dataset.fitStack = '1'; }
     }
     // 크기조절·위치 기억과 **같은 방식**: max-* 를 풀고 px 로 못박고, 가운데 정렬 transform 을 푼다
     const autoH = (window.MODAL_FIT_AUTO_H || []).indexOf(boxId) >= 0;
@@ -758,6 +790,7 @@ window._modalPosRestore = function(boxId) {
     if (!box) return false;
     const p = window._modalPosRead()[boxId];
     if (!p || typeof p.l !== 'number' || typeof p.t !== 'number') return false;
+    if (window._modalStackCovers(boxId, p.l, p.t, p.w || box.offsetWidth, p.h || box.offsetHeight)) return false;   // 📅 기억한 자리가 먼저 열린 창을 덮으면 그 왼쪽에(MODAL_FIT_STACK_LEFT)
     // 📐 크기 — 크기조절(startResize/moveResize)과 **같은 방식**: max-* 를 풀고 px 로 못박는다
     //    (max-height 가 걸려 있으면 세로가 그 값에서 잘린다). 화면보다 크면 아래 clamp 가 줄인다.
     if (typeof p.w === 'number' && typeof p.h === 'number' && p.w > 0 && p.h > 0) {
