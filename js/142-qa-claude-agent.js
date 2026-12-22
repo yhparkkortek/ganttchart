@@ -59,7 +59,7 @@
             else if (t === 'number') s.type = 'number';
             else if (t === 'bool') s.type = 'boolean';
             else s.type = 'string';
-            if (p.enum) { s.type = 'string'; s.enum = p.enum.map(String); }
+            if (p.enum) { var ev = p.enum.map(String).filter(function (x) { return x !== ''; }); if (ev.length) { s.type = 'string'; s.enum = ev; } }   // 빈 선택지는 Gemini 가 요청을 통째로 거절(실측)
             var d = [p.desc || '', t === 'date' ? '날짜는 YYYY-MM-DD' : '', p.def !== undefined ? '기본값 ' + p.def : '', p.max && s.type === 'string' ? '최대 ' + p.max + '자' : '']
                 .filter(Boolean).join(' · ');
             if (d) s.description = d;
@@ -131,7 +131,7 @@
             var uses = (resp.content || []).filter(function (b) { return b && b.type === 'tool_use'; }).map(function (b) { return { id: b.id, name: b.name, input: b.input || {} }; });
             return { kind: resp.stop_reason === 'tool_use' && uses.length ? 'tool' : 'end', uses: uses,
                 text: (resp.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(),
-                usage: { in: u.input_tokens || 0, out: u.output_tokens || 0, cache: u.cache_read_input_tokens || 0 } };
+                usage: { in: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens || 0, cache: u.cache_read_input_tokens || 0 } };
         },
         pushResults: function (st, rs) {
             st.messages.push({ role: 'user', content: rs.map(function (r) { return { type: 'tool_result', tool_use_id: r.use.id, content: r.text, is_error: !r.ok }; }) });   // 한 메시지에 결과 전부
@@ -257,7 +257,7 @@
             ['걸린 시간', function (s) { return Math.round(s.ms / 1000) + '초'; }], ['입력 토큰', function (s) { return s.usage.in.toLocaleString() + (s.usage.cache ? ' (캐시 ' + s.usage.cache.toLocaleString() + ')' : ''); }],
             ['출력 토큰', function (s) { return s.usage.out.toLocaleString(); }]];
         var md = '⚖️ **에이전트 비교** — "' + question + '"\n\n| 항목 | ' + out.map(function (o) { return ADAPTERS[o.id].label; }).join(' | ') + ' |\n|---|' + out.map(function () { return '---'; }).join('|') + '|\n'
-            + '| 결과 | ' + out.map(function (o) { return o.err ? '❌ ' + o.err.replace(/\|/g, '/') : '✅ 답함'; }).join(' | ') + ' |\n'
+            + '| 결과 | ' + out.map(function (o) { return o.err ? '❌ ' + o.err.replace(/\|/g, '/').replace(/\s+/g, ' ') : '✅ 답함'; }).join(' | ') + ' |\n'
             + rows.map(function (rw) { return '| ' + rw[0] + ' | ' + out.map(function (o) { return cell(o, rw[1]); }).join(' | ') + ' |'; }).join('\n');
         out.forEach(function (o) { if (o.r) md += '\n\n---\n### ' + ADAPTERS[o.id].label + ' 답\n\n' + String(o.r.reply || '').replace(/\n\n_🧠 [^\n]*_$/, ''); });
         return md + '\n\n_도구 실행은 두 쪽 모두 앱의 같은 조회 함수(읽기 전용) · 실행 초안은 비교에선 대기로 남기지 않음_';
