@@ -3300,7 +3300,7 @@
     // ⏳ "그거 언제 끝나·언제 나와·언제 돼" — 그 이야기가 든 메일에서 앞으로의 날짜가 적힌 문장
     window._qaWhenTopic = async function (q) {
         var d = await views(); if (!d) return null; var ns = projIn(q) ? (await projNames(q, d.V)).slice(0, 5) : [], W = askWords(q).filter(function (w) { return !/^(끝|나와|나오|돼|되|가능|다시|하는|언제|정도|쯤|마무리|완료|바뀌|바꿔|바뀐|변경돼|적용돼|였어|였나|했어)/.test(w); }).map(function (w) { return w.replace(/(하는|한|할)?(거|건|것)$/, '') || w; }).filter(function (w) { return w.length >= 2; }).slice(0, 3); if (!W.length) return null; var R = W.map(topicRx), y = new Date().getFullYear(), L = await mailsOf('when:' + W.join('+'), ns.length ? ns : null, 45, function (o) { var t = o.n + ' ' + o.sj + ' ' + o.c + ' ' + o.d; return String(R.filter(function (r) { return r.test(t); }).length || '') || 0; }), mx = Math.max.apply(null, L.map(function (r) { return +r.k; }).concat([0])); if (!mx) return null; L = L.filter(function (r) { return +r.k === mx; });
-        var H = []; L.forEach(function (r) { (r.c + '. ' + r.d).split(/(?<=[.。])\s+|\n/).forEach(function (z) { var m, re = /(?:(20\d\d)[-.\/년]\s*)?(?<!\d)(\d{1,2})\s*[-.\/월]\s*(\d{1,2})\s*일?(?!\d)/g; while ((m = re.exec(z))) { var mo = +m[2], dd = +m[3]; if (mo < 1 || mo > 12 || dd < 1 || dd > 31 || (!/월|일/.test(m[0]) && !/까지|예정|완료|시작/.test(z)) || (!m[1] && /^\d{1,2}\s*\.\s*\d/.test(m[0]) && !/^\s*(까지|부터|예정|\([월화수목금토일])/.test(z.slice(m.index + m[0].length)))) continue; var t = +new Date(m[1] ? +m[1] : y + (mo < new Date().getMonth() - 5 ? 1 : 0), mo - 1, dd); if (t < t00() - (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? 120 : 1) * DAY || t > t00() + 200 * DAY) continue; H.push({ t: t, z: z.trim(), r: r }); break; } }); });
+        var H = []; L.forEach(function (r) { (r.c + '. ' + r.d).split(/(?<=[.。])\s+|\n/).forEach(function (z) { var cand9 = null, m, re = /(?:(20\d\d)[-.\/년]\s*)?(?<!\d)(\d{1,2})\s*[-.\/월]\s*(\d{1,2})\s*일?(?!\d)/g; while ((m = re.exec(z))) { var mo = +m[2], dd = +m[3]; if (mo < 1 || mo > 12 || dd < 1 || dd > 31 || (!/월|일/.test(m[0]) && !/까지|예정|완료|시작/.test(z)) || (!m[1] && /^\d{1,2}\s*\.\s*\d/.test(m[0]) && !/^\s*(까지|부터|예정|\([월화수목금토일])/.test(z.slice(m.index + m[0].length)))) continue; var t = +new Date(m[1] ? +m[1] : y + (mo < new Date().getMonth() - 5 ? 1 : 0), mo - 1, dd); if (t < t00() - (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? 120 : 1) * DAY || t > t00() + 200 * DAY) continue; cand9 = { t: t, z: z.trim(), r: r }; if (!/최종|연기|변경|→|->|미뤄|늦춰/.test(z)) break; } if (cand9) H.push(cand9); });   /* [2026-12-22 실측 933] '18일 → 19일, 21일을 거쳐 최종 24일로 연기' — 첫 날짜(18·21일)가 아니라 마지막 날짜 */ });
         var sn = {}; H = H.filter(function (x) { var k = x.t + x.r.n; if (sn[k]) return false; sn[k] = 1; return true; }).sort(function (a, b) { return b.r.t - a.r.t || a.t - b.t; }); return '⏳ **' + (ns.length ? ns.slice(0, 3).join(', ') + ' ' : '') + '"' + W.join(' ') + '"** — ' + (H.length ? (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '날짜가 적힌 곳 ' : '앞으로의 날짜가 적힌 곳 ') + H.length + '군데' : '**' + (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '그 날짜가' : /도착|입고|들어와|들어오|언제\s*(와|오)/.test(q) ? '도착·입고 날짜가' : /나가|출고|발송|출하/.test(q) ? '나가는 날짜가' : '끝나는 날이') + ' 적힌 메일이 없습니다** (아래 가장 최근 이야기를 봐 주세요)') + (H.length ? '\n' + H.slice(0, 6).map(function (x) { return '- **' + md(x.t + 36e5) + '** — ' + cut(x.z, 150) + '\n  - ' + md(x.r.t) + ' ' + cut(x.r.n, 40) + ' · ' + x.r.ps[0]; }).join('\n') : '') + '\n\n**가장 최근 이야기**\n' + L.slice(0, 3).map(function (r) { return mline(r, r.b || r.c); }).join('\n') + T0;
     };
     // 👷 그 건 누가 하고 있나 — 그 이야기 메일의 할 일에 적힌 이름 + 보낸 사람
@@ -6946,7 +6946,9 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 926] "UNIDESA 14 BOM 받았어" 가 메일에 BOM 이야기가 있는지로 답했다 → 앱에 저장된 BOM 이 있는지(받은 날·줄 수)
         if (/\bbom\b\s*(을|를|이|은|는)?\s*(받았|받아\s*놨|저장(했|돼|되어|된)|있어|있나|조회했|가져왔)\S*\s*[?？]?\s*$/i.test(q0) && /[A-Z]{3,}/.test(q0.replace(/\bbom\b/ig, '')) && !/써\s*줘|받아\s*줘|조회해|불러|변경|바뀐|차이|에\s*없|\d{6}/.test(q0)) return { direct: '_qaBomHave', q: q0.replace(/\bbom\b.*$/i, 'BOM') };
         // 📋 결재 양식별 건수
-        if (/(몇\s*(건|개)|건수|얼마나)/.test(q0) && /(의뢰서?|신청서?|품의서?|요청서)/.test(q0) && /올라|올린|올렸|들어온|나갔|나간|기안|있었/.test(q0) && !/출장|써\s*줘|초안|#G/.test(q0)) return { direct: '_qaApvFormCount' };
+        if (/(몇\s*(건|개)|건수|얼마나)/.test(q0) && /(의뢰서?|신청서?|품의서?|요청서)/.test(q0) && (/올라|올린|올렸|들어온|나갔|나간|기안|있었/.test(q0) || /(이번|지난|저번)\s*(주|달)|올해|오늘/.test(q0)) && !/출장|써\s*줘|초안|#G|개발\s*의뢰/.test(q0)) return { direct: '_qaApvFormCount' };   /* [2026-12-22 실측 933] '이번 달 신뢰성 의뢰 몇 건' — 동사 없이 기간만 있어도 */
+        // [2026-12-22 실측 933] "LNW HORIZON 75 수리용 PIN 납기" AI → 납기는 메일에 적힌 날짜
+        if (/[A-Z]{3,}/.test(q0) && /납기\s*(일정|확인|날짜)?\s*(는|은)?\s*(언제|뭐야|알려\s*줘?)?\s*[?？]?\s*$/.test(q0) && !/써\s*줘|초안/.test(q0)) return { direct: '_qaWhenTopic' };
         // 🔔 JIRA 알림 메일 수
         if (/jira|지라/i.test(q0) && /알림/.test(q0) && /몇|얼마나|받은|왔/.test(q0) && !/꺼|켜|설정|보내/.test(q0)) return { direct: '_qaJiraMailAns' };
         // ✅ 결재 끝난 내 기안
@@ -6990,6 +6992,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 924] "ZITRO ICONIC 2차 선적 몇 대야" 가 AI 로 갔다 — 다른 길이 없을 때만: 그 낱말이 든 메일의 수량
         if (/몇\s*(개|ea|대|세트|장|pcs|박스|box)/i.test(q) && /[A-Z]{3,}/.test(q) && !/#G|써\s*줘|초안|업무|이슈|jira|지라|메일\s*몇|결재|프로젝트\s*몇|몇\s*개\s*프로젝트|bom|proto|프로토|다음\s*샘플|언제/i.test(q)) return { direct: '_qaTopicQty' };
         // [2026-12-22 실측 932] "STELLAR 32 BOE 보증 면제 결론" 이 이력 찾기에서 빈손 → AI — 프로젝트 + 결론·최종 물음은 그 말이 든 메일로
+        // [2026-12-22 실측 933] "UNIDESA 14 신규 패널 적용 가능해" AI → 가능 여부를 물으면 그 말이 든 메일(회신)
+        if (!r && /[A-Z]{3,}/.test(q) && /가능(해|한지|할까|하나|여부|성)|될까|되나|되는지/.test(q) && !/#G|써\s*줘|초안|회의실|예약|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/적용\s*가능\S*|가능(해|한지|할까|하나|여부|성)\S*|될까|되나|되는지|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         if (!r && /[A-Z]{3,}/.test(q) && /결론|결말|최종\s*(결정|결과)|결정\s*났|어떻게\s*(됐|결정)/.test(q) && !/#G|써\s*줘|초안|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/결론|결말|최종\s*(결정|결과)|결정\s*났\S*|어떻게\s*(됐|결정)\S*|뭐야|알려\s*줘?|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         return r;
     };
@@ -7005,7 +7009,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     var w = async function (q) {
         var a = await o.apply(this, arguments);
         try {
-            if (typeof a !== 'string' || !/이야기가 없습니다|로 적힌 글은 찾지 못했습니다/.test(a) || /[A-Z][A-Z0-9]+-\d+/.test(q) || !window._jiraFetchIssuesByKeys) return a;
+            var none9 = typeof a === 'string' && /이야기가 없습니다|로 적힌 글은 찾지 못했습니다/.test(a), ttl9 = typeof a === 'string' ? ((/^🗂 \*\*([^\n]*)\*\*/m.exec(a) || [])[1] || '') : ''; if (typeof a !== 'string' || (!none9 && !ttl9) || /[A-Z][A-Z0-9]+-\d+/.test(q) || !window._jiraFetchIssuesByKeys) return a;   /* [2026-12-22 실측 933] 'E3 저온 노이즈 원인' 이 'Jira 이슈 현황 리마인드' 묶음을 골랐다 — 고른 이야기 제목에 물은 말이 없으면 JIRA 제목도 대 본다 */
             var g = await window._qaSourcesFor('모든 프로젝트 업무'), up = String(q).toUpperCase().replace(/[^A-Z0-9가-힣]+/g, ' ');
             var up9 = ' ' + up + ' ', sc9 = function (s) { var f = String(s.file || '').replace(/\.json$/i, '').toUpperCase().split(/[_\s]+/).filter(function (x) { return x.length >= 3 && !/^\d+(\.\d+)?$/.test(x); }); return f.filter(function (x) { return up9.indexOf(' ' + x + ' ') >= 0 || up.replace(/\s/g, '').indexOf(x) >= 0; }).length; }, all9 = (g && g.srcs || []).map(function (s) { return { s: s, n: sc9(s) }; }), mx9 = Math.max.apply(null, all9.map(function (x) { return x.n; }).concat([0])), srcs = mx9 ? all9.filter(function (x) { return x.n === mx9; }).map(function (x) { return x.s; }) : [];
             if (srcs.length !== 1) return a;
@@ -7015,10 +7019,11 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             var words = (String(q).match(/[A-Za-z]{2,}|[가-힣]{2,}/g) || []).filter(function (x) { return !STOP.test(x) && fileW.indexOf(x.toUpperCase()) < 0; });
             var res = words.map(function (x) { var hit = SY.filter(function (s) { return s[0] && s[0].test && s[0].test(x); })[0]; return hit ? ([hit[3], hit[2], hit[0]].filter(function (z) { return z instanceof RegExp; })[0]) : new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); });
             if (res.length < 2) return a;
+            if (!none9 && res.some(function (re) { return re.test(ttl9); })) return a;
             var best = null; r.issues.forEach(function (it) { var t = String(it.summary || ''), n = res.filter(function (re) { return re.test(t); }).length; if (n >= 2 && (!best || n > best.n)) best = { n: n, k: it.key, s: t }; });
             if (!best) return a;
             var b = typeof window._qaJiraIssueBrief === 'function' ? await window._qaJiraIssueBrief(best.k + ' 지금 어떻게 됐어') : null;
-            return typeof b === 'string' && b.length > 30 ? '🪐 메일·간트에는 없고 JIRA **' + best.k + '** 에 있는 이슈입니다 (제목 낱말 ' + best.n + '개가 맞음).\n\n' + b : a;
+            return typeof b === 'string' && b.length > 30 ? (none9 ? '🪐 메일·간트에는 없고 JIRA **' + best.k + '** 에 있는 이슈입니다 (제목 낱말 ' + best.n + '개가 맞음).\n\n' : '🪐 물은 말이 제목에 그대로 있는 JIRA **' + best.k + '** 로 답합니다 (메일 묶음 "' + ttl9.slice(0, 30) + '" 는 다른 이야기로 보여서).\n\n') + b : a;
         } catch (e) { return a; }
     };
     w._hj9 = 1; window._qaHist5W = w;
@@ -7080,10 +7085,27 @@ window._qaRecurAns = async function (q) {
             if (typeof a !== 'string' || a.indexOf('아직 정해진 해결책이 적힌 글이 없습니다') < 0) return a;
             var m = /JIRA 상태: ([A-Z][A-Z0-9]+-\d+) (닫힘|해결)/.exec(a); if (!m) return a;
             var dt = await (await fetch('http://127.0.0.1:5000/jira/issue/' + m[1])).json(); dt = dt.issue || dt;
-            var cs = (dt.comments || []).filter(function (c) { return String(c.body || '').trim(); }), cm = cs[cs.length - 1]; if (!cm) return a;
-            var line = '**해결책**: (JIRA ' + m[1] + ' 를 닫으며 남긴 마지막 댓글 — ' + String(cm.created || '').slice(5, 10).replace('-', '/') + ' ' + (cm.author || '') + ') ' + String(cm.body).replace(/\s+/g, ' ').slice(0, 220) + (dt.resolution ? ' · 해결: ' + dt.resolution : '');
+            var cs = (dt.comments || []).filter(function (c) { return String(c.body || '').trim(); }), rich = cs.filter(function (c) { var b = String(c.body).replace(/\s+/g, ' ').trim(); return b.length >= 25 && !/^(issue\s*)?close|^이슈\s*(close|닫|종료)/i.test(b); }), cm = rich[rich.length - 1] || cs[cs.length - 1]; if (!cm) return a;   /* 'Issue Close 하겠습니다' 같은 닫는 말 말고 내용이 있는 마지막 댓글 */
+            var line = '**해결책**: (JIRA ' + m[1] + ' 닫힘 · 내용이 있는 마지막 댓글 — ' + String(cm.created || '').slice(5, 10).replace('-', '/') + ' ' + (cm.author || '') + ') ' + String(cm.body).replace(/\s+/g, ' ').slice(0, 220) + (dt.resolution ? ' · 해결: ' + dt.resolution : '');
             return a.replace(/\*\*해결책\*\*: 아직 정해진 해결책이 적힌 글이 없습니다\.[^\n]*/, line);
         } catch (e) { return a; }
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._hf9 = 1; window._qaHist5W = w;
+})();
+// 🔁 [2026-12-22 실측 933] "STELLAR 32 TPR 디퓨저 레진 결정됐어" — 두 말이 다 든 메일이 없어 "이야기가 없다" 로 끝났다(메일엔 '디퓨저 재질 변경 검토')
+//    주제 말이 둘 이상이면 마지막 말을 빼고 한 번 더 찾고, 뺀 말을 밝힌다
+(function doneRetry9() {
+    var o = window._qaDoneYet; if (typeof o !== 'function' || o._dr9) return;
+    var w = async function (q) {
+        var a = await o.apply(this, arguments);
+        try {
+            if (typeof a !== 'string' || !/이야기가 없어/.test(a)) return a;
+            var m = /❓ \*\*([^*]+)\*\*/.exec(a); if (!m) return a;
+            var ws = m[1].trim().split(/\s+/); if (ws.length < 2) return a;
+            var drop = ws[ws.length - 1], q2 = String(q).replace(drop, ' ').replace(/\s+/g, ' ');
+            var b = await o.call(this, q2);
+            return typeof b === 'string' && !/이야기가 없어/.test(b) ? '🔎 "' + ws.join(' ') + '" 가 다 든 메일은 없어 **"' + drop + '" 는 빼고** 찾았습니다.\n\n' + b : a;
+        } catch (e) { return a; }
+    };
+    w._dr9 = 1; window._qaDoneYet = w;
 })();
