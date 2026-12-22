@@ -342,7 +342,15 @@
             + '   margin:28px 0 22px; padding:26px 34px 30px; background:#fff; border:1px solid #ced4da; box-shadow:0 2px 10px rgba(0,0,0,.12); }'
             + ' #tab-document .doc-land-sheet::before { content:attr(data-land-label); position:absolute; top:-1px; right:-1px; padding:3px 12px;'
             + '   font-size:15px; font-weight:600; color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; }'
-            + ' #tab-document .doc-land-sheet > .doc-sec:first-child { margin-top:4px; } }'
+            + ' #tab-document .doc-land-sheet > .doc-sec:first-child { margin-top:4px; }'
+            // 📐 가로 종이 여러 장 — 장 경계에 책상색 띠(종이가 끊긴 모양)와 '가로 2/2 장' 표시
+            + ' #tab-document .doc-paper.doc-has-land { position:relative; }'
+            + ' #tab-document .doc-paper.doc-has-land::before { content:attr(data-port-label); position:absolute; top:0; right:0; padding:3px 12px;'
+            + '   font-size:15px; font-weight:600; color:#1864ab; background:#e7f5ff; border:1px solid #74c0fc; border-radius:0 0 0 8px; }'
+            + ' #tab-document .doc-land-gap { position:absolute; left:-1px; right:-1px; height:12px; margin-top:-6px; background:#e9ecef;'
+            + '   border-top:1px solid #ced4da; border-bottom:1px solid #ced4da; box-shadow:inset 0 2px 4px rgba(0,0,0,.08); pointer-events:none; }'
+            + ' #tab-document .doc-land-pg { position:absolute; right:-1px; transform:translateY(6px); padding:2px 10px; font-size:13px; font-weight:600;'
+            + '   color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; pointer-events:none; } }'
             + ' @media screen { #tab-document .doc-paper[data-row-h] table.doc-t td, #tab-document .doc-paper[data-row-h] table.doc-t th { height:var(--doc-row-h); box-sizing:border-box; }'
             // 날짜 칸의 달력 단추(28px)가 그 줄만 37px 로 키웠다 — 입력칸 높이에 맞춘다
             + ' #tab-document .doc-paper[data-row-h] .doc-date-wrap .ms-cal-btn { height:24px !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; } }'
@@ -611,10 +619,33 @@
         if (!(W > 100)) return;
         // 글자 배율 z(인쇄 비율보다 크게) — 틀의 겉 폭은 종이 폭 그대로, 높이는 가로 종이 모양(W × 180/267)을 지킨다
         var z = Math.max(LAND_K, Math.min(1, +POLICY.landViewZoom || LAND_K));
+        //  📐 [2026-12-22 사용자 요청 "가로인지 세로인지 직관적으로"] 가로 쪽은 **가로 종이 모양**(폭 W · 높이 W×180/267)을 한 장 단위로 —
+        //  글자를 키워(z) 내용이 한 장보다 길면 틀이 아래로만 늘어나 세로 종이처럼 보였다(4번 37줄: 880×1285).
+        //  한 장에 넣으려면 글자가 0.4배(읽을 수 없음)라, 글자는 그대로 두고 틀 높이를 가로 종이 N 장으로 올림하고
+        //  장 사이에 경계 띠 + '가로 1/2' 표시를 그린다(인쇄는 예전처럼 원본 엑셀대로 한 장에 맞춰 줄인다 — 라벨에 적는다).
+        var target = W * LAND_K;
         paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
             w.style.setProperty('--lk', String(z));
             w.style.setProperty('--lw', (W / z) + 'px');             // 줄이기 전 폭
-            w.style.setProperty('--lh', (W * LAND_K / z) + 'px');    // 줄이기 전 높이 — 보이는 높이 = W × 180/267
+            w.style.setProperty('--lh', (target / z) + 'px');        // 줄이기 전 높이 — 보이는 높이 = W × 180/267
+            w.style.setProperty('--lph', (target / z) + 'px');       // 한 장 높이(줄이기 전) — 경계 띠 간격
+            w.style.height = '';
+            [].slice.call(w.querySelectorAll(':scope > .doc-land-pg, :scope > .doc-land-gap')).forEach(function (x) { x.remove(); });
+            var pages = Math.max(1, Math.ceil(w.getBoundingClientRect().height / target - 0.02));
+            w.style.height = (pages * target / z) + 'px';
+            w.classList.toggle('doc-land-multi', pages > 1);
+            for (var i = 1; i < pages; i++) {   // 장 경계마다 표시
+                var g = document.createElement('div');
+                g.className = 'doc-land-gap doc-noprint';   // 장 사이 책상색 띠(종이가 끊긴 모양)
+                g.style.top = (i * target / z) + 'px';
+                w.appendChild(g);
+                var m = document.createElement('div');
+                m.className = 'doc-land-pg doc-noprint';
+                m.style.top = (i * target / z) + 'px';
+                m.textContent = _t('가로 ' + (i + 1) + '/' + pages + ' 장', 'Landscape ' + (i + 1) + '/' + pages);
+                w.appendChild(m);
+            }
+            w.setAttribute('data-land-label', _t('▭ A4 가로', '▭ A4 landscape') + (pages > 1 ? _t(' · 화면 ' + pages + '장 분량 (인쇄는 한 장에 맞춤)', ' · ' + pages + ' pages on screen (prints on one)') : ''));
         });
     };
     var _landRO = null;
@@ -631,6 +662,7 @@
             w.remove();
         });
         var land = landOf(), br = breaksOf();
+        paper.classList.remove('doc-has-land');
         if (!Object.keys(land).length) return;
         var cur = null;
         [].slice.call(paper.children).forEach(function (el) {
@@ -640,13 +672,15 @@
                     if (!cur || br[k]) {   // 새 쪽에서 시작하는 가로 구역은 새 종이
                         cur = document.createElement('div');
                         cur.className = 'doc-land-sheet';
-                        cur.setAttribute('data-land-label', _t('⟲ 가로 쪽', '⟲ Landscape page'));
+                        cur.setAttribute('data-land-label', _t('▭ A4 가로', '▭ A4 landscape'));
                         paper.insertBefore(cur, el);
                     }
                 } else cur = null;
             }
             if (cur && el !== cur) cur.appendChild(el);
         });
+        paper.classList.add('doc-has-land');
+        paper.setAttribute('data-port-label', _t('▯ A4 세로', '▯ A4 portrait'));   // 세로 종이도 표시 — 가로 쪽과 한눈에 구분
         landVars(paper);
         if (window.ResizeObserver) {
             if (_landRO) _landRO.disconnect();
