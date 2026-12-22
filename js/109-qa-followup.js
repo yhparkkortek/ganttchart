@@ -1189,6 +1189,8 @@
     window._qaJiraPick = async function (q) {
         if (window._jiraEnsureLogin) { var g = await window._jiraEnsureLogin(function () {}); if (g && g.ok === false) return null; }
         var r = await window._qaRunTool('jira_project_issues', { q: q, maxResults: 50 }), all = (r && r.ok && r.data && r.data.issues) || (r && r.rows) || [];
+        // [2026-12-22 실측 932] "KONAMI KGP-4 이번 달 JIRA" — 그 프로젝트가 JIRA 에 연결 안 돼 있다는 도구 말을 버리고 null(AI)로 갔다 → 그대로 알린다
+        if (!all.length && r && r.data && r.data.project && /연결돼 있지 않/.test(String(r.data.message || ''))) return '🪐 ' + String(r.data.message) + '\n프로젝트 개요 ▸ 모델 카드의 "JIRA 코드" 칸에 그 프로젝트의 JIRA 코드를 적으면 볼 수 있습니다.\n\n_(AI 호출 0회)_';
         // [2026-12-15 실측] "장영익 열린 JIRA 이슈" — 프로젝트를 안 말했는데 열린 프로젝트만 봐서 0건. 사람만 말하면 JIRA 전체에서 그 사람 것을
         var men0 = null; try { men0 = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; } catch (e) { men0 = null; }
         var pn0 = !men0 && (q.match(/[가-힣]{2,4}/g) || []).map(function (w) { return w.replace(/(님|이|가|의|은|는)$/, ''); }).concat(q.match(/[가-힣]{3}/g) || []).filter(function (w) { return w.length >= 2 && !/이슈|지라|담당|보고|열린|닫힌|관련/.test(w) && window._addrFindByName && window._addrFindByName(w); })[0];
@@ -3268,7 +3270,7 @@
     };
     // ✅ "샘플 나갔나·유리 들어왔나·성적서 나왔어·로고 건 끝났어" — 끝났다는 말이 든 메일과 아직이라는 말이 든 메일 중 무엇이 더 최근인가
     window.QA_DONE_KINDS = window.QA_DONE_KINDS || [
-        ['나간', /(나갔|보냈|출고\s*(됐|했|된)|발송\s*(됐|했|된)|출발\s*(했|됐)|부쳤)/, /발송(함|\s*완료|했|하였|됨|된)|출고\s*(완료|함|했|됨)|선적(함|\s*완료|됨)|Shipping\s*Notice|shipped|운송장|송장부번호|픽업\s*완료/i, /예정|출고\s*요청|발송\s*요청|준비|대기|지연|보류|문의/],
+        ['나간', /(나갔|보냈|출고\s*(됐|했|된)|발송\s*(됐|했|된)|출발\s*(했|됐)|부쳤)/, /송부(함|했|하였|\s*완료)|(제공|전달|회신)(함|했|하였)|발송(함|\s*완료|했|하였|됨|된)|출고\s*(완료|함|했|됨)|선적(함|\s*완료|됨)|Shipping\s*Notice|shipped|운송장|송장부번호|픽업\s*완료/i, /예정|출고\s*요청|발송\s*요청|준비|대기|지연|보류|문의/],
         ['들어온', /(들어왔|입고\s*(됐|됬|했|된)|도착\s*(했|됐)|받았|(?:^|\s)왔(?:나|어))/, /입고\s*(완료|됨|되었|됐|하였)|수령(함|하였|했|\s*완료)|도착(함|\s*완료|했|하였)|입수|전달\s*완료/i, /입고\s*(예정|요청|지연|일정)|발주|대기|지연|도착\s*예정|문의/],
         ['나온', /(나왔|나옴|떴|발행\s*(됐|했)|받았)/, /발행(함|\s*완료|됨|됐)|최종\s*(발행|승인|본)|배포|첨부\s*(발송|송부)|전달(함|했|하였|\s*완료)|승인(함|했|하였|\s*완료)|합격|통과/i, /draft|초안|검토\s*요청|예정|진행\s*중|대기|요청|문의|누락/i],
         ['정한', /(정했|정해졌|정해진|결정\s*(됐|했|났)|골랐|선정\s*(됐|했))/, /선정\s*(완료|됨|함)|확정|결정(됨|됐|함|하였)|최종\s*선정됨|채택|승인(함|했|하였|됨|을\s*통보|\s*통보)/, /검토|미정|비교|회신\s*필요|확인\s*(필요|요청)|요청|견적|후보|예정/],
@@ -4299,7 +4301,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var e9 = lab === '어제' ? a : lab === '지난주' ? new Date(a.getTime() + 6 * 864e5) : n;
         var r = await window._qaRunTool('gw_mail', { from: ds(a), to: ds(e9), keyword: 'JIRA', limit: 80 });   /* 메일함 최근 80통만 보던 것 → JIRA 검색어로 그 기간 전체 */ if (!r || !r.ok) return '🔔 그룹웨어 메일함을 읽지 못했습니다' + (r && r.error ? ' — ' + r.error : '.') ;
         var L = (r.rows || []).filter(function (m) { return /\[JIRA/i.test(m.subject || '') || /\(JIRA\)/i.test(m.from || ''); }), K = {};
-        L.forEach(function (m) { var k = ((/\(([A-Z][A-Z0-9]+-\d+)\)/.exec(m.subject || '') || [])[1]) || '번호 모름'; (K[k] = K[k] || { k: k, n: 0, t: String(m.subject || '').replace(/^.*?\)\s*/, ''), who: {} }).n++; K[k].who[String(m.from || '').replace(/\s*\(JIRA\)/i, '')] = 1; });
+        L.forEach(function (m) { var k = ((/[(\[]([A-Z][A-Z0-9]+-\d+)[)\]]/.exec(m.subject || '') || [])[1]) || '번호 모름';   /* [GABJO-9] 처럼 대괄호도 */ (K[k] = K[k] || { k: k, n: 0, t: String(m.subject || '').replace(/^.*?\)\s*/, ''), who: {} }).n++; K[k].who[String(m.from || '').replace(/\s*\(JIRA\)/i, '')] = 1; });
         var ks = Object.keys(K).sort(function (x, y) { return K[y].n - K[x].n; });
         return '🔔 **' + lab + ' 받은 JIRA 알림 메일 ' + L.length + '통**' + (ks.length ? ' — 이슈 ' + ks.length + '개\n\n| 이슈 | 통 | 제목 | 바꾼 사람 |\n|---|---|---|---|\n' + ks.map(function (k) { var o = K[k]; return '| ' + [o.k, o.n, cut(o.t, 60), Object.keys(o.who).join(', ')].map(cell).join(' | ') + ' |'; }).join('\n') : '') + ((r.rows || []).length >= 80 ? '\n\n메일함 최근 80통까지만 봤습니다.' : '') + '\n\n_(그룹웨어 받은 메일함 — 메일은 열지 않았습니다, AI 호출 0회)_';
     };
@@ -6255,6 +6257,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/(나가야|출고해야|보내야|선적해야)/.test(q) && dayRange(q, false) && !/메일|답|회신|#G/.test(q)) return '_qaShipNext';
             if (/^(가리킬 앞 줄 없음)$/.test(q)) return '_qaNoRow';
             if (projIn(q) && /다음\s*단계\s*(전|까지|들어가기\s*전|시작\s*전)/.test(q) && !iss9 && !/며칠|몇|남은|#G|메일/.test(q)) return '_qaBeforeNext';
+            if (projIn(q) && /다음\s*단계\s*[?？]?\s*$/.test(q) && q.length < 35) return '_qaNextStage';   // [2026-12-22 실측 932] "COSMIC 18.5 다음 단계" — 물음말 없이 끝나면 AI 로 갔다
             if (projIn(q) && /다음\s*단계/.test(q) && /(언제|뭐|무엇|알려|보여|며칠|준비\s*(됐|되|돼|상황|상태|어때|끝)|괜찮|맞출\s*수|가능)/.test(q) && !iss9 && !/전에|까지|남은\s*업무|프로젝트들|누구|#G|메일/.test(q)) return '_qaNextStage';
             if (projIn(q) && iss9 && /(최근|최신|마지막|새로)/.test(q) && /\d\s*(개|건)|하나|최신|등록된/.test(q) && !namesIn(q).length && !/누구|어때|상태|달|#G|[A-Z]{3,}-\d|닫힌|해결|끝난|많|비슷|작년|카드|왜|대책|원인/.test(q)) return '_qaProjLatest';
             if (namesIn(q).length === 1 && /막힌|막혀|막힘/.test(q) && !iss9 && !/#G|노트|일일|보고|카드|(이번|지난)\s*(주|달)|간트|업무/.test(q)) return '_qaPersonBlocked';
@@ -6374,6 +6377,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/프로젝트/.test(q) && /메일/.test(q) && /(없는|안\s*(온|오는)|조용|뜸한)/.test(q) && /(\d+|한|두|세)\s*(주|달|개월|일)/.test(q) && !projIn(q)) return '_qaQuiet';
         if (projIn(q) && unitsIn(q).length >= 2 && /BOM|부품|자재/i.test(q) && /(차이|다른|다르|달라|비교)/.test(q) && !/사양|재료비|#G/.test(q)) return '_qaUnitBom';
         if (/(할\s*일|업무|일)\S*\s*(제일|가장)?\s*많은\s*(사람|팀원|직원)/.test(q) && !projIn(q) && !/이슈|jira|메일|#G/i.test(q)) return '_qaTopWorker';
+        if (/(팀원|사람|담당자)\s*별/.test(q) && /(업무|할\s*일|일)\s*(수|몇|개수|건수)/.test(q) && !projIn(q) && !/이슈|jira|#G|노트|일일|마감|지연/i.test(q)) return '_qaTopWorker';   // [2026-12-22 실측 932] "이번 달 팀원별 메일 업무 수" 가 AI 로
         if (projIn(q) && /(바뀐|바뀌|바꾼|변경|교체)\S*\s*(적|일|거)\s*(이|가)?\s*(있|없)/.test(q) && /(패널|보드|컨버터|터치|유리|글라스|포장|라벨|커넥터|펌웨어|LCM|TSP)/i.test(q) && !/#G|사양\s*바뀐/.test(q)) return '_qaPartChanged';
         if (!projIn(q) && /샘플|시제품|시료/.test(q) && /\d{1,4}\s*(대|ea|set|세트|pcs)/i.test(q) && /(어디|뭐|프로젝트|모델)/.test(q) && !/#G|메일\s*써/.test(q)) return '_qaSampleQty';
         if (!projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /(이슈|jira|지라)/i.test(q) && /(많은|순|많아|제일|가장)/.test(q) && !/#G|LNW|고객/i.test(q)) return '_qaStageIssue';
@@ -6931,8 +6935,10 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/결재/.test(q0) && /기다리는|대기|밀린|(?<!기)안\s*한/.test(q0) && !/써\s*줘|올려|완료|끝난|반려|기안|내가\s*올린|올린\s*거|상신/.test(q0)) return { direct: '_qaMyApprIn' };
         // [2026-12-22 실측 930] "AMUSNET 55C EC 패널 언제 바뀌어" 가 간트 업무 이름 찾기로('EC' 가 ELECTRICAL 에 걸림) → 바뀌는 날은 메일에 적힌 날짜
         if (/[A-Z]{3,}/.test(q0) && /언제\s*(바뀌|바꿔|바뀐|변경|적용)/.test(q0) && !/써\s*줘|이력|몇\s*번/.test(q0)) return { direct: '_qaWhenTopic' };
+        // [2026-12-22 실측 932] "AMUSNET 55C TSP 자재 입고 언제" 가 간트 업무 이름 찾기(TSP TUNNING)로 — 자재 입고·도착·납기는 메일에 적힌 날짜
+        if (/[A-Z]{3,}/.test(q0) && /(입고|도착|납기|납품|들어와|들어오)\s*(일정|날짜|예정)?\s*(은|는|이|가)?\s*언제|언제\s*(입고|도착|납품|들어와|들어오)/.test(q0) && !/써\s*줘|업무|간트|샘플\s*단계|proto|프로토/i.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-22 실측 931] "KGI 75 LED 크랙 다시 났어" 가 AI 로 — 재발 물음은 그 말이 든 JIRA·메일(최근 것)
-        if (/[A-Z]{3,}/.test(q0) && /다시\s*(났|발생|생겼|나왔|터졌)|재발/.test(q0) && !/써\s*줘|방지|대책/.test(q0)) return { direct: '_qaTopicIssue', q: q0.replace(/다시|재발\S*|났어|났나|났니|발생했어|생겼어|나왔어|터졌어|[?？]/g, ' ').replace(/\s+/g, ' ').trim() };
+        if (/[A-Z]{3,}/.test(q0) && /다시\s*(났|발생|생겼|나왔|터졌)|재발/.test(q0) && !/써\s*줘|방지|대책/.test(q0)) return { direct: '_qaRecurAns', q: q0.replace(/다시|재발\S*|났어|났나|났니|발생했어|생겼어|나왔어|터졌어|[?？]/g, ' ').replace(/\s+/g, ' ').trim() };
         // [2026-12-22 실측 929] "SHUFFLER 3.0 패널 공급사 샘플 언제 와" — 업체가 보내는 샘플은 간트 단계가 아니라 메일에 적힌 날짜
         if (/(공급사|업체|벤더|vendor|supplier)/i.test(q0) && /샘플|sample|시료/i.test(q0) && /언제|날짜|도착|입고/.test(q0) && !/써\s*줘|몇\s*(대|개)/.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-22 실측 926] "OBSIDIAN 27 E3 2차 생산 언제" 가 간트 ES 단계(2028)로 갔다 — 'N차' 생산·출하는 간트 단계가 아니라 메일에 적힌 날짜
@@ -6946,7 +6952,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // ✅ 결재 끝난 내 기안
         if (/결재/.test(q0) && /완료|끝난|끝났|승인\s*난/.test(q0) && /(내|제)\s*(것|거|기안|문서)|내가\s*(올린|기안)/.test(q0) && !/써\s*줘|올려|반려/.test(q0)) return { direct: '_qaApprDoneAns' };
         // 🚦 [2026-12-22 실측 914] "UNIDESA 14 계정대체 진행 상황" 이 프로젝트 전체 현황으로 갔다 — 프로젝트 말고 다른 주제 낱말이 있으면 그 주제가 어떻게 됐는지로
-        if (/진행\s*(상황|현황)/.test(q0) && q0.length < 50 && !/써\s*줘|초안|댓글|메일|보낼|한\s*줄/.test(q0) && (function (r0) { return r0 && r0.direct === '_qaProjStatusView'; })(o.call(this, q0))) { var tw9 = (q0.replace(/[A-Za-z0-9.'"_\-]+/g, ' ').match(/[가-힣]{2,}/g) || []).filter(function (x) { return !/^(진행|상황|현황|프로젝트|전체|지금|좀|알려|알려줘|뭐야|어때|어떻게|정리|정리해줘|보여줘|보여|요즘|최근|이번|우리|팀|내|제|막힌|해결|결정|마감|지연|업무|일정|모델|주간|다음|지난)/.test(x); }); if (tw9.length) { var qq9 = q0.replace(/진행\s*(상황|현황)\S*/, '지금 어떻게 됐어'), r9 = o.call(this, qq9); if (r9 && r9.direct && r9.direct !== '_qaProjStatusView') { if (!r9.q) r9.q = qq9; return r9; } } }
+        if (/진행\s*(상황|현황)/.test(q0) && q0.length < 50 && !/써\s*줘|초안|댓글|메일|보낼|한\s*줄/.test(q0) && (function (r0) { return r0 && r0.direct === '_qaProjStatusView'; })(o.call(this, q0))) { var tw9 = (q0.replace(/[A-Za-z0-9.'"_\-]+/g, ' ').match(/[가-힣]{2,}/g) || []).filter(function (x) { return !/^(진행|상황|현황|프로젝트|전체|지금|좀|알려|알려줘|뭐야|어때|어떻게|정리|정리해줘|보여줘|보여|요즘|최근|이번|우리|팀|내|제|막힌|해결|결정|마감|지연|업무|일정|모델|주간|다음|지난)/.test(x); }); if (!tw9.length) { /* [2026-12-22 실측 932] "OBSIDIAN 27 GLASS BKT ECO 진행 상황" — 주제가 영어뿐이면 못 보고 프로젝트 현황으로 갔다 → 프로젝트 이름에 없는 영어 낱말도 주제 */ var PI9 = (function () { var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], o9 = {}; L.forEach(function (e) { (String(e.file_name || '') + ' ' + String(e.customer || '') + ' ' + String(e.model || '')).toUpperCase().split(/[^A-Z0-9]+/).forEach(function (t) { if (t) { o9[t] = 1; (t.match(/[A-Z]{2,}/g) || []).forEach(function (u) { o9[u] = 1; }); } }); }); return o9; })(); tw9 = (q0.match(/[A-Za-z][A-Za-z0-9]{1,}/g) || []).filter(function (x) { return !PI9[x.toUpperCase()] && !/^(LNW|MVD|TVD|TPR|BTN|PTD)$/i.test(x); }); } if (tw9.length) { var qq9 = q0.replace(/진행\s*(상황|현황)\S*/, '지금 어떻게 됐어'), r9 = o.call(this, qq9); if (r9 && r9.direct && r9.direct !== '_qaProjStatusView') { if (!r9.q) r9.q = qq9; return r9; } } }
         var r = o.apply(this, arguments); if (r) return r; q = String(q || '').trim();
         if (/(parts|파츠|부품|패널|ad\s*bd|ad\s*보드|컨버터|터치).{0,20}라이브러리|라이브러리에\s*.{0,25}(있|등록|쓰는|사용)/i.test(q) && !/채울|채워|채우|등록해|추가해|만들|고객\s*사양/.test(q)) return { direct: '_qaPartsLibAns' };
         if (/(고객\s*사양|customer\s*spec)/i.test(q) && /(적혀|적힌|들어\s*가|있어|있나|뭐|얼마|몇|값|알려|어떻게\s*돼)/.test(q) && !/(바뀐|최근|안\s*맞|서로|안\s*적|안\s*들어|어느\s*프로젝트|빈|비어|빠진|안\s*채운|누락|미입력|바꿔|고쳐|채워|변경\s*(이력|내역)|이력|vs|비교|차이|다른\s*줄)/i.test(q) && q.length < 60) return { direct: '_qaSpecValAns' };
@@ -6983,6 +6989,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/bom/i.test(q) && /몇\s*(개|종|줄)|쓰여|쓰이|쓰는|들어가|들어\s*있|있어/.test(q) && !/바뀐|변경|비교|차이|단가|비싼|싼|얼마|가격|불러|받아|조회해|다른|주요\s*자재|\d{6}/.test(q)) return { direct: '_qaBomFindAns' };
         // [2026-12-22 실측 924] "ZITRO ICONIC 2차 선적 몇 대야" 가 AI 로 갔다 — 다른 길이 없을 때만: 그 낱말이 든 메일의 수량
         if (/몇\s*(개|ea|대|세트|장|pcs|박스|box)/i.test(q) && /[A-Z]{3,}/.test(q) && !/#G|써\s*줘|초안|업무|이슈|jira|지라|메일\s*몇|결재|프로젝트\s*몇|몇\s*개\s*프로젝트|bom|proto|프로토|다음\s*샘플|언제/i.test(q)) return { direct: '_qaTopicQty' };
+        // [2026-12-22 실측 932] "STELLAR 32 BOE 보증 면제 결론" 이 이력 찾기에서 빈손 → AI — 프로젝트 + 결론·최종 물음은 그 말이 든 메일로
+        if (!r && /[A-Z]{3,}/.test(q) && /결론|결말|최종\s*(결정|결과)|결정\s*났|어떻게\s*(됐|결정)/.test(q) && !/#G|써\s*줘|초안|[A-Z]{4,}-\d+/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/결론|결말|최종\s*(결정|결과)|결정\s*났\S*|어떻게\s*(됐|결정)\S*|뭐야|알려\s*줘?|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._last9 = 1; window._qaFollowupResolve = w;
@@ -7052,4 +7060,30 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         } catch (e) { return a; }
     };
     w._wn9 = 1; window._qaWhenTopic = w;
+})();
+// 🔁 [2026-12-22 실측 932] "KGI 75 LED 크랙 다시 났어" — JIRA 가 닫혔는데 그냥 목록만 보였다. 재발 물음엔 먼저 한 줄로 답한다
+window._qaRecurAns = async function (q) {
+    var a = typeof window._qaTopicIssue === 'function' ? await window._qaTopicIssue(q) : null;
+    if (typeof a !== 'string') return a;
+    var op = (/열림\s*(\d+)\s*·\s*해결\s*(\d+)/.exec(a) || []), mails = /\*\*간트·메일\*\*\s*(\d+)건/.exec(a);
+    var head = op.length && +op[1] === 0 && +op[2] > 0 && !mails ? '✅ **다시 났다는 기록은 없습니다** — 관련 JIRA 는 모두 닫혔고, 그 뒤 같은 말이 든 메일도 없습니다.'
+        : op.length && +op[1] > 0 ? '⚠️ **아직 열린 JIRA 가 ' + op[1] + '건 있습니다** — 아래에서 최근 것을 확인해 주세요.'
+        : '🔎 **아래 기록을 보고 판단해 주세요** — 다시 났는지 적힌 글을 따로 가려내지는 못했습니다.';
+    return head + '\n\n' + a;
+};
+// 🧩 [2026-12-22 실측 932] "KGI 75 포장 Tape 떨어짐 대책" — JIRA 는 닫혔는데 해결책 칸이 "적힌 글이 없습니다". 닫힌 JIRA 의 마지막 댓글을 해결 근거로 보인다(읽기만)
+(function histFix9() {
+    var o = window._qaHist5W; if (typeof o !== 'function' || o._hf9) return;
+    var w = async function (q) {
+        var a = await o.apply(this, arguments);
+        try {
+            if (typeof a !== 'string' || a.indexOf('아직 정해진 해결책이 적힌 글이 없습니다') < 0) return a;
+            var m = /JIRA 상태: ([A-Z][A-Z0-9]+-\d+) (닫힘|해결)/.exec(a); if (!m) return a;
+            var dt = await (await fetch('http://127.0.0.1:5000/jira/issue/' + m[1])).json(); dt = dt.issue || dt;
+            var cs = (dt.comments || []).filter(function (c) { return String(c.body || '').trim(); }), cm = cs[cs.length - 1]; if (!cm) return a;
+            var line = '**해결책**: (JIRA ' + m[1] + ' 를 닫으며 남긴 마지막 댓글 — ' + String(cm.created || '').slice(5, 10).replace('-', '/') + ' ' + (cm.author || '') + ') ' + String(cm.body).replace(/\s+/g, ' ').slice(0, 220) + (dt.resolution ? ' · 해결: ' + dt.resolution : '');
+            return a.replace(/\*\*해결책\*\*: 아직 정해진 해결책이 적힌 글이 없습니다\.[^\n]*/, line);
+        } catch (e) { return a; }
+    };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._hf9 = 1; window._qaHist5W = w;
 })();
