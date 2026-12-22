@@ -16,6 +16,8 @@ for (const [name, fn, id] of [['명단', 'dailyToggleRoster', 'daily-roster-box'
     const at = await S.ev(`(()=>{const r=document.getElementById('zz-t').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
     const empty = await S.ev(`(()=>{const r=document.getElementById('pv-box').getBoundingClientRect();return [r.left+40,r.bottom-30]})()`), seq = [];
     await click(at); seq.push(await state(id)); await click(at); seq.push(await state(id)); await click(at); seq.push(await state(id));
+    // 이제 노트 왼쪽에 열리므로(tests/daily-beside) 사람이 노트 위로 옮겨 둔 경우를 만든다
+    await S.ev(`(()=>{const b=document.getElementById('${id}'),r=document.getElementById('pv-box').getBoundingClientRect();b.style.left=(r.left+150)+'px';return 1})()`);
     await click(empty); seq.push(await state(id)); await click(at); seq.push(await state(id)); await click(at); seq.push(await state(id));
     chk(seq.join() === '앞,닫힘,앞,뒤,앞,닫힘', `${name}: 열기·닫기·열기·화면 누름·단추·단추 → ${seq.join(' ')}`);
 }

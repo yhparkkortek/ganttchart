@@ -664,14 +664,18 @@ window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-n
 window.MODAL_FIT_STACK_LEFT = window.MODAL_FIT_STACK_LEFT || {
     'jira-issue-box':  ['#pv-box[data-view="jira"]'],   // pv-box = 업무 플래너의 화면 창, data-view = 지금 보이는 화면(js/112)
     'jira-search-box': ['#pv-box[data-view="jira"]'],
-    // 📅 [2026-12-22 사용자 요청] 캘린더를 오른쪽에 열어 둔 채 캘린더에서 여는 창 — 날짜·업무 내용, 그 메일 원문, 그 날 노트 쓰기·열람
+    // 📅 [2026-12-22 사용자 요청] 캘린더를 오른쪽에 열어 둔 채 캘린더에서 여는 창 — 날짜·업무 내용, 그 메일 원문, 그 날 노트
+    // 📔 [같은 날 사용자 결정 "왼쪽에 열기"] 일일 노트 화면에서 여는 창도 — 쓰기·열람·메일 원문·명단·알림 확인·엑셀
     'cal-day-popup-modal': ['#pv-box[data-view="calendar"]'],
-    'inbox-mailraw-box':   ['#pv-box[data-view="calendar"]'],
-    'daily-box':           ['#pv-box[data-view="calendar"]'],
-    'daily-view-box':      ['#pv-box[data-view="calendar"]']
+    'inbox-mailraw-box':   ['#pv-box[data-view="calendar"]', '#pv-box[data-view="daily"]'],
+    'daily-box':           ['#pv-box[data-view="calendar"]', '#pv-box[data-view="daily"]'],
+    'daily-view-box':      ['#pv-box[data-view="calendar"]', '#pv-box[data-view="daily"]'],
+    'daily-roster-box':    ['#pv-box[data-view="daily"]'],
+    'daily-notify-box':    ['#pv-box[data-view="daily"]'],
+    'daily-xlsx-box':      ['#pv-box[data-view="daily"]']
 };
-// 왼쪽에 이만큼(px)은 남아야 옮긴다 — 없으면 MODAL_FIT_POLICY.minFloorW. 표가 있는 노트 쓰기 창은 좁으면 내용 칸이 눌린다(1366 화면 486px, 실측)
-window.MODAL_FIT_STACK_MIN_W = window.MODAL_FIT_STACK_MIN_W || { 'daily-box': 600 };
+// 왼쪽에 이만큼(px)은 남아야 옮긴다 — 없으면 MODAL_FIT_POLICY.minFloorW. 표가 있는 노트 쓰기·열람·명단 창은 좁으면 칸이 눌린다(1366 화면 486px, 실측 — 내용이 한 글자씩 세로로)
+window.MODAL_FIT_STACK_MIN_W = window.MODAL_FIT_STACK_MIN_W || { 'daily-box': 600, 'daily-view-box': 600, 'daily-roster-box': 600 };
 window._modalStackFloor = function(boxId) { return window.MODAL_FIT_STACK_MIN_W[boxId] || (window.MODAL_FIT_POLICY || {}).minFloorW || 420; };
 // 먼저 열려 있는 짝 창들(위 목록). 사람이 옮겨 둔 창도 센다(왼쪽에 자리가 없으면 부르는 쪽이 원래 자리로 연다).
 window._modalStackBases = function(boxId) {
