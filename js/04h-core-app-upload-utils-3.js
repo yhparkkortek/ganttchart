@@ -8466,7 +8466,7 @@ ${docsJson}`;
                         window._t('SAP 가격 조회 시간 초과', 'SAP price lookup timed out')
                     );
                     const data = await res.json();
-                    _priceResults.push(data.ok ? String(data.text || '').replace(/^ {3}/gm, '• ') : ('⚠️ ' + _priceMats[_pi] + ': ' + (data.error || window._t('가격 조회 실패', 'Price lookup failed'))));
+                    _priceResults.push(data.ok ? (window._fxAnnotateKrwText || String)(String(data.text || '').replace(/^ {3}/gm, '• ')) : ('⚠️ ' + _priceMats[_pi] + ': ' + (data.error || window._t('가격 조회 실패', 'Price lookup failed'))));
                 }
                 priceReply = _priceResults.join('\n\n---\n\n');
                 if (_priceMatNums.length > 3) {
@@ -8754,7 +8754,7 @@ ${docsJson}`;
                 try {
                     const resP = await window._withTimeout(fetch('http://127.0.0.1:5000/sap-material-price?material=' + encodeURIComponent(_vendorMat)), 50000, window._t('SAP 가격 조회 시간 초과', 'SAP price lookup timed out'));
                     const dP = await resP.json();
-                    vendorReply += '\n\n---\n\n' + (dP.ok ? String(dP.text || '').replace(/^ {3}/gm, '• ') : '⚠️ ' + window._t('가격 조회 실패: ', 'Price lookup failed: ') + (dP.error || ''));
+                    vendorReply += '\n\n---\n\n' + (dP.ok ? (window._fxAnnotateKrwText || String)(String(dP.text || '').replace(/^ {3}/gm, '• ')) : '⚠️ ' + window._t('가격 조회 실패: ', 'Price lookup failed: ') + (dP.error || ''));
                 } catch (eP) { vendorReply += '\n\n⚠️ ' + window._t('가격 조회 실패: ', 'Price lookup failed: ') + (eP && eP.message ? eP.message : eP); }
             }
             window._ganttQaHistory.pop();

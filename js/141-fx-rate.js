@@ -212,6 +212,23 @@
     //     저장·이력에 원화 글자가 안 남는다.
     window.FX_KRW_MARK = window.FX_KRW_MARK || /[원₩￦]|\bkrw\b/i;
     var MC_MONEY = { protoCost: 1, protoNre: 1, protoBCost: 1, protoBNre: 1, mpCost: 1, mpNre: 1 };
+    // ── 💰 SAP 가격 조회 답(MM03, sap_bridge `_won`) — 원화 개당 단가 뒤에 `(≈ $…)` (2026-12-22 사용자 요청) ──
+    //  답 글 모양: `개당 단가: 1,234 KRW/EA` · `개당 1,234 KRW/EA`. 다른 통화(USD 등)는 손대지 않는다.
+    //  작은 값은 BOM USD 칸처럼 0.00 이 안 되게 자릿수를 늘린다.
+    window._fxUsdText = function (usd) {
+        if (!isFinite(usd)) return '';
+        var d = 2;
+        if (usd !== 0 && parseFloat(usd.toFixed(2)) === 0) d = Math.min(8, Math.ceil(-Math.log10(Math.abs(usd))) + 1);
+        var s = usd.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
+        return '$' + s;
+    };
+    window._fxAnnotateKrwText = function (text) {
+        var r = window._fxRate();
+        return String(text == null ? '' : text).replace(/(개당(?: 단가:)? )(-?\d[\d,]*(?:\.\d+)?) (KRW(?:\/[^\s=*)]+)?)/g, function (m, a, num, unit) {
+            var v = parseFloat(num.replace(/,/g, ''));
+            return isFinite(v) && v !== 0 && r > 0 ? m + ' (≈ ' + window._fxUsdText(v / r) + ')' : m;
+        });
+    };
     window._fxKrwToUsd = function (text) {
         var s = String(text == null ? '' : text);
         if (!window.FX_KRW_MARK.test(s)) return null;
