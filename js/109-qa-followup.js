@@ -2452,7 +2452,7 @@
     /** 말에 있는 프로젝트 이름들 — 이름으로 못 찾으면 고객사 이름으로(그 고객사 프로젝트가 셋 이하일 때만) */
     async function projNames(q, V) {
         var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; var M0 = men && men.entries ? men.entries.map(function (e) { return bare(e.file_name); }) : [];
-        var ts = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).filter(function (w) { return !/^(jira|led|adb|pcb|bom|eco|the|and)$/i.test(w); });
+        var ts = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).filter(function (w) { return !/^(jira|led|adb|pcb|bom|eco|the|and)$/i.test(w) && !(M0.length && /^(TPR|MVD|TVD|BTN|PTD|UPR|UPPER|LOWER)$/i.test(w)); });   /* [2026-12-23 실측 937] 'STELLAR 32 TPR' 이 TPR 이 이름에 든 다른 프로젝트 3개까지 끌어왔다 — 프로젝트를 이미 찾았으면 모델 말은 프로젝트 이름으로 안 본다 */
         var U3 = []; for (var i = 0; i < ts.length; i++) { var re = new RegExp('(^|[^a-z0-9])' + ts[i].replace(/[^\w&]/g, '') + '([^a-z0-9]|$)', 'i'), L = V.filter(function (v) { return re.test(v.name.replace(/_/g, ' ')) || re.test(String((v.meta || {}).고객사 || '')); }); if (M0.length && L.some(function (v) { return M0.indexOf(v.name) >= 0; })) continue; if (L.length && L.length <= 4) L.forEach(function (v) { if (U3.indexOf(v.name) < 0) U3.push(v.name); }); }
         if (!M0.length && !U3.length) (String(q).match(/(^|[^A-Za-z0-9])[A-Za-z]\d{1,2}(?![A-Za-z0-9])/g) || []).forEach(function (x) { var k = x.replace(/[^A-Za-z0-9]/g, ''), L = V.filter(function (v) { return new RegExp('(^|[^a-z0-9])' + k + '([^a-z0-9]|$)', 'i').test(v.name.replace(/_/g, ' ')); }); if (L.length && L.length <= 4) L.forEach(function (v) { U3.push(v.name); }); });
         return M0.concat(U3);
@@ -3274,7 +3274,7 @@
         ['들어온', /(들어왔|입고\s*(됐|됬|했|된)|도착\s*(했|됐)|받았|(?:^|\s)왔(?:나|어))/, /입고\s*(완료|됨|되었|됐|하였)|수령(함|하였|했|\s*완료)|도착(함|\s*완료|했|하였)|입수|전달\s*완료/i, /입고\s*(예정|요청|지연|일정)|발주|대기|지연|도착\s*예정|문의/],
         ['나온', /(나왔|나옴|떴|발행\s*(됐|했)|받았)/, /발행(함|\s*완료|됨|됐)|최종\s*(발행|승인|본)|배포|첨부\s*(발송|송부)|전달(함|했|하였|\s*완료)|승인(함|했|하였|\s*완료)|합격|통과/i, /draft|초안|검토\s*요청|예정|진행\s*중|대기|요청|문의|누락/i],
         ['정한', /(정했|정해졌|정해진|결정\s*(됐|했|났)|골랐|선정\s*(됐|했))/, /선정\s*(완료|됨|함)|확정|결정(됨|됐|함|하였)|최종\s*선정됨|채택|승인(함|했|하였|됨|을\s*통보|\s*통보)/, /검토|미정|비교|회신\s*필요|확인\s*(필요|요청)|요청|견적|후보|예정/],
-        ['끝난', /(끝났|끝남|해결\s*(됐|했|된)|마무리|완료\s*(됐|했)|정리\s*(됐|했)|확정\s*(됐|했)|승인\s*(났|됐|받았)|됐어|됐나)/, /완료|승인(함|했|하였|을\s*통보|\s*통보)|해결|종료|확정(함|됨|됐|했)|마무리|이상\s*없/i, /검토\s*요청|예정|진행\s*중|대기|미정|보류|요청|문의|지연|확인\s*필요/]];
+        ['끝난', /(끝났|끝남|해결\s*(됐|했|된)|마무리|완료\s*(됐|했)|정리\s*(됐|했)|확정\s*(됐|했)|승인\s*(났|됐|받았)|됐어|됐나)/, /완료|승인(함|했|하였|을\s*통보|\s*통보)|해결|종료|확정(함|됨|됐|했)|마무리|이상\s*없|반영(함|했|하였|됨|된|한)/i, /검토\s*요청|예정|진행\s*중|대기|미정|보류|요청|문의|지연|확인\s*필요/]];
     function doneKind(q) { return window.QA_DONE_KINDS.filter(function (k) { return k[1].test(q); })[0] || null; }
     var DONE_STOP = /^(정했|정해|결정|골랐|선정|나갔|보냈|들어|나왔|도착|받았|나왔|끝났|해결|완료|마무리|됐|출고|발송|입고|승인(?!원)|확정|정리|아직|이제|벌써|혹시|언제|났|결과|고객)|^(건|거|것|일|다|좀|그거)$|^(했|왔)/;   // [2026-12-22 실측 928] "ESD 개선 결과 고객 승인 났어" — '났어'·'결과'·'고객' 이 찾을 말로 남아 0건
     window._qaDoneYet = async function (q) {
@@ -3301,7 +3301,7 @@
     window._qaWhenTopic = async function (q) {
         var d = await views(); if (!d) return null; var ns = projIn(q) ? (await projNames(q, d.V)).slice(0, 5) : [], W = askWords(q).filter(function (w) { return !/^(끝|나와|나오|돼|되|가능|다시|하는|언제|정도|쯤|마무리|완료|바뀌|바꿔|바뀐|변경돼|적용돼|였어|였나|했어)/.test(w); }).map(function (w) { return w.replace(/(하는|한|할)?(거|건|것)$/, '') || w; }).filter(function (w) { return w.length >= 2; }).slice(0, 3); if (!W.length) return null; var R = W.map(topicRx), y = new Date().getFullYear(), L = await mailsOf('when:' + W.join('+'), ns.length ? ns : null, 45, function (o) { var t = o.n + ' ' + o.sj + ' ' + o.c + ' ' + o.d; return String(R.filter(function (r) { return r.test(t); }).length || '') || 0; }), mx = Math.max.apply(null, L.map(function (r) { return +r.k; }).concat([0])); if (!mx) return null; L = L.filter(function (r) { return +r.k === mx; });
         var H = []; L.forEach(function (r) { (r.c + '. ' + r.d).split(/(?<=[.。])\s+|\n/).forEach(function (z) { var cand9 = null, m, re = /(?:(20\d\d)[-.\/년]\s*)?(?<!\d)(\d{1,2})\s*[-.\/월]\s*(\d{1,2})\s*일?(?!\d)/g; while ((m = re.exec(z))) { var mo = +m[2], dd = +m[3]; if (/^\s*([~∼\-]\s*\d+\s*)?주\s*차?/.test(z.slice(m.index + m[0].length))) continue; /* '1월 2~3주차' 는 날짜가 아니다 */ if (mo < 1 || mo > 12 || dd < 1 || dd > 31 || (!/월|일/.test(m[0]) && !/까지|예정|완료|시작/.test(z)) || (!m[1] && /^\d{1,2}\s*\.\s*\d/.test(m[0]) && !/^\s*(까지|부터|예정|\([월화수목금토일])/.test(z.slice(m.index + m[0].length)))) continue; var t = +new Date(m[1] ? +m[1] : y + (mo < new Date().getMonth() - 5 ? 1 : 0), mo - 1, dd); if (t < t00() - (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? 120 : 1) * DAY || t > t00() + 200 * DAY) continue; cand9 = { t: t, z: z.trim(), r: r }; if (!/최종|연기|변경|→|->|미뤄|늦춰/.test(z)) break; } if (cand9) H.push(cand9); });   /* [2026-12-22 실측 933] '18일 → 19일, 21일을 거쳐 최종 24일로 연기' — 첫 날짜(18·21일)가 아니라 마지막 날짜 */ });
-        var sn = {}; H = H.filter(function (x) { var k = x.t + x.r.n; if (sn[k]) return false; sn[k] = 1; return true; }).sort(function (a, b) { return b.r.t - a.r.t || a.t - b.t; }); return '⏳ **' + (ns.length ? ns.slice(0, 3).join(', ') + ' ' : '') + '"' + W.join(' ') + '"** — ' + (H.length ? (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '날짜가 적힌 곳 ' : '앞으로의 날짜가 적힌 곳 ') + H.length + '군데' : '**' + (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '그 날짜가' : /납기|납품/.test(q) ? '납기 날짜가' : /도착|입고|들어와|들어오|언제\s*(와|오)/.test(q) ? '도착·입고 날짜가' : /나가|출고|발송|출하/.test(q) ? '나가는 날짜가' : '끝나는 날이') + ' 적힌 메일이 없습니다** (아래 가장 최근 이야기를 봐 주세요)') + (H.length ? '\n' + H.slice(0, 6).map(function (x) { return '- **' + md(x.t + 36e5) + '** — ' + cut(x.z, 150) + '\n  - ' + md(x.r.t) + ' ' + cut(x.r.n, 40) + ' · ' + x.r.ps[0]; }).join('\n') : '') + '\n\n**가장 최근 이야기**\n' + L.slice(0, 3).map(function (r) { return mline(r, r.b || r.c); }).join('\n') + T0;
+        var sn = {}; H = H.filter(function (x) { var k = x.t + x.r.n; if (sn[k]) return false; sn[k] = 1; return true; }).sort(function (a, b) { return b.r.t - a.r.t || a.t - b.t; }); return '⏳ **' + (ns.length ? ns.slice(0, 3).join(', ') + ' ' : '') + '"' + W.join(' ') + '"** — ' + (H.length ? (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '날짜가 적힌 곳 ' : '앞으로의 날짜가 적힌 곳 ') + H.length + '군데' : '**' + (/였어|였나|었어|했어|됐어|했나|었나|했었/.test(q) ? '그 날짜가' : /납기|납품/.test(q) ? '납기 날짜가' : /도착|입고|들어와|들어오|언제\s*(와|오)/.test(q) ? '도착·입고 날짜가' : /나가|출고|발송|출하/.test(q) ? '나가는 날짜가' : /끝|마무리|완료/.test(q) ? '끝나는 날이' : '앞으로의 날짜가') + ' 적힌 메일이 없습니다** (아래 가장 최근 이야기를 봐 주세요)') + (H.length ? '\n' + H.slice(0, 6).map(function (x) { return '- **' + md(x.t + 36e5) + '** — ' + cut(x.z, 150) + '\n  - ' + md(x.r.t) + ' ' + cut(x.r.n, 40) + ' · ' + x.r.ps[0]; }).join('\n') : '') + '\n\n**가장 최근 이야기**\n' + L.slice(0, 3).map(function (r) { return mline(r, r.b || r.c); }).join('\n') + T0;
     };
     // 👷 그 건 누가 하고 있나 — 그 이야기 메일의 할 일에 적힌 이름 + 보낸 사람
     window._qaWhoDoing = async function (q) {
@@ -6939,6 +6939,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/[A-Z]{3,}/.test(q0) && /언제\s*(가능|돼|되나|될까|되는지)/.test(q0) && !/써\s*줘|회의실|예약|샘플\s*단계/.test(q0)) return { direct: '_qaWhenTopic' };   // [2026-12-23 실측 934] "PBA 계정대체 언제 가능" 이 간트 업무 이름 찾기로
         if (/[A-Z]{3,}/.test(q0) && /언제\s*(바뀌|바꿔|바뀐|변경|적용)/.test(q0) && !/써\s*줘|이력|몇\s*번/.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-22 실측 932] "AMUSNET 55C TSP 자재 입고 언제" 가 간트 업무 이름 찾기(TSP TUNNING)로 — 자재 입고·도착·납기는 메일에 적힌 날짜
+        if (/[A-Z]{3,}/.test(q0) && (/\b(ETD|ETA|ETB)\b/i.test(q0) || /회신\s*(기한|날짜|마감)|기한\s*(언제|이\s*언제|은)?\s*[?？]?\s*$|deadline|데드라인/i.test(q0)) && !/써\s*줘|초안|결재/.test(q0)) return { direct: '_qaWhenTopic' };   /* 회신 기한도(937 'UNIDESA Cirsa 회신 기한') */   // [2026-12-23 실측 937] "ZITRO ICONIC 2K MP 오더 ETD" AI → 출항·도착 예정일은 메일 날짜
         if (/[A-Z]{3,}/.test(q0) && /(입고|도착|납기|납품|들어와|들어오)\s*(일정|날짜|예정)?\s*(은|는|이|가)?\s*언제|언제\s*(입고|도착|납품|들어와|들어오)/.test(q0) && !/써\s*줘|업무|간트|샘플\s*단계|proto|프로토/i.test(q0)) return { direct: '_qaWhenTopic' };
         // [2026-12-22 실측 931] "KGI 75 LED 크랙 다시 났어" 가 AI 로 — 재발 물음은 그 말이 든 JIRA·메일(최근 것)
         if (/[A-Z]{3,}/.test(q0) && /다시\s*(났|발생|생겼|나왔|터졌)|재발/.test(q0) && !/써\s*줘|방지|대책/.test(q0)) return { direct: '_qaRecurAns', q: q0.replace(/다시|재발\S*|났어|났나|났니|발생했어|생겼어|나왔어|터졌어|[?？]/g, ' ').replace(/\s+/g, ' ').trim() };
@@ -6999,6 +7000,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         // [2026-12-22 실측 924] "ZITRO ICONIC 2차 선적 몇 대야" 가 AI 로 갔다 — 다른 길이 없을 때만: 그 낱말이 든 메일의 수량
         if (/몇\s*(개|ea|대|세트|장|pcs|박스|box)/i.test(q) && /[A-Z]{3,}/.test(q) && !/#G|써\s*줘|초안|업무|이슈|jira|지라|메일\s*몇|결재|프로젝트\s*몇|몇\s*개\s*프로젝트|bom|proto|프로토|다음\s*샘플|언제/i.test(q)) return { direct: '_qaTopicQty' };
         // [2026-12-22 실측 932] "STELLAR 32 BOE 보증 면제 결론" 이 이력 찾기에서 빈손 → AI — 프로젝트 + 결론·최종 물음은 그 말이 든 메일로
+        // [2026-12-23 실측 937] "LNW K2 49 COA 잔상 레벨" AI → 시험 수치·레벨은 그 말이 든 메일
+        if (!r && /[A-Z]{3,}/.test(q) && /레벨|수치|level|측정값|결과값/i.test(q) && !/#G|써\s*줘|초안|wbs|bom|단계|기준|표준|규격|IEC|ISO/i.test(q)) return { direct: '_qaProjAsk', q: q.replace(/[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         // [2026-12-23 실측 935] "SHUFFLER 4.3 AutoCalibration 모델파일 바뀌었어" AI → 그 말이 든 메일(변경없음·변경 내용)
         if (!r && /[A-Z]{3,}/.test(q) && /바뀌었|바꿨|바뀐\s*거|변경\s*(됐|했|되었|된\s*거)/.test(q) && !/#G|써\s*줘|초안|언제|이유|왜/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/바뀌었\S*|바꿨\S*|바뀐\s*거\S*|변경\s*(됐|했|되었|된\s*거)\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘' };
         // [2026-12-23 실측 935] "ZITRO ICONIC 49 VINA E3 개선 사항" AI → 'OO 사항' 은 그 말이 든 메일
@@ -7163,4 +7166,17 @@ window._qaRecurAns = async function (q) {
         } catch (e) { return a; }
     };
     w._dj9 = 1; window._qaDoneYet = w;
+})();
+// 📮 [2026-12-23 실측 937] "COSMIC 듀얼 Tengyouxin 납기 지연 몇 번" — 간트 업무 이름에 없다고만 했다. 간트에 없으면 그 말이 든 메일을 보인다
+(function taskWhenMail9() {
+    var o = window._qaTaskWhen; if (typeof o !== 'function' || o._twm9) return;
+    var w = async function (q) {
+        var a = await o.apply(this, arguments);
+        try {
+            if (typeof a !== 'string' || a.indexOf('든 업무가 없습니다') < 0 || typeof window._qaProjAsk !== 'function') return a;
+            var b = await window._qaProjAsk(String(q).replace(/몇\s*(건|번|회|차례)\S*|언제\S*|일정\S*|며칠\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 관련 메일 보여줘');
+            return typeof b === 'string' && b.length > 40 ? a.replace(/\n*_\(앱에 적힌 것 그대로[^)]*\)_\s*$/, '') + '\n\n**대신 그 말이 든 메일**\n\n' + b : a;
+        } catch (e) { return a; }
+    };
+    w._twm9 = 1; window._qaTaskWhen = w;
 })();
