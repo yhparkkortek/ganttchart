@@ -317,6 +317,7 @@ MutationObserver 로 지켜보다 60ms 묶어 다시 칠한다(js/21 을 건드�
 - 기억해 둔 자리가 먼저 열린 창을 덮으면 기억보다 왼쪽이 먼저다(`_modalStackCovers`, JIRA 짝도 같음). 왼쪽에 420px(노트 쓰기·열람·명단 창은 600 — 표 칸이 눌린다, `MODAL_FIT_STACK_MIN_W`)이 안 남으면 예전 자리. 먼저 열린 창을 사람이 옮겨 두었어도 센다.
 - 열린 창의 **내용만 바꾸는** 함수는 `_modalShowBeside(상자 id, 겉 id)` 를 부른다(앞으로 올리고, 덮고 있으면 왼쪽으로).
 - 📔 (같은 날 사용자 결정) **일일 노트 화면에서 여는 창도 노트 왼쪽에** — 쓰기·열람·명단·알림 확인·엑셀·메일 원문. 검증 `node tests/daily-beside.cdp.mjs` 12/12
+- ↩ (같은 날 사용자 요청) 날짜·업무 창 왼쪽 아래 `← 돌아가기`(메일 원문과 같은 모양 — 닫고 캘린더의 누른 자리를 깜박임, `_calPopBack`) · **열었던 날짜·노트·업무를 다시 누르면 닫힘**(`calDayClick`·`calSelectEvent`, 무엇을 눌러 열었나는 `_calPop`; 다른 창에 가려져 있었으면 닫지 않고 앞으로 `_modalWasCovered`) · 열린 날짜 칸은 테두리(`.cal-day-open`). 달력에서 날짜를 여는 새 코드는 `calShowDayPopup` 이 아니라 `calDayClick` 을 부를 것. 검증 `node tests/calendar-popup-toggle.cdp.mjs` 12/12
 - 검증 `node tests/calendar-popup-beside.cdp.mjs` 18/18(1366·2000, 진짜 마우스).
 
 ## 🔝 창이 뒤에 가려지는 경우 전수 점검 (2026-12-22 사용자 요청)

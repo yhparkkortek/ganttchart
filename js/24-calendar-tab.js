@@ -180,17 +180,58 @@ window.calGoToday = function() {
 };
 window.calSelectEvent = function(idx) {
     // 💡 [2026-08-21] 같은 업무를 다시 클릭하면(=선택 해제) 팝업도 같이 닫히도록 함
-    const wasSelected = (window.calState.selectedIdx === idx);
-    window.calState.selectedIdx = wasSelected ? null : idx;
-    window.calRender();
-    if (wasSelected) {
+    //    [2026-12-22] '선택됨' 이 아니라 **그 창이 열려 있나** 로 본다 — ✕ 로 닫은 뒤엔 같은 업무를 두 번 눌러야 열렸다
+    if (calPopIsOpenFor('ev:' + idx)) {
+        window.calState.selectedIdx = null;
         window.closeCalDayPopup();
-    } else {
-        // 💡 업무(칩)를 클릭하면 기간 라인 표시 + 상세내용 팝업까지 함께 — 날짜 숫자 클릭(목록 팝업)은 그대로 둠
-        const ev = calBuildEvents().find(function(e) { return e.idx === idx; });
-        if (ev) window.calShowDayPopup(calTsToKey(ev.end), idx);
+        window.calRender();
+        return;
     }
+    window.calState.selectedIdx = idx;
+    window.calRender();
+    // 💡 업무(칩)를 클릭하면 기간 라인 표시 + 상세내용 팝업까지 함께 — 날짜 숫자 클릭(목록 팝업)은 그대로 둠
+    const ev = calBuildEvents().find(function(e) { return e.idx === idx; });
+    if (!ev) return;
+    window.calShowDayPopup(calTsToKey(ev.end), idx);
+    calPopRemember('ev:' + idx, calTsToKey(ev.end));
 };
+
+// 📅 [2026-12-22 사용자 요청 "캘린더에 열었던 일정을 다시 누르면 닫혀지게 · 돌아가기 버튼"] 지금 열린 창이 캘린더의 무엇을 눌러 연 것인지
+//    기억한다(`day:날짜` · `ev:행번호`). 창 안에서 목록 ↔ 상세를 오가도 그대로라, 처음 누른 것을 다시 누르면 닫힌다.
+let _calPop = null;   // { k, key }
+function calPopIsOpenFor(k) {
+    const ov = document.getElementById('cal-day-popup-overlay');
+    if (!_calPop || _calPop.k !== k || !ov || getComputedStyle(ov).display === 'none') return false;
+    return !(window._modalWasCovered && window._modalWasCovered('cal-day-popup-modal'));   // 다른 창에 가려져 있었으면 닫지 않고 앞으로
+}
+function calPopRemember(k, key) { _calPop = k ? { k: k, key: key } : null; calPopMark(); }
+function calPopMark() {   // 열린 날짜 칸 표시 — 무엇을 다시 누르면 닫히는지 보이게
+    document.querySelectorAll('.cal-day-cell.cal-day-open').forEach(function(c) { c.classList.remove('cal-day-open'); });
+    if (_calPop && _calPop.k === 'day:' + _calPop.key) document.querySelectorAll('.cal-day-cell[data-cal-day="' + _calPop.key + '"]').forEach(function(c) { c.classList.add('cal-day-open'); });
+}
+// 날짜 칸 · 노트 칩을 누름 — 열려 있던 그 날이면 닫는다
+window.calDayClick = function(dateKey) {
+    if (calPopIsOpenFor('day:' + dateKey)) { window.closeCalDayPopup(); return; }
+    window.calShowDayPopup(dateKey);
+    calPopRemember('day:' + dateKey, dateKey);
+};
+// [← 돌아가기] — 메일 원문의 것과 같게: 창을 닫고 캘린더의 누른 자리를 깜박여 보여 준다
+window._calPopBack = function() {
+    const p = _calPop || { k: '', key: window._calPopDate || '' };
+    window.closeCalDayPopup();
+    const pv = document.getElementById('pv-modal');
+    if (pv && pv.style.display !== 'none' && window.bringModalToFront) window.bringModalToFront('pv-modal');
+    const el = (p.k.indexOf('ev:') === 0 && document.querySelector('.cal-event-chip.cal-selected'))
+        || document.querySelector('.cal-day-cell[data-cal-day="' + p.key + '"]:not(.cal-other-month)') || document.querySelector('.cal-day-cell[data-cal-day="' + p.key + '"]');
+    if (!el) return;
+    el.scrollIntoView({ block: 'nearest' });
+    if (window._nav) window._nav.flash(el);
+};
+// 창은 여러 곳에서 닫힌다(✕ · 노트 쓰기 · 일정 추가) — 겉 요소가 숨는 것을 보고 표시를 지운다
+(function() {
+    const ov = document.getElementById('cal-day-popup-overlay');
+    if (ov && window.MutationObserver) new MutationObserver(function() { if (_calPop && ov.style.display === 'none') calPopRemember(''); }).observe(ov, { attributes: true, attributeFilter: ['style'] });
+})();
 
 window.calShowDayPopup = function(dateKey, targetIdx) {
     const allEvents = calBuildEvents();
@@ -198,6 +239,9 @@ window.calShowDayPopup = function(dateKey, targetIdx) {
     const body = document.getElementById('cal-day-popup-body');
     const title = document.getElementById('cal-day-popup-title');
     if (!overlay || !body || !title) return;
+    window._calPopDate = dateKey;
+    const backBtn = document.getElementById('cal-day-popup-back');
+    if (backBtn) { backBtn.textContent = '← ' + window._t('돌아가기', 'Back'); backBtn.title = window._t('창을 닫고 캘린더의 누른 자리로', 'Close and return to the calendar'); }
 
     if (targetIdx !== undefined) {
         // 업무 버튼 클릭 → 상세내용 표시 (뒤로가기 포함)
@@ -529,7 +573,8 @@ function calBuildDayCell(cellDate, eventsByDay, todayKey, selectedEvent, opts) {
         }
     }
 
-    return '<div class="' + cls + '" onclick="window.calShowDayPopup(\'' + key + '\');">'
+    if (_calPop && _calPop.k === 'day:' + key) cls += ' cal-day-open';
+    return '<div class="' + cls + '" data-cal-day="' + key + '" onclick="window.calDayClick(\'' + key + '\');">'
         + barHtml
         + '<span class="cal-day-num">' + cellDate.getDate() + '</span>'
         + chipsHtml

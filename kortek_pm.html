@@ -46,7 +46,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=20261222fx2">
+<link rel="stylesheet" href="styles.css?v=20261222bk1">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -2062,6 +2062,7 @@
                 <button onclick="window.closeCalDayPopup()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); font-size:16px; cursor:pointer; width:28px; height:28px; padding:0; line-height:1; flex-shrink:0; display:flex; align-items:center; justify-content:center; transition:0.15s;" onmouseover="this.style.background='var(--modal-icon-hover-bg)'; this.style.borderColor='#adb5bd';" onmouseout="this.style.background='var(--modal-icon-bg)'; this.style.borderColor='var(--modal-icon-border)';">✕</button>
             </div>
             <div class="history-body" id="cal-day-popup-body" style="padding:14px; overflow-y:auto;"></div>
+            <div style="flex-shrink:0; padding:10px 16px; border-top:1px solid #eee;"><button id="cal-day-popup-back" onclick="window._calPopBack()" onmouseover="this.style.background='#d6e6f5'; this.style.borderColor='#7fb0dd';" onmouseout="this.style.background='#e8f4fd'; this.style.borderColor='#a5c8f0';" style="padding:7px 14px; background:#e8f4fd; color:#1a4f7a; border:1px solid #a5c8f0; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">← 돌아가기</button></div>
         </div>
     </div>
 
@@ -2738,7 +2739,7 @@
 
 <script src="js/18-mail-analyzer-modal-drag.js?v=20261124a4"></script>
 
-<script src="js/19-shared-modal-drag.js?v=20261222dl1"></script>
+<script src="js/19-shared-modal-drag.js?v=20261222bk1"></script>
 <script src="js/19b-dropdown-reorder.js?v=20261218dr1"></script>
 
 <script src="js/20-weekly-report.js?v=20261216eq"></script>
@@ -2797,7 +2798,7 @@
 
 <script src="js/23-sidebar-tabs.js?v=20261217mv1"></script>
 
-<script src="js/24-calendar-tab.js?v=20261222fr1"></script>
+<script src="js/24-calendar-tab.js?v=20261222bk1"></script>
 
 <script src="js/25-ai-learning.js?v=20261130s3"></script>
 
@@ -2914,7 +2915,7 @@
     <script src="js/118-project-task-detail.js?v=20261215td5"></script>
     <script src="js/116-project-status.js?v=20261222a"></script>
     <script src="js/112-planner-board.js?v=20261222fr1"></script>
-    <script src="js/113-calendar-notes.js?v=20261214pl4"></script>
+    <script src="js/113-calendar-notes.js?v=20261222bk1"></script>
     <script src="js/114-weekly-extra.js?v=20261214pl5"></script>
     <script src="js/115-pcb-viewer.js?v=20261221cu1"></script>
     <script src="js/133-pads-bin.js?v=20261217pb1"></script>

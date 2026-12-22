@@ -716,9 +716,12 @@ window._modalCovered = function(boxId) {
 };
 //    ⚠️ 단추가 다른 창(플래너 창 등) 안에 있으면 누르는 순간 그 창이 앞으로 나와 늘 '가려짐' 이 된다 → 누르기 **직전** 모습으로 판단한다.
 window._modalCoveredAtDown = null;   // { at, ids } — 아래 전역 mousedown 이 적는다
-window._modalRaiseIfCovered = function(boxId, rootId) {
+window._modalWasCovered = function(boxId) {
     const d = window._modalCoveredAtDown;
-    if (!(d && Date.now() - d.at < 1500 ? d.ids.indexOf(boxId) >= 0 : window._modalCovered(boxId))) return false;
+    return d && Date.now() - d.at < 1500 ? d.ids.indexOf(boxId) >= 0 : window._modalCovered(boxId);
+};
+window._modalRaiseIfCovered = function(boxId, rootId) {
+    if (!window._modalWasCovered(boxId)) return false;
     window.bringModalToFront(rootId);
     return true;
 };

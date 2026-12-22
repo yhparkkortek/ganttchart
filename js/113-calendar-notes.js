@@ -119,7 +119,7 @@
         if (needs() && !_busy) setTimeout(load, 0);
     }
     window._calNoteChip = function (ev) {
-        return '<div class="cal-event-chip cal-note-chip" title="' + esc(label(mode()) + ' — ' + ev.name) + '" onclick="event.stopPropagation(); window.calShowDayPopup(\'' + ev._date + '\');">📔 ' + esc(ev.name) + '</div>';
+        return '<div class="cal-event-chip cal-note-chip" title="' + esc(label(mode()) + ' — ' + ev.name) + '" onclick="event.stopPropagation(); window.calDayClick(\'' + ev._date + '\');">📔 ' + esc(ev.name) + '</div>';
     };
     // 간트/그룹웨어를 채운 다음에 겹친다(그룹웨어 모드는 간트를 비우고 갈아끼우므로 그 뒤여야 한다)
     var _origMerge = window._gwMergeIntoCalendar;
