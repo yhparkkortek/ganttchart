@@ -292,6 +292,8 @@
     };
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
+        // 📄 [2026-12-22 실측] "KGI 75 개발발의서 작성됐어" 가 메일만 보고 '알 수 없다' — 앱 문서 화면에 쓰는 문서면 문서 현황에서
+        if (/개발\s*발의서|설계\s*입력\s*기준서|모델\s*명세서|라벨\s*사양서|sample\s*report|샘플\s*리포트|product\s*spec/i.test(q) && /작성\s*(됐|했|되|돼|현황|여부|상태)|썼|다\s*채웠|얼마나\s*(썼|채웠)/.test(q) && !/써\s*줘|만들어|초안|결재|기안|올려/.test(q)) return { direct: '_qaDocStatusAns' };
         if (!q || q.length > 80) return null;
         // 🪐 프로젝트 이슈를 상태·낱말·사람·이번 달로 고르기 — 19건을 AI 에 주고 고르라 했다가 한도로 실패하면 전부 쏟아냈다(2026-12-15 qa-chain 실측)
         if (/(jira|지라|이슈)/i.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /(이번|지난)\s*(달|주)|올해/.test(q) && !/카드|막힌/.test(q)) return { direct: '_qaJiraByProj' };
@@ -3008,7 +3010,7 @@
         var dm9 = /(\d+)\s*(일|주|달|개월)\s*(넘|이상|넘은|넘게|째)/.exec(q), minD = dm9 ? +dm9[1] * ({ '일': 1, '주': 7, '달': 30, '개월': 30 })[dm9[2]] : 0; if (minD) A = A.filter(function (a) { return (+a.x.statusDays || 0) >= minD; }); var O = { '막힘': 0, '대기': 1, '진행': 2, '해결': 3 }, LB = { '대기': '결정·요청', '진행': '진행 중' }; A.sort(function (a, b) { return (O[a.x.status] == null ? 9 : O[a.x.status]) - (O[b.x.status] == null ? 9 : O[b.x.status]); });
         // 👥 [2026-12-22 실측] "이슈 카드 담당자별로 몇 개씩" — 사람별 수를 첫 줄에
         var byP9 = {}; A.forEach(function (a) { byP9[a.w] = (byP9[a.w] || 0) + 1; }); var byL9 = /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !nm ? '\n- 만든 사람별: ' + Object.keys(byP9).sort(function (a, b) { return byP9[b] - byP9[a]; }).map(function (k) { return k + ' ' + byP9[k]; }).join(' · ') : '';
-        return '🎯 **' + (nm ? nm + ' 님이 만든 ' : '') + (ns.length ? ns.join(', ') + ' ' : '') + '이슈 카드 ' + (wS ? '중 ' + (LB[wS] || wS) + (minD ? ' ' + minD + '일 넘은' : '') + '인 것 ' + A.length + '장** (모두 ' + aN + '장)' : A.length + '장**') + byL9 + (A.length ? '\n\n| 상태 | 카드 | ' + (nm ? '' : '만든 사람 | ') + '업무 | 프로젝트 | 기한 |\n|---|---|' + (nm ? '' : '---|') + '---|---|---|\n' + A.slice(0, 25).map(function (a) { var x = a.x; return '| ' + [(LB[x.status] || x.status) + (x.statusDays ? ' ' + x.statusDays + '일째' : ''), cut(x.title, 50)].concat(nm ? [] : [a.w], [x.count + '건' + (x.blocked ? ' (막힌 것 ' + x.blocked + ')' : ''), (x.projs || []).slice(0, 2).map(bare).join(', ') + ((x.projs || []).length > 2 ? ' 외 ' + (x.projs.length - 2) : '') || '-', x.due || '-']).map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n' + (wS && aN ? '그 상태인 카드는 없습니다.' : nm ? '아직 만든 카드가 없습니다.' : '내 카드와 팀원 카드에 이 프로젝트가 걸린 것이 없습니다. 이슈 카드 화면에서 새로 만들 수 있습니다.')) + (bad.length ? '\n\n읽지 못한 사람: ' + bad.join(', ') : '') + T0;
+        return '🎯 **' + (nm ? nm + ' 님이 만든 ' : '') + (ns.length ? ns.join(', ') + ' ' : '') + '이슈 카드 ' + (wS ? '중 ' + (LB[wS] || wS) + (minD ? ' ' + minD + '일 넘은 것 ' : '인 것 ') + A.length + '장** (모두 ' + aN + '장)' : A.length + '장**') + byL9 + (A.length ? '\n\n| 상태 | 카드 | ' + (nm ? '' : '만든 사람 | ') + '업무 | 프로젝트 | 기한 |\n|---|---|' + (nm ? '' : '---|') + '---|---|---|\n' + A.slice(0, 25).map(function (a) { var x = a.x; return '| ' + [(LB[x.status] || x.status) + (x.statusDays ? ' ' + x.statusDays + '일째' : ''), cut(x.title, 50)].concat(nm ? [] : [a.w], [x.count + '건' + (x.blocked ? ' (막힌 것 ' + x.blocked + ')' : ''), (x.projs || []).slice(0, 2).map(bare).join(', ') + ((x.projs || []).length > 2 ? ' 외 ' + (x.projs.length - 2) : '') || '-', x.due || '-']).map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n' + (wS && aN ? '그 상태인 카드는 없습니다.' : nm ? '아직 만든 카드가 없습니다.' : '내 카드와 팀원 카드에 이 프로젝트가 걸린 것이 없습니다. 이슈 카드 화면에서 새로 만들 수 있습니다.')) + (bad.length ? '\n\n읽지 못한 사람: ' + bad.join(', ') : '') + T0;
     };
     // 🏁 여러 프로젝트(고객사 하나)의 양산일 나란히 — 간트 날짜와 최근 메일에 적힌 말
     window._qaMpSide = async function (q) {
@@ -5996,7 +5998,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/(VINA|비나|베트남|\bE3\b)/i.test(q) && /(조립|생산|현장)/.test(q) && /(문제|이슈|불량)/.test(q) && /(나온|나왔|정리|뭐|있)/.test(q) && !/#G|JIRA|수율|몇\s*(대|건|개)|써\s*줘|초안/.test(q)) return '_qaVinaProb';
             if (/\bEORI\b|\bHS\s*-?\s*(code|코드|번호)/i.test(q) && !/써\s*줘|초안|보통|뭐야\s*그게|무슨\s*뜻|란\s/.test(q)) return '_qaTradeCode';
             if (namesIn(q).length === 1 && /우리\S*(한테|에게)\s*.{0,8}(해\s*달라|부탁|요청|시킨)/.test(q) && /거|것|게|일|뭐/.test(q) && !/써\s*줘|초안|#G|JIRA/.test(q)) return '_qaPersonAsk';
-            if (window.QA_FLOW.some(function (x) { return x[0].test(q); }) && (projIn(q) || custIn(q) || /\b\d{6}\b/.test(q)) && /왜|다시|재개|풀렸|보냈|줬|받았|언제|누가|끝났|했어|하고\s*있/.test(q) && !/프로젝트\S*\s*.{0,6}멈|그\s*(업무|거)|←|써\s*줘|초안|#G|JIRA|이슈|히스토리|육하|몇\s*(개|건|대)|도면\s*번호|비용|얼마(?!나\s*줄)/.test(q)) return '_qaFlow';
+            if (window.QA_FLOW.some(function (x) { return x[0].test(q); }) && (projIn(q) || custIn(q) || /\b\d{6}\b/.test(q)) && /왜|다시|재개|풀렸|보냈|줬|받았|언제|누가|끝났|했어|하고\s*있/.test(q) && !/프로젝트\S*\s*.{0,6}멈|서명|승인란|그\s*(업무|거)|←|써\s*줘|초안|#G|JIRA|이슈|히스토리|육하|몇\s*(개|건|대)|도면\s*번호|비용|얼마(?!나\s*줄)/.test(q)) return '_qaFlow';
             if (projIn(q) && /어떻게\s*(바뀌|변경\s*됐|변경\s*되)/.test(q) && window.QA_TOPIC_SYN.some(function (x) { return x[0].test(q); }) && !/사양\s*(이|은)?\s*어떻게|금액|재료비|일정|가격|M\.?C|담당|#G/.test(q)) return '_qaTopicChg';
             if (/출장/.test(q) && /(뭐|무엇|무슨\s*일)\S*\s*(했|한|하고)|출장\s*보고/.test(q) && !/써\s*줘|초안|작성|#G/.test(q)) return '_qaTripDid';
             if (projIn(q) && /(제일|가장)\s*(시간|손|공)|시간\s*(을\s*)?(제일|가장|많이)/.test(q) && !/내가|사람|누구|#G/.test(q)) return '_qaHotTopic';

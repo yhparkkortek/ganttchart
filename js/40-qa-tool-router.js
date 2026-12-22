@@ -2872,7 +2872,7 @@
     var _PARTS_LIB_KINDS = { panel: /패널|panel|lcd|lcm/i, adbd: /ad\s*b|a\/d|스케일러|scaler|ad보드|에이디/i, convbd: /컨버터|converter|conv/i,
                             touchctrl: /터치\s*(컨트롤|ic|칩)|touch\s*c/i, tspglass: /tsp|글라스|유리|glass|터치\s*센서/i };
     // 🔤 [2026-12-22 실측] "AD BD 라이브러리에 리얼텍 스케일러 쓰는 보드" — 라이브러리는 영문(Realtek)이라 한글 업체·부품 이름이 0건으로 빠졌다. 한글 → 영문 표기(데이터)
-    window.QA_PART_WORD_ALIAS = window.QA_PART_WORD_ALIAS || { '리얼텍': 'realtek', '미디어텍': 'mediatek', '노바텍': 'novatek', '하이딥': 'hideep', '일리텍': 'ilitek', '이티아이': 'eeti',
+    window.QA_PART_WORD_ALIAS = window.QA_PART_WORD_ALIAS || { '리얼텍': ['realtek', 'rtd'], '미디어텍': ['mediatek', 'mst9', 'tsum'], '엠스타': ['mstar', 'mst9', 'tsum'], '노바텍': 'novatek', '하이딥': 'hideep', '일리텍': 'ilitek', '이티아이': 'eeti',
         '시냅틱스': 'synaptics', '파라데이': 'faraday', '패러데이': 'faraday', '스케일러': 'scaler', '컨버터': 'converter', '엘지': 'lg', '삼성': 'samsung', '이노룩스': 'innolux',
         '비오이': 'boe', '에이유오': 'auo', '샤프': 'sharp', '티안마': 'tianma', '씨에스오티': 'csot', '하이맥스': 'himax', '실리콘웍스': 'silicon works', '터치': 'touch' };
     window._qaPartsLibrary = async function (args) {
@@ -2885,7 +2885,7 @@
         var words = q.replace(/(\d{1,2}(?:\.\d)?)\s*(인치|inch|"|”|형)/ig, ' ').replace(/PARTS|라이브러리|등록된|중|뭐|있어|알려줘|목록|보여줘|패널|부품|제품|모델|\?/gi, ' ').split(/\s+/).filter(function (w) { return w.length >= 2; });
         // 어느 항목에도 없는 말('AD보드'·'쓰는'·'거')은 빼고 걸리는 말끼리만(빠진 말은 요약에 밝힌다)
         var hayAll = list.map(function (x) { return JSON.stringify(x).toLowerCase(); }), droppedW = [];
-        var AL = window.QA_PART_WORD_ALIAS || {}, alt = function (w) { var lw = w.toLowerCase().replace(/(을|를|이|가|은|는|의|로|으로|에서|에)$/, ''); return [lw].concat(Object.keys(AL).filter(function (k) { return lw.indexOf(k) === 0 && AL[k]; }).map(function (k) { return AL[k]; })); };
+        var AL = window.QA_PART_WORD_ALIAS || {}, alt = function (w) { var lw = w.toLowerCase().replace(/(을|를|이|가|은|는|의|로|으로|에서|에)$/, ''); var o = [lw]; Object.keys(AL).forEach(function (k) { if (lw.indexOf(k) === 0 && AL[k]) o = o.concat(AL[k]); }); return o; };   // 값은 글자 하나 또는 목록(칩 이름 접두어 RTD·MST9 …)
         var has = function (h, w) { return alt(w).some(function (a) { return h.indexOf(a) >= 0; }); };
         words = words.filter(function (w) { var ok = hayAll.some(function (h) { return has(h, w); }); if (!ok) droppedW.push(w); return ok; });
         var rows = list.map(function (x) {
