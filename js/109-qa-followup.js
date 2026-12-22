@@ -290,10 +290,41 @@
         });
         return '📐 **고객 도면 첨부**\n\n' + out.join('\n\n') + '\n\n_(고객 사양 화면 아래 \'고객 도면 · 파일\' 상자 그대로 — AI 호출 0회)_';
     };
+    // 💲 [2026-12-22 실측] "STELLAR MVD 영업판가 얼마야" 가 AI 로 갔다 — M.C 도구(js/40 qa_project_mc, 모델마다 최근 리비전 TOTAL·영업판가·재료비율) 그대로
+    window._qaMcAns = async function (q) {
+        if (!window._qaRunTool) return null;
+        var r = await window._qaRunTool('qa_project_mc', { q: String(q || '').slice(0, 80) });
+        var sm = r && r.ok && r.data && String(r.data.summary || '');
+        return sm ? '💲 ' + sm.replace(/^■\s*/, '') + '\n\n_(재료비(M.C) 표 그대로 — AI 호출 0회)_' : null;
+    };
+    // 📝 [2026-12-22 실측] "KGI 75 개발 의뢰서에 예상 판매가 얼마로 적혀 있어" 가 AI 로 갔다 — 불러온 개발 의뢰서(문서 ▸ 개발발의서 [📂 불러오기], tabData.devRequest)의 칸
+    window.QA_DEVREQ_SYN = window.QA_DEVREQ_SYN || { '판가': '판매가', '가격': '판매가', '수량': '수량', '물량': '수량', '일정': '일정', '양산': '양산', '해상도': '해상도', '인치': '인치', '크기': '인치', '고객': '고객', '목적': '목적', '배경': '배경' };
+    window._qaDevReqAns = async function (q) {
+        var g = window._qaSourcesFor ? await window._qaSourcesFor(q) : null; if (!g || !(g.srcs || []).length) return null;
+        var SY = window.QA_DEVREQ_SYN, W = (String(q).replace(/개발\s*의뢰서|의뢰서|에|에서|적혀\s*있어|적힌|얼마로?|뭐야|뭐|알려\s*줘|있어|돼|\?/g, ' ').match(/[가-힣A-Za-z]{2,}/g) || [])
+            .map(function (w) { var k = Object.keys(SY).filter(function (x) { return w.indexOf(x) >= 0; })[0]; return k ? SY[k] : w; });
+        var out = g.srcs.slice(0, 3).map(function (s) {
+            var td = (s.open ? window.tabData : s.td) || {}, dr = td.devRequest, nm = String(s.file || '').replace(/\.json$/i, '');
+            if (!dr || !(dr.pairs || []).length) return '**' + nm + '** — 개발 의뢰서를 아직 불러오지 않았습니다(문서 ▸ 개발발의서 ▸ 📂 불러오기).';
+            var P = dr.pairs.filter(function (x) { return x && x.value && W.some(function (w) { return String(x.label).replace(/\s+/g, '').indexOf(w) >= 0; }); });
+            return '**' + nm + '** — ' + (dr.docNo ? dr.docNo + ' · ' : '') + (P.length ? '\n' + P.slice(0, 12).map(function (x) { return '- ' + String(x.label).trim() + ': ' + String(x.value).replace(/\s+/g, ' ').slice(0, 160); }).join('\n')
+                : '그 말이 든 칸이 없습니다(칸 ' + dr.pairs.length + '개 중). 칸 이름: ' + dr.pairs.slice(0, 12).map(function (x) { return String(x.label).trim(); }).join(', ') + (dr.pairs.length > 12 ? ' …' : ''));
+        });
+        return '📝 **개발 의뢰서**\n\n' + out.join('\n\n') + '\n\n_(불러온 개발 의뢰서 그대로 — AI 호출 0회)_';
+    };
+    // ⏰ [2026-12-22 실측] "지금 걸려 있는 업무 알람 몇 개야" 가 AI 로 갔다 — 백엔드 예약 규칙(/schedule, 알람 화면과 같은 목록)
+    window._qaAlarmCountAns = async function () {
+        var B9 = window.MAIL_SERVER || 'http://127.0.0.1:5000', j;
+        try { var rs = await fetch(B9 + '/schedule', { signal: AbortSignal.timeout(4000) }); if (!rs.ok) return '⏰ 백엔드가 예약 규칙을 주지 않았습니다(HTTP ' + rs.status + ' — 재시작 전 구버전일 수 있음).'; j = await rs.json(); } catch (e) { return '⏰ 이 PC 의 백엔드에 닿지 않아 알람 규칙을 읽지 못했습니다.'; }
+        var R = (j && j.rules) || [], isT = window._isTaskAlarmRule || function (r) { return r && (r.type === 'alarm' || r.personal); }, T = R.filter(isT), N = R.filter(function (r) { return !isT(r); }), on = function (r) { return r.enabled !== false && r.active !== false; };
+        var nm = function (r) { return String(r.title || r.subject || r.name || r.taskName || r.id || '').replace(/\s+/g, ' ').slice(0, 60); };
+        return '⏰ **이 PC 백엔드의 예약 규칙** — 업무·간트 알람 **' + T.length + '개**(켜짐 ' + T.filter(on).length + ') · 공지 ' + N.length + '개(켜짐 ' + N.filter(on).length + ')'
+            + (T.length ? '\n\n' + T.slice(0, 15).map(function (r, i) { return (i + 1) + '. ' + (on(r) ? '' : '(꺼짐) ') + nm(r); }).join('\n') + (T.length > 15 ? '\n외 ' + (T.length - 15) + '개' : '') : '')
+            + '\n\n실제로 보내는지는 설정 메뉴의 알람 스위치(종류마다)를 따른다.\n\n_(알람 화면과 같은 목록 — AI 호출 0회)_';
+    };
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         // 📄 [2026-12-22 실측] "KGI 75 개발발의서 작성됐어" 가 메일만 보고 '알 수 없다' — 앱 문서 화면에 쓰는 문서면 문서 현황에서
-        if (/개발\s*발의서|설계\s*입력\s*기준서|모델\s*명세서|라벨\s*사양서|sample\s*report|샘플\s*리포트|product\s*spec/i.test(q) && /작성\s*(됐|했|되|돼|현황|여부|상태)|썼|다\s*채웠|얼마나\s*(썼|채웠)/.test(q) && !/써\s*줘|만들어|초안|결재|기안|올려/.test(q)) return { direct: '_qaDocStatusAns' };
         if (!q || q.length > 80) return null;
         // 🪐 프로젝트 이슈를 상태·낱말·사람·이번 달로 고르기 — 19건을 AI 에 주고 고르라 했다가 한도로 실패하면 전부 쏟아냈다(2026-12-15 qa-chain 실측)
         if (/(jira|지라|이슈)/i.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /(이번|지난)\s*(달|주)|올해/.test(q) && !/카드|막힌/.test(q)) return { direct: '_qaJiraByProj' };
@@ -6709,6 +6740,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
 (function lastResolve9() {
     var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._last9) return;
     var w = function (q) {
+        var q0 = String(q || '').trim();
+            if (/개발\s*발의서|설계\s*입력\s*기준서|모델\s*명세서|라벨\s*사양서|sample\s*report|샘플\s*리포트|product\s*spec/i.test(q0) && /작성\s*(됐|했|되|돼|현황|여부|상태)|썼|다\s*채웠|얼마나\s*(썼|채웠)/.test(q0) && !/써\s*줘|만들어|초안|결재|기안|올려/.test(q0)) return { direct: '_qaDocStatusAns' };
         var r = o.apply(this, arguments); if (r) return r; q = String(q || '').trim();
         if (/(parts|파츠|부품|패널|ad\s*bd|ad\s*보드|컨버터|터치).{0,20}라이브러리|라이브러리에\s*.{0,25}(있|등록|쓰는|사용)/i.test(q) && !/채울|채워|채우|등록해|추가해|만들|고객\s*사양/.test(q)) return { direct: '_qaPartsLibAns' };
         if (/(고객\s*사양|customer\s*spec)/i.test(q) && /(적혀|적힌|들어\s*가|있어|있나|뭐|얼마|몇|값|알려|어떻게\s*돼)/.test(q) && !/(바뀐|최근|안\s*맞|서로|안\s*적|안\s*들어|어느\s*프로젝트|빈|비어|빠진|안\s*채운|누락|미입력|바꿔|고쳐|채워|변경\s*(이력|내역)|이력|vs|비교|차이|다른\s*줄)/i.test(q) && q.length < 60) return { direct: '_qaSpecValAns' };
@@ -6717,6 +6750,9 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/중점\s*(관리)?\s*(프로젝트)?\s*(목록|뭐|어디|몇|보여|알려)|(내|제)\s*중점/.test(q) && !/추가|빼|넣어|등록/.test(q)) return { direct: '_qaFocusAns' };
         if (/이슈\s*카드/.test(q) && /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !/만들|등록/.test(q)) return { direct: '_qaCardsOf' };
         if (/고객\s*도면/.test(q) && /첨부|있어|있나|올라|등록|몇/.test(q) && !/올려\s*줘|넣어|지워/.test(q)) return { direct: '_qaCustDrawAns' };
+        if (/(영업\s*)?판가|판매\s*가|재료\s*비율|m\.?c\s*(합계|얼마|최신|total)|재료비\s*(합계|얼마|최신)/i.test(q) && !/의뢰서|비교|차이|r\d\s*(랑|이랑|vs)|바뀐|이력/i.test(q) && !/써\s*줘|넣어|바꿔/.test(q)) return { direct: '_qaMcAns' };
+        if (/의뢰서/.test(q) && /얼마|뭐|적혀|적힌|몇|알려|어떻게/.test(q) && !/결재|기안|올려|써\s*줘|비교|m\.?c|재료비/i.test(q)) return { direct: '_qaDevReqAns' };
+        if (/(업무|간트)?\s*알람/.test(q) && /몇\s*(개|건)|목록|뭐\s*(걸려|있)|걸려\s*있|설정된/.test(q) && !/등록|만들어|켜|꺼|지워|추가/.test(q)) return { direct: '_qaAlarmCountAns' };
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._last9 = 1; window._qaFollowupResolve = w;

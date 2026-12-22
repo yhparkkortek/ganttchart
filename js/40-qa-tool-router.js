@@ -1024,7 +1024,16 @@
         }
         // ✍️ [2026-12-14 실측] "모델명세서 승인란 서명 다 들어갔어?" — 승인란 네 칸의 이름·서명 여부(열린 프로젝트·지금 모델·리비전)
         if (/서명|승인란|사인/.test(q) && window._docSignStatus) {
-            if (!src.open) L.push('', '✍️ 승인란 서명은 열린 프로젝트에서만 볼 수 있다 — ' + src.label + ' 를 열고 다시 물어 달라.');
+            if (!src.open) {
+                // [2026-12-22 실측] 열려 있지 않은 프로젝트는 '열고 다시' 로만 끝났다 — 파일에 저장된 승인란 이름·일자는 읽을 수 있다(서명 그림 여부는 열어야)
+                var fid9 = /라벨/.test(q) ? 'label-spec' : 'model-spec', LB9 = { apv1: '작성-1 (PM)', apv2: '작성-2 (기구)', apv3: '검토', apv4: '승인 (팀장)' }, D9 = (src.td || {}).documents || {}, got9 = 0;
+                Object.keys(D9).filter(function (k) { return k.indexOf(fid9) === 0; }).forEach(function (k) {
+                    var RV = (D9[k] || {}).revisions || {}, rk = Object.keys(RV).sort(function (a, b) { return (+String(b).replace(/\D/g, '') || 0) - (+String(a).replace(/\D/g, '') || 0); })[0], F = rk ? ((RV[rk] || {}).fields || {}) : ((D9[k] || {}).fields || {});
+                    var ln = ['apv1', 'apv2', 'apv3', 'apv4'].map(function (x) { var n = String(F[x + '|성명'] || '').trim(), d = String(F[x + '|일자'] || '').trim(); return LB9[x] + ': ' + (n || '(저장된 이름 없음)') + (d ? ' · ' + d : ''); });
+                    got9++; L.push('', '✍️ ' + (fid9 === 'model-spec' ? '모델명세서' : '라벨사양서') + ' 승인란 — ' + (k.replace(fid9, '').replace(/^[@#]/, '') || '모델 구분 없음') + (rk ? ' · ' + rk : '') + ':'); ln.forEach(function (x) { L.push('  · ' + x); });
+                });
+                L.push(got9 ? '  (사람이 적은 이름만 저장된다 — 비어 있는 작성-1·작성-2·승인 칸은 화면에서 PM·기구 담당자·팀장 이름이 저절로 들어간다. 서명 그림이 붙었는지는 ' + src.label + ' 를 열어야 알 수 있다)' : '✍️ ' + src.label + ' 에는 승인란을 쓴 문서가 없다.');
+            }
             else {
                 var sgs = await window._docSignStatus(/라벨/.test(q) ? 'label-spec' : 'model-spec');
                 L.push('', '✍️ 모델명세서 승인란(' + (sgs.unit || '모델 없음') + (sgs.rev ? ' · ' + sgs.rev : '') + ') — 서명 ' + sgs.ok + '/4' + (sgs.loaded ? '' : ' (서명 사전을 못 읽음 — NAS 확인)') + ':');
