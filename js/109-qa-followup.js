@@ -6850,7 +6850,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
 
 // 🪐 [2026-12-22 실측 916] "KGI 75 LED 모듈 크랙 해결됐어" — 메일·간트엔 없고 JIRA(GABJU-47 'LED Lighting 모듈 내부 Crack')에만 있는 이슈를
 //    "이야기가 없습니다" 로 끝냈다. 그 프로젝트에 등록된 JIRA 코드의 이슈 제목에서 질문 낱말(같은 뜻 말 포함)이 가장 많이 맞는 것 하나를 찾으면
-//    그 이슈 번호를 붙여 같은 히스토리 답으로 다시 묻는다(AI 0회, 읽기만). 두 낱말 이상 맞을 때만 — 억지로 잇지 않는다.
+//    그 JIRA 이슈 요약(`_qaJiraIssueBrief` — 상태·해결·댓글)으로 답한다(AI 0회, 읽기만). 두 낱말 이상 맞을 때만 — 억지로 잇지 않는다.
 (function histJira9() {
     var o = window._qaHist5W; if (typeof o !== 'function' || o._hj9) return;
     var STOP = /^(해결|됐어|됐나|되었어|어떻게|됐|지금|상태|원인|뭐야|뭐였어|진행|상황|이슈|문제|건|관련|알려|알려줘|정리|정리해줘|히스토리|대책|결론)/;
@@ -6865,12 +6865,12 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             var r = await window._jiraFetchIssuesByKeys(keys, { maxResults: 200 }); if (!r || !r.ok || !(r.issues || []).length) return a;
             var SY = window.QA_TOPIC_SYN || [], fileW = String(srcs[0].file || '').toUpperCase();
             var words = (String(q).match(/[A-Za-z]{2,}|[가-힣]{2,}/g) || []).filter(function (x) { return !STOP.test(x) && fileW.indexOf(x.toUpperCase()) < 0; });
-            var res = words.map(function (x) { var hit = SY.filter(function (s) { return s[0] && s[0].test && s[0].test(x); })[0]; return hit ? (hit[3] || hit[2] && new RegExp(hit[2].join('|'), 'i') || hit[0]) : new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); });
+            var res = words.map(function (x) { var hit = SY.filter(function (s) { return s[0] && s[0].test && s[0].test(x); })[0]; return hit ? ([hit[3], hit[2], hit[0]].filter(function (z) { return z instanceof RegExp; })[0]) : new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); });
             if (res.length < 2) return a;
             var best = null; r.issues.forEach(function (it) { var t = String(it.summary || ''), n = res.filter(function (re) { return re.test(t); }).length; if (n >= 2 && (!best || n > best.n)) best = { n: n, k: it.key, s: t }; });
             if (!best) return a;
-            var b = await o.call(this, String(q).trim() + ' ' + best.k);
-            return typeof b === 'string' && !/이야기가 없습니다|로 적힌 글은 찾지 못했습니다/.test(b) ? '🪐 메일·간트에는 없고 JIRA **' + best.k + '** "' + best.s + '" 에 있는 이슈입니다.\n\n' + b : a;
+            var b = typeof window._qaJiraIssueBrief === 'function' ? await window._qaJiraIssueBrief(best.k + ' 지금 어떻게 됐어') : null;
+            return typeof b === 'string' && b.length > 30 ? '🪐 메일·간트에는 없고 JIRA **' + best.k + '** 에 있는 이슈입니다 (제목 낱말 ' + best.n + '개가 맞음).\n\n' + b : a;
         } catch (e) { return a; }
     };
     w._hj9 = 1; window._qaHist5W = w;

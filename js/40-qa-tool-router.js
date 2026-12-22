@@ -852,7 +852,11 @@
         '커넥터': ['connector', 'con>', 'wafer', 'header'], '하네스': ['harness', 'hn>', 'hn '], '케이블': ['cable', 'ffc', 'fpc'],
         '나사': ['screw', 'scr>'], '스크류': ['screw'], '패널': ['panel', 'lcm', 'fog'], '터치': ['tsp', 'touch'],
         '컨버터': ['conv'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
-        '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan']
+        '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan'],
+        // [2026-12-22 실측 916] "STELLAR 32 TPR 베이스 다이캐스트 단가" — BOM 내역은 BASE(D)>…CAST 라 한글 말이 0줄이었다
+        '베이스': ['base'], '다이캐스트': ['cast', 'die'], '다이캐스팅': ['cast'], '사출': ['(m)>', 'abs', 'pc,', 'mold'], '커버': ['cover', 'back(', 'rear'], '리어': ['rear', 'back('],
+        '브라켓': ['bkt', 'bracket'], '브래킷': ['bkt', 'bracket'], '글라스': ['glass'], '유리': ['glass'], '메탈': ['metal', '(p)>', 'stl', 'sus'], '판금': ['(p)>', 'metal'],
+        '마운트': ['mount'], '쿠션': ['cushion', 'eps'], '박스': ['box'], '팔레트': ['pallet'], '스크린': ['screen'], '프레임': ['frame'], '힌지': ['hinge'], '스탠드': ['stand']
     };
     // 📋 [2026-12-08 실측] "고객 사양에서 소비전력 얼마야" 가 빈 칸 도구로 가서 "비어 있다" 고 답했다(Power rating(Max) 줄에 값이 있다).
     //    "패널 사양 알려줘" 도 PN·이름만. → 고객 사양 표의 **값**을 줄 이름·구역([Panel]·[Power]…)으로 찾는다. 사람 말 → 표 이름은 데이터.
