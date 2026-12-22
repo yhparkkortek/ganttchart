@@ -855,7 +855,7 @@
         '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan'],
         // [2026-12-22 실측 916] "STELLAR 32 TPR 베이스 다이캐스트 단가" — BOM 내역은 BASE(D)>…CAST 라 한글 말이 0줄이었다
         '베이스': ['base'], '다이캐스트': ['cast', 'die'], '다이캐스팅': ['cast'], '사출': ['(m)>', 'abs', 'pc,', 'mold'], '커버': ['cover', 'back(', 'rear'], '리어': ['rear', 'back('],
-        '브라켓': ['bkt', 'bracket'], '브래킷': ['bkt', 'bracket'], '글라스': ['glass'], '유리': ['glass'], '메탈': ['metal', '(p)>', 'stl', 'sus'], '판금': ['(p)>', 'metal'],
+        '브라켓': ['bkt', 'bracket'], '브래킷': ['bkt', 'bracket'], '글라스': ['glass', 'fog db', 'display/db', 'tsp/glass'], '유리': ['glass', 'fog db', 'display/db'], '메탈': ['metal', '(p)>', 'stl', 'sus'], '판금': ['(p)>', 'metal'],
         '마운트': ['mount'], '쿠션': ['cushion', 'eps'], '박스': ['box'], '팔레트': ['pallet'], '스크린': ['screen'], '프레임': ['frame'], '힌지': ['hinge'], '스탠드': ['stand']
     };
     // 📋 [2026-12-08 실측] "고객 사양에서 소비전력 얼마야" 가 빈 칸 도구로 가서 "비어 있다" 고 답했다(Power rating(Max) 줄에 값이 있다).

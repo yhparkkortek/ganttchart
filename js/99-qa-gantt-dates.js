@@ -170,6 +170,8 @@
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
         if (person) rest = rest.split(person).join(' ');
         rest = rest.replace(/20\d\d-\d{1,2}-\d{1,2}\s*(까지)?/g, ' ');
+        // [2026-12-22 실측 918] "이번 주 새로 만든 간트 업무 몇 개야" — '만든'·'간트' 가 찾을 말로 남아 0건 → AI 로 샜다. '새로 ~' 와 '간트' 는 찾을 말이 아니다
+        rest = rest.replace(/새로\s*(생긴|들어온|올라온|만든|만들어진|추가된|추가한|등록된|잡힌)|새로운|신규/g, ' ').replace(/간트\s*(차트)?/g, ' ');
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { var w2 = w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w) && !(window.QA_GANTT_DATES.kwStopVerb || /^$/).test(w); });
         // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람
