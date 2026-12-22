@@ -347,10 +347,7 @@
             + ' #tab-document .doc-paper.doc-has-land { position:relative; }'
             + ' #tab-document .doc-paper.doc-has-land::before { content:attr(data-port-label); position:absolute; top:0; right:0; padding:3px 12px;'
             + '   font-size:15px; font-weight:600; color:#1864ab; background:#e7f5ff; border:1px solid #74c0fc; border-radius:0 0 0 8px; }'
-            + ' #tab-document .doc-land-gap { position:absolute; left:-1px; right:-1px; height:12px; margin-top:-6px; background:#e9ecef;'
-            + '   border-top:1px solid #ced4da; border-bottom:1px solid #ced4da; box-shadow:inset 0 2px 4px rgba(0,0,0,.08); pointer-events:none; }'
-            + ' #tab-document .doc-land-pg { position:absolute; right:-1px; transform:translateY(6px); padding:2px 10px; font-size:13px; font-weight:600;'
-            + '   color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; pointer-events:none; } }'
+            + ' }'
             + ' @media screen { #tab-document .doc-paper[data-row-h] table.doc-t td, #tab-document .doc-paper[data-row-h] table.doc-t th { height:var(--doc-row-h); box-sizing:border-box; }'
             // 날짜 칸의 달력 단추(28px)가 그 줄만 37px 로 키웠다 — 입력칸 높이에 맞춘다
             + ' #tab-document .doc-paper[data-row-h] .doc-date-wrap .ms-cal-btn { height:24px !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; } }'
@@ -624,31 +621,30 @@
         //  내용이 한 장보다 길면 가로 종이 N 장(장 사이 책상색 띠 + '가로 2/3 장'). 인쇄는 예전처럼 원본 엑셀대로 한 장에 맞춘다.
         //  창이 좁아 문서 상자 안에 다 안 들어가면 가로 비율 그대로 통째로 줄인다(배치는 같고 배율만 — 잘리지 않게).
         var full = W / LAND_K, host = paper.closest('#doc-page-body');
-        var avail = host ? host.getBoundingClientRect().right - paper.getBoundingClientRect().left - (parseFloat(cs.paddingLeft) || 0) - 18 : full;
+        var right = host ? host.getBoundingClientRect().right - 18 : 0;
+        //  오른쪽 '수정·확인' 칸이 펼쳐져 있으면 그 칸 앞까지만(덮지 않게, 2026-12-22 확인 요청)
+        var mg = paper.parentNode && paper.parentNode.querySelector(':scope > .doc-margin');
+        if (mg && getComputedStyle(mg).display !== 'none') { var mr = mg.getBoundingClientRect(); if (mr.width > 0) right = Math.min(right, mr.left - 14); }
+        var avail = host ? right - paper.getBoundingClientRect().left - (parseFloat(cs.paddingLeft) || 0) : full;
         var vis = Math.max(W, Math.min(full, avail)), target = vis * LAND_K;
         z = z * vis / full;                                           // 줄인 만큼 글자도 — 안쪽 배치 폭(vis/z)은 늘 같다
+        //  🖨 [2026-12-22 사용자 지적 "인쇄는 1장으로 보여주는데 화면은 2/2장?"] 화면도 인쇄와 같이 **가로 한 장** —
+        //  내용이 한 장보다 길면 그 쪽만 배율을 줄여 한 장 안에 넣는다(인쇄의 '한 장에 맞춤'과 같은 일, 바닥 POLICY.onePageMin).
+        var zMin = Math.max(0.2, (+POLICY.onePageMin || 0.4) * z);
         paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
-            w.style.setProperty('--lk', String(z));
-            w.style.setProperty('--lw', (vis / z) + 'px');           // 줄이기 전 폭 — 보이는 폭 = vis(최대 W × 267/180)
-            w.style.setProperty('--lh', (target / z) + 'px');        // 줄이기 전 높이 — 보이는 높이 = vis × 180/267(가로 종이 한 장)
-            w.style.setProperty('--lph', (target / z) + 'px');       // 한 장 높이(줄이기 전) — 경계 띠 간격
-            w.style.height = '';
-            [].slice.call(w.querySelectorAll(':scope > .doc-land-pg, :scope > .doc-land-gap')).forEach(function (x) { x.remove(); });
-            var pages = Math.max(1, Math.ceil(w.getBoundingClientRect().height / target - 0.02));
-            w.style.height = (pages * target / z) + 'px';
-            w.classList.toggle('doc-land-multi', pages > 1);
-            for (var i = 1; i < pages; i++) {   // 장 경계마다 표시
-                var g = document.createElement('div');
-                g.className = 'doc-land-gap doc-noprint';   // 장 사이 책상색 띠(종이가 끊긴 모양)
-                g.style.top = (i * target / z) + 'px';
-                w.appendChild(g);
-                var m = document.createElement('div');
-                m.className = 'doc-land-pg doc-noprint';
-                m.style.top = (i * target / z) + 'px';
-                m.textContent = _t('가로 ' + (i + 1) + '/' + pages + ' 장', 'Landscape ' + (i + 1) + '/' + pages);
-                w.appendChild(m);
+            var set = function (k) {
+                w.style.setProperty('--lk', String(k));
+                w.style.setProperty('--lw', (vis / k) + 'px');       // 줄이기 전 폭 — 보이는 폭 = vis(최대 W × 267/180)
+                w.style.setProperty('--lh', (target / k) + 'px');    // 줄이기 전 높이 — 보이는 높이 = vis × 180/267(가로 종이 한 장)
+            };
+            var k = z; set(k); w.style.height = ''; w.style.overflowY = '';
+            for (var i = 0; i < 6; i++) {
+                var h = w.getBoundingClientRect().height;
+                if (!(h > target * 1.003) || k <= zMin) break;
+                k = Math.max(zMin, k * target / h * 0.995); set(k);
             }
-            w.setAttribute('data-land-label', _t('▭ A4 가로', '▭ A4 landscape') + (pages > 1 ? _t(' · 화면 ' + pages + '장 분량 (인쇄는 한 장에 맞춤)', ' · ' + pages + ' pages on screen (prints on one)') : ''));
+            if (w.getBoundingClientRect().height > target * 1.01) { w.style.height = (target / k) + 'px'; w.style.overflowY = 'auto'; }   // 바닥까지 줄여도 넘치면 틀 안 스크롤
+            w.setAttribute('data-land-label', _t('▭ A4 가로', '▭ A4 landscape') + (k < z - 0.005 ? _t(' · 한 장에 맞춤 ', ' · fit to one page ') + Math.round(k / z * 100) + '%' : ''));
         });
     };
     var _landRO = null;
@@ -693,6 +689,11 @@
         }
     };
     window._docLandView = landView;   // 하네스용
+    // 목차·'수정·확인' 칸을 접고 펼 때(js/67 은 클래스만 바꾸고 다시 그리지 않는다) 가로 종이 폭을 다시 맞춘다
+    document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest || !e.target.closest('[data-doc-mg-hide], [data-doc-mg-show], [data-doc-ol-hide], [data-doc-ol-show]')) return;
+        setTimeout(function () { var p = document.querySelector('#tab-document #doc-page-body .doc-paper'); if (p) landVars(p); }, 60);
+    }, true);   // capture — js/67 이 그 클릭을 위로 안 올린다
 
     var paint = function () {
         var body = document.getElementById('doc-page-body');
