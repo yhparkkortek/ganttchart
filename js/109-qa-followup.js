@@ -1851,7 +1851,7 @@
                 if (vc && /(어느|어디|무슨|어떤)\s*(업체|회사|거래처|협력사)|납품\s*(하는|업체|처)|어디서\s*(사|구매|들여)/.test(vq) && !/공급업체|메일|재고|단가|가격/.test(vq)) res = { q: vc[1] + ' 공급업체 조회해줘' };
                 // 꼬리말("그 이슈 지금 상태")을 번호로 바꾼 질문도 AI 없이 답하는 길이 있으면 그리로 — 전엔 바꾼 뒤 바로 AI 로 갔다(2026-12-15 실측)
                 var dq = q;
-                if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct) { dq = res.q; res = { direct: r2.direct, q: res.q }; } }
+                if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct) { dq = res.q; res = { direct: r2.direct, q: res.q }; } else if (res.direct) dq = res.q; }   // [2026-12-22] 다시 물어도 길이 없는 바꾼 글(부품 말만 남긴 것 등)은 원래 답 함수에 그 글로
                 if (res && res.local) { push(q, res.local); return; }
                 if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { window._qaScanMiss = null; window._qaScanNote = ''; dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, missNote(dx)); return; } res = res.q ? { q: res.q } : null; }
                 if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk, res.detail.mode); } catch (e) { dt = null; } if (dt) { push(q, dt); window._qaFuLastDetail = { pj: res.detail.pj, tk: res.detail.tk, at: (window._ganttQaHistory || []).length }; return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
@@ -5483,6 +5483,14 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // ✅ 그 기간에 끝난(계획일이 지난) 단계
     // 🏁 [2026-12-22 실측 918] "LNW 프로젝트 중 E3 끝난 것" 이 AI 로 갔다 — 간트 0레벨 단계 중 그 단계(E3·PP·DVR…) 끝나는 날이 지난 프로젝트 / 아직인 프로젝트
     // ✉️ [2026-12-22 실측 918] "ZITRO ICONIC 선적 인보이스 누가 보냈어" 가 AI 로 갔다 — 그 프로젝트 메일 중 그 낱말이 다 든 것을 보낸 사람과 함께
+    // 📑 [2026-12-22 실측 918] "STELLAR 32 승인원 몇 종 받았어" 가 '승인원' 낱말 메일 81건 목록으로 끝났다 — 승인원 메일에 나온 6자리 자재 코드를 종류로 센다
+    window._qaApprSheetCount = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null;
+        var L = await mailsOf('apvsheet', ns, 365, function (o) { return /승인원|approval\s*sheet/i.test(o.n + ' ' + o.c + ' ' + o.d + ' ' + o.sj) ? 1 : 0; }), C = {};
+        L.slice().reverse().forEach(function (r) { var h = r.n + ' ' + r.c + ' ' + r.d + ' ' + r.sj, fin = /정식|최종|등록\s*완료|SAP\s*등록|승인\s*완료/.test(h); (h.match(/(?<!\d)1[0-3]\d{4}(?!\d)/g) || []).forEach(function (k) { var o = C[k] = C[k] || { k: k, t: r.t, n: 0, fin: false, last: r }; o.n++; o.fin = o.fin || fin; if (r.t >= o.last.t) o.last = r; }); });
+        var K = Object.keys(C).map(function (k) { return C[k]; }).sort(function (a, b) { return b.last.t - a.last.t; }), F = K.filter(function (x) { return x.fin; });
+        return '📑 **' + ns.join(', ') + ' — 승인원 메일에 나온 자재 코드 ' + K.length + '종**' + (F.length ? ' (정식·등록 완료라고 적힌 것 ' + F.length + '종)' : '') + (K.length ? '\n\n| 코드 | 처음 | 마지막 | 메일 | 정식·등록 | 마지막 소식 |\n|---|---|---|---|---|---|\n' + K.slice(0, 30).map(function (x) { return '| ' + [x.k, md(x.t), md(x.last.t), x.n + '통', x.fin ? '✓' : '', cut(x.last.n, 40)].map(cell).join(' | ') + ' |'; }).join('\n') + (K.length > 30 ? '\n\n외 ' + (K.length - 30) + '종' : '') : '\n\n승인원 메일에 자재 코드가 적힌 것이 없습니다.') + '\n\n승인원 이야기가 나온 메일 ' + L.length + '통에서 6자리 자재 코드(1으로 시작)를 셌습니다. 코드 없이 오간 승인원은 빠지고, 같은 메일에 함께 적힌 다른 코드가 섞일 수 있습니다.\n\n_(간트에 들어온 메일 — AI 호출 0회)_';
+    };
     window._qaWhoSent = async function (q) {
         var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null;
         var W = askWords(q).filter(function (w) { return !/^(누가|누구|보냈|보낸|보내|메일|썼|쓴|올렸|올린|받았|받은)/.test(w); }); if (!W.length) return null;
@@ -6340,6 +6348,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/양산|\bMP\b/.test(q) && /(준비|덜\s*(된|됐)|남은\s*문제|문제\s*남)/.test(q) && /(월|달|주|올해|내년)/.test(q) && !projIn(q) && !/#G/.test(q)) return '_qaMpReady';
         if ((custIn(q) || /(^|[^A-Za-z])LNW([^A-Za-z]|$)/i.test(q)) && /(쪽|측|고객|고객사)\S*\s*(담당|사람|연락|누구)/.test(q) && !/#G|우리/.test(q)) return '_qaCustPeople';
         if (/(끝난|끝낸|마친|완료된|완료한|통과한)\s*(프로젝트\s*)?(단계|마일스톤)/.test(q) && /(이번|지난|저번|다음)\s*(주|달)|오늘/.test(q) && !/#G/.test(q)) return '_qaStageDone';
+        if (projIn(q) && /승인원/.test(q) && /몇\s*(종|개|건|가지)|종류|받은\s*(거|것|목록)|다\s*받았/.test(q) && !/표지|기안|결재|써\s*줘|만들|라벨/.test(q)) return '_qaApprSheetCount';
         if (projIn(q) && /누가\s*(보냈|보낸|보내|메일\s*(보냈|줬|썼)|썼)/.test(q) && q.length < 50 && !/#G|써\s*줘|초안|답장|샘플/.test(q)) return '_qaWhoSent';
         if (/(E3|\bES\b|\bPP\b|DVR|양산|\bMP\b|proto|프로토)/i.test(q) && /(끝난|끝낸|마친|완료된|완료한|통과한|지난)\s*(것|거|곳|프로젝트|모델)|(끝났|마쳤|완료했|통과했)\S*\s*(프로젝트|것|곳)/.test(q) && /프로젝트|중|어디|뭐|것|거/.test(q) && !projIn(q) && !/#G|업무|메일|이슈|써\s*줘|(이번|지난|저번|다음)\s*(주|달)/.test(q)) return '_qaStageDoneOf';
         if (/(제일|가장)\s*오래/.test(q) && /(이슈|jira|지라)/i.test(q) && !projIn(q) && !/#G|카드|이\s*프로젝트|[A-Z]{3,}-\d/.test(q)) return '_qaJiraOldest';
