@@ -3,7 +3,7 @@
 //    실제 유료 호출 0회. 사용: node tests/qa-claude-agent.test.js
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const noop = function () {}, store = { ai_provider: 'claude', claude_api_key: 'sk-test' };
-const w = { setTimeout: setTimeout, console: { log: noop, warn: noop, info: noop, error: noop },
+const w = { setTimeout: setTimeout, setInterval: () => 0, console: { log: noop, warn: noop, info: noop, error: noop },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     _t: k => k, getActiveAiProvider: () => store.ai_provider, _aiProviderPreferredModel: () => 'claude-sonnet-5-5',
     AI_PROVIDERS: { claude: { keyName: 'claude_api_key' } } };
@@ -24,6 +24,7 @@ w._qaMakeWriteDraft = (id, a) => ({ id: id, args: a });
 w._qaWriteDraftText = d => '✍️ 초안: ' + d.id;
 w._qaToolStepPrompt = () => '[오늘] 2026-12-22(월)\n이번 주 …\n판단 지침:\n- 규칙 하나(3번 형식)';
 w._gwEnsureLogin = async () => ({ ok: false, message: '그룹웨어 로그인 실패' });
+let resolved = 0; w._qaFollowupResolve = q => { resolved++; return { direct: '_qaX' }; }; w._qaFollowupResolve._planner = 1;
 let origCalled = 0; w._qaToolLoop = async () => { origCalled++; return { reply: '예전 길' }; };
 const reqs = [];
 function fakeClient(script) {
@@ -81,6 +82,12 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(origCalled === 1 && reqs.length === 0, 'Claude 를 안 고르면 예전 길(유료 호출 0)');
     store.ai_provider = 'claude'; store.gantt_qa_agent_off = '1'; origCalled = 0;
     await w._qaToolLoop('x', {}); ok(origCalled === 1, '끄기 스위치');
+    // ⑦ 판단을 묻는 질문은 바로 답하기를 건너뜀(Claude 사용자만)
+    delete store.gantt_qa_agent_off; resolved = 0;
+    ok(w._qaFollowupResolve('OBSIDIAN 패널 대체품 비교표 만들고 추천해줘') === null && resolved === 0, '판단 질문은 바로 답하기 건너뜀');
+    ok(w._qaFollowupResolve('STELLAR OQC 언제야').direct === '_qaX' && resolved === 1, '단순 조회는 그대로 코드 길');
+    ok(w._qaFollowupResolve._planner === 1, '붙은 표시 유지');
+    store.ai_provider = 'gemini'; ok(w._qaFollowupResolve('원인 후보 제안해줘').direct === '_qaX', '무료 제공사면 건너뛰지 않음');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

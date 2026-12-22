@@ -20,7 +20,10 @@
         maxResultChars: 14000, // 도구 결과 하나를 Claude 에 되돌릴 때 글자 상한
         effort: 'medium',
         maxTokens: 16000,
-        sdk: 'https://esm.sh/@anthropic-ai/sdk'
+        sdk: 'https://esm.sh/@anthropic-ai/sdk',
+        // 🧭 [2026-12-22 실측] Claude 를 골라도 "비교표 만들고 추천해줘"·"원인 후보와 다음 시험 계획 제안해줘" 가 js/109 바로 답하기(사실 목록, AI 0회)에
+        //    먼저 잡혀 묻지 않은 목록만 나왔다 → Claude 사용자의 **판단을 묻는 질문**은 바로 답하기를 건너뛰고 에이전트로. 단순 조회는 그대로 코드가.
+        synth: /제안|추천|비교\s*표|계획\s*(세워|짜)|전략|원인\s*(후보|추정)|어떻게\s*(해야|하면\s*좋|대응해야)|대책\s*(을|좀)?\s*(세워|제안)|우선\s*순위\s*(정해|매겨)|먼저\s*해야|분석해\s*줘|판단해|검토하면\s*좋|의견\s*(줘|있어)|시나리오|리스크\s*(분석|평가)|정리해서\s*.{0,12}(만들|써|보내)/
     };
 
     window._qaClaudeAgentOn = function () {
@@ -179,6 +182,18 @@
         }
         throw new Error('턴 상한');
     };
+
+    // 판단을 묻는 질문이면 바로 답하기(js/109)를 건너뛴다 — js/109 가 늦게 _qaFollowupResolve 를 다시 씌울 수 있어 주기적으로 확인
+    window._qaClaudeAgentSynth = function (q) { return window._qaClaudeAgentOn() && window.QA_CLAUDE_AGENT.synth.test(String(q || '')); };
+    function wrapResolve() {
+        var f = window._qaFollowupResolve;
+        if (typeof f !== 'function' || f._claudeSynth) return;
+        var w = function (q) { if (window._qaClaudeAgentSynth(q)) return null; return f.apply(this, arguments); };
+        Object.keys(f).forEach(function (k) { w[k] = f[k]; });   // 붙은 표시(_planner 등) 그대로
+        w._claudeSynth = 1;
+        window._qaFollowupResolve = w;
+    }
+    wrapResolve(); setInterval(wrapResolve, 5000);
 
     // 예전 도구 루프를 감싼다 — Claude 를 고른 사람만 에이전트, 실패하면 예전 길
     (function install() {
