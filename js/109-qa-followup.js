@@ -1718,7 +1718,8 @@
             var inp = document.getElementById('gantt-qa-input');
             var q = inp ? inp.value.trim() : '';
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
-            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1') {
+            // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
+            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q))) {
                 var a3d = null; try { a3d = await window._qa3dAnswer(q); } catch (e) { a3d = null; }
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
