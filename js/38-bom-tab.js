@@ -545,6 +545,16 @@
     };
 
     // ─── SAP 조회 ──────────────────────────────────────────────────────
+    // 🚦 조회 중인 것(모델·자재) — 단추는 잠그지 않고 진행 중인 개수만 보인다
+    window._bomInflight = window._bomInflight || {};
+    window._bomBusyMark = function (key, on, btn, prefix) {
+        if (on) window._bomInflight[key] = 1; else delete window._bomInflight[key];
+        if (!btn) return;
+        var n = Object.keys(window._bomInflight).filter(function (k) { return k.indexOf(prefix) === 0; }).length;
+        btn.disabled = false;
+        btn.textContent = n ? _t('⏳ 조회 중', '⏳ Loading') + (n > 1 ? ' ' + n : '…') : _t('🔄 SAP 조회', '🔄 Fetch from SAP');
+        btn.title = n ? _t('조회 중에도 다른 자재를 넣고 또 누를 수 있습니다 — SAP 은 차례로 처리합니다.', 'You can queue another material — SAP runs them in order.') : '';
+    };
     window.bomFetchFromSap = async function () {
         var unit = window._bomActiveUnit();
         var matEl = document.getElementById('bom-material');
@@ -557,11 +567,14 @@
         var explosion = (document.getElementById('bom-explosion') || {}).value || 'multi';
         var layout = (document.getElementById('bom-layout') || {}).value || '';
         var btn = document.getElementById('bom-fetch-btn');
-        var setBusy = function (on) {
-            if (!btn) return;
-            btn.disabled = on;
-            btn.textContent = on ? _t('⏳ 조회 중…', '⏳ Loading…') : _t('🔄 SAP 조회', '🔄 Fetch from SAP');
-        };
+        // 🚦 [2026-12-22 사용자 요청 "BOM 조회하고 연속으로 다른 BOM 조회"] 조회 중에도 다른 자재·모델은 또 누를 수 있다 —
+        //    백엔드가 SAP 작업을 들어온 순서대로 줄 세운다(kortek_backend.py 🚦). 같은 모델·자재를 두 번은 안 보낸다.
+        var key = 'bom:' + unit + '|' + material;
+        if (window._bomInflight[key]) {
+            if (window.showToast) window.showToast(_t('이 자재는 이미 조회 중입니다 — 끝나면 표가 바뀝니다.', 'Already fetching this material.'), 'info');
+            return;
+        }
+        var setBusy = function (on) { window._bomBusyMark(key, on, btn, 'bom:'); };
         // 백엔드 주소는 앱 전체가 로컬 고정(127.0.0.1:5000)을 그대로 쓴다 — js/04h의 다른 /sap-* 호출과 동일
         // `show_location=1` = ZPP033 초기화면 Option의 "Location Information" 체크 — 이걸 켜야
         // 설치지점(EBORT)이 들어온다. 단, 그 열을 실제로 보여주는 레이아웃을 골라야 한다
@@ -1331,7 +1344,7 @@
         if (matIn) matIn.title = _t('자재번호 — Summary 모델 카드의 KTK PN이 기본값',
                                     'Material number — defaults to the KTK PN on the Summary model card');
         var btn = document.getElementById('bom-fetch-btn');
-        if (btn && !btn.disabled) btn.textContent = _t('🔄 SAP 조회', '🔄 Fetch from SAP');
+        if (btn && !Object.keys(window._bomInflight || {}).some(function (k) { return k.indexOf('bom:') === 0; })) btn.textContent = _t('🔄 SAP 조회', '🔄 Fetch from SAP');
         var exp = document.getElementById('bom-explosion');
         if (exp && exp.options.length >= 2) {
             exp.options[0].textContent = _t('다단계', 'Multi-level');
@@ -1737,11 +1750,12 @@
         }
         var explosion = (document.getElementById('ep-bom-explosion') || {}).value || 'multi';
         var btn = document.getElementById('ep-bom-fetch-btn');
-        var setBusy = function (on) {
-            if (!btn) return;
-            btn.disabled = on;
-            btn.textContent = on ? _t('⏳ 조회 중…', '⏳ Loading…') : _t('🔄 SAP 조회', '🔄 Fetch from SAP');
-        };
+        var key = 'ep:' + type + '|' + material;      // 🚦 위 bomFetchFromSap 와 같은 규칙
+        if (window._bomInflight[key]) {
+            if (window.showToast) window.showToast(_t('이 자재는 이미 조회 중입니다 — 끝나면 표가 바뀝니다.', 'Already fetching this material.'), 'info');
+            return;
+        }
+        var setBusy = function (on) { window._bomBusyMark(key, on, btn, 'ep:'); };
         // 🆕 [2026-10-20 실측으로 정정] 전자부품 BOM은 설치지점이 핵심인데, 예전엔 `/LOC`을 썼다.
         //  ⚠️ `/LOC`은 EBORT를 주긴 하지만 **정렬이 걸려 있다.** 설치지점이 여러 곳인 부품은
         //     ALV가 행을 쪼개 주는데(첫 행에만 구성부품, 나머지는 EBORT만), 정렬되면 그

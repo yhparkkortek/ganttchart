@@ -4542,8 +4542,94 @@ def issue_export():
 _SAP_PROC_LOCK = threading.Lock()
 _SAP_PROC_STATE = {'proc': None, 'cancelled': False}
 
+# 🚦 [2026-12-22 사용자 요청 "BOM 조회하고 연속으로 다른 BOM / 계정대체 여러 개를 동시에 명령해도 모두 답을"]
+#   SAP 창은 하나라 진짜로 동시에 돌리면 서로 화면을 옮긴다(2026-12-15 만들던 예약이 날아간 사고).
+#   그래서 동시에 돌리지 않고 **들어온 순서대로 줄을 세운다** — 앞 작업이 끝나면 다음 것이 돈다.
+#   각 작업의 제한 시간은 **제 차례가 온 뒤부터** 센다(기다린 시간 때문에 잘리지 않게).
+#   화면을 옮기지 않는 진단(덤프·지금 화면 읽기)은 줄을 안 선다(막힌 화면을 볼 때 쓰니까).
+SAP_QUEUE_POLICY = {
+    'maxWaitSec': 1200,     # 이보다 오래 기다리면 돌리지 않고 이유를 돌려준다(앞 작업이 멈춘 것)
+    'free': ('fetch_screen', 'dump_screen_tree', 'dump_windows_dialogs'),
+}
+_SAP_QUEUE_COND = threading.Condition()
+_SAP_QUEUE = {'next': 0, 'serving': 0, 'gen': 0, 'running': '', 'waiting': [], 'skip': set()}
+
+
+def _sap_queue_advance_locked():
+    skip = _SAP_QUEUE['skip']
+    while _SAP_QUEUE['serving'] in skip:
+        skip.discard(_SAP_QUEUE['serving'])
+        _SAP_QUEUE['serving'] += 1
+    _SAP_QUEUE_COND.notify_all()
+
+
+def _sap_queue_enter(action):
+    """(표, 기다린 초, 오류). 차례가 오면 표를 돌려준다 — 끝나면 반드시 _sap_queue_leave(표)."""
+    t0 = time.time()
+    with _SAP_QUEUE_COND:
+        tk = _SAP_QUEUE['next']
+        _SAP_QUEUE['next'] += 1
+        gen = _SAP_QUEUE['gen']
+        _SAP_QUEUE['waiting'].append((tk, action))
+        err = ''
+        while _SAP_QUEUE['serving'] != tk:
+            if _SAP_QUEUE['gen'] != gen:
+                err = 'cancelled'
+                break
+            left = SAP_QUEUE_POLICY['maxWaitSec'] - (time.time() - t0)
+            if left <= 0:
+                err = 'timeout'
+                break
+            _SAP_QUEUE_COND.wait(min(left, 2.0))
+        _SAP_QUEUE['waiting'] = [w for w in _SAP_QUEUE['waiting'] if w[0] != tk]
+        if err:
+            # 차례를 못 받고 나가는 표 — 그 차례가 와도 줄이 멈추지 않게 건너뛸 표로 적어 둔다
+            _SAP_QUEUE['skip'].add(tk)
+            _sap_queue_advance_locked()
+            return None, time.time() - t0, err
+        _SAP_QUEUE['running'] = action
+        return tk, time.time() - t0, ''
+
+
+def _sap_queue_leave(tk):
+    with _SAP_QUEUE_COND:
+        if _SAP_QUEUE['serving'] == tk:
+            _SAP_QUEUE['serving'] += 1
+            _SAP_QUEUE['running'] = ''
+        _sap_queue_advance_locked()
+
+
+@app.route('/sap-queue', methods=['GET'])
+def sap_queue_status():
+    """지금 도는 SAP 작업과 기다리는 작업(조회만)."""
+    with _SAP_QUEUE_COND:
+        return jsonify({'ok': True, 'running': _SAP_QUEUE['running'],
+                        'waiting': [a for _, a in _SAP_QUEUE['waiting']]})
+
 
 def _run_sap_bridge(extra_args, timeout, log_prefix):
+    """줄을 세운 뒤 _run_sap_bridge_now 를 부른다(위 🚦)."""
+    action = extra_args[0] if extra_args else 'fetch_screen'
+    if action in SAP_QUEUE_POLICY['free']:
+        return _run_sap_bridge_now(extra_args, timeout, log_prefix)
+    tk, waited, qerr = _sap_queue_enter(action)
+    if qerr == 'cancelled':
+        return {'ok': False, 'error': '⏹ 사용자 요청으로 중단되었습니다(SAP 차례를 기다리던 작업).', 'cancelled': True}, 200
+    if qerr:
+        return {'ok': False, 'busy': True,
+                'error': f'앞의 SAP 작업이 {int(waited)}초 넘게 끝나지 않아 실행하지 않았습니다 — SAP 창에 멈춘 팝업이 없는지 확인한 뒤 다시 눌러 주세요.'}, 200
+    try:
+        if waited >= 1:
+            print(f"[{log_prefix}] SAP 차례를 {waited:.1f}초 기다림")
+        data, status = _run_sap_bridge_now(extra_args, timeout, log_prefix)
+        if isinstance(data, dict) and waited >= 1:
+            data['queuedSec'] = round(waited, 1)
+        return data, status
+    finally:
+        _sap_queue_leave(tk)
+
+
+def _run_sap_bridge_now(extra_args, timeout, log_prefix):
     """sap_bridge_32.py를 32비트 Python 서브프로세스로 실행하고 JSON 결과를 돌려주는 공용
     헬퍼 — /sap-fetch와 /sap-open-document가 똑같이 쓴다(2026-09-14, 두 번째 엔드포인트
     추가하면서 중복 제거)."""
@@ -4619,10 +4705,14 @@ def sap_cancel():
     # 🛑 [2026-09-23 신규, 사용자 요청 "실행 중단해줘"] 지금 실행 중인 SAP 조회(자재 여러
     #    건을 순회하는 것처럼 오래 걸리는 작업)를 강제 종료한다. 실행 중인 게 없으면 조용히
     #    cancelled:false만 돌려준다(호출부가 "혹시 몰라서" 매번 불러도 안전).
+    with _SAP_QUEUE_COND:     # 🚦 기다리던 작업도 같이 멈춘다("그만" 은 줄 전체를 비우는 말이다)
+        dropped = len(_SAP_QUEUE['waiting'])
+        _SAP_QUEUE['gen'] += 1
+        _SAP_QUEUE_COND.notify_all()
     with _SAP_PROC_LOCK:
         proc = _SAP_PROC_STATE.get('proc')
         if proc is None or proc.poll() is not None:
-            return jsonify({'ok': True, 'cancelled': False})
+            return jsonify({'ok': True, 'cancelled': bool(dropped), 'dropped': dropped})
         _SAP_PROC_STATE['cancelled'] = True
         try:
             proc.kill()

@@ -574,6 +574,25 @@
     }
 
     // ── 전송 ──────────────────────────────────────────────────────────
+    // 🚦 [2026-12-22 사용자 요청 "계정대체 청구 여러 개를 동시에 명령해도 모두 답을"] 청구를 진행하는 중에도
+    //    또 누를 수 있다 — 백엔드가 SAP 작업을 들어온 순서대로 줄 세워 하나씩 돌린다(kortek_backend.py 🚦).
+    //    누를 때 담긴 줄을 그대로 들고 가므로, 그 뒤에 보관함을 고쳐도 앞 청구는 바뀌지 않는다.
+    var _mcJobs = 0, _mcJobSeq = 0;
+    function jobBtn() {
+        var b = document.getElementById('matcart-submit');
+        if (!b) return;
+        b.disabled = false;
+        b.textContent = '📜 ' + T('청구서 만들기', 'Create reservation') + (_mcJobs ? ' (' + T('진행 중 ', 'running ') + _mcJobs + ')' : '');
+    }
+    function jobStatus(job, html) {      // 청구마다 상태줄 한 칸 — 여러 개가 돌아도 서로 덮지 않게
+        var el = document.getElementById('matcart-status');
+        if (!el) return;
+        var id = 'matcart-job-' + job, d = document.getElementById(id);
+        if (!d) { d = document.createElement('div'); d.id = id; d.style.marginTop = '4px'; el.appendChild(d); }
+        el.style.display = 'block';
+        d.innerHTML = html;
+        el.scrollTop = el.scrollHeight;
+    }
     window._mcSubmit = async function () {
         var list = items(), h = hdr();
         if (!list.length) return;
@@ -597,11 +616,17 @@
             + ' / ' + T('목적 ', 'Purpose ') + h.purpose + '\n\n'
             + (doneN ? T('⚠️ 이미 청구서를 만든 줄이 ' + doneN + '개 들어 있습니다 — 그대로 진행하면 같은 내용이 한 번 더 청구됩니다.\n\n',
                          '⚠️ ' + doneN + ' line(s) were already created — they will be requested again.\n\n') : '')
+            + (_mcJobs ? T('🚦 앞서 누른 청구 ' + _mcJobs + '건이 진행 중입니다 — 그게 끝난 뒤 차례로 진행됩니다.\n\n',
+                           '🚦 ' + _mcJobs + ' earlier request(s) are running — this one goes next.\n\n') : '')
             + T('⚠️ SAP에 실제 예약(청구서)을 생성합니다. 진행할까요?', '⚠️ This creates real reservations in SAP. Proceed?');
         if (!confirm(msg)) return;
 
-        var btn = document.getElementById('matcart-submit');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + T('생성 중...', 'Creating...'); }
+        if (!_mcJobs) { var stEl = document.getElementById('matcart-status'); if (stEl) stEl.innerHTML = ''; }
+        _mcJobs++;
+        var job = ++_mcJobSeq, tag = '#' + job + ' ';
+        var status = function (html) { jobStatus(job, html.indexOf(tag) >= 0 ? html : html.replace(/^(<div[^>]*>)/, '$1<b>' + tag + '</b>')); };
+        jobBtn();
+        status('<div style="color:#1a4f7a;">⏳ ' + T('SAP 차례를 기다리는 중… (앞 작업이 끝나면 시작)', 'Waiting for SAP… (starts after earlier work)') + '</div>');
         var created = [], failed = [], warns = [], times = [], t0 = Date.now();
         function addTime(label, tm) {
             var k = Object.keys(tm || {}); if (!k.length) return;
@@ -638,8 +663,7 @@
                 } catch (e) { failed.push(e && e.message ? e.message : String(e)); }
             }
         } finally {
-            // ⚠️ 단추는 청구서 출력까지 끝난 뒤에 푼다 — 출력 중에 또 누르면 두 작업이 같은 SAP 창에서 부딪힌다.
-            if (btn) btn.textContent = '⏳ ' + T('출력 중...', 'Printing...');
+            // 🚦 단추는 잠그지 않는다 — 또 눌러도 백엔드가 SAP 작업을 순서대로 줄 세운다.
         }
 
         // 🔗 [2026-10-02 제보 "MB21까지 하고 멈춤"] 예약만 만들고 끊지 않는다.
@@ -659,9 +683,10 @@
             }
         }
 
-        if (btn) { btn.disabled = false; btn.textContent = '📜 ' + T('청구서 만들기', 'Create reservation'); }
+        _mcJobs--;
+        jobBtn();
 
-        var out = '';
+        var out = _mcJobSeq > 1 ? tag : '';
         if (created.length) {
             out += '✅ ' + T('예약(청구서) 생성 완료: ', 'Reservation(s) created: ') + created.join(', ');
             if (printed.length) out += '\n🖨 ' + T('ZMM019 청구서 출력 완료: ', 'Printed via ZMM019: ') + printed.join(', ');

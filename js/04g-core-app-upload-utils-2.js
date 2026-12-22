@@ -502,9 +502,43 @@
     //    그러면 "⏳ 답변 생성 중..." 표시가 영원히 안 바뀌어 사용자 눈엔 "응답 없음"으로 보인다.
     //    지정 시간 안에 안 끝나면 강제로 실패 처리(reject)하는 범용 타임아웃 래퍼를 만들어서, 오래 걸리는
     //    비동기 호출들을 감싸 "무한 대기"를 "명확한 오류 메시지"로 바꾼다(사용자가 재시도할 수 있게).
+    // 🚦 [2026-12-22] SAP 요청은 백엔드가 들어온 순서대로 줄 세워 하나씩 돌린다(kortek_backend.py 🚦) —
+    //    앞에 다른 SAP 작업이 있으면 제 차례까지 기다리므로, 그동안은 시간 초과로 끊지 않는다
+    //    (끊어도 백엔드는 나중에 그 작업을 그대로 돌려서, 화면엔 "실패" 인데 SAP 엔 생기는 일이 된다).
+    //    백엔드는 줄 대기 최대 20분 + 작업 제한 시간 안에 반드시 답하므로 여기 상한은 25분.
+    (function () {
+        const of = window.fetch;
+        if (typeof of !== 'function' || of._sapCount) return;
+        window._sapInflight = 0;
+        const RE = /127\.0\.0\.1:5000\/sap-(?!cancel|queue)/;
+        const wrapped = function (input) {
+            const url = typeof input === 'string' ? input : (input && input.url) || '';
+            const p = of.apply(this, arguments);
+            if (!RE.test(url)) return p;
+            window._sapInflight++;
+            const done = function () { window._sapInflight = Math.max(0, window._sapInflight - 1); };
+            p.then(done, done);
+            p._sapReq = true;
+            // 바깥 래퍼(js/30·57·85)가 새 promise 로 감싸면 위 표시가 사라진다 — 같은 순간(동기)에
+            // 만들어지는 _withTimeout 이 알아보도록 이번 틱 동안만 켜 둔다
+            window._sapSyncMark = true;
+            Promise.resolve().then(function () { window._sapSyncMark = false; });
+            return p;
+        };
+        wrapped._sapCount = true;
+        window.fetch = wrapped;
+    })();
     window._withTimeout = function(promise, ms, timeoutMessage) {
         return new Promise(function(resolve, reject) {
-            const timer = setTimeout(function() { reject(new Error(timeoutMessage || `요청이 ${Math.round(ms / 1000)}초 안에 끝나지 않았습니다. 네트워크 상태를 확인하고 다시 시도해주세요.`)); }, ms);
+            const t0 = Date.now(), isSap = !!((promise && promise._sapReq) || window._sapSyncMark);
+            let timer;
+            const arm = function () {
+                timer = setTimeout(function() {
+                    if (isSap && window._sapInflight > 1 && Date.now() - t0 < 25 * 60000) { arm(); return; }
+                    reject(new Error(timeoutMessage || `요청이 ${Math.round(ms / 1000)}초 안에 끝나지 않았습니다. 네트워크 상태를 확인하고 다시 시도해주세요.`));
+                }, ms);
+            };
+            arm();
             promise.then(function(v) { clearTimeout(timer); resolve(v); }, function(e) { clearTimeout(timer); reject(e); });
         });
     };

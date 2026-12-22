@@ -14,8 +14,8 @@ window.alert = function (m) { confirms.push('ALERT ' + m); };
 window.fetch = function (u, o) {
     var body = { ok: true };
     if (/create-reservation/.test(u)) { posts.push(JSON.parse(o.body)); body = failNext ? { ok: false, error: 'x' } : { ok: true, rsnum: '300386' + posts.length, timing: { '사유·저장': 3 } }; }
-    if (/print-reservation/.test(u)) { busyAtPrint = document.getElementById('matcart-submit').disabled; body = { ok: true, text: 'ok', pdfPath: 'C:\\SAP_DMS\\x\\1.pdf', timing: { '조회·인쇄': 9 } }; }
-    return Promise.resolve(new Response(JSON.stringify(body)));
+    if (/print-reservation/.test(u)) { var sb = document.getElementById('matcart-submit'); busyAtPrint = !sb.disabled && /진행 중/.test(sb.textContent); body = { ok: true, text: 'ok', pdfPath: 'C:\\SAP_DMS\\x\\1.pdf', timing: { '조회·인쇄': 9 } }; }
+    return new Promise(function (r) { setTimeout(function () { r(new Response(JSON.stringify(body))); }, 40); });
 };
 </script>
 <script src="../js/22h-brief-mc-common-1.js"></script>
@@ -46,12 +46,23 @@ window.fetch = function (u, o) {
         failNext = false; await window._mcSubmit();
         ok(posts[1].items.length === 2 && posts[1].items[1].sgtxt === 'KOREA' && posts[1].items[1].qty === '2', '같은 자재 두 줄이 그대로 SAP 으로');
         ok(window._mcList().length === 2 && $('.mc-done').length === 2, '끝나도 보관함은 그대로 + 청구됨 표시');
-        ok(busyAtPrint === true && !document.getElementById('matcart-submit').disabled, '출력 중엔 단추가 잠기고 끝나면 풀린다');
+        ok(busyAtPrint === true && !/진행 중/.test(document.getElementById('matcart-submit').textContent), '진행 중에도 단추는 눌리고(진행 중 표시) 끝나면 원래대로');
         ok(/⏱/.test(document.getElementById('matcart-status').textContent), '걸린 시간이 결과에 보인다');
         put(0, 2, 'USA 2차');
         ok($('.mc-done').length === 1, '고친 줄은 새 건(표시 지워짐)');
         await window._mcSubmit();
         ok(/이미 청구서를 만든 줄이 1개/.test(confirms[confirms.length - 1]), '이미 만든 줄이 섞이면 확인창이 경고');
+        // 🚦 진행 중에 또 누르기 — 두 청구 모두 답을 받는다(줄 세우기는 백엔드, 여기선 둘 다 끝나는지만)
+        var n0 = posts.length;
+        var p1 = window._mcSubmit();
+        put(1, 2, 'KOREA 2차');
+        var p2 = window._mcSubmit();
+        ok(/앞서 누른 청구 1건이 진행 중/.test(confirms[confirms.length - 1]), '진행 중에 또 누르면 차례로 진행된다고 알린다');
+        await Promise.all([p1, p2]);
+        var st = document.getElementById('matcart-status').textContent;
+        ok(posts.length === n0 + 2 && posts[n0 + 1].items[1].sgtxt === 'KOREA 2차' && posts[n0].items[1].sgtxt === 'KOREA', '두 청구가 각자 누른 때의 내용으로 SAP 에');
+        ok(/#4[\s\S]*완료/.test(st) && /#5[\s\S]*완료/.test(st), '두 청구 결과가 서로 덮지 않고 모두 보인다');
+        ok(!/진행 중/.test(document.getElementById('matcart-submit').textContent), '모두 끝나면 단추 원래대로');
     } catch (e) { res.push('FAIL 예외 ' + (e.stack || e)); }
     document.getElementById('out').textContent = 'PASS ' + res.filter(function (s) { return s[0] === 'o'; }).length + '/' + res.length + '\n' + res.join('\n');
 })();
