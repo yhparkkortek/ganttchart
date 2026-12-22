@@ -114,6 +114,32 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     const re = w.QA_AGENT_COMPARE.re; ok(re.exec('에이전트 비교 pro sonnet: 질문')[1].trim() === 'pro sonnet' && 'x 에이전트 비교: 질문'.replace(re,'') !== '질문' && '에이전트 비교: 질문'.replace(re,'') === '질문', '비교 명령 읽기');
     delete store.gemini_api_key; const md2 = await w._qaAgentCompare('x');
     ok(/키 없음/.test(md2), '키 없으면 그 칸에 이유');
+    // ⑩ 코드 답 위 Haiku 요약 — 가짜는 SDK 경계, 판정·감싸기·근거 검사는 진짜
+    store.ai_provider = 'claude'; store.claude_api_key = 'sk-test'; delete store.gantt_qa_agent_off;
+    const LONG = '📊 STELLAR OQC 업무\n| 업무 | 날짜 |\n|---|---|\n| OQC 1차 | 2026-05-28 |\n| OQC 2차 | 2026-09-14 |\n' + '설명 '.repeat(80);
+    let inner = 0; w._qaX = async q => { inner++; return LONG; };
+    w._qaOuter = async q => { const t = await w._qaX(q); return t; };
+    let sumText = '**OQC 는 두 번, 마지막은 2026-09-14**\n- 1차 2026-05-28';
+    const preq = [];
+    w._qaClaudeAgentClient = { messages: { create: async req => { preq.push(req); return { stop_reason: 'end_turn', content: [{ type: 'text', text: sumText }], usage: {} }; } }, beta: { messages: { create: async () => { throw new Error('x'); } } } };
+    w._qaFollowupResolve = q => ({ direct: '_qaX' }); delete w._qaFollowupResolve._claudeSynth;
+    // 감싸기 설치(설치기는 5초마다 — 시험에선 직접): 원래 판정기를 새로 넣고 한 번 부른다
+    const src142 = fs.readFileSync(path.join(__dirname, '..', 'js', '142-qa-claude-agent.js'), 'utf8');
+    vm.runInContext(src142, w);
+    const rr = w._qaFollowupResolve('STELLAR OQC 언제야');
+    ok(rr.direct === '_qaX' && w._qaX._polish === 1, '판정 이름은 그대로, 답 함수만 감쌈');
+    let out = await w._qaX('STELLAR OQC 언제야');
+    ok(/^🧠 \*\*OQC/.test(out) && out.indexOf('| OQC 1차 |') > 0 && /Haiku|claude/.test(out), '요약 + 코드 답 그대로 아래에: ' + out.slice(0, 40));
+    ok(preq[0].messages[0].content.indexOf('[앱 자료]') >= 0 && !preq[0].tools, '도구 없이 결과만 넘김');
+    sumText = '**OQC 는 세 번, 마지막은 2026-11-30**'; out = await w._qaX('STELLAR OQC 언제야');
+    ok(out === LONG, '원문에 없는 날짜가 든 요약은 버림');
+    sumText = '**OQC 2회**'; w._qaFollowupResolve('x2'); preq.length = 0;
+    w._qaFollowupResolve = q => ({ direct: '_qaOuter' }); delete w._qaFollowupResolve._claudeSynth; vm.runInContext(src142, w); w._qaFollowupResolve('q');
+    out = await w._qaOuter('q'); ok(preq.length === 1 && (out.match(/🧠/g) || []).length === 2, '안에서 부른 답 함수에는 안 붙임(한 번만)');
+    w._qaX._polish && (inner = 0); const SH = '짧은 답'; w._qaShort = async () => SH; w._qaFollowupResolve = q => ({ direct: '_qaShort' }); delete w._qaFollowupResolve._claudeSynth; vm.runInContext(src142, w); w._qaFollowupResolve('q'); preq.length = 0;
+    ok((await w._qaShort('q')) === SH && preq.length === 0, '짧은 답은 그대로(호출 0)');
+    store.ai_provider = 'gemini'; preq.length = 0; ok((await w._qaX('q')) === LONG && preq.length === 0, '무료 제공사면 요약 안 함');
+    store.ai_provider = 'claude'; store.gantt_qa_polish_off = '1'; ok((await w._qaX('q')) === LONG, '끄기 스위치');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

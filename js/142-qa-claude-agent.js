@@ -298,12 +298,62 @@
     function wrapResolve() {
         var f = window._qaFollowupResolve;
         if (typeof f !== 'function' || f._claudeSynth) return;
-        var w = function (q) { if (window._qaClaudeAgentSynth(q)) return null; return f.apply(this, arguments); };
+        var w = function (q) {
+            if (window._qaClaudeAgentSynth(q)) return null;
+            var r = f.apply(this, arguments);
+            // 🧠 코드 답 위에 Haiku 요약 — 판정(이름)은 그대로 두고 고른 답 함수를 감싼다(두 질문 나누기처럼 이름을 보는 곳이 있다)
+            if (r && r.direct && typeof window[r.direct] === 'function' && !window[r.direct]._polish) {
+                var fn = r.direct, orig = window[fn];
+                var pw = async function (qq) {
+                    window._qaPolishDepth = (window._qaPolishDepth || 0) + 1;
+                    var t; try { t = await orig.apply(this, arguments); } finally { window._qaPolishDepth--; }
+                    return window._qaPolishDepth === 0 && window._qaPolishOn() ? await window._qaPolishText(qq, t) : t;   // 맨 바깥 호출에서만(안에서 서로 부를 때는 안 붙인다)
+                };
+                Object.keys(orig).forEach(function (k) { pw[k] = orig[k]; }); pw._polish = 1; window[fn] = pw;
+            }
+            return r;
+        };
         Object.keys(f).forEach(function (k) { w[k] = f[k]; });   // 붙은 표시(_planner 등) 그대로
         w._claudeSynth = 1;
         window._qaFollowupResolve = w;
     }
     wrapResolve(); setInterval(wrapResolve, 5000);
+
+    // 🧠 [2026-12-22 사용자 결정 "코드 사실 + Haiku 한 줄 정리"] 코드 답은 정확하지만 표만 쏟아 '물은 것의 답' 이 없었다.
+    //   Claude 를 고른 사람만 — 코드가 모은 답을 Haiku 에 넘겨 첫 줄에 답·근거 몇 줄을 쓰게 하고, 코드 답은 그 아래 그대로 붙인다.
+    //   도구 목록 없이 결과만 넘겨 싸다(질문당 1~2원). 요약에 원문에 없는 숫자·번호(#G·이슈 키·6자리 코드·날짜)가 있으면 요약을 버린다(코드 검사).
+    //   실패·짧은 답(이미 간결)·끄기 스위치면 코드 답만. 끄기: gantt_qa_polish_off=1, 수치는 QA_POLISH(데이터)
+    window.QA_POLISH = window.QA_POLISH || { minChars: 260, maxInput: 12000, maxTokens: 900, effort: 'low' };
+    window._qaPolishOn = function () {
+        try { return window._qaClaudeAgentOn() === 'claude' && localStorage.getItem('gantt_qa_polish_off') !== '1'; } catch (e) { return false; }
+    };
+    // 요약의 숫자·번호가 원문에 그대로 있나 — 없는 것이 하나라도 있으면 false
+    window._qaPolishGrounded = function (sum, src) {
+        var S = String(src || '').replace(/,/g, ''), toks = String(sum || '').replace(/,/g, '').match(/#G\d+|[A-Z]{2,}-\d+|\b\d{6}\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|\$?\d+(?:\.\d+)?/g) || [];
+        return toks.filter(function (t) { return /\d{2,}|[#\/$.-]/.test(t); }).every(function (t) { return S.indexOf(t) >= 0 || S.indexOf(t.replace(/^\$/, '')) >= 0; });
+    };
+    window._qaPolishText = async function (q, txt) {
+        if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt)) return txt;
+        var P = window.QA_POLISH;
+        if (txt.length < P.minChars && txt.indexOf('|') < 0) return txt;
+        try {
+            var cl = await client(), model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
+            var r = await cl.messages.create({ model: model, max_tokens: P.maxTokens, output_config: { effort: P.effort },
+                system: '너는 코텍(KORTEK) 사내 업무 앱의 문답 정리기다. [앱 자료]는 앱이 이미 찾은 사실이다. 그 자료만 근거로 [질문]에 답한다.\n'
+                    + '- 첫 줄: 물은 것에 대한 답 한 줄을 **굵게**(예: 언제·몇·누구·있다/없다·얼마). 자료로 답할 수 없으면 "자료에 없다" 고 쓴다.\n'
+                    + '- 그 아래 핵심 근거 2~4줄(글머리표). 판단이 필요한 질문이면 자료에 근거한 짧은 의견 한 줄을 "판단:" 으로.\n'
+                    + '- 자료에 없는 숫자·날짜·이름·번호를 쓰지 마라. 표·목록을 다시 옮기지 마라(자료는 아래에 그대로 붙는다). 머리말·인사 없이.',
+                messages: [{ role: 'user', content: '[질문]\n' + q + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
+            var sum = (r && r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
+            if (!sum || r.stop_reason === 'refusal') return txt;
+            if (!window._qaPolishGrounded(sum, txt + '\n' + q)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
+            window._qaPolishLast = { q: q, usage: r.usage, at: Date.now() };
+            return '🧠 ' + sum + '\n\n---\n' + txt + '\n\n_🧠 맨 위 요약은 ' + model + ' 가 아래 앱 자료로만 썼습니다_';
+        } catch (e) {
+            try { if (window._issueLog) window._issueLog('qa-polish-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e3) { }
+            return txt;
+        }
+    };
 
     // 예전 도구 루프를 감싼다 — Claude 를 고른 사람만 에이전트, 실패하면 예전 길
     (function install() {
