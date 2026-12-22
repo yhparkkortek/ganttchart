@@ -2394,7 +2394,7 @@
                             const lang = LANG[window._currentLang||'ko'];
                             // 대소문자 무시로 statusMap 조회 (엑셀 저장값이 소문자인 경우도 대응)
                             const statusVal = RT.smLower[statusRaw.toLowerCase()] || statusRaw;
-                            const statusSelectHtml = `<select class=\"status-select\" title=\"✅ 더블클릭하면 하위까지 한 번에 '완료' · 여러 행은 Ctrl/Shift 로 고른 뒤 No. 칸 메뉴에서\" onchange=\"window.updateStatus(this, ${i}, ${colIdx.status})\" ondblclick=\"window.setStatusDone(this, ${i}, ${colIdx.status})\">                                ${window._ganttStatusOptionsHtml(statusVal)}
+                            const statusSelectHtml = `<select class=\"status-select\" title=\"✅ 더블클릭하면 하위까지 한 번에 '완료' · 여러 행은 Ctrl/Shift 로 고른 뒤 No. 칸 메뉴에서\n· 상태 넷: 한 일(완료) · 할 일(진행) · 막힌 일(저장값 '지연') · 결정·요청(저장값 '대기')\n· 막힌 일 = 사람이 고른 상태 — 상황판·프로젝트 현황의 '지연'은 이와 달리 완료일이 지났는데 한 일이 아닌 업무(날짜로 계산, 핀셋 안 켠 메일 업무는 빼고)\" onchange=\"window.updateStatus(this, ${i}, ${colIdx.status})\" ondblclick=\"window.setStatusDone(this, ${i}, ${colIdx.status})\">                                ${window._ganttStatusOptionsHtml(statusVal)}
                             </select>`;
                             bodyHtml += `<td class="status-td st-${window._ganttStatusKind(statusVal)}" data-raw="${encodeURIComponent(statusVal)}">${statusSelectHtml}</td>`;
                         }

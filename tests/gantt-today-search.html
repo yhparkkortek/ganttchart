@@ -53,6 +53,7 @@ f.onload = async function () {
       return res;
     }
     var s0 = shown();
+    chk(/상황판·프로젝트 현황의 '지연'/.test((D.querySelector('.status-td .status-select') || {}).title || ''), '간트 상태 칸 말풍선에 막힌 일 ≠ 상황판 지연 안내');
     chk(s0.indexOf('오늘하루업무') === -1 && s0.indexOf('오늘걸친업무') === -1, '처음엔 접혀서 오늘 업무가 안 보인다 — ' + s0.join(','));
     var btn = D.getElementById('gantt-today-btn');
     chk(!!btn && /오늘/.test(btn.textContent), '헤더에 📅 오늘 버튼');
