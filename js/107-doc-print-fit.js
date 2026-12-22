@@ -25,7 +25,7 @@
         minAutoScale: 60,                             // '쪽 수 줄이기' 가 내려갈 수 있는 바닥
         photoMinPx: 160,                              // 이보다 작은 그림(서명·도장)은 사진 맞춤에서 뺀다
         leadPushPx: 60,                               // 큰 칸의 첫 그림 앞 글이 이 높이 이하면 칸째 다음 쪽으로(크롬 실측 — 면 이름 한 줄)
-        landViewZoom: 0.85,
+        landViewZoom: 1,
         rowMinPx: { 'dev-proposal': 33 },             // 화면에서 한 줄 행 높이를 서식마다 맞춤 — 입력칸 줄 33px · 글만 있는 줄 25px 로 들쭉날쭉했다(2026-12-21 사용자 요청 "행 높이 통일")                           // 화면의 가로 쪽 글자 배율 — 인쇄 비율(180/267≈0.67)은 글이 너무 작다(2026-12-21 사용자 요청 "조금 키워줘")
         onePageSafety: 0.97,                          // 한 쪽에 맞춤 — 쪽 높이의 이 비율까지(재기와 실제 인쇄의 오차 여유)
         onePageMin: 0.4,                              // 한 쪽에 맞춤이 줄일 수 있는 바닥
@@ -338,7 +338,7 @@
             + '   border:1px solid #e8590c; background:#fff; color:#c2410c; cursor:pointer; vertical-align:middle; }'
             + ' #doc-page-body .doc-pf-or.on { background:#c2410c; color:#fff; }'
             + ' #doc-page-body .doc-pf-tagw { white-space:nowrap; }'
-            + ' @media screen { #tab-document .doc-land-sheet { zoom:var(--lk); width:var(--lw); min-height:var(--lh); box-sizing:border-box; position:relative; overflow-x:auto;'
+            + ' @media screen { #tab-document .doc-land-sheet { zoom:var(--lk); width:var(--lw); min-height:var(--lh); box-sizing:border-box; position:relative; z-index:2; overflow-x:auto;'
             + '   margin:28px 0 22px; padding:26px 34px 30px; background:#fff; border:1px solid #ced4da; box-shadow:0 2px 10px rgba(0,0,0,.12); }'
             + ' #tab-document .doc-land-sheet::before { content:attr(data-land-label); position:absolute; top:-1px; right:-1px; padding:3px 12px;'
             + '   font-size:15px; font-weight:600; color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; }'
@@ -617,17 +617,20 @@
         var cs = getComputedStyle(paper);
         var W = paper.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
         if (!(W > 100)) return;
-        // 글자 배율 z(인쇄 비율보다 크게) — 틀의 겉 폭은 종이 폭 그대로, 높이는 가로 종이 모양(W × 180/267)을 지킨다
         var z = Math.max(LAND_K, Math.min(1, +POLICY.landViewZoom || LAND_K));
-        //  📐 [2026-12-22 사용자 요청 "가로인지 세로인지 직관적으로"] 가로 쪽은 **가로 종이 모양**(폭 W · 높이 W×180/267)을 한 장 단위로 —
-        //  글자를 키워(z) 내용이 한 장보다 길면 틀이 아래로만 늘어나 세로 종이처럼 보였다(4번 37줄: 880×1285).
-        //  한 장에 넣으려면 글자가 0.4배(읽을 수 없음)라, 글자는 그대로 두고 틀 높이를 가로 종이 N 장으로 올림하고
-        //  장 사이에 경계 띠 + '가로 1/2' 표시를 그린다(인쇄는 예전처럼 원본 엑셀대로 한 장에 맞춰 줄인다 — 라벨에 적는다).
-        var target = W * LAND_K;
+        //  📐 [2026-12-22 사용자 요청 "가로는 가로 보기로"] 가로 쪽은 **세로 종이보다 넓은 진짜 가로 종이**로 — 세로 종이와 같은 축척이면
+        //  가로 종이 폭 = W × 267/180(세로 종이 폭의 1.48배), 한 장 높이 = W. 세로 종이 왼쪽에 맞춰 오른쪽으로 펼치고,
+        //  창이 좁으면 문서 상자가 옆으로 스크롤된다. 글자 배율은 세로 쪽과 같은 1(z, POLICY.landViewZoom).
+        //  내용이 한 장보다 길면 가로 종이 N 장(장 사이 책상색 띠 + '가로 2/3 장'). 인쇄는 예전처럼 원본 엑셀대로 한 장에 맞춘다.
+        //  창이 좁아 문서 상자 안에 다 안 들어가면 가로 비율 그대로 통째로 줄인다(배치는 같고 배율만 — 잘리지 않게).
+        var full = W / LAND_K, host = paper.closest('#doc-page-body');
+        var avail = host ? host.getBoundingClientRect().right - paper.getBoundingClientRect().left - (parseFloat(cs.paddingLeft) || 0) - 18 : full;
+        var vis = Math.max(W, Math.min(full, avail)), target = vis * LAND_K;
+        z = z * vis / full;                                           // 줄인 만큼 글자도 — 안쪽 배치 폭(vis/z)은 늘 같다
         paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
             w.style.setProperty('--lk', String(z));
-            w.style.setProperty('--lw', (W / z) + 'px');             // 줄이기 전 폭
-            w.style.setProperty('--lh', (target / z) + 'px');        // 줄이기 전 높이 — 보이는 높이 = W × 180/267
+            w.style.setProperty('--lw', (vis / z) + 'px');           // 줄이기 전 폭 — 보이는 폭 = vis(최대 W × 267/180)
+            w.style.setProperty('--lh', (target / z) + 'px');        // 줄이기 전 높이 — 보이는 높이 = vis × 180/267(가로 종이 한 장)
             w.style.setProperty('--lph', (target / z) + 'px');       // 한 장 높이(줄이기 전) — 경계 띠 간격
             w.style.height = '';
             [].slice.call(w.querySelectorAll(':scope > .doc-land-pg, :scope > .doc-land-gap')).forEach(function (x) { x.remove(); });
@@ -686,6 +689,7 @@
             if (_landRO) _landRO.disconnect();
             _landRO = new ResizeObserver(function () { landVars(paper); });
             _landRO.observe(paper);
+            var hostEl = paper.closest('#doc-page-body'); if (hostEl) _landRO.observe(hostEl);   // 창 폭이 바뀌면 가로 종이 배율도
         }
     };
     window._docLandView = landView;   // 하네스용
