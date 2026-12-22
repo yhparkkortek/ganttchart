@@ -194,6 +194,7 @@
     async function readMem() { var r = rel(); if (!r || !window.nasAppFile) throw new Error('NAS 에 로그인돼 있지 않습니다'); var d = await window.nasAppFile.get(r, { json: true }); return d && Array.isArray(d.items) ? d : { items: [] }; }
     async function writeMem(d) { d.key = myKey(); d.savedAt = new Date().toISOString(); await window.nasAppFile.put(rel(), d); }
     window._workMemRead = readMem;
+    window._workPartyMap = loadParty;   // js/109 연락처 답이 사람이 고친 고객사·공급사 구분을 같이 쓴다
 
     async function register(user) {
         var me = window._nmMe ? window._nmMe() : {}, S = F.sel, one = S.length === 1, title = (one ? (S[0].project ? '[' + S[0].project + '] ' : '') + S[0].name : (F.title || '기억할 일') + ' ' + S.length + '건').slice(0, 120);
