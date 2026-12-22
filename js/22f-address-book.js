@@ -487,6 +487,7 @@ window.openAddressBookVersionModal = async function() {
     });
     var overlay = document.getElementById('drive-file-modal-overlay');
     if (overlay) overlay.style.display = 'flex';
+    if (window.bringModalToFront) window.bringModalToFront('drive-file-modal-overlay');   // 이미 열려 다른 창 뒤에 있어도 앞으로
 };
 
 window._abOpenVersion = async function(fileId, fileName) {

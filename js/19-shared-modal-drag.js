@@ -694,6 +694,30 @@ window._modalStackCovers = function(boxId, l, t, w, h) {
         return Math.min(l + w, b.right) - Math.max(l, b.left) > 24 && Math.min(t + h, b.bottom) - Math.max(t, b.top) > 24;
     });
 };
+// 창 머리 줄이 다른 창에 가려져 있나 — 누르면 여닫는 단추가 '가려진 창' 을 닫지 않고 앞으로 올리게(_modalRaiseIfCovered)
+window._modalCovered = function(boxId) {
+    const b = document.getElementById(boxId);
+    if (!b || !window._mreszIsShown(b)) return false;
+    const r = b.getBoundingClientRect(), y = Math.min(window.innerHeight - 4, Math.max(4, r.top + 18));
+    return [0.1, 0.5, 0.9].some(function (k) {
+        const x = r.left + r.width * k;
+        if (x < 1 || x > window.innerWidth - 1) return false;
+        // 다른 **창**이 덮은 것만 — 안내 글·메뉴·로그인 막은 세지 않는다
+        for (let n = document.elementFromPoint(x, y); n && n !== document.body; n = n.parentElement) {
+            if (n === b) return false;
+            if (n.id && window._modalDragIds && window._modalDragIds.has(n.id)) return !b.contains(n);
+        }
+        return false;
+    });
+};
+//    ⚠️ 단추가 다른 창(플래너 창 등) 안에 있으면 누르는 순간 그 창이 앞으로 나와 늘 '가려짐' 이 된다 → 누르기 **직전** 모습으로 판단한다.
+window._modalCoveredAtDown = null;   // { at, ids } — 아래 전역 mousedown 이 적는다
+window._modalRaiseIfCovered = function(boxId, rootId) {
+    const d = window._modalCoveredAtDown;
+    if (!(d && Date.now() - d.at < 1500 ? d.ids.indexOf(boxId) >= 0 : window._modalCovered(boxId))) return false;
+    window.bringModalToFront(rootId);
+    return true;
+};
 // 이미 열려 있는 창의 내용만 바꿀 때 — 앞으로 올리고, 먼저 열린 창을 덮고 있으면 왼쪽으로 옮긴다
 window._modalShowBeside = function(boxId, rootId) {
     if (window.bringModalToFront) window.bringModalToFront(rootId);
@@ -2072,10 +2096,14 @@ window._taskbarLauncher = function (o) {
         if (r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9) return true;
         return _hasDragBox(el);
     }
+    // 🔝 [2026-12-22] HTML 에 적힌 창(.modal-overlay)은 body 가 아니라 #app-main 안에 있어 못 봤다 — 플래너 창(캘린더 등)이 열려 있으면
+    //    동기화 도움말·제품구분자 추가 창이 처음부터 그 뒤에 열렸다. 상자를 품은 것만(빈 배경 막은 올리면 제 상자를 덮는다).
+    function _isOverlayRoot(el) { return !!(el.classList && el.classList.contains('modal-overlay') && el.id && el.firstElementChild); }
     // 모달의 바깥 고정 요소 — body 직계면 그 자신, 드래그 등록된 상자면 겹친 고정 오버레이의 맨 바깥(_modalStackingRoot)
     function _modalRootOf(el) {
         if (!el || el.nodeType !== 1) return null;
         if (el.parentElement === document.body) return _looksLikeModalRoot(el) ? el : null;
+        if (_isOverlayRoot(el)) return el;
         if (el.id && window._modalDragIds && window._modalDragIds.has(el.id)) return _modalStackingRoot(el);
         return null;
     }
@@ -2103,9 +2131,11 @@ window._taskbarLauncher = function (o) {
     // 🔝 [2026-11-30 사용자 요청] 모달 어디를 눌러도 맨 앞으로 — 모달마다 _bindClickToFront 를 달던 방식은 빠진 창이 많았다.
     //    문서 한 곳(capture)에서 누른 곳의 모달을 찾는다. 모달이 아닌 곳(간트·드롭다운·토스트)은 건드리지 않는다.
     document.addEventListener('mousedown', function (e) {
+        window._modalCoveredAtDown = { at: Date.now(), ids: Array.from(window._modalDragIds || []).filter(function (id) { return window._modalCovered(id); }) };
         var n = e.target, root = null;
         while (n && n.nodeType === 1 && n !== document.body) {
             if (n.id && window._modalDragIds && window._modalDragIds.has(n.id)) { root = _modalStackingRoot(n); break; }
+            if (_isOverlayRoot(n)) { root = n; break; }
             if (n.parentElement === document.body) { if (_looksLikeModalRoot(n)) root = n; break; }
             n = n.parentElement;
         }

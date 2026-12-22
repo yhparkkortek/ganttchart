@@ -423,6 +423,7 @@ window.showPromptLogs = function() {
 
     document.getElementById('prompt-log-content').innerHTML = html;
     logModal.style.display = 'flex';
+    if (window.bringModalToFront) window.bringModalToFront('prompt-log-modal');   // 이미 열려 다른 창 뒤에 있어도 앞으로
 };
 
 // 💡 특정 버전으로 복원 — 즉시 저장하지 않고 편집창에 불러와서 검토 후 저장하도록 유도

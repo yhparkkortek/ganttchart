@@ -225,6 +225,7 @@
             window._makeDraggable('holiday-modal-box', 'holiday-drag-handle');
         }
         modal.style.display = 'flex';
+        if (window.bringModalToFront) window.bringModalToFront(modal.id);   // 이미 열려 다른 창 뒤에 있어도 앞으로
 
         const notice = document.getElementById('holiday-sync-notice');
         if (window.isDriveConnected) {

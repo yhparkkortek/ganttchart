@@ -1654,6 +1654,7 @@ window.editPrompt = async function() {
     }
 
     modal.style.display = 'block';
+    if (window.bringModalToFront) window.bringModalToFront(modal.id);   // 이미 열려 다른 창 뒤에 있어도 앞으로
 
     // 💡 언어 전환 시 버튼 텍스트 즉시 반영
     const _pEn = window._currentLang === 'en';

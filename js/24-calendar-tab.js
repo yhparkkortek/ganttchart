@@ -385,9 +385,11 @@ window._calSyncHelpDrag = (function() {
 window.openCalSyncHelp = function() {
     const ov = document.getElementById('cal-sync-help-overlay');
     const m  = document.getElementById('cal-sync-help-modal');
-    if (m) { m.style.left = '50%'; m.style.top = '50%'; m.style.transform = 'translate(-50%,-50%)'; }
     ov.style.display = 'flex';
     window._calSyncHelpRender();
+    // 가운데 — px 로 못박는다(% + translate 는 나타나는 움직임 도중에 '화면 안 보정'이 재서 오른쪽 아래로 밀렸다)
+    if (m) { m.style.transform = 'none'; m.style.left = Math.max(8, Math.round((window.innerWidth - m.offsetWidth) / 2)) + 'px'; m.style.top = Math.max(8, Math.round((window.innerHeight - m.offsetHeight) / 2)) + 'px'; }
+    if (window.bringModalToFront) window.bringModalToFront('cal-sync-help-overlay');   // 이미 열려 다른 창 뒤에 있어도 앞으로
 };
 window.closeCalSyncHelp = function() {
     document.getElementById('cal-sync-help-overlay').style.display = 'none';

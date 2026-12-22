@@ -859,6 +859,7 @@ window.mcAddUnit = function() {
 
     input.value = '';
     ov.style.display = 'flex';
+    if (window.bringModalToFront) window.bringModalToFront('mc-add-unit-overlay');   // 이미 열려 다른 창 뒤에 있어도 앞으로
     setTimeout(function() { input.focus(); }, 50);
 };
 

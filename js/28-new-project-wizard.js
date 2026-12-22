@@ -651,6 +651,7 @@ window._npwOpen = function(prefill, statusVal) {
     window._npwData = {};
     window._npwDraftNoticeShown = false; // "임시로 등록됨" 안내는 마법사 1회당 한 번만
     document.getElementById('npw-modal').style.display = '';
+    if (window.bringModalToFront) window.bringModalToFront('npw-modal');   // 이미 열려 다른 창 뒤에 있어도 앞으로
     _renderStep();
 
     // 🐛 [2026-10-07 버그 수정] 위자드가 생기면서 "참조 엑셀 가져오기" 팝업이 건너뛰어져, Gantt/Customer

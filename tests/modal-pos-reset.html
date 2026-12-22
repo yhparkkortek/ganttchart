@@ -89,6 +89,7 @@ f.onload = async function () {
         // 열 때 0.2초 떠오르는 애니메이션(.history-modal fadeIn)은 헤드리스 가상 시간에선 끝나지 않는다 — 끝낸 뒤 잰다
         D.getElementById(c[1]).getAnimations().forEach(function (an) { try { an.finish(); } catch (e) {} });
         var f2 = W._modalFitRect(), want = [f2.l, f2.t, f2.w, f2.h], got = R(c[1]);
+        if (c[0] === 'calendar') want[0] = R('pv-box')[0] - f2.gap - f2.w;   // 📅 캘린더가 플래너 창이면 그 왼쪽(2026-12-22)
         var bx = D.getElementById(c[1]).getBoundingClientRect();
         var btns = [].slice.call(D.getElementById(c[1]).querySelectorAll('button')).filter(function (b) { return b.offsetWidth; });
         var lastB = btns.length ? Math.round(btns[btns.length - 1].getBoundingClientRect().bottom) : 0;

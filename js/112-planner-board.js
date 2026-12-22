@@ -1855,5 +1855,6 @@
     (function () { var m = document.getElementById('app-main'); if (m) new MutationObserver(function () { setTimeout(function () { syncSplit(); }, 200); }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
     // js/23 의 마지막 탭 복원은 이 파일보다 먼저 돌았다 — 상황판이 열려 있으면 우선 빈 틀을 그리고, 로그인·저장소가 준비될 시간을 둔 뒤 읽는다
     if (isActive()) paint();
-    setTimeout(function () { syncSplit(true); if ((isActive() || isSplit()) && !S.at) window.plannerBoardOnShown(); autoCards(); }, 4000);
+    //    창이 이미 떠 있으면 다시 올리지 않는다 — 켠 직후 4초 사이에 연 창(프로젝트 목록 등)을 덮었다(2026-12-22)
+    setTimeout(function () { var pm = document.getElementById('pv-modal'); syncSplit(!(pm && pm.style.display !== 'none')); if ((isActive() || isSplit()) && !S.at) window.plannerBoardOnShown(); autoCards(); }, 4000);
 })();

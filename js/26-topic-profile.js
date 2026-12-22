@@ -813,7 +813,7 @@
     // ── 토픽 프로파일 뷰어 모달 ─────────────────────────────────────────────────
     window._showTopicProfileViewer = async function() {
         var existing = document.getElementById('tp-viewer-overlay');
-        if (existing) { existing.remove(); return; }
+        if (existing) { if (!window._modalRaiseIfCovered('tp-viewer-box', 'tp-viewer-overlay')) existing.remove(); return; }
         // 💡 [2026-09-12 i18n] 이 모달은 매번 새로 생성/삭제되는 구조(overlay.remove() 후 재호출)라
         // toggleLang()의 사후 갱신을 탈 필요 없이, 열 때마다 현재 언어를 그대로 반영하면 됨.
         var _en = window._currentLang === 'en';

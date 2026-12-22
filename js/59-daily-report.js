@@ -3600,7 +3600,7 @@
     //    받기는 창 안 [📊 엑셀로 받기]. 범위(그 날 / 그 달)를 고를 수 있고 기본은 지금 보기다. 출력 내용은 그대로 dailyExportExcel 한 곳.
     window.dailyToggleExport = function () {
         var m = document.getElementById('daily-xlsx-modal');
-        if (m && getComputedStyle(m).display !== 'none') { m.style.display = 'none'; return; }
+        if (m && getComputedStyle(m).display !== 'none') { if (window._modalRaiseIfCovered('daily-xlsx-box', m.id)) return; m.style.display = 'none'; return; }
         renderExport();
     };
     window.dailyCloseExport = function () {
@@ -3810,7 +3810,7 @@
      *  닫기는 명단 모달의 ✕·[닫기] 와 같은 것(`display:none` — 고친 칸은 저장 전이면 버려진다, 그 둘과 동일). 열려 있는지는 계산된 display 로 본다. */
     window.dailyToggleRoster = function () {
         var m = document.getElementById('daily-roster-modal');
-        if (m && getComputedStyle(m).display !== 'none') { m.style.display = 'none'; return; }
+        if (m && getComputedStyle(m).display !== 'none') { if (window._modalRaiseIfCovered('daily-roster-box', m.id)) return; m.style.display = 'none'; return; }
         return window.dailyOpenRoster();
     };
 
@@ -4127,7 +4127,7 @@
     //    상태판은 명단 창의 것과 **같은 함수**(dailyNotifyStatusLoad)가 두 곳에 같이 그린다(두 벌 금지).
     window.dailyToggleNotify = function () {
         var m = document.getElementById('daily-notify-modal');
-        if (m && getComputedStyle(m).display !== 'none') { m.style.display = 'none'; return; }
+        if (m && getComputedStyle(m).display !== 'none') { if (window._modalRaiseIfCovered('daily-notify-box', m.id)) return; m.style.display = 'none'; return; }
         renderNotify();
     };
     window.dailyCloseNotify = function () {
