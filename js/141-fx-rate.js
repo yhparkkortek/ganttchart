@@ -248,7 +248,7 @@
 
     // ── 🗂 PARTS 비교표 가격 — 헤더 환율로 바꾼 값을 원래 값 아래 회색으로 (2026-12-22 사용자 요청) ─────────
     //  비교표 값은 **팀 공용 라이브러리**라(다른 프로젝트도 본다) 저장 값은 안 바꾸고 보여 주기만 한다.
-    //  원화(₩·원·KRW)면 `≈ $…`, 달러($·USD)면 `≈ ₩…` · 표시 없는 숫자는 통화를 몰라서 안 붙인다.
+    //  원화(₩·원·KRW)면 `≈ $…`, 달러($·USD)면 `≈ ₩…` · 표시 없이 숫자만이면 달러로 본다(사용자 결정).
     //  칸 글자(textContent)엔 안 넣고 `data-fx` + ::after 로만 보인다 — 칸을 눌러 고칠 때 js/22e 가 칸 글자를
     //  "그 사이 남이 바꿨나" 비교에 쓰므로, 글자를 늘리면 늘 충돌로 보인다.
     //  대상 항목 이름은 데이터(`FX_PRICE_FIELD`), 표가 다시 그려지거나 칸을 고치면 관찰자가 다시 붙인다.
@@ -258,7 +258,10 @@
         var s = String(text == null ? '' : text).trim();
         if (!s || s === '-') return '';
         var krw = window.FX_KRW_MARK.test(s), usd = USD_MARK.test(s);
-        if (krw === usd) return '';                              // 통화를 모르거나 둘 다 적힘 → 안 붙임
+        if (krw && usd) return '';                               // 둘 다 적힘 → 안 붙임
+        // 표시 없는 숫자는 달러로 본다(2026-12-22 사용자 결정) — 단 숫자·구분 기호만 있을 때만
+        // ('Q3 2027'·'TBD 10' 처럼 다른 글이 섞이면 가격인지 몰라 안 붙인다)
+        if (!krw && !usd && /[^\d\s.,\/~\-()]/.test(s)) return '';
         var nums = (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map(function (x) { return parseFloat(x.replace(/,/g, '')); }).filter(function (n) { return isFinite(n) && n > 0; });
         if (!nums.length || nums.length > 4) return '';
         var r = window._fxRate();
