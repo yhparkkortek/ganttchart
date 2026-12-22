@@ -220,7 +220,8 @@
             LOG.push('', '── B2. 3번·4번·첨부1 시트 모양 ──');
             var calcOf = function (fr) { var td = body.querySelector('[data-doc-calc-from="' + fr + '"] .doc-calc-v'); return td ? td.textContent : '(없음)'; };
             eq('회로 합계(a) 목표 = 8~15 줄 합(24+0+4+0+4+0+0+2)', calcOf('dp:cc:G:16'), '34');
-            eq('환율 없으면 ₩ 칸은 비어 있다', calcOf('dp:cc:F:8'), '');
+            // 💱 [2026-12-22] 환율 칸을 비우면 헤더 환율(js/141 `_fxRate`)로 계산한다 — 모든 문서가 같은 환율
+            eq('환율 칸이 비면 ₩ = 목표 × 헤더 환율', calcOf('dp:cc:F:8'), window._fxRate ? Math.round(24 * window._fxRate()).toLocaleString('en-US') : '');
             var rateIn = q('환율 (원/$)'); rateIn.value = '1450'; rateIn.dispatchEvent(new Event('input', { bubbles: true }));
             eq('환율을 적으면 ₩ = 목표 × 환율(24 × 1450)', calcOf('dp:cc:F:8'), '34,800');
             ok('재료 비율 = 총 합계 ÷ 영업판가', /%$/.test(calcOf('dp:cc:G:32')), calcOf('dp:cc:G:32'));

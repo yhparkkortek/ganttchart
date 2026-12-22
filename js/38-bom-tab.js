@@ -60,13 +60,19 @@
     //    localStorage에 남아 두 BOM 표(메인 탭·전자부품 서브뷰)가 같은 값을 쓴다.
     var USD_RATE_KEY = 'gantt_bom_usd_rate';
     var USD_RATE_DEFAULT = 1360;
+    //  💱 [2026-12-22] 이제 환율은 헤더 칩(js/141 `_fxRate`) 하나 — BOM 칸을 고치면 그 값을 고정한다(모든 문서 같이).
     window._bomUsdRate = function () {
+        if (typeof window._fxRate === 'function') return window._fxRate();
         var v = 0;
         try { v = parseFloat(localStorage.getItem(USD_RATE_KEY) || ''); } catch (e) {}
         return isFinite(v) && v > 0 ? v : USD_RATE_DEFAULT;
     };
     window._bomSetUsdRate = function (el) {
         var v = parseFloat(String(el && el.value || '').replace(/,/g, ''));
+        if (isFinite(v) && v > 0 && typeof window._fxSetManual === 'function') {
+            if (Math.abs(v - window._fxRate()) > 1e-9) window._fxSetManual(v);   // 다시 그리기는 js/141 이
+            return;
+        }
         if (isFinite(v) && v > 0) { try { localStorage.setItem(USD_RATE_KEY, String(v)); } catch (e) {} }
         if (window.bomRender) window.bomRender();
         if (window._elecBomType && window._elecBomRender) window._elecBomRender();

@@ -262,6 +262,8 @@
         var parts = String(what || '').split(':');
         var kind = parts[0];
         if (kind === 'const') return { v: parts.slice(1).join(':'), src: _t('양식 기본값', 'template default') };
+        // 💱 [2026-12-22] 환율 — 헤더 칩(js/141) 하나를 모든 문서가 같이 쓴다(문서에 적으면 그 문서만 그 값)
+        if (kind === 'fx') { var fx = window._fxRate ? window._fxRate() : 0; return fx ? { v: String(fx), src: window._fxSrcText ? window._fxSrcText() : '' } : null; }
         if (kind === 'spec') {
             // 'dp:spec:<SPEC 줄>|<SPEC 줄>|req=<의뢰서 칸>' — Customer SPEC 먼저, 없으면 개발의뢰서
             var all = parts.slice(1).join(':').split('|');
@@ -658,7 +660,7 @@
         return out;
     };
     var COST_FIELDS = _dpReg([
-        { key: '환율 (원/$)', hint: '예: 1450 — 3번·4번 시트 환산에 같이 씁니다' },
+        { key: '환율 (원/$)', from: 'dp:fx', hint: '비우면 헤더 환율(웹 기준환율) — 경영계획 환율을 쓰려면 적으세요. 3번·4번 시트 환산에 같이 씁니다' },
         { key: '목표 열 이름', from: 'dp:mcrev:a', hint: '예: R2(VE)' },
         { key: '비교 열 이름', from: 'dp:mcrev:b', hint: '예: R1' }
     ].concat([].concat.apply([], window.DEV_COST_ROWS.map(function (r) {
@@ -826,7 +828,7 @@
         foot: function (rowIds) { var ids = (rowIds || []).join(','); return { label: _t('합   계', 'Total'), froms: [''].concat(_pplMonths(_pplCtx()).map(function (m) { return 'dp:ppls:' + _pplYm(m) + ':' + ids; })) }; }
     };
     var DP_CALC = { cc: _costCalc, iv: _ivCalc, pplm: _pplCalc, ppls: _pplCalc,
-        rate: function (ctx) { var r = _rate(ctx); return { v: r ? r.toLocaleString('en-US') : '', src: _t('3. 추정재료비목표 ▸ 환율', '3. cost sheet ▸ rate') }; },
+        rate: function (ctx) { var r = _rate(ctx); return { v: r ? r.toLocaleString('en-US') : '', src: _t('3. 추정재료비목표 ▸ 환율 (비우면 헤더 환율)', '3. cost sheet ▸ rate (blank = header rate)') }; },
         labor: function (ctx) { return { v: _fKrw(_ivI(ctx, 11)), src: _t('개발인건비 + 개발인건비/14 × 2 (원본 H4)', 'labor + labor/14 × 2') }; } };
 
     var DP_FORM = {

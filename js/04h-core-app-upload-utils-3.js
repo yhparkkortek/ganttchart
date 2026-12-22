@@ -1068,7 +1068,7 @@
             };
             const priceOpts = ynOptsFor(_prev.price);
             const locOpts = ynOptsFor(_prev.loc);
-            const rateVal = escapeHtml(String(_prev.rate || '1360'));
+            const rateVal = escapeHtml(String(_prev.rate || (window._fxRate ? Math.round(window._fxRate()) : '1360')));
             const did = escapeHtml(draft.id);
             // 자동완성 헬퍼: 1행 변경 시 나머지 행에 복사
             window['_bomFill_' + draft.id] = function(field) {
