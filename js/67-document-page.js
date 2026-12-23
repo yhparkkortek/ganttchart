@@ -9087,9 +9087,8 @@
                  + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
                : '')
            // ➕ 같은 칸을 한 쪽 더(11-1, 11-2 …) · 더한 쪽은 🗑 로 뺀다 — 서식에 그 구역이 있을 때만(고객 도면 등 숨은 서식 칸도 된다)
-           //    🐛 [2026-12-14 사용자 신고] 프로젝트 개요 제품 사진(prod-photo)엔 쪽이 없다 → 구역에 `noPageAdd` 면 안 그린다
-           + (s.noPageAdd ? '' : '<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
-           + ' title="' + _esc(_t('같은 칸을 바로 아래에 한 쪽 더 (' + _pmExtraTitle(s.pmBase ? { title: s.title.replace(/^(#\s*)?(\d+)-\d+\./, '$1$2.') } : s, _pmExtraIds(form.id, s.pmBase || s.key).length + 1).replace(/^#\s*/, '') + ')',
+           + ('<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
+           + ' title="' + _esc(_t('같은 칸을 바로 아래에 한 쪽 더 (' + _pmExtraTitle(s.pmBase ? { title: s.title.replace(/^(#\s*)?(\d+)-\d+\./, '$1$2.').replace(/ \(\d+\)$/, '') } : s, _pmExtraIds(form.id, s.pmBase || s.key).length + 1).replace(/^#\s*/, '') + ')',
                                  'Add another page of this section below')) + '"'
            + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
            + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">＋ ' + _esc(_t('쪽 추가', 'Add page')) + '</button>')
@@ -9104,6 +9103,24 @@
         return h;
     };
     window._docPhotomarkHtml = _pmSectionHtml;
+    // ➕ [2026-12-23 사용자 요청 "제품 사진 쪽 추가"] Document 밖 사진 상자(제품 사진·고객 도면·LED BAR 도면)의 본문 —
+    //    첫 칸만 그리던 때는 '쪽 추가' 를 눌러도 더한 쪽이 안 보였다. 더한 쪽은 제목 줄과 함께 바로 아래에.
+    var _pmBoxHtml = function (formId) {
+        return '<table class="bs-cd-tbl"><tbody>' + _docSectionsOf(_formById(formId)).map(function (s) {
+            return (s.pmBase ? '<tr><td><div class="pm-page-t">' + _esc(s.title) + '</div></td></tr>' : '') + _pmSectionHtml(formId, s);
+        }).join('') + '</tbody></table>';
+    };
+    var _pmBoxCount = function (formId) {
+        var att = _docData(formId).att || {};
+        return _docSectionsOf(_formById(formId)).reduce(function (n, s) { return n + (att[s.key] || []).length; }, 0);
+    };
+    /** Ctrl+V 받을 칸 — 마우스가 올라간 칸 → 방금 더해 아직 빈 마지막 쪽 → 첫 칸 */
+    var _pmBoxPasteZone = function (sel) {
+        var zones = [].slice.call(document.querySelectorAll(sel + ' [data-doc-att]'));
+        var over = zones.filter(function (z) { return z.matches(':hover'); })[0];
+        var last = zones[zones.length - 1];
+        return over || (last && !last.querySelector('[data-pm-size], [data-doc-pm-wait], [data-doc-pm-pages]') ? last : zones[0]);
+    };
     window._docRender = function () {
         var outer = !_docRevMemo;
         if (outer) { _docRevMemo = {}; window._docRenderGen = ++_docRenderSeq; }
@@ -12291,11 +12308,12 @@
                 msPay.photos = msPh.photos;
                 // 📐 [2026-12-03 사용자 요청] 고객 사양 하단 '고객 도면 · 파일'(같은 모델) — 백엔드가 2D 다음 쪽을 만들어 놓는다
                 var cdPh = await window._docPhotoExportPngs('cust-drawing');
-                if (cdPh.photos.att_cust_drawing) msPay.photos.att_cust_drawing = cdPh.photos.att_cust_drawing;
+                var pgAll = function (ph) { return Object.keys(ph).reduce(function (o, k) { return o.concat(ph[k]); }, []); };   // 더한 쪽까지 차례로
+                if (pgAll(cdPh.photos).length) msPay.photos.att_cust_drawing = pgAll(cdPh.photos);
                 msPh.want += cdPh.want; msPh.got += cdPh.got;
                 // 💡 [2026-12-08 사용자 요청] LED BAR 상세 SPEC 창의 LED 도면(같은 모델) — 고객 도면 다음 쪽
                 var lbPh = await window._docPhotoExportPngs('led-bar');
-                if (lbPh.photos.att_led_bar) msPay.photos.att_led_bar = lbPh.photos.att_led_bar;
+                if (pgAll(lbPh.photos).length) msPay.photos.att_led_bar = pgAll(lbPh.photos);
                 msPh.want += lbPh.want; msPh.got += lbPh.got;
                 var msErrs = (msPh.errs || []).concat(cdPh.errs || [], lbPh.errs || []);
                 if (msErrs.length) console.warn('[원본저장] 빠진 사진', msErrs);
@@ -12458,14 +12476,12 @@
     window._bsCustDrawingRender = function () {
         var box = _bscdBox();
         if (!box) return;
-        var fm = _formById(CUST_DRAWING_FORM);
-        var sec = fm.sections[0];
-        var n = ((_docData(CUST_DRAWING_FORM).att || {})[sec.key] || []).length;
+        var n = _pmBoxCount(CUST_DRAWING_FORM);
         var unit = window.mcActiveUnit || '';
         box.innerHTML = '<div class="bs-cd-head">📐 ' + _esc(_t('고객 도면 · 파일', 'Customer drawings · files'))
             + (unit ? ' <span class="bs-cd-sub">— ' + _esc(unit) + '</span>' : '')
             + (n ? ' <span class="bs-cd-sub">(' + n + ')</span>' : '') + '</div>'
-            + '<table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(CUST_DRAWING_FORM, sec) + '</tbody></table>';
+            + _pmBoxHtml(CUST_DRAWING_FORM);
         [].slice.call(box.querySelectorAll('[data-doc-att]')).forEach(function (zone) {
             zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
             zone.addEventListener('dragleave', function () { zone.style.background = ''; });
@@ -12499,7 +12515,7 @@
             if (!_bsTabActive()) return;
             var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'drawing') : [];
             if (!files.length) return;
-            var zone = document.querySelector('#bs-cust-drawing [data-doc-att]');
+            var zone = _pmBoxPasteZone('#bs-cust-drawing');
             if (!zone) return;
             ev.preventDefault(); ev.stopPropagation();
             window._docAttachAdd(CUST_DRAWING_FORM, zone.getAttribute('data-doc-att'), files);
@@ -12520,7 +12536,7 @@
         window.DOC_FORMS.push({
             id: PROD_PHOTO_FORM, icon: '📷', label: '제품 사진', folder: 'PHOTOS', hidden: true, perProject: true,
             attFolder: function () { return window._prodImgFolder ? window._prodImgFolder() : null; },
-            sections: [{ title: '제품 사진', kind: 'photomark', key: 'att_prod_photo', noPageAdd: true,
+            sections: [{ title: '제품 사진', kind: 'photomark', key: 'att_prod_photo',
                          hint: _t('제품 사진·파일(그림·PDF·오피스)을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
                                   'Drop or paste product photos / files. Click an image to add a numbered mark.') }]
         });
@@ -12550,6 +12566,9 @@
         var sec = _formById(PROD_PHOTO_FORM).sections[0];
         var list = d.att[sec.key] = d.att[sec.key] || [];
         c._absorbed = c._absorbed || [];
+        // 더한 쪽(2쪽~)의 사진도 거울(PPT·엑셀)에 같은 순서로 들어간다
+        var allOf = function () { return _docSectionsOf(_formById(PROD_PHOTO_FORM)).reduce(function (o, s) { return o.concat(d.att[s.key] || []); }, []); };
+        var all = allOf();
         var changed = false;
         old.forEach(function (e) {
             if (!e || typeof e !== 'object' || !e.nasFolder || !e.nasName) return;
@@ -12557,7 +12576,7 @@
             if (c._absorbed.indexOf(k) >= 0) return;
             c._absorbed.push(k);
             changed = true;
-            if (list.some(function (a) { return _ppKey(a.folder, a.name) === k; })) return;
+            if (all.some(function (a) { return _ppKey(a.folder, a.name) === k; })) return;
             var ext = (String(e.nasName).match(/\.([a-z0-9]+)$/i) || [])[1] || '';
             list.push({ name: e.nasName, orig: String(e.nasName).replace(/^\d{10,}_/, ''), size: 0,
                         type: ext ? 'image/' + ext.toLowerCase().replace('jpg', 'jpeg') : '', at: new Date().toISOString(),
@@ -12567,8 +12586,12 @@
         var prevBy = {};
         old.forEach(function (e) { if (e && e.nasFolder) prevBy[_ppKey(e.nasFolder, e.nasName)] = e; });
         var mirror = [];
-        list.forEach(function (a) {
+        allOf().forEach(function (a) {
             if (!_ppIsImg(a)) return;
+            // 거울에 실은 순간 '옮긴 것' 으로 적는다 — 올리자마자 지우거나 쪽째 뺀 사진이 거울의 옛 값으로 되살아나지 않게
+            var ak = _ppKey(a.folder, a.name);
+            if (a.folder && c._absorbed.indexOf(ak) < 0) c._absorbed.push(ak);
+            if (mirror.some(function (e) { return _ppKey(e.nasFolder, e.nasName) === ak; })) return;   // 같은 파일을 두 쪽에서 쓰면 한 번만
             var pv = prevBy[_ppKey(a.folder, a.name)] || {};
             if (!a.w && pv.w) { a.w = pv.w; a.h = pv.h; }
             if (!a.w && !a._measuring) _ppMeasure(a);   // PPT 가 비율을 쓴다(js/20) — 새로 올린 사진은 한 번 잰다
@@ -12584,8 +12607,7 @@
         var list = document.getElementById('prod-img-list');
         if (!list) return;
         try { window._prodPhotoSync(); } catch (e) { console.warn('[prod-photo] 옮기기 실패', e); }
-        var sec = _formById(PROD_PHOTO_FORM).sections[0];
-        list.innerHTML = '<div id="sum-prod-att"><table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(PROD_PHOTO_FORM, sec) + '</tbody></table></div>';
+        list.innerHTML = '<div id="sum-prod-att">' + _pmBoxHtml(PROD_PHOTO_FORM) + '</div>';
         [].slice.call(list.querySelectorAll('[data-doc-att]')).forEach(function (zone) {
             zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
             zone.addEventListener('dragleave', function () { zone.style.background = ''; });
@@ -12622,7 +12644,7 @@
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
         var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'product') : [];
         if (!files.length) return;
-        var zone = document.querySelector('#sum-prod-att [data-doc-att]');
+        var zone = _pmBoxPasteZone('#sum-prod-att');
         if (!zone) return;
         ev.preventDefault(); ev.stopPropagation();
         window._docAttachAdd(PROD_PHOTO_FORM, zone.getAttribute('data-doc-att'), files);
@@ -12770,11 +12792,10 @@
     var _ledDrawRender = function () {
         var box = document.getElementById('ledbar-draw');
         if (!box) return;
-        var fm = _formById(LED_BAR_FORM), sec = fm.sections[0];
-        var n = ((_docData(LED_BAR_FORM).att || {})[sec.key] || []).length;
+        var n = _pmBoxCount(LED_BAR_FORM);
         box.innerHTML = '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin:14px 0 6px;">📐 '
             + _esc(_t('LED 도면', 'LED drawings')) + (n ? ' <span style="color:#888; font-weight:normal;">(' + n + ')</span>' : '') + '</div>'
-            + '<table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(LED_BAR_FORM, sec) + '</tbody></table>';
+            + _pmBoxHtml(LED_BAR_FORM);
         [].slice.call(box.querySelectorAll('[data-doc-att]')).forEach(function (zone) {
             zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
             zone.addEventListener('dragleave', function () { zone.style.background = ''; });
@@ -12873,7 +12894,7 @@
             if (!_ledOpen()) return;
             var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'led') : [];
             if (!files.length) return;
-            var zone = document.querySelector('#ledbar-draw [data-doc-att]');
+            var zone = _pmBoxPasteZone('#ledbar-draw');
             if (!zone) return;
             ev.preventDefault(); ev.stopPropagation();
             window._docAttachAdd(LED_BAR_FORM, zone.getAttribute('data-doc-att'), files);

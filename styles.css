@@ -3565,6 +3565,7 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #bs-cust-drawing .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da; border-radius:4px; font-size:12px; }
 @media print { #bs-cust-drawing .doc-noprint { display:none !important; } }
 /* 📷 [2026-12-11] Summary 제품 사진 = Document 첨부 칸(js/67 prod-photo) — 고객 도면 상자와 같은 칸, 사진은 타일(320px)로 나란히 */
+.bs-cd-tbl .pm-page-t { margin:12px 0 4px; padding-left:2px; font-size:12.5px; font-weight:600; color:var(--ui-accent, #00707d); }   /* 더한 쪽 제목 — 제품 사진 (2) */
 #sum-prod-att { width:100%; }
 #sum-prod-att .bs-cd-tbl { width:100%; border-collapse:collapse; }
 #sum-prod-att .bs-cd-tbl td { padding:0 !important; }
