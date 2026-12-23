@@ -923,6 +923,11 @@
             got.slice(0, 60).forEach(function (x) { L.push(x); });
             if (got.length > 60) L.push('  …외 ' + (got.length - 60) + '줄');
         });
+        // [2026-12-23 실측 956] 모델 넷의 '(비어 있음)' 만 열두 줄 — 값이 하나도 없으면 한 문장으로. 없는 크기("ICONIC 32")를 물으면 그렇다고
+        var body9 = L.slice(1).filter(function (x) { return /^  - /.test(x); });
+        if (body9.length && body9.every(function (x) { return /: \(비어 있음\)$/.test(x); })) L = [L[0], '', '**적힌 값이 없습니다** — 고객 사양의 그 줄이 모든 모델(' + units.map(function (u) { return u || '기본'; }).join(' · ') + ')에서 비어 있습니다: ' + body9.map(function (x) { return x.replace(/^  - \[[^\]]*\]\s*/, '').replace(/: \(비어 있음\)$/, ''); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 8).join(' · ')];
+        var sz9 = /[A-Za-z]{3,}\s+(\d{2})(?![\d.])/.exec(q);
+        if (sz9 && nameHay.indexOf(sz9[0].replace(/\s+\d+$/, '').toLowerCase()) >= 0 && !new RegExp('(^|\\D)0?' + sz9[1] + '(\\D|$)').test(nameHay)) L.splice(1, 0, '⚠️ "' + sz9[0] + '" 라는 프로젝트는 없어 이름이 가까운 ' + src.label + ' 에서 찾았습니다.');
         if (!hits) L.push('', '그 말이 든 줄이 없다 — 구역: ' + (window.BS_SECTIONS || []).map(function (x) { return x.title; }).join(', '));
         return { count: hits, summary: L.join('\n') };
     };
