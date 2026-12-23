@@ -27,6 +27,7 @@
         leadPushPx: 60,                               // 큰 칸의 첫 그림 앞 글이 이 높이 이하면 칸째 다음 쪽으로(크롬 실측 — 면 이름 한 줄)
         viewZoomMin: 0.6,                             // 화면 종이 배율(세로·가로 공통) 바닥 — 더 좁으면 문서 상자가 옆으로 굴러간다
         viewZoomMax: 1.1,                             // 상한 — 1 = 실제 A4 크기(794×1123px)
+        zoomSteps: [50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 250],   // 문서 확대·축소(%) — 100 = 실제 A4 크기
         rowMinPx: { 'dev-proposal': 33 },             // 화면에서 한 줄 행 높이를 서식마다 맞춤 — 입력칸 줄 33px · 글만 있는 줄 25px 로 들쭉날쭉했다(2026-12-21 사용자 요청 "행 높이 통일")
         onePageSafety: 0.97,                          // 한 쪽에 맞춤 — 쪽 높이의 이 비율까지(재기와 실제 인쇄의 오차 여유)
         onePageMin: 0.4,                              // 한 쪽에 맞춤이 줄일 수 있는 바닥
@@ -359,6 +360,20 @@
             // 날짜 칸의 달력 단추(28px)가 그 줄만 37px 로 키웠다 — 입력칸 높이에 맞춘다
             + ' #tab-document .doc-paper[data-row-h] .doc-date-wrap .ms-cal-btn { height:24px !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; } }'
             + ' @media print { .doc-sheet { display:contents !important; } }'
+            // 🔎 확대·축소 — 가로 쪽이 없는 문서는 종이 한 장을 통째로(폭을 정해 두고 zoom — 안 정하면 글만 커지고 종이는 그대로라 줄이 바뀐다)
+            + ' @media screen { #tab-document #doc-page-body .doc-desk .doc-paper.doc-zoomed { zoom:var(--pz); width:var(--pw) !important; max-width:none !important; min-width:0; }'
+            + ' #tab-document #doc-page-body.doc-has-memo .doc-desk:has(> .doc-zoomed) { grid-template-columns:var(--pg-col) 224px !important; }'
+            + ' #tab-document #doc-page-body.doc-has-outline .doc-desk:has(> .doc-zoomed) { grid-template-columns:176px var(--pg-col) !important; }'
+            + ' #tab-document #doc-page-body.doc-has-memo.doc-has-outline .doc-desk:has(> .doc-zoomed) { grid-template-columns:176px var(--pg-col) 224px !important; } }'
+            + ' .doc-zoom-bar { position:absolute; right:22px; bottom:12px; z-index:20; display:flex; align-items:center; gap:2px; padding:3px; background:#fff;'
+            + '   border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.16); }'
+            + ' .doc-zoom-bar button { width:26px; height:24px; padding:0; border:0; border-radius:4px; background:none; color:var(--ui-accent, #00707d); font-size:15px; line-height:24px; cursor:pointer; }'
+            + ' .doc-zoom-bar button:hover { background:var(--modal-hdr-bg, #e0f5f7); }'
+            + ' .doc-zoom-bar select { height:24px; border:0; background:none; font-size:12px; color:#333; cursor:pointer; }'
+            + ' @media print { .doc-zoom-bar { display:none !important; } }'
+            + ' #doc-page-body .doc-or-btn { margin-left:auto; height:22px; font-size:11px; border:1px solid #ced4da; border-radius:4px; background:#fff; color:#495057; cursor:pointer; white-space:nowrap; }'
+            + ' #doc-page-body .doc-or-btn.on { border-color:var(--ui-accent, #00707d); color:var(--ui-accent, #00707d); }'
+            + ' #doc-page-body .doc-or-btn ~ .doc-pf-brk-in { margin-left:0; }'
             + ' @page docLandPage { size: A4 landscape; margin: 15mm; }'
             + ' @media print { #tab-print-area .doc-pf-land { page: docLandPage; }'
             // 가로 구역은 세로 종이 폭보다 넓게 깔리는데 문서 상자(overflow:auto)가 그 폭에서 잘랐다(실측: 가로 쪽 오른쪽 1/3 잘림)
@@ -633,7 +648,8 @@
             if (el && getComputedStyle(el).display !== 'none') col -= (q === '.doc-outline' ? 176 : 224) + 14;
         });
         var PW = POLICY.pageMm.w * PX_PER_MM, PH = POLICY.pageMm.h * PX_PER_MM, M = POLICY.pageMm.margin * PX_PER_MM;
-        var s = Math.max(POLICY.viewZoomMin, Math.min(POLICY.viewZoomMax, (col - 4) / PH));
+        var fit = Math.max(POLICY.viewZoomMin, Math.min(POLICY.viewZoomMax, (col - 4) / PH)), s = zoomOf() / 100 || fit;
+        _zoomNow = s; zoomBar();
         paper.style.setProperty('--pg-col', Math.floor(Math.max(PH * s, (host.classList.contains('doc-has-memo') || host.classList.contains('doc-has-outline')) ? 0 : col)) + 'px');
         paper.parentNode.style.setProperty('--pg-col', paper.style.getPropertyValue('--pg-col'));
         paper.querySelectorAll(':scope > .doc-sheet').forEach(function (w) {
@@ -665,6 +681,101 @@
                 + (k < 0.995 ? _t(' · 한 장에 맞춤 ', ' · fit to one page ') + Math.round(k * 100) + '%' : ''));
         });
     };
+    // 🔎 [2026-12-23 사용자 요청 "문서 확대 축소 — 필요하면 확대해서 수정"] 오른쪽 아래 － 배율 ＋ · Ctrl+휠(마우스 자리 고정).
+    //  '창에 맞춤'(기본) = 예전 그대로. 배율은 문서 종류마다 이 PC 에만 기억하고, 인쇄·저장 파일엔 영향이 없다.
+    var LS_ZOOM = 'gantt_doc_zoom_v1', _zoomNow = 1, _natW = 0;
+    var zoomAll = function () { try { return JSON.parse(localStorage.getItem(LS_ZOOM)) || {}; } catch (e) { return {}; } };
+    var zoomOf = function () { var z = +zoomAll()[formId()]; return z >= 25 && z <= 400 ? z : 0; };   // 0 = 창에 맞춤
+    var zoomPaper = function (paper) {   // 가로 쪽이 없는 문서
+        paper.classList.remove('doc-zoomed');
+        var z = zoomOf() / 100, desk = paper.parentNode;
+        _zoomNow = z || 1;
+        if (z) {
+            _natW = paper.getBoundingClientRect().width || _natW;   // 창에 맞춘 폭 = 100% 의 폭
+            paper.style.setProperty('--pz', String(z));
+            paper.style.setProperty('--pw', _natW + 'px');
+            desk.style.setProperty('--pg-col', Math.ceil(_natW * z) + 'px');
+            paper.classList.add('doc-zoomed');
+        }
+        zoomBar();
+    };
+    var zoomApply = function () {
+        var p = document.querySelector('#tab-document #doc-page-body .doc-paper');
+        if (!p) return;
+        if (p.classList.contains('doc-sheets')) sheetVars(p); else zoomPaper(p);
+    };
+    var zoomBar = function () {
+        var body = document.getElementById('doc-page-body'), host = body && body.parentElement;
+        if (!host) return;
+        var bar = host.querySelector(':scope > .doc-zoom-bar');
+        if (!bar) {
+            if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+            bar = document.createElement('div');
+            bar.className = 'doc-zoom-bar doc-noprint';
+            host.appendChild(bar);
+        }
+        var now = Math.round(_zoomNow * 100), z = zoomOf(), opts = POLICY.zoomSteps.slice();
+        if (z && opts.indexOf(z) < 0) { opts.push(z); opts.sort(function (a, b) { return a - b; }); }
+        var tip = _esc(_t('문서 확대·축소 (Ctrl+마우스 휠) — 인쇄 크기는 안 바뀝니다', 'Zoom (Ctrl+wheel) — print size is unchanged'));
+        bar.innerHTML = '<button type="button" title="' + _esc(_t('축소', 'Zoom out')) + '" onclick="window._docZoomStep(-1)">－</button>'
+            + '<select title="' + tip + '" onchange="window._docZoomSet(+this.value)"><option value="0"' + (z ? '' : ' selected') + '>' + _t('창에 맞춤', 'Fit') + (z ? '' : ' ' + now + '%') + '</option>'
+            + opts.map(function (v) { return '<option value="' + v + '"' + (v === z ? ' selected' : '') + '>' + v + '%</option>'; }).join('') + '</select>'
+            + '<button type="button" title="' + _esc(_t('확대', 'Zoom in')) + '" onclick="window._docZoomStep(1)">＋</button>';
+    };
+    // 기준 자리(마우스, 없으면 화면 가운데)의 내용이 제자리에 남게 바꾼다
+    window._docZoomSet = function (pct, at) {
+        var body = document.getElementById('doc-page-body');
+        if (!body) return;
+        var br = body.getBoundingClientRect(), act = document.activeElement;
+        // 단추로 바꿀 땐 고치던 칸이 보이면 그 칸을 기준으로
+        if (!at && act && act !== body && body.contains(act)) { var ar = act.getBoundingClientRect(); if (ar.bottom > br.top && ar.top < br.bottom) at = { x: ar.left + Math.min(ar.width / 2, 60), y: ar.top + ar.height / 2 }; }
+        at = at || { x: br.left + body.clientWidth / 2, y: br.top + body.clientHeight / 2 };
+        var el = document.elementFromPoint(at.x, at.y);
+        if (!el || !el.closest('.doc-paper') || !body.contains(el)) el = body.querySelector('.doc-paper');
+        if (!el) return;
+        var a = el.getBoundingClientRect(), fx = (at.x - a.left) / (a.width || 1), fy = (at.y - a.top) / (a.height || 1);
+        var all = zoomAll();
+        if (pct) all[formId()] = pct; else delete all[formId()];
+        try { localStorage.setItem(LS_ZOOM, JSON.stringify(all)); } catch (e) {}
+        zoomApply();
+        var b = el.getBoundingClientRect();
+        body.scrollLeft += b.left + fx * b.width - at.x;
+        body.scrollTop += b.top + fy * b.height - at.y;
+    };
+    window._docZoomStep = function (dir, at) {
+        var now = Math.round(_zoomNow * 100), st = POLICY.zoomSteps, i;
+        if (dir > 0) { for (i = 0; i < st.length; i++) if (st[i] > now) return window._docZoomSet(st[i], at); }
+        else for (i = st.length - 1; i >= 0; i--) if (st[i] < now) return window._docZoomSet(st[i], at);
+    };
+    var _whAt = null, _whSum = 0, _whTm = 0;
+    document.addEventListener('wheel', function (e) {
+        if (!e.ctrlKey || !e.target.closest || !e.target.closest('#tab-document #doc-page-body')) return;
+        e.preventDefault();   // 브라우저 전체 확대 대신 문서만
+        _whAt = { x: e.clientX, y: e.clientY }; _whSum += e.deltaY;
+        if (_whTm) return;
+        _whTm = setTimeout(function () { _whTm = 0; var d = _whSum; _whSum = 0; if (d) window._docZoomStep(d < 0 ? 1 : -1, _whAt); }, 40);
+    }, { passive: false });
+    // 🔄 [2026-12-23 사용자 요청 "다른 페이지도 가로 보기 기능 기본 적용"] 모든 문서의 구역 제목에 가로·세로 단추 — 🖨 쪽 보기를 안 켜도 된다
+    var orButtons = function (paper) {
+        paper.querySelectorAll('.doc-or-btn').forEach(function (b) { b.remove(); });
+        var land = landOf();
+        paper.querySelectorAll('.doc-sec:not(.doc-chapter)').forEach(function (s) {
+            if (s.closest('.doc-noprint')) return;
+            var k = secKey(s), on = !!land[k], b = document.createElement('button'), last = s.lastElementChild;
+            if (!k) return;
+            b.type = 'button';
+            b.className = 'doc-or-btn doc-noprint' + (on ? ' on' : '');
+            b.textContent = on ? _t('세로로', 'Portrait') : _t('가로로', 'Landscape');
+            b.title = _t('이 구역을 ' + (on ? '세로' : '가로') + ' 종이로 — 화면과 인쇄 모두', 'Switch this section to ' + (on ? 'portrait' : 'landscape') + ' paper (screen and print)');
+            b.onclick = function (ev) {
+                ev.stopPropagation();
+                var body = document.getElementById('doc-page-body'), y = s.getBoundingClientRect().top;
+                window._docPrintFitLand(k);
+                body.scrollTop += s.getBoundingClientRect().top - y;   // 누른 구역이 제자리에 남게
+            };
+            if (last && last.tagName === 'BUTTON') s.insertBefore(b, last); else s.appendChild(b);
+        });
+    };
     var _landRO = null, _landW = 0;
     var landView = function () {
         var paper = document.querySelector('#tab-document #doc-page-body .doc-paper');
@@ -678,7 +789,15 @@
         unwrap(paper);
         var land = landOf(), br = breaksOf(), one = defOf().one;
         paper.classList.remove('doc-sheets');
-        if (!Object.keys(land).length) return;
+        orButtons(paper);
+        var host = paper.closest('#doc-page-body');
+        if (window.ResizeObserver && host) {
+            _landW = host.clientWidth;
+            _landRO = new ResizeObserver(function () { if (host.clientWidth === _landW) return; _landW = host.clientWidth; zoomApply(); });   // 폭이 바뀔 때만
+            _landRO.observe(host);
+        }
+        if (!Object.keys(land).length) { zoomPaper(paper); return; }
+        paper.classList.remove('doc-zoomed');
         var cur = null, curLand = false;
         [].slice.call(paper.children).forEach(function (el) {
             var sec = el.classList.contains('doc-sec'), k = sec ? secKey(el) : '', isL = sec ? !!land[k] : curLand;
@@ -695,18 +814,12 @@
         });
         paper.classList.add('doc-sheets');
         sheetVars(paper);
-        var host = paper.closest('#doc-page-body');
-        if (window.ResizeObserver && host) {
-            _landW = host.clientWidth;
-            _landRO = new ResizeObserver(function () { if (host.clientWidth === _landW) return; _landW = host.clientWidth; sheetVars(paper); });   // 폭이 바뀔 때만
-            _landRO.observe(host);
-        }
     };
     window._docLandView = landView;   // 하네스용
     // 목차·'수정·확인' 칸을 접고 펼 때(js/67 은 클래스만 바꾸고 다시 그리지 않는다) 종이 배율을 다시 맞춘다
     document.addEventListener('click', function (e) {
         if (!e.target || !e.target.closest || !e.target.closest('[data-doc-mg-hide], [data-doc-mg-show], [data-doc-ol-hide], [data-doc-ol-show]')) return;
-        setTimeout(function () { var p = document.querySelector('#tab-document #doc-page-body .doc-paper'); if (p && p.classList.contains('doc-sheets')) sheetVars(p); }, 60);
+        setTimeout(zoomApply, 60);
     }, true);   // capture — js/67 이 그 클릭을 위로 안 올린다
 
     var paint = function () {

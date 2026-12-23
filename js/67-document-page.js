@@ -6929,10 +6929,10 @@
     //    원래 비율을 유지해야 알아볼 수 있다). 번호 원 대체(artFile 없음)일 땐 크기조절이
     //    의미 없어 손잡이를 안 둔다.
     window._docLabelAttachMarkResizeWire = function (handle, wrap, id, scope, view, idx) {
-        var startX, startW, moved = false;
+        var startX, startW, zoom = 1, moved = false;
         var onMove = function (ev) {
             moved = true;
-            var w = Math.max(24, Math.min(400, startW + (ev.clientX - startX)));
+            var w = Math.max(24, Math.min(400, startW + (ev.clientX - startX) / zoom));
             var img2 = wrap.querySelector('img');
             if (img2) img2.style.width = w + 'px';
             var la = _docLabelAttachData(id, scope);
@@ -6949,7 +6949,8 @@
             moved = false;
             startX = ev.clientX;
             var img2 = wrap.querySelector('img');
-            startW = (img2 && img2.getBoundingClientRect().width) || 80;
+            startW = (img2 && img2.offsetWidth) || 80;
+            zoom = (img2 && img2.offsetWidth && img2.getBoundingClientRect().width / img2.offsetWidth) || 1;   // 문서 확대(js/107)·종이 배율만큼 나눈다
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
         };
