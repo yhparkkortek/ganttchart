@@ -4097,3 +4097,7 @@ button.pj-more { min-height: 20px !important; font-family: inherit; color: var(-
 .daily-save-btn:hover { filter:brightness(1.15); }
 .daily-save-btn:active { transform:translateY(1px); }
 .daily-save-btn:disabled { filter:grayscale(.4) opacity(.7); cursor:default; }
+
+/* 📔 일일 노트 쓰기 창 제목 줄 — 좁으면(여백 맞춤 창, 1366px) 내 이름·AI 글자를 접어 한 줄로(2026-12-23, 창 단추에 ← 가 들어오며) */
+#daily-drag { container-type: inline-size; }
+@container (max-width: 640px) { #daily-drag .dn-wide { display: none; } }

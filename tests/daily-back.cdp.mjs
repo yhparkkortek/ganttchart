@@ -20,8 +20,8 @@ try {
     chk(!!DAY, `목록에 노트가 있음 — ${DAY}`);
     const row = `[...document.querySelectorAll('#tab-daily tr[ondblclick]')].find(e=>e.getAttribute('ondblclick').includes('${DAY}'))`;
     // 내 줄 더블클릭 → 쓰기
-    await click(await at(`${row}.cells[2]`), 2); let b = await back('daily-box'), m = await S.ev(`(()=>{const r=document.getElementById('daily-box').getBoundingClientRect();return [r.left,r.bottom]})()`);
-    chk(await shown('daily-box') && b && b[0] - m[0] < 120 && m[1] - b[1] < 60, '쓰기 창 왼쪽 아래에 돌아가기'); await pic('dback-write');
+    await click(await at(`${row}.cells[2]`), 2); let b = await back('daily-box'), m = await S.ev(`(()=>{const r=document.getElementById('daily-box').getBoundingClientRect();return [r.right,r.top]})()`);
+    chk(await shown('daily-box') && b && m[0] - b[0] < 160 && b[1] - m[1] < 50, '쓰기 창 제목 줄 오른쪽에 돌아가기'); await pic('dback-write');
     await S.ev(`(()=>{dailyRenderTab();return 1})()`); await sleep(1200);   // 목록이 다시 그려져도
     await click(await back('daily-box')); let l = await lit();
     chk(!(await shown('daily-box')) && RE.test(l), `목록이 다시 그려진 뒤에도 누른 줄로 — ${l}`); await sleep(1700);

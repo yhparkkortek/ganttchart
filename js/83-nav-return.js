@@ -93,7 +93,7 @@
     }
 
     // ── 창 아래 [← 돌아가기] 공용 (2026-12-23) — 일일 노트 쓰기·열람(js/59) · 이슈 카드(js/88). 새 창도 이 셋이면 된다:
-    //    여는 함수 맨 앞  `_opener = _nav.openerOf(_opener, ['겉 id'])`  ·  창 아래  `_nav.backBtnHtml('window._xBack()', '말풍선')`  ·  닫은 뒤  `_nav.goBack(o)`
+    //    여는 함수 맨 앞  `_opener = _nav.openerOf(_opener, ['겉 id'])`  ·  단추는 `MODAL_BACK_OWN`(js/143)에 한 줄  ·  닫은 뒤  `_nav.goBack(o)`
     function isWin(m) {
         if (!m) return false;
         if (m.classList.contains('modal-overlay')) return true;
@@ -139,12 +139,6 @@
         }
         restore(o.ctx);
     }
-    function backBtnHtml(js, tip) {
-        return '<button data-nav-back onclick="' + js + '" title="' + esc(tip || '') + '" '
-             + 'onmouseover="this.style.background=\'#d6e6f5\'; this.style.borderColor=\'#7fb0dd\';" onmouseout="this.style.background=\'#e8f4fd\'; this.style.borderColor=\'#a5c8f0\';" '
-             + 'style="padding:7px 14px; background:#e8f4fd; color:#1a4f7a; border:1px solid #a5c8f0; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">← ' + esc(T('돌아가기', 'Back')) + '</button>';
-    }
-
     var _chipTimer = null;
     function dropChip() {
         var c = document.getElementById('nav-return-chip'); if (c) c.remove();
@@ -166,7 +160,7 @@
         _chipTimer = setInterval(function () { if (activeTab() === ctx.tab || Date.now() - t0 > 60000) dropChip(); }, 1500);
     }
 
-    window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab, pressedWithin: function (ms) { return !!_press && Date.now() - _press.at < ms; }, openerOf: openerOf, goBack: goBack, backBtnHtml: backBtnHtml };
+    window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab, pressedWithin: function (ms) { return !!_press && Date.now() - _press.at < ms; }, openerOf: openerOf, goBack: goBack };
 
     // ↩🤖 [2026-12-11 사용자 요청 "AI 문답창에서 JIRA 같은 모달을 열어보고 다시 AI 문답창으로(원래 자리로) 돌아가는 기능"]
     //    문답 말풍선 안을 누른 뒤 1.5초 안에 새로 뜬 창(body 바로 아래 id 있는 고정 창)이 있으면 화면 아래에 `↩ AI 문답으로` 칩.

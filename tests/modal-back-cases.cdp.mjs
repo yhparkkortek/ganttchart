@@ -46,6 +46,6 @@ try {
     await click(back('apv-box')); chk(!await open('apv-box') && await open('apvdoc-box') && await S.ev(`!!window._apvPending&&document.getElementById('apv-v-1').value`) === '고친 값', '표 창에서 돌아가기 → 문서 창, 적던 값 그대로');
     await click(back('apvdoc-box'), 250); l = await lit(); chk(!await open('apvdoc-box') && !await open('apv-box') && l === 'zz-a', `문서 창에서 돌아가기 → 연 자리 — ${l}`); await sleep(1600);
     // ⑦ 영어 화면
-    await S.ev(`(()=>{window._currentLang='en';openMyTeamModal();return 1})()`); await sleep(500); const en = await S.ev(`${back('my-team-box')}.textContent`); chk(/Back/.test(en), `영어 — ${en}`);
+    await S.ev(`(()=>{window._currentLang='en';openMyTeamModal();return 1})()`); await sleep(500); const en = await S.ev(`${back('my-team-box')}.title`); chk(/back/i.test(en), `영어 — ${en}`);
 } catch (e) { fail++; console.log('FAIL 예외 ' + (e.stack || e)); }
 console.log(pass + '/' + (pass + fail)); await S.close(); process.exit(fail ? 1 : 0);

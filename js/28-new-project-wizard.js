@@ -53,7 +53,7 @@ function _ensureModal() {
   <div id="npw-drag" style="display:flex; justify-content:space-between; align-items:center;
     padding:14px 18px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; cursor:grab;">
     <span style="font-weight:bold; font-size:14px; color:#1971c2;">➕ <span id="npw-title">${_t('새 프로젝트 등록', 'Register New Project')}</span></span>
-    <button onclick="window._npwClose()" style="background:none; border:none; font-size:18px; cursor:pointer; color:#555; line-height:1; padding:0 4px;">✕</button>
+    <button onclick="window._npwClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; padding:0; cursor:pointer; font-size:16px; line-height:1; flex-shrink:0;">✕</button>
   </div>
   <!-- 프로그레스 -->
   <div style="display:flex; align-items:center; gap:6px; padding:10px 18px 0; background:#f8fbff;">

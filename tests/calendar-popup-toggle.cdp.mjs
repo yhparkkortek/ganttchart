@@ -29,8 +29,8 @@ try {
     await click(await at(`document.querySelector('#cal-day-popup-body .cal-day-popup-item')`)); a = await open(); await click(await at(cell(D2)));
     chk(!/업무 \(/.test(a) && await open() === '', `창 안에서 상세("${a}")를 보다가 그 날을 다시 눌러도 닫힘`);
     // 돌아가기
-    await click(await at(note)); const b = await at(`document.getElementById('cal-day-popup-back')`), m = await S.ev(`(()=>{const r=document.getElementById('cal-day-popup-modal').getBoundingClientRect();return [r.left,r.bottom]})()`);
-    chk(b && b[0] - m[0] < 120 && m[1] - b[1] < 60, '돌아가기는 창 왼쪽 아래'); await click(b);
+    await click(await at(note)); const b = await at(`document.querySelector('#cal-day-popup-modal [data-nav-back]')`), m = await S.ev(`(()=>{const r=document.getElementById('cal-day-popup-modal').getBoundingClientRect();return [r.right,r.top]})()`);
+    chk(b && m[0] - b[0] < 160 && b[1] - m[1] < 50, '돌아가기는 창 제목 줄 오른쪽'); await click(b);
     chk(await open() === '' && await S.ev(`${cell(D1)}.closest('.cal-day-cell').style.boxShadow.includes('inset')`), '돌아가기 = 닫히고 누른 날이 깜박임');
     // ✕ 로 닫은 뒤엔 한 번에 다시 열림
     await click(await at(note)); await S.ev(`(()=>{closeCalDayPopup();return 1})()`); await sleep(200); await click(await at(note)); chk(R1.test(await open()), '✕ 로 닫은 뒤 한 번 누르면 바로 열림');

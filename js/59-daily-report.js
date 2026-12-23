@@ -1591,11 +1591,6 @@
         if (view) window.dailyCloseView(); else window.dailyCloseModal();
         window._nav.goBack(o);
     };
-    function backBtnHtml(view) {
-        return window._nav ? window._nav.backBtnHtml('window._dailyNoteBack(' + (view ? 'true' : 'false') + ')',
-            view ? T('창을 닫고 연 자리로', 'Close and go back to where you opened this') : T('창을 닫고 연 자리로 — 적던 글은 초안으로 남습니다', 'Close and go back — your text is kept as a draft')) : '';
-    }
-
     window.dailyOpenModal = async function (dateStr) {
         rememberOpener();
         if (!storageReady()) {
@@ -2149,7 +2144,7 @@
   '<div id="daily-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
     // 📅 [2026-12-17 사용자 요청 "달력으로 선택"] 날짜를 누르면 공용 달력(`showGenericCalendar`)이 뜨고, 고르면 그 날 노트로 옮긴다. ◀ ▶ 는 하루씩.
     //    지난 날짜를 쓰는 중이면 `오늘` 칩이 생긴다. 입력칸은 읽기 전용 — 직접 치지 않고 달력으로만 고른다.
-    '<span style="display:flex; align-items:center; gap:4px;">📔 ' + esc(T('일일 노트', 'Daily Notes')) + ' — ' +
+    '<span style="display:flex; align-items:center; gap:4px; white-space:nowrap; min-width:0;">📔 ' + esc(T('일일 노트', 'Daily Notes')) + '<span class="dn-wide"> — </span>' +
       '<button onclick="window._dailyWriteShift(-1)" title="' + esc(T('하루 전', 'Previous day')) + '"' + wNavHov + ' style="' + wNavBtn + '">◀</button>' +
       '<input id="daily-write-date" readonly value="' + esc(_date) + '" onclick="window.showGenericCalendar(this)" onchange="window._dailyWriteGo(this.value)" ' +
         'title="' + esc(T('눌러서 달력으로 날짜 고르기', 'Click to pick a date')) + '" ' +
@@ -2157,7 +2152,7 @@
       '<span style="font-weight:normal; font-size:11.5px; opacity:.8;">' + esc(DAY_NAMES[window._currentLang === 'en' ? 'en' : 'ko'][new Date(_date + 'T00:00:00').getDay()]) + '</span>' +
       '<button onclick="window._dailyWriteShift(1)" title="' + esc(T('하루 뒤', 'Next day')) + '"' + wNavHov + ' style="' + wNavBtn + '">▶</button>' +
       (_date !== ymd() ? '<button onclick="window._dailyWriteGo(\'' + ymd() + '\')" title="' + esc(T('오늘 노트로', 'Back to today')) + '"' + wNavHov + ' style="' + wNavBtn + ' width:auto; padding:0 8px; font-size:11px;">' + esc(T('오늘', 'Today')) + '</button>' : '') +
-      (me().name ? ' <span style="font-weight:normal; font-size:11.5px; opacity:.8;">' + esc(me().name) + '</span>' : '') + '</span>' +
+      (me().name ? ' <span class="dn-wide" style="font-weight:normal; font-size:11.5px; opacity:.8;">' + esc(me().name) + '</span>' : '') + '</span>' +
     // 🔧 [2026-11-11 요청] "AI로 정리" 를 헤더로 — 팔레트 공식(bg #e0f5f7 · 테두리 #a3d9e0 ·
     //    글자 #00707d, "+추가"/"저장" 버튼과 같은 조합)이라 테마를 바꾸면 같이 바뀐다.
     // 🐛 [2026-11-17] "테두리 없이"(border:none) + onmouseover/onmouseout 조합에서 한 번
@@ -2169,7 +2164,7 @@
     '<div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">' +
       '<button id="daily-ai-btn" onclick="window.dailyAiTidy()" title="' + esc(T('담은 업무를 정리한 문장으로 묶어 줍니다', 'Groups the picked tasks into tidy sentences')) + '"' +
         ' onmouseover="this.style.background=\'#a3d9e0\';" onmouseout="this.style.background=\'#e0f5f7\';"' +
-        ' style="padding:5px 11px; border:none; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s;">🤖 ' + esc(T('AI로 정리', 'Tidy with AI')) + '</button>' +
+        ' style="padding:5px 11px; border:none; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s;">🤖<span class="dn-wide"> ' + esc(T('AI로 정리', 'Tidy with AI')) + '</span></button>' +
       '<button onclick="window.dailyCloseModal()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1; flex-shrink:0;">✕</button>' +
     '</div>' +
   '</div>' +
@@ -2252,8 +2247,7 @@
     fileInputHtml() + filesHtml('') +
     '</div>' +
   '</div>' +
-  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">' +
-    backBtnHtml(false) +
+  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee; display:flex; justify-content:flex-end; align-items:center;">' +
     '<span style="font-size:11px; color:#999;">' + esc(_doc.savedAt ? T('마지막 저장 ', 'Saved ') + new Date(_doc.savedAt).toLocaleString('ko-KR') : T('아직 저장 안 됨', 'Not saved yet')) + '</span>' +
   '</div>' +
 '</div>';
@@ -2920,7 +2914,6 @@
     '</span>' +
   '</div>' +
   '<div id="daily-view-body" style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' + body + '</div>' +
-  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee;">' + backBtnHtml(true) + '</div>' +
 '</div>';
         wrap.style.display = 'flex';      // 닫을 땐 none 이므로 열 때마다 켠다
         if (window._makeDraggable) window._makeDraggable('daily-view-box', 'daily-view-drag');

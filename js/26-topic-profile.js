@@ -829,7 +829,7 @@
 
         var box = document.createElement('div');
         box.style.cssText = 'position:absolute;pointer-events:all;background:#fff;border:1.5px solid #a5c8f0;border-radius:12px;' +
-            'box-shadow:0 8px 40px rgba(0,0,0,0.22);width:520px;min-width:320px;min-height:200px;' +
+            'box-shadow:0 8px 40px rgba(0,0,0,0.22);width:640px;min-width:320px;min-height:200px;' +
             'max-width:96vw;max-height:88vh;display:flex;flex-direction:column;' +
             'font-family:\'Malgun Gothic\',sans-serif;overflow:hidden;' +
             'left:50%;top:50%;transform:translate(-50%,-50%);';
@@ -895,7 +895,7 @@
         hdr.appendChild(clearAllBtn);
         var closeBtn = document.createElement('button');
         closeBtn.textContent = '✕';
-        closeBtn.style.cssText = 'background:none;border:none;font-size:16px;cursor:pointer;color:#888;padding:0 4px;';
+        closeBtn.style.cssText = 'background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; padding:0; cursor:pointer; font-size:16px; line-height:1; flex-shrink:0;';
         closeBtn.onclick = function() { overlay.remove(); };
         hdr.appendChild(closeBtn);
         box.appendChild(hdr);

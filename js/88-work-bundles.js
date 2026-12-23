@@ -1270,7 +1270,6 @@
     '<div id="wb-list" style="flex:0 0 auto; max-height:96px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
     '<div id="wb-detail" style="flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;"></div>' +
   '</div>' +
-  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee;">' + (window._nav ? window._nav.backBtnHtml('window._wbBack()', T('보드에서 고른 카드면 보드로, 아니면 연 자리로', 'Back to the board, or to where you opened this')) : '') + '</div>' +
 '</div>';
         wrap.style.display = 'flex';
         ensureFind();

@@ -18,8 +18,8 @@ try {
     await S.load(); await S.openDemo(); await sleep(1000);
     await S.ev(`(()=>{localStorage.removeItem('gantt_modal_pos_v1');localStorage.removeItem('gantt_pb_cards_v1');switchTab('gantt');wbClose();localStorage.removeItem('gantt_pb_cards_v1');switchTab('planner');return 1})()`); await sleep(4500);
     chk(await st() === '보드', `상황판에서 저절로 열림 — ${await st()}`);
-    const m = await S.ev(`(()=>{const r=document.getElementById('wb-box').getBoundingClientRect();return [r.left,r.bottom]})()`), b = await back();
-    chk(b && b[0] - m[0] < 120 && m[1] - b[1] < 60, '돌아가기는 창 왼쪽 아래'); await pic('wb-board');
+    const m = await S.ev(`(()=>{const r=document.getElementById('wb-box').getBoundingClientRect();return [r.right,r.top]})()`), b = await back();
+    chk(b && m[0] - b[0] < 160 && b[1] - m[1] < 50, '돌아가기는 창 제목 줄 오른쪽'); await pic('wb-board');
     // ① 떠 있는 창에 상황판 줄로 카드 띄우기 → 돌아가면 창은 그대로, 보드로
     await click(await at(`document.querySelector('#tab-planner [onclick*="wbOpenBundle"]')`)); let a = await st(); await pic('wb-card'); await click(await back(), 300);
     let l = await lit(); chk(/^카드/.test(a) && await st() === '보드' && /pb-/.test(l), `상황판 줄 "${a}" → 창은 두고 보드로, 누른 줄 깜박임 — ${l}`); await sleep(1700);

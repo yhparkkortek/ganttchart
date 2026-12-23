@@ -1,23 +1,29 @@
 // ↩ 모든 창의 [← 돌아가기] (2026-12-23 사용자 요청 "모든 모달창 돌아가기 기능 기본으로")
 //    창을 하나하나 고치지 않는다 — `_makeDraggable`(js/19)을 거치는 창이면 열릴 때 저절로 붙는다. 새 창도 할 일이 없다.
-//    ■ 어디에 — 아래 버튼 줄이 있으면 그 줄 맨 왼쪽, 없으면 아래에 줄 하나. 세로 공간이 중요한 창(MODAL_BACK_HEADER)·아래에 안 들어가는 창은 제목 줄에 ← 아이콘.
+//    ■ 어디에 — 모든 창이 **제목 줄** 오른쪽 아이콘 묶음 맨 앞의 ← (2026-12-23 사용자 요청 "모달 헤더로 가는게 맞는 것 같음" — 전엔 아래 버튼 줄·새 줄·제목 줄 셋으로 갈렸다).
 //    ■ 누르면 — 그 창의 ✕ 를 그대로 눌러 닫고(초안 저장·정리가 똑같이 돈다) **창을 연 자리**로: 탭·겹친 창·스크롤을 되돌리고 누른 줄을 깜박인다(js/83 `openerOf`·`goBack`).
 //      ✕ 가 확인을 물어 닫히지 않았으면 아무 데도 안 간다. 저절로 뜬 창은 돌아갈 자리가 없어 닫기만 한다.
-//    ■ 제 돌아가기가 따로 있는 창(일일 노트·이슈 카드·메일 원문·캘린더 날짜 창)은 그것을 쓴다 — `data-nav-back` 이나 OWN 의 id 가 있으면 안 단다.
+//    ■ 창 안에서 한 단계 물러나거나 갈 자리를 따로 아는 창(일일 노트·이슈 카드·메일 원문·캘린더 날짜 창)은 같은 단추가 제 함수를 부른다 — `MODAL_BACK_OWN`.
 //    끄기: localStorage.gantt_modal_back_off = '1'
 (function () {
     'use strict';
-    // 데이터 — 제목 줄에 다는 창: 플래너 화면·도면·그림·다이어그램·AI 문답(세로 공간) · 새 프로젝트 마법사(아래에 [이전] 이 있어 헷갈린다)
-    window.MODAL_BACK_HEADER = window.MODAL_BACK_HEADER || ['pv-box', 'bomplace-box', 'ep-lightbox-box', 'bdiag-box', 'gantt-qa-box', 'npw-box'];
+    // 데이터 — 제 함수로 돌아가는 창: 상자 id → { go: 누르면, tip: 말풍선 }
+    window.MODAL_BACK_OWN = window.MODAL_BACK_OWN || {
+        'daily-box': { go: function () { window._dailyNoteBack(false); }, tip: function () { return T('창을 닫고 연 자리로 — 적던 글은 초안으로 남습니다', 'Close and go back — your text is kept as a draft'); } },
+        'daily-view-box': { go: function () { window._dailyNoteBack(true); } },
+        'wb-box': { go: function () { window._wbBack(); }, tip: function () { return T('보드에서 고른 카드면 보드로, 아니면 연 자리로', 'Back to the board, or to where you opened this'); } },
+        'cal-day-popup-modal': { go: function () { window._calPopBack(); }, tip: function () { return T('창을 닫고 캘린더의 누른 자리로', 'Close and return to the calendar'); } },
+        'inbox-mailraw-box': { go: function () { window._mailRawBack(); }, tip: function () { var o = window._mailRawOpener; return o && o.label ? T('이 원문을 연 자리로 돌아갑니다: ', 'Back to where you opened this: ') + o.label : tip(); } }
+    };
     window.MODAL_BACK_STEP = window.MODAL_BACK_STEP || {};   // 창 안에서 한 단계만 물러나는 창: { 상자 id: 함수 } — true 를 돌려주면 거기서 끝(닫지 않는다)
-    window.MODAL_BACK_SKIP = window.MODAL_BACK_SKIP || [];   // 아예 안 다는 창
-    var OWN = '[data-nav-back]:not([data-auto]), #cal-day-popup-back, #inbox-mailraw-back-btn';
+    window.MODAL_BACK_SKIP = window.MODAL_BACK_SKIP || ['drive-file-modal'];   // 아예 안 다는 창 — 프로젝트 불러오기: 시작 화면이라 돌아갈 자리가 없다(2026-12-23 사용자 지적)
     try { if (localStorage.getItem('gantt_modal_back_off') === '1') return; } catch (e) { /* 저장소를 못 쓰면 켠 채로 */ }
 
     var _st = {};              // 상자 id → { o: 연 자리, keep: 접거나 페이지를 옮겨 숨은 것 }
     var _wired = new WeakSet(), _seen = new WeakSet(), _going = false;
     var T = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
     var tip = function () { return T('창을 닫고 연 자리로', 'Close and go back to where you opened this'); };
+    function tipOf(box) { var w = window.MODAL_BACK_OWN[box.id]; return w && w.tip ? w.tip() : tip(); }
     function rootOf(box) {     // 겉 요소 — 창을 품은 가장 바깥 고정 요소
         for (var p = box, r = box; p && p !== document.body; p = p.parentElement) { if (p.id && getComputedStyle(p).position === 'fixed') r = p; }
         return r;
@@ -26,70 +32,33 @@
         var h = window._mreszHeaderIds && document.getElementById(window._mreszHeaderIds[box.id] || '');
         return (h && box.contains(h) && window._findModalCloseBtn(h)) || window._findModalCloseBtn(box.firstElementChild) || null;
     }
-    function kids(box) {
-        return Array.prototype.filter.call(box.children, function (e) { return !/^(STYLE|SCRIPT)$/.test(e.tagName) && e.offsetHeight && !/absolute|fixed/.test(getComputedStyle(e).position); });
-    }
-    /** 아래 버튼 줄인가 — 낮고, 버튼이 있고, 입력칸이 없고, 윗선이 있거나 오른쪽으로 모은 줄 */
-    function isFooter(el) {
-        if (!el || el.offsetHeight > 72 || !el.querySelector('button') || el.querySelector('input, textarea, select')) return false;
-        var c = getComputedStyle(el);
-        return parseFloat(c.borderTopWidth) >= 1 || (c.display === 'flex' && /end|right/.test(c.justifyContent));   // 크롬은 flex-end 를 flow-end 로도 돌려준다
-    }
-    function make(box, where) {
-        var t = document.createElement('div'), b;
-        if (where === 'header') {
-            b = document.createElement('button');
-            b.type = 'button'; b.className = 'modal-back-btn modal-icon-btn';
-            b.innerHTML = '<i class="ti ti-arrow-left"></i>';
-            b.addEventListener('mousedown', function (e) { e.stopPropagation(); });   // 제목 줄은 끌기 손잡이
-        } else {
-            t.innerHTML = window._nav.backBtnHtml('', '');
-            b = t.firstChild; b.removeAttribute('onclick'); b.type = 'button';
-            b.style.flex = '0 0 auto'; b.style.whiteSpace = 'nowrap';
-        }
-        b.setAttribute('data-nav-back', ''); b.setAttribute('data-auto', where);
-        b.title = tip();
+    function make(box) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'modal-back-btn modal-icon-btn';
+        b.innerHTML = '<i class="ti ti-arrow-left"></i>';
+        ['mousedown', 'touchstart'].forEach(function (ev) { b.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });   // 제목 줄은 끌기 손잡이
+        b.setAttribute('data-nav-back', ''); b.addEventListener('mouseenter', function () { b.title = tipOf(box); });
         b.addEventListener('click', function (e) { e.stopPropagation(); window._modalBackGo(box.id); });
         return b;
     }
-    function toHeader(box) {
-        var x = closeBtnOf(box); if (!x) return;
-        var b = make(box, 'header');
-        b.setAttribute('style', x.getAttribute('style') || ''); b.style.marginLeft = '';
-        var g = x.parentNode; g.insertBefore(b, g.classList && g.querySelector(':scope > .modal-min-btn') ? g.firstChild : x);
-    }
     function ensure(box) {
         if (!box || !box.isConnected || !window._nav || !window._mreszIsShown(box) || window.MODAL_BACK_SKIP.indexOf(box.id) >= 0) return;
-        var auto = box.querySelector('[data-nav-back][data-auto]');
-        if (box.querySelector(OWN)) { if (auto) drop(auto); return; }
-        if (auto) {
-            if (auto.getAttribute('data-auto') !== 'header') { var tx = '← ' + T('돌아가기', 'Back'); if (auto.textContent !== tx) auto.textContent = tx; }
-            auto.title = tip();
-            // 버튼 줄이 뒤에 다시 그려졌으면(내 줄이 끝이 아니면) 다시 단다
-            var mine = auto.closest('[data-back-row]'), k0 = kids(box);
-            if (!mine || k0[k0.length - 1] === mine) return;
-            drop(auto);
+        var b = box.querySelector('[data-nav-back]');
+        if (!b) {
+            var x = closeBtnOf(box); if (!x) return;      // ✕ 없는 작은 물음창
+            var g = x.parentNode, grouped = !!g.querySelector(':scope > .modal-min-btn');
+            b = make(box);
+            b.setAttribute('style', x.getAttribute('style') || ''); b.style.marginLeft = '';
+            if (!grouped && g.id && g.id === (window._mreszHeaderIds || {})[box.id]) {   // ✕ 하나만 있는 제목 줄 — 묶어야 ← 가 가운데로 안 밀린다(js/19 최소화 단추와 같은 방식)
+                var s = document.createElement('span');
+                s.style.cssText = 'display:inline-flex; align-items:center; gap:6px; flex-shrink:0;';
+                if (x.style.marginLeft === 'auto') { s.style.marginLeft = 'auto'; x.style.marginLeft = ''; }
+                g.insertBefore(s, x); s.appendChild(b); s.appendChild(x);
+            } else g.insertBefore(b, g.querySelector(':scope > .modal-fitreset-btn, :scope > .modal-min-btn') || x);
         }
-        if (!closeBtnOf(box)) return;
-        if (window.MODAL_BACK_HEADER.indexOf(box.id) >= 0) { toHeader(box); return; }
-        var k = kids(box), last = k[k.length - 1];
-        if (k.length > 1 && isFooter(last)) {
-            var h0 = last.offsetHeight, w0 = last.scrollWidth - last.clientWidth, b = make(box, 'footer'), c = getComputedStyle(last);
-            if (c.display === 'flex') { if (/end|right|center|space/.test(c.justifyContent)) b.style.marginRight = 'auto'; else if (!parseFloat(c.columnGap)) b.style.marginRight = '8px'; }
-            else if (/right|end|center/.test(c.textAlign)) b.style.cssFloat = 'left'; else b.style.marginRight = '8px';
-            last.insertBefore(b, last.firstChild);
-            if (last.offsetHeight <= h0 + 8 && last.scrollWidth - last.clientWidth <= Math.max(0, w0) + 1) { watch(last, box); return; }
-            b.remove();       // 줄이 바뀌거나 넘치면 따로 한 줄
-        }
-        var row = document.createElement('div');
-        row.setAttribute('data-back-row', '');
-        row.style.cssText = 'flex-shrink:0; padding:9px 17px; border-top:1px solid #eee;';
-        row.appendChild(make(box, 'row'));
-        box.appendChild(row);
-        var br = box.getBoundingClientRect(), rr = row.getBoundingClientRect();
-        if (rr.bottom > br.bottom + 2 && box.scrollHeight <= box.clientHeight + 2 || rr.top >= br.bottom) { row.remove(); toHeader(box); }   // 아래가 잘리는 창
+        b.title = tipOf(box);
+        b.setAttribute('aria-label', T('돌아가기', 'Back'));
     }
-    function drop(b) { var r = b.closest('[data-back-row]'); (r || b).remove(); }
     function watch(el, box) {   // 내용을 통째로 다시 그리는 창 — 단추가 지워지면 다시 단다
         if (_seen.has(el)) return;
         _seen.add(el);
@@ -98,6 +67,7 @@
     }
     function wire(box) {
         watch(box, box);
+        var h = document.getElementById((window._mreszHeaderIds || {})[box.id] || ''); if (h && box.contains(h)) watch(h, box);
         var x = closeBtnOf(box);
         if (x && !_wired.has(x)) { _wired.add(x); x.addEventListener('click', function () { var s = _st[box.id]; if (s) s.closing = true; }, true); }
     }
@@ -118,6 +88,7 @@
     };
     window._modalBackGo = function (id) {
         var box = document.getElementById(id); if (!box) return;
+        if (window.MODAL_BACK_OWN[id]) { window.MODAL_BACK_OWN[id].go(); return; }
         var step = window.MODAL_BACK_STEP[id];
         if (step) { _going = true; try { if (step()) return; } catch (e) { console.warn('[modal-back]', id, e); } finally { _going = false; } }
         var o = (_st[id] || {}).o || null, x = closeBtnOf(box), root = rootOf(box);

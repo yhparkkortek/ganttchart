@@ -240,8 +240,6 @@ window.calShowDayPopup = function(dateKey, targetIdx) {
     const title = document.getElementById('cal-day-popup-title');
     if (!overlay || !body || !title) return;
     window._calPopDate = dateKey;
-    const backBtn = document.getElementById('cal-day-popup-back');
-    if (backBtn) { backBtn.textContent = '← ' + window._t('돌아가기', 'Back'); backBtn.title = window._t('창을 닫고 캘린더의 누른 자리로', 'Close and return to the calendar'); }
 
     if (targetIdx !== undefined) {
         // 업무 버튼 클릭 → 상세내용 표시 (뒤로가기 포함)

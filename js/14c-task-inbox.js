@@ -940,7 +940,7 @@ window._tiSearchPlaceTargets = function(it) {
     return { main: cands[0], extra: extra };
 };
 // 🔍 [2026-12-03 사용자 요청 "첨부와 같은 스타일로 검색 기능 통일화"] 다른 페이지와 같은 헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`) —
-//    모달 헤더의 [✕ 닫기] 왼쪽(2026-12-08 저장공간 정리 버튼 삭제). 누르면 뜨는 작은 상자에 입력칸·AND/OR·📅·개수·[📤 배치]·[🗑️ 삭제].
+//    모달 헤더의 창 단추 묶음 왼쪽(2026-12-08 저장공간 정리 버튼 삭제). 누르면 뜨는 작은 상자에 입력칸·AND/OR·📅·개수·[📤 배치]·[🗑️ 삭제].
 //    ⚠️ 상자는 body 로 옮겨 붙인다 — 모달에 transform 이 걸려 있어 그 안의 position:fixed 는 엉뚱한 곳에 뜬다. 모달보다 위에(z-index).
 window._tiEnsureSearchBar = function() {
     if (window._tiFindW) return window._tiFindW;
@@ -950,7 +950,8 @@ window._tiEnsureSearchBar = function() {
         ko: '🔍 보관함 검색 — 업무명·메일 제목·보낸 사람·프로젝트… (쉼표로 여러 말)', en: '🔍 Search inbox — task, subject, sender, project… (commas: several words)',
         titleKo: '보관함 검색 — 걸린 카드를 한 번에 배치·삭제', titleEn: 'Search the inbox — place or delete the matched cards at once' });
     w.el.style.margin = '0';
-    anchor.parentNode.insertBefore(w.el, anchor);
+    const gp = anchor.parentNode;
+    gp.insertBefore(w.el, gp.querySelector(':scope > .modal-back-btn, :scope > .modal-fitreset-btn, :scope > .modal-min-btn') || anchor);   // 창 단추(← 위치 ∨ ✕) 묶음은 붙여 두고 그 왼쪽에
     const pop = w.el.querySelector('.hdr-find-pop');
     const act = document.createElement('span');
     act.id = 'inbox-search-actions';
@@ -2469,7 +2470,6 @@ window.showMailRawModal = function(r) {
                 <button id="inbox-mailraw-eml-btn" style="display:none; margin-left:6px; padding:7px 14px; background:#eaf7ea; color:#1f6a3a; border:1px solid #a8dab8; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;" onmouseover="this.style.background='#d8eedd'; this.style.borderColor='#8ccba1';" onmouseout="this.style.background='#eaf7ea'; this.style.borderColor='#a8dab8';">📧 ${_en ? 'Open in Outlook' : '아웃룩으로 열기'}</button>
                 </span>
                 <span style="display:inline-flex; gap:6px; align-items:center;">
-                <button id="inbox-mailraw-back-btn" onclick="window._mailRawBack()" onmouseover="this.style.background='#d6e6f5'; this.style.borderColor='#7fb0dd';" onmouseout="this.style.background='#e8f4fd'; this.style.borderColor='#a5c8f0';" style="display:none; padding:7px 14px; background:#e8f4fd; color:#1a4f7a; border:1px solid #a5c8f0; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">← ${_en ? 'Back' : '돌아가기'}</button>
                 <button onclick="document.getElementById('inbox-mailraw-modal').style.display='none'" onmouseover="this.style.background='#e9ecef'; this.style.borderColor='#adb5bd';" onmouseout="this.style.background='#f8f9fa'; this.style.borderColor='#ccc';" style="padding:7px 18px; background:#f8f9fa; color:#555; border:1px solid #ccc; border-radius:6px; font-size:12px; cursor:pointer; transition:background .15s, border-color .15s;">✖ ${_en ? 'Close' : '닫기'}</button>
                 </span>
             </div>
@@ -2480,13 +2480,6 @@ window.showMailRawModal = function(r) {
     }
     const _en2 = window._currentLang === 'en';
     document.getElementById('inbox-mailraw-title').textContent = '📧 ' + (_en2 ? 'Mail Source' : '메일 원문');
-    // ↩ 연 자리가 있으면 [← 돌아가기] 를 켠다(말풍선에 어디였는지)
-    (function () {
-        var bb = document.getElementById('inbox-mailraw-back-btn'), oc = window._mailRawOpener;
-        if (!bb) return;
-        bb.style.display = (oc && (oc.row || oc.modalId || oc.tab)) ? '' : 'none';
-        bb.title = oc ? (_en2 ? 'Back to where you opened this: ' : '이 원문을 연 자리로 돌아갑니다: ') + (oc.label || '') : '';
-    })();
     // 💡 [2026-09-12 신규] 발신자만 있고 수신자(To/Cc)는 아예 안 보이던 문제 — mailRaw에 to/cc가
     //    이제 같이 보존되니(위 mailRaw 구성부 참고) 있으면 같이 보여준다. 옛 기록 등 to/cc가 없는
     //    항목은 "수신: -"로 채우지 않고 그 구간 자체를 생략(예전과 동일하게 보이게).

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { WINS as ALL, PREP } from './modal-windows.mjs';
 const pickName = process.argv[2] || '', W = +(process.argv[3] || 1366), shot = process.argv[4];
 const WINS = ALL.filter((w) => w[0].includes(pickName)), N = Math.min(3, WINS.length), res = [];
-const BACK = '[data-nav-back], #cal-day-popup-back, #inbox-mailraw-back-btn';
+const BACK = '[data-nav-back]';
 const wait = (p, ms) => Promise.race([p, sleep(ms).then(() => '')]);
 async function run(k) {
     const S = await openStudio({ workDir: mkdtempSync(join(tmpdir(), 'mback-')) });
@@ -20,9 +20,9 @@ async function run(k) {
       window.__box=(id)=>{let b=document.getElementById(id);if(b&&b.classList.contains('modal-overlay')&&b.firstElementChild)b=b.firstElementChild;return b&&b.offsetWidth?b:null};
       window.__look=(id)=>{const b=__box(id);if(!b)return null;const a=[...b.querySelectorAll(${JSON.stringify(BACK)})].filter(e=>e.offsetWidth),r=b.getBoundingClientRect(),o={n:a.length};if(!a.length)return o;
         const q=a[0].getBoundingClientRect(),h=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);
-        o.p=[q.left+q.width/2,q.top+q.height/2];o.kind=a[0].dataset.auto||'제것';o.txt=a[0].textContent.trim();o.dx=Math.round(q.left-r.left);o.by=Math.round(r.bottom-q.bottom);o.h=Math.round(q.height);
+        o.p=[q.left+q.width/2,q.top+q.height/2];const hd=document.getElementById((window._mreszHeaderIds||{})[b.id]||'')||b.firstElementChild,hr=hd.getBoundingClientRect(),x=window._findModalCloseBtn(hd),xr=x&&x.getBoundingClientRect();o.own=window.MODAL_BACK_OWN[b.id]?1:0;o.inHd=hd.contains(a[0]);o.gap=xr?Math.round(xr.left-q.left):-1;o.dy=xr?Math.round(q.top-xr.top):99;o.w=Math.round(q.width);o.h=Math.round(q.height);o.hh=Math.round(hr.height);o.ov=hd.scrollWidth-hd.clientWidth;o.rt=xr?Math.round(r.right-xr.right):-1;const L=[...hd.querySelectorAll('*')].filter(e=>e.offsetHeight),H=L.map(e=>e.offsetHeight);const css0=a[0].style.cssText;a[0].style.setProperty('display','none','important');o.wrap=L.filter((e,i)=>e.offsetHeight&&e.offsetHeight<H[i]-3).map(e=>(e.id||e.textContent.trim().slice(0,12)||e.tagName));o.hh0=Math.round(hd.getBoundingClientRect().height);a[0].style.cssText=css0;
         o.in=q.left>=r.left-1&&q.right<=r.right+1&&q.top>=r.top-1&&q.bottom<=r.bottom+1&&q.bottom<=innerHeight&&q.right<=innerWidth;o.hit=!!h&&a[0].contains(h);o.over=h?(h.id||h.className||h.tagName):'';
-        const f=a[0].parentElement;o.line=[...f.children].some(e=>e!==a[0]&&e.offsetHeight>50&&/BUTTON/.test(e.tagName));return o};return 1})()`);
+        return o};return 1})()`);
     for (let i = k; i < WINS.length; i += N) {
         const [box, open, , pre] = WINS[i]; const r = { i, box, bad: [] }; res.push(r);
         try {
@@ -36,14 +36,14 @@ async function run(k) {
             if (!o) { r.no = await S.ev('window.__err') || '안 열림'; continue; }
             Object.assign(r, o);
             if (shot) writeFileSync(join(shot, box + '.png'), Buffer.from((await S.cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-            if (box === 'mc-add-unit-overlay' && !o.n) continue;   // ✕ 없이 [취소] 만 있는 작은 물음창 — 안 붙는 것이 맞다
+            if (box === 'mc-add-unit-overlay' || box === 'drive-file-modal') { if (o.n) r.bad.push('붙으면 안 되는 창'); continue; }   // ✕ 없는 작은 물음창 · 프로젝트 불러오기(시작 화면)
             if (o.n !== 1) r.bad.push('단추 ' + o.n + '개'); if (!o.n) continue;
-            if (o.kind === 'footer' && o.dx > 40) r.bad.push('왼쪽 끝이 아님');
-            if (!o.in) r.bad.push('창 밖/잘림'); if (!o.hit) r.bad.push('가려짐:' + o.over); if (o.line) r.bad.push('옆 단추가 두 줄');
+            if (!o.inHd) r.bad.push('제목 줄이 아님'); if (o.gap < 20 || o.gap > 106 || o.dy) r.bad.push('✕ 묶음이 아님'); if (o.w !== o.h) r.bad.push('정사각이 아님'); if (o.ov > 1 || o.rt > 24) r.bad.push('제목 줄이 깨짐'); if (o.hh > o.hh0 || o.wrap.length) r.bad.push('← 때문에 줄바꿈: ' + o.wrap.join(',') + ' ' + o.hh0 + '→' + o.hh);
+            if (!o.in) r.bad.push('창 밖/잘림'); if (!o.hit) r.bad.push('가려짐:' + o.over);
             if (!o.in || !o.hit) continue;
             await click(o.p); await sleep(350);
             const c = await S.ev(`[!!__box('${box}'), /inset/.test(document.getElementById('zz-open').style.boxShadow)]`);
-            if (c[0]) r.bad.push('안 닫힘'); if (!c[1] && o.kind !== '제것') r.bad.push('연 자리 안 깜박임'); await sleep(1300);
+            if (c[0]) r.bad.push('안 닫힘'); if (!c[1] && !o.own) r.bad.push('연 자리 안 깜박임'); await sleep(1300);
         } catch (e) { r.bad.push('예외 ' + e.message.slice(0, 80)); }
     }
     await S.close();
@@ -51,8 +51,7 @@ async function run(k) {
 await Promise.all(Array.from({ length: N }, (_, k) => run(k)));
 res.sort((a, b) => a.i - b.i);
 const no = res.filter((r) => r.no), bad = res.filter((r) => r.bad.length);
-for (const kind of ['footer', 'row', 'header', '제것']) console.log(kind + ': ' + res.filter((r) => r.kind === kind).map((r) => r.box).join(' '));
-bad.forEach((r) => console.log('FAIL ' + r.box, r.kind || '', '| ' + r.bad.join(' · '), `| dx${r.dx} by${r.by} h${r.h}`));
+bad.forEach((r) => console.log('FAIL ' + r.box, '| ' + r.bad.join(' · '), `| gap${r.gap} dy${r.dy} ${r.w}x${r.h} 제목줄${r.hh} 넘침${r.ov} 오른쪽${r.rt}`));
 console.log('못 잰 창 ' + no.length + ': ' + no.map((r) => r.box + '(' + r.no + ')').join(', '));
 console.log((res.length - no.length - bad.length) + '/' + (res.length - no.length));
 process.exit(bad.length ? 1 : 0);

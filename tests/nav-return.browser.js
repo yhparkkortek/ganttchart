@@ -18,7 +18,7 @@
         var sc = document.getElementById('ps-scroll'); tr.scrollIntoView({ block: 'center' }); sc.scrollTop = Math.max(0, sc.scrollTop + 7); var top0 = sc.scrollTop;
         tr.querySelector('button[onclick*="_psShowMail"]').click(); await w(700);
         ok('원문 창이 열린다', shown('inbox-mailraw-modal'));
-        var bb = document.getElementById('inbox-mailraw-back-btn');
+        var bb = document.querySelector('#inbox-mailraw-box [data-nav-back]');
         ok('[← 돌아가기] 단추가 보인다', !!bb && bb.style.display !== 'none', bb && bb.style.display);
         ok('말풍선에 연 자리가 적힌다', !!bb && /돌아갑니다/.test(bb.title) && bb.title.length > 14, bb && bb.title);
         sc.scrollTop = 0; await w(100);                                        // 원문을 보는 동안 위치가 바뀌었다고 치고
@@ -59,8 +59,8 @@
         ok('일일보고 후보에 📧 가 있다', !!mailBtn);
         if (mailBtn) {
             mailBtn.click(); await w(700);
-            ok('일일보고 창에서 연 원문 — 돌아가기 단추가 보인다', shown('inbox-mailraw-modal') && document.getElementById('inbox-mailraw-back-btn').style.display !== 'none');
-            document.getElementById('inbox-mailraw-back-btn').click(); await w(500);
+            ok('일일보고 창에서 연 원문 — 돌아가기 단추가 보인다', shown('inbox-mailraw-modal') && document.querySelector('#inbox-mailraw-box [data-nav-back]').style.display !== 'none');
+            document.querySelector('#inbox-mailraw-box [data-nav-back]').click(); await w(500);
             ok('돌아가면 원문은 닫히고 일일보고 창은 그대로 떠 있다', !shown('inbox-mailraw-modal') && shown('daily-modal'));
         }
         window.dailyCloseModal(); localStorage.removeItem(window.DAILY_POLICY.draftKey);
