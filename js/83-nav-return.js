@@ -103,20 +103,24 @@
     var POPS = '.row-action-popup, .topbar-popup, #wb-pick-pop', _press = null, _pressOut = null;
     document.addEventListener('mousedown', function (e) {
         if (!e.target || e.target.nodeType !== 1) return;
-        _press = { el: e.target, at: Date.now() };
+        // 화면·스크롤은 **누른 순간** 것을 적는다 — 화면을 바꾸며 여는 창은 뜬 뒤에 보면 이미 바뀌어 있다
+        var sc = []; for (var p = e.target.parentElement; p; p = p.parentElement) { if (p.scrollTop > 0) sc.push([p, p.scrollTop]); }
+        _press = { el: e.target, at: Date.now(), tab: activeTab(), scrolls: sc };
         if (!e.target.closest(POPS)) _pressOut = _press;
     }, true);
     /** prev = 지금 기억한 것 · ids = 그 창(들)의 겉 id. 창 안에서 누른 것이면 prev 를 그대로 — 처음 연 자리를 지킨다. */
-    function openerOf(prev, ids) {
-        var ev = window.event, el = ev && ev.target && ev.target.nodeType === 1 ? ev.target : (_press && Date.now() - _press.at < 5000 ? _press.el : null);
+    //    fresh = 방금 열린 창(js/143 — 관찰자가 열린 **뒤에** 부른다): '이미 열려 있나' 를 안 따지고, 읽느라 늦게 뜬 창도 있어 누른 지 15초까지 본다
+    function openerOf(prev, ids, fresh) {
+        var ev = window.event, el = ev && ev.target && ev.target.nodeType === 1 && ev.isTrusted !== false ? ev.target : (_press && Date.now() - _press.at < (fresh ? 15000 : 5000) ? _press.el : null);
         if (el && el.closest(POPS) && _pressOut) el = _pressOut.el;
         var inWin = function (x) { return ids.some(function (id) { return !!x.closest('#' + id); }); };
         if (el && inWin(el)) return prev;
         var open = ids.some(function (id) { return shown(document.getElementById(id)); });
-        if (open && !(el && (el.closest('#app-main, #app-sidebar, #modal-taskbar') || isWin(outerFixed(el))))) return prev;   // 창이 부른 달력·확인창
+        if (open && !fresh && !(el && (el.closest('#app-main, #app-sidebar, #modal-taskbar') || isWin(outerFixed(el))))) return prev;   // 창이 부른 달력·확인창
         if (!el) return null;
         if (el.closest('#cal-day-popup-overlay')) return { cal: window._calPopDate, was: open };
-        var ctx = capture(el);
+        var ctx = capture(el), pr = _press && _press.el === el ? _press : _pressOut && _pressOut.el === el ? _pressOut : null;
+        if (pr) { ctx.tab = pr.tab; ctx.scrolls = pr.scrolls; }
         if (ctx.row === el) { var b = el.closest('button, a, [onclick]'); if (b && b.offsetHeight < 200) ctx.row = b; }
         var at = ctx.row && ctx.row.getAttribute ? (ctx.row.getAttribute('ondblclick') ? 'ondblclick' : ctx.row.getAttribute('onclick') ? 'onclick' : '') : '';
         return { ctx: ctx, was: prev ? prev.was : open, tag: ctx.row ? ctx.row.tagName : '', attr: at, sig: at ? ctx.row.getAttribute(at) : '' };
@@ -162,7 +166,7 @@
         _chipTimer = setInterval(function () { if (activeTab() === ctx.tab || Date.now() - t0 > 60000) dropChip(); }, 1500);
     }
 
-    window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab, openerOf: openerOf, goBack: goBack, backBtnHtml: backBtnHtml };
+    window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab, pressedWithin: function (ms) { return !!_press && Date.now() - _press.at < ms; }, openerOf: openerOf, goBack: goBack, backBtnHtml: backBtnHtml };
 
     // ↩🤖 [2026-12-11 사용자 요청 "AI 문답창에서 JIRA 같은 모달을 열어보고 다시 AI 문답창으로(원래 자리로) 돌아가는 기능"]
     //    문답 말풍선 안을 누른 뒤 1.5초 안에 새로 뜬 창(body 바로 아래 id 있는 고정 창)이 있으면 화면 아래에 `↩ AI 문답으로` 칩.

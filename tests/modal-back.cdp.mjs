@@ -1,0 +1,58 @@
+// ↩ 모든 창에 [← 돌아가기] 가 하나씩, 보이는 자리에 있고, 누르면 닫히고 연 자리가 깜박이는가 (js/143).
+//    창마다: 화면의 단추를 진짜 마우스로 눌러 열기 → 단추 수·자리·겹침·잘림 → 진짜 마우스로 돌아가기 → 닫혔나·누른 단추가 깜박이나.
+//    진짜 앱·가상 자료(studio). 실행: node tests/modal-back.cdp.mjs [창 이름 일부] [화면 폭 1366] [캡처 폴더]
+import { openStudio, sleep } from '../tools/video/studio.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WINS as ALL, PREP } from './modal-windows.mjs';
+const pickName = process.argv[2] || '', W = +(process.argv[3] || 1366), shot = process.argv[4];
+const WINS = ALL.filter((w) => w[0].includes(pickName)), N = Math.min(3, WINS.length), res = [];
+const BACK = '[data-nav-back], #cal-day-popup-back, #inbox-mailraw-back-btn';
+const wait = (p, ms) => Promise.race([p, sleep(ms).then(() => '')]);
+async function run(k) {
+    const S = await openStudio({ workDir: mkdtempSync(join(tmpdir(), 'mback-')) });
+    await S.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: W > 1500 ? 1056 : 768, deviceScaleFactor: 1, mobile: false });
+    const click = async (p) => { for (const type of ['mousePressed', 'mouseReleased']) await S.cdp('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 }); };
+    await S.load(); await S.openDemo(); await sleep(1000); await S.ev(PREP);
+    // 여는 단추 — 화면(#app-main) 안에 둔다. 누르면 창을 여는 식이 돈다(사람이 누르는 것과 같은 길)
+    await S.ev(`(()=>{const b=document.createElement('button');b.id='zz-open';b.textContent='열기';b.style.cssText='position:absolute;left:480px;top:2px;z-index:60;width:60px;height:24px;';const m=document.getElementById('app-main');if(getComputedStyle(m).position==='static')m.style.position='relative';m.appendChild(b);b.onclick=()=>{window.__err='';try{Promise.resolve((0,eval)('(async()=>{await '+window.__open+'})()')).catch(e=>{window.__err=e.message})}catch(e){window.__err=e.message}};
+      window.__box=(id)=>{let b=document.getElementById(id);if(b&&b.classList.contains('modal-overlay')&&b.firstElementChild)b=b.firstElementChild;return b&&b.offsetWidth?b:null};
+      window.__look=(id)=>{const b=__box(id);if(!b)return null;const a=[...b.querySelectorAll(${JSON.stringify(BACK)})].filter(e=>e.offsetWidth),r=b.getBoundingClientRect(),o={n:a.length};if(!a.length)return o;
+        const q=a[0].getBoundingClientRect(),h=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);
+        o.p=[q.left+q.width/2,q.top+q.height/2];o.kind=a[0].dataset.auto||'제것';o.txt=a[0].textContent.trim();o.dx=Math.round(q.left-r.left);o.by=Math.round(r.bottom-q.bottom);o.h=Math.round(q.height);
+        o.in=q.left>=r.left-1&&q.right<=r.right+1&&q.top>=r.top-1&&q.bottom<=r.bottom+1&&q.bottom<=innerHeight&&q.right<=innerWidth;o.hit=!!h&&a[0].contains(h);o.over=h?(h.id||h.className||h.tagName):'';
+        const f=a[0].parentElement;o.line=[...f.children].some(e=>e!==a[0]&&e.offsetHeight>50&&/BUTTON/.test(e.tagName));return o};return 1})()`);
+    for (let i = k; i < WINS.length; i += N) {
+        const [box, open, , pre] = WINS[i]; const r = { i, box, bad: [] }; res.push(r);
+        try {
+            await S.ev('__shut()'); if (pre) { await wait(S.ev(`(async()=>{try{await ${pre}}catch(e){}})()`), 4000); await sleep(pre.includes('planner') ? 2000 : 300); await S.ev('__shut()'); }
+            const ex = /^__revs/.test(open) ? `(${open})` : open;
+            await S.ev(`(()=>{const b=document.getElementById('drive-file-modal'),x=b&&b.offsetWidth&&window._findModalCloseBtn(document.getElementById('drive-drag-handle'));if(x)x.click();return 1})()`);   // 시작할 때 늦게 뜨는 불러오기 창(#app-main 안이라 __shut 이 못 닫는다)
+            const at = await S.ev(`(()=>{window.__open=${JSON.stringify(ex)};const q=document.getElementById('zz-open').getBoundingClientRect(),h=document.elementFromPoint(q.left+20,q.top+12);return [q.left+20,q.top+12,h&&h.id==='zz-open'?1:0,h?(h.id||h.className||h.tagName)+' < '+((h.closest('body > *')||{}).id||''):'']})()`);
+            if (!at[2]) { r.bad.push('여는 단추가 가려짐: ' + at[3]); continue; } await click(at);
+            let o = null; for (let t = 0; t < 12 && !(o && o.n); t++) { await sleep(300); o = await S.ev(`__look('${box}')`); }
+            await sleep(250); o = await S.ev(`__look('${box}')`);
+            if (!o) { r.no = await S.ev('window.__err') || '안 열림'; continue; }
+            Object.assign(r, o);
+            if (shot) writeFileSync(join(shot, box + '.png'), Buffer.from((await S.cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+            if (box === 'mc-add-unit-overlay' && !o.n) continue;   // ✕ 없이 [취소] 만 있는 작은 물음창 — 안 붙는 것이 맞다
+            if (o.n !== 1) r.bad.push('단추 ' + o.n + '개'); if (!o.n) continue;
+            if (o.kind === 'footer' && o.dx > 40) r.bad.push('왼쪽 끝이 아님');
+            if (!o.in) r.bad.push('창 밖/잘림'); if (!o.hit) r.bad.push('가려짐:' + o.over); if (o.line) r.bad.push('옆 단추가 두 줄');
+            if (!o.in || !o.hit) continue;
+            await click(o.p); await sleep(350);
+            const c = await S.ev(`[!!__box('${box}'), /inset/.test(document.getElementById('zz-open').style.boxShadow)]`);
+            if (c[0]) r.bad.push('안 닫힘'); if (!c[1] && o.kind !== '제것') r.bad.push('연 자리 안 깜박임'); await sleep(1300);
+        } catch (e) { r.bad.push('예외 ' + e.message.slice(0, 80)); }
+    }
+    await S.close();
+}
+await Promise.all(Array.from({ length: N }, (_, k) => run(k)));
+res.sort((a, b) => a.i - b.i);
+const no = res.filter((r) => r.no), bad = res.filter((r) => r.bad.length);
+for (const kind of ['footer', 'row', 'header', '제것']) console.log(kind + ': ' + res.filter((r) => r.kind === kind).map((r) => r.box).join(' '));
+bad.forEach((r) => console.log('FAIL ' + r.box, r.kind || '', '| ' + r.bad.join(' · '), `| dx${r.dx} by${r.by} h${r.h}`));
+console.log('못 잰 창 ' + no.length + ': ' + no.map((r) => r.box + '(' + r.no + ')').join(', '));
+console.log((res.length - no.length - bad.length) + '/' + (res.length - no.length));
+process.exit(bad.length ? 1 : 0);

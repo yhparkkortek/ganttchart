@@ -1097,7 +1097,8 @@ window._makeResizable = function(boxId, _retry, handleId) {
         const shown = window._mreszIsShown(box);
         const justOpened = shown && !_wasShown;
         _wasShown = shown;
-        if (!shown) { if (box.dataset.fitDocked === '1' && window._modalDockSync) window._modalDockSync(); return; }
+        if (!shown) { if (window._modalBackHidden) window._modalBackHidden(box); if (box.dataset.fitDocked === '1' && window._modalDockSync) window._modalDockSync(); return; }
+        if (justOpened && window._modalBackShown) window._modalBackShown(box);   // ↩ 돌아가기(js/143)
         if (justOpened && !(window._modalPosRestore && window._modalPosRestore(boxId)) && window._modalFitWide) window._modalFitWide(boxId, true);
         // 🌐 [2026-11-25] 영어일 때 모달이 열리면 그 글자도 영어로 — 번역 맵(04j)은 언어 버튼을 누를 때만
         //    돌아서, 영어로 바꾼 **뒤에** 처음 만든 모달은 한국어 소스 그대로였다. 한 프레임에 한 번만.
@@ -1130,7 +1131,7 @@ window._makeResizable = function(boxId, _retry, handleId) {
     //    기억을 지운 뒤 다시 열면 가운데 기본 위치) — 지금 바로 한 번, 다음 프레임에 한 번 더(둘 다 같은 결과라 두 번 해도 같다).
     const _placeNow = function() { if (!(window._modalPosRestore && window._modalPosRestore(boxId)) && window._modalFitWide) window._modalFitWide(boxId); };
     if (_wasShown && box) box.dataset.fitSeq = String(++window._modalFitSeq);   // 🪟 지금 만든 창 = 가장 나중에 연 창
-    if (_wasShown) { _placeNow(); requestAnimationFrame(_placeNow); }
+    if (_wasShown) { _placeNow(); requestAnimationFrame(_placeNow); if (window._modalBackShown) window._modalBackShown(box); }
     if (_wasShown && window._currentLang === 'en' && window._applyLangLight) setTimeout(function() { try { window._applyLangLight(); } catch (e) { /* 번역 실패가 모달을 막지 않게 */ } }, 0);
 };
 
