@@ -6008,7 +6008,7 @@
     // 👁 [2026-12-23 사용자 요청 "파일 이름으로 구분이 어려운데 마우스 올리면 미리보기"] 다른 칸 파일 목록의 줄에 마우스를 올리면
     //    그 파일의 그림(PDF·오피스는 그 칸에서 고른 첫 쪽)을 옆에 띄운다. 잠깐 머물 때만 읽는다 — 지나가기만 해도 전부 받지 않게,
     //    오피스는 그 PC 의 오피스로 바꾸느라 무거워 더 기다린다. 이미 그려 둔 그림은 바로 나온다.
-    var PM_PEEK = { delay: 180, officeDelay: 700, w: 420, h: 420 };
+    var PM_PEEK = { delay: 180, officeDelay: 700, w: 420, h: 420, maxMB: 60, keep: 20 };
     var _peek = { files: {}, key: null, timer: 0, seq: 0, el: null };
     var _peekHide = function () {
         clearTimeout(_peek.timer); _peek.seq++; _peek.key = null;
@@ -6039,20 +6039,45 @@
             im.onerror = function () { el.innerHTML = '<div class="pm-peek-msg">' + _esc(_t('그림을 불러오지 못했습니다', 'Could not load the image')) + '</div>'; place(); };
         }
     };
+    // 목록 줄에 붙일 속성 — 다른 파일(PARTS 비교표 js/22e · NAS 파일 목록 js/48)도 이것 하나로 붙인다.
+    //    a = {folder, name, type?, orig?, pages?, size?} · quiet 면 미리보기가 없는 형식엔 아무것도 안 붙인다
+    var _peekIsImg = function (a) { return /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(a.name || ''); };
+    var _peekAttr = function (a, quiet) {
+        if (!a || !a.name || !a.folder && quiet) return '';
+        if (quiet && !_peekIsImg(a) && !_pmIsPdf(a)) return '';
+        var key = _pmPrevKey(a) + '#' + (a.pages || '');
+        _peek.files[key] = a;
+        return ' data-pm-peek="' + _esc(key) + '"';
+    };
+    window._pmPeekAttr = function (a) { return _peekAttr(a, true); };
+    // NAS 목록을 훑으면 PDF 가 메모리에 계속 쌓인다 — 여기서 받은 것은 최근 keep 개만(지운 것은 다시 볼 때 다시 받는다)
+    var _peekLoaded = [];
+    var _peekTrim = function () {
+        while (_peekLoaded.length > PM_PEEK.keep) {
+            var k = _peekLoaded.shift();
+            Object.keys(_pmPrev).forEach(function (x) { if (x.indexOf(k + '#') === 0) delete _pmPrev[x]; });
+            try { if (_pmPdf[k] && _pmPdf[k].destroy) _pmPdf[k].destroy(); } catch (e) { /* 이미 닫힘 */ }
+            delete _pmPdf[k]; delete _pmPages[k];
+        }
+    };
     var _peekRun = async function (row, a, seq) {
+        var nm = a.orig || a.name;
         var msg = function (t) { if (seq === _peek.seq) _peekShow(row, '<div class="pm-peek-msg">' + _esc(t) + '</div>'); };
         var pic = function (src, sub) {
             if (seq !== _peek.seq) return;
             _peekShow(row, '<img src="' + _esc(src) + '" alt="" style="max-width:' + PM_PEEK.w + 'px; max-height:' + PM_PEEK.h + 'px;">'
-                + (sub ? '<div class="pm-peek-sub">' + _esc(sub) + '</div>' : ''));
+                + '<div class="pm-peek-sub">' + _esc(nm + (sub ? ' · ' + sub : '')) + '</div>');
         };
         var k = _pmPrevKey(a);
         if (!_pmIsPdf(a)) {
-            var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(a.name || '');
-            if (isImg) pic(_pmPrev[k + '#1'] || _attUrl(a), ''); else msg(_t('미리보기가 없는 형식입니다', 'No preview for this file type'));
+            if (_peekIsImg(a)) pic(_pmPrev[k + '#1'] || _attUrl(a), ''); else msg(_t('미리보기가 없는 형식입니다', 'No preview for this file type'));
             return;
         }
-        if (!_pmPdf[k] && !_pmPrevFail[k]) { msg(_pmWaitMsg(a)); await _pmWaitIdle(k); await _pmPrevLoad(a); }
+        if (!_pmPdf[k] && !_pmPrevFail[k]) {
+            if (a.size > PM_PEEK.maxMB * 1048576) { msg(_t('큰 파일(' + Math.round(a.size / 1048576) + 'MB)이라 미리보기를 만들지 않습니다 — 열어서 확인해 주세요', 'Too large to preview — open it instead')); return; }
+            msg(_pmWaitMsg(a)); await _pmWaitIdle(k);
+            if (!_pmPdf[k]) { await _pmPrevLoad(a); if (_pmPdf[k]) { _peekLoaded.push(k); _peekTrim(); } }
+        }
         if (!_pmPdf[k]) { msg('⚠ ' + (_pmPrevFail[k] || _t('미리보기를 만들지 못했습니다', 'Preview failed'))); return; }
         var n = _pmPages[k] || 1, p = _pmParsePages(a.pages, n)[0];
         if (seq !== _peek.seq) return;
@@ -6079,8 +6104,7 @@
         if (!c.length) return h + '<div style="padding:6px 8px; font-size:11.5px; color:#868e96;">'
             + _esc(_t('다른 칸(같은 모델의 사진 칸·라벨 부착 위치 도면)에 올린 파일이 아직 없습니다.', 'No files in other sections yet.')) + '</div></div>';
         c.forEach(function (o, i) {
-            _peek.files[_pmPrevKey(o.a)] = o.a;
-            h += '<div onclick="' + onPick(i) + '" data-pm-peek="' + _esc(_pmPrevKey(o.a)) + '"'
+            h += '<div onclick="' + onPick(i) + '"' + _peekAttr(o.a)
                + ' class="ui-hover-rows" style="display:flex; gap:8px; align-items:center; padding:5px 8px; cursor:pointer; border-radius:4px; font-size:12px;">'
                + '<span>' + (_pmIsPdf(o.a) ? '📄' : '🖼') + '</span>'
                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + _esc(o.a.orig || o.a.name) + '</span>'

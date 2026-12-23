@@ -955,7 +955,9 @@ function _dsRenderList() {
                  : _t('이 폴더에 파일이 없습니다.', 'This folder is empty.')) + '</div>';
     } else {
         html += files.map(function (f) {
-            return '<div class="ds-row" data-name="' + _esc(f.name) + '" style="display:flex; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid #f0f0f0; background:#fff; cursor:pointer;">'
+            return '<div class="ds-row" data-name="' + _esc(f.name) + '"'
+                // 👁 [2026-12-23 사용자 요청] 마우스를 올리면 미리보기(js/67) — 볼 수 있는 형식만
+                + (window._pmPeekAttr ? window._pmPeekAttr({ folder: _dsPick.folder, name: f.name, size: f.size }) : '') + ' style="display:flex; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid #f0f0f0; background:#fff; cursor:pointer;">'
                 + '<span style="font-size:13px; flex-shrink:0;">' + _dsFileIcon(f.name) + '</span>'
                 + '<span style="flex:1; min-width:0; font-size:12px; overflow-wrap:anywhere;">' + _esc(f.name) + '</span>'
                 + (f.hasText ? '<span title="' + _t('텍스트 캐시 있음', 'text cached') + '" style="font-size:10px; color:#1f7a3d;">📝</span>' : '')

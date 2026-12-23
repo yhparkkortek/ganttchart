@@ -998,3 +998,4 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
 - 항목 24줄은 줄이지 않고 한 쪽에 들어간다. 지원 해상도를 47줄 고르면 펌웨어 3 은 53% 로 줄어 한 쪽이 된다(그 아래 바닥 40%).
 - 검증 `node tests/doc-checksheet-page.cdp.mjs`(진짜 인쇄 PDF, `RES=48` 로 해상도 많은 경우).
 - 👁 **(2026-12-23 사용자 요청) `다른 칸 파일 쓰기` 목록은 마우스를 올리면 미리보기**(js/67 `_linkListBox`·`#pm-peek`, 라벨 부착 위치 목록도 같이) — 그림은 그대로, PDF·오피스는 원래 칸에서 고른 첫 쪽. 0.18초(오피스는 0.7초) 머물 때만 읽고, 이미 그린 것은 다시 안 받는다. 수치 `PM_PEEK`. 검증 `node tests/prod-photo-pages.cdp.mjs` 14/14
+- 👁 **(2026-12-23 사용자 요청) PARTS 파일도 마우스를 올리면 미리보기** — 비교표 Picture 칸의 파일 이름(js/22e)과 NAS 파일 목록 창(js/48 `_dsOpenPicker` — 사양서 배지·페이지마다의 📁 NAS 공용). 붙이는 길은 `window._pmPeekAttr({folder,name,orig,size})`(js/67) 하나, 볼 수 있는 형식(그림·PDF·오피스)에만 붙는다. 60MB 넘는 파일은 안 받고, 받은 PDF 는 최근 20개만 기억(`PM_PEEK`). 검증 `node tests/parts-file-peek.cdp.mjs` 7/7
