@@ -131,6 +131,40 @@ window._dsOpenInNewTab = function (folder, name, opts) {
 
 /** NAS 원본을 **그 자리에서** 연결 프로그램(엑셀·PDF뷰어·아웃룩 등)으로 — 백엔드가 os.startfile로
  *  연다(다운로드 사본 없음, Windows 전용). 브라우저 새 탭은 "보기"만 되지만 이건 편집도 된다. */
+// 📍 [2026-12-23 사용자 요청 "nas 저장 경로 및 탐색기"] 앱 폴더('PARTS/AD BD/PHOTOS') → 이 PC 에서 여는 전체 경로(\\\\서버\\공유\\…)
+window._dsFullPath = async function (folder, name) {
+    var c = await window._dsConfig(), root = String((c && c.root) || '').replace(/[\\/]+$/, '');
+    if (!root) throw new Error(_t('문서 저장소가 아직 설정되지 않았습니다.', 'The document store is not configured yet.'));
+    return [root].concat(String(folder || '').split('/').filter(Boolean), name ? [name] : []).join('\\');
+};
+/** 📋 전체 경로 복사 */
+window._dsCopyPath = async function (folder, name) {
+    try {
+        var p = await window._dsFullPath(folder, name);
+        try { await navigator.clipboard.writeText(p); }
+        catch (e) {   // 창에 포커스가 없거나 권한이 없을 때
+            var ta = document.createElement('textarea'); ta.value = p; ta.style.cssText = 'position:fixed; opacity:0;'; document.body.appendChild(ta); ta.select();
+            var ok = document.execCommand('copy'); ta.remove(); if (!ok) throw new Error(p);
+        }
+        _toast('📋 ' + _t('경로를 복사했습니다 — ', 'Path copied — ') + p, 'success', 4000); return p;
+    } catch (e) { _toast('⚠️ ' + _t('경로를 복사하지 못했습니다: ', 'Could not copy the path: ') + e.message, 'error', 7000); return ''; }
+};
+/** 🗂 윈도우 탐색기로 — 파일이면 그 파일을 고른 채로 연다. 아직 없는 폴더는 있는 위 폴더로(만들지 않는다) */
+window._dsOpenExplorer = async function (folder, name) {
+    try {
+        var f = String(folder || ''), up = false, j;
+        for (;;) {
+            j = await window._dsList(f);
+            if (!j.missing || f.indexOf('/') < 0) break;
+            f = f.slice(0, f.lastIndexOf('/')); up = true;
+        }
+        if (name && (up || !(j.files || []).some(function (x) { return x.name === name; }))) { _toast('⚠️ ' + _t('NAS 에 그 파일이 없어 폴더만 엽니다: ', 'File not found — opening the folder: ') + name, 'warning', 5000); name = ''; }
+        else if (up) _toast('ℹ️ ' + _t('아직 만들어지지 않은 폴더라 위 폴더를 엽니다: ', 'Folder does not exist yet — opening its parent: ') + f, 'info', 5000);
+        await _api('/open-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: await window._dsFullPath(f, name) }) });
+        return true;
+    } catch (e) { _toast('⚠️ ' + _t('탐색기를 열지 못했습니다: ', 'Could not open Explorer: ') + e.message, 'error', 7000); return false; }
+};
+
 window._dsOpenNative = async function (folder, name, opts) {
     try {
         await _api('/doc/open-native', {
@@ -650,7 +684,11 @@ window._dsOpenPicker = async function (opts) {
         //    하위 폴더로 들어갔을 때)만 보인다 — 평소엔 탭만으로 충분하다.
         + '  <div id="ds-pick-crumb" style="display:none; padding:6px 14px; font-size:11.5px; color:#666; border-bottom:1px solid #eee; background:#fcfcfc;"></div>'
         + '  <div id="ds-pick-body" style="overflow:auto; flex:1; background:#fafafa;"></div>'
-        + '  <div id="ds-pick-foot" style="padding:8px 16px; border-top:1px solid #eee; font-size:11.5px; color:#666;"></div>'
+        + '  <div style="padding:6px 16px; border-top:1px solid #eee; font-size:11.5px; color:#666; display:flex; gap:8px; align-items:center;">'
+        + '    <span id="ds-pick-foot" style="flex:1; min-width:0; overflow-wrap:anywhere;"></span>'
+        + '    <button id="ds-pick-copy" onclick="window._dsPickPath(\'copy\')" title="' + _t('지금 폴더의 전체 경로(\\\\서버\\공유\\…)를 복사합니다', 'Copy the full path of this folder') + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' flex-shrink:0;">📋 ' + _t('경로 복사', 'Copy path') + '</button>'
+        + '    <button id="ds-pick-explorer" onclick="window._dsPickPath(\'open\')" title="' + _t('지금 폴더를 윈도우 탐색기로 엽니다', 'Open this folder in Windows Explorer') + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' flex-shrink:0;">📁 ' + _t('윈도우 탐색기', 'Explorer') + '</button>'
+        + '  </div>'
         + '</div>';
         document.body.appendChild(m);
         if (window._makeDraggable) window._makeDraggable('ds-pick-box', 'ds-pick-drag');
@@ -785,6 +823,7 @@ function _dsRenderTabs() {
     }).join('');
 }
 
+window._dsPickPath = function (what) { return what === 'copy' ? window._dsCopyPath(_dsPick.folder) : window._dsOpenExplorer(_dsPick.folder); };
 window._dsPickTab = async function (f) { _dsPick.folder = f; _dsRenderTabs(); await _dsLoadFolder(); };
 
 /** 폴더 행을 눌러 하위 폴더로 들어간다 — 사람이 NAS에서 직접 만든 폴더도 그대로 읽힌다. */

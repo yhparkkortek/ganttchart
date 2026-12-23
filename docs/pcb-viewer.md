@@ -477,3 +477,11 @@ STELLAR32 ▸ AD BD ▸ ADONIS-QLW 를 저장 막은 탭(`?qabot=1` + `/doc/put`
   - `tests/pcb-viewer.html` 176/176 — 거버 자료로 'cu' 저장.
   - 3D 화면 객체에 `stepInfo`(도면 정보)를 실었다. `m.pcb` 를 쓰지 않은 이유: 그걸 달면 부품 자동 맞춤(js/124·131)이 켜져 동작이 바뀐다.
 - 🦵 (같은 날 사용자 신고 "스케일러 IC 가 리드 없이 사각형") 규격 모형이 없는 IC(핀 수가 특이한 QFP 등)는 3D 화면에서 앱이 패드 자리마다 다리를 세워 그리는데(js/129 `_pcbLeadBody`), STEP 저장은 KiCad 모형이 있는 부품만 모양을 넣고 나머지는 상자로 냈다 → `_pcbLeadBody` 가 만든 몸체·다리 상자(`md.boxes`)를 STEP 에도 같은 자리에 솔리드로 넣는다(js/122, 아랫면 부품은 뒤집어서, 치수 출처 보기 `src` 는 예전처럼 상자). 다리 하나 = 상자 셋이라 80핀이면 솔리드 240개. 검증 `node tests/pcb-step-leadbody.test.js` 9/9 + OpenCascade 로 솔리드 242개 전부 유효. ⚠️ 실제 보드 파일로는 사람이 eDrawings 로 확인
+
+## 📁 NAS 탐색기 · 저장 위치 (2026-12-23 사용자 요청 "nas 저장 경로 및 탐색기 기능이 없음")
+
+- 회로뷰어·기구뷰어 자료 줄에 `📁 NAS` — 앱 공용 탐색기(js/48 `_dsOpenPicker`)를 그 뷰어가 저장하는 폴더로 연다(주요부품 `PARTS/<구분>/PHOTOS`, 프로젝트 `DOCUMENT/<프로젝트>/BOM 부품배치`, 위 폴더·PARTS·DOCUMENT 탭). 파일을 누르면 **다시 올리지 않고** 자료로 등록(js/94 `nasAttach`), 거버·드릴 층이면 같은 폴더 층을 한 장으로 묶을지 묻는다. 볼 수 없는 형식은 연결 프로그램, 다른 프로젝트(보기 전용)에선 열기만.
+- 이렇게 고른 파일은 `file.nas = 1` — 자료를 지워도 **NAS 파일은 남긴다**(다른 보드가 올린 것일 수 있다, `sheetDelete`).
+- 자료를 보고 있으면 저장 위치 단추(`📁 PARTS ▸ … ▾`) — 이 폴더 보기 / 윈도우 탐색기로(파일을 고른 채) / 전체 경로 복사. 빈 화면엔 '올리면 저장되는 곳'.
+- 공용 탐색기 아래 줄에도 `📋 경로 복사`·`📁 윈도우 탐색기` — 모든 페이지의 NAS 창에 같이 생긴다. 함수 `_dsFullPath`·`_dsCopyPath`·`_dsOpenExplorer`(js/48), 백엔드는 원래 있던 `/doc/config`·`/open-folder` 라 재시작이 필요 없다. 없는 폴더는 만들지 않고 있는 위 폴더를 연다.
+- 검증 `BASE=http://localhost:8934 node tests/viewer-nas-browser.cdp.mjs` 14/14(진짜 마우스, 가짜는 백엔드 fetch·저장·confirm).

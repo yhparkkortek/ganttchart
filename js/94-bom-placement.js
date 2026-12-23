@@ -1502,7 +1502,8 @@
         var kill = [], unlink = [], keep = {};
         files.forEach(function (f) {
             var why = '', mine = usesIn(pt ? pt.pl.sheets : null, f);
-            if (pt) {
+            if (f.nas && !(pt && entry && entryHas(entry, f))) why = mine ? _t('이 부품의 다른 자료도 씀', 'used by another sheet') : _t('NAS 탐색기에서 고른 파일', 'picked from the NAS');
+            else if (pt) {
                 var other = items.filter(function (e) { return e && e !== entry && entryHas(e, f); })[0];
                 if (mine) why = _t('이 부품의 다른 자료도 씀', 'used by another sheet');
                 else if (other) why = _t('다른 부품도 씀: ', 'used by part: ') + other.model;
@@ -1594,6 +1595,50 @@
         walk(docs, [], 0);
         out.sort(function (a, b) { return a.pri - b.pri; });
         return out;
+    };
+
+    // ── 📁 NAS 탐색기 · 저장 위치 (2026-12-23 사용자 요청 "nas 저장 경로 및 탐색기 기능이 없음") ──
+    //    탐색기는 앱 공용(js/48 _dsOpenPicker) — 파일을 누르면 다시 올리지 않고 그 파일을 자료로 등록한다(NAS 파일은 그대로).
+    var nasFolders = function (cur) {
+        var out = [], add = function (f, label) { if (f && !out.some(function (x) { return x.f === f; })) out.push({ f: f, label: label }); };
+        if (PART) {
+            add(folderRel(), '📌 ' + _t('올린 자료', 'Uploads')); add(PART.folder, '📁 ' + PART.folder.split('/').pop()); add('PARTS', '📁 PARTS (' + _t('전체', 'all') + ')'); add('DOCUMENT', '📁 DOCUMENT');
+        } else {
+            add(folderRel(), '📌 ' + P.folder); add('DOCUMENT/' + projFolderName(), '📁 ' + projFolderName()); add('DOCUMENT', '📁 DOCUMENT (' + _t('전체', 'all') + ')'); add('PARTS', '📁 PARTS');
+        }
+        if (cur && !out.some(function (x) { return x.f === cur; })) out.unshift({ f: cur, label: '📌 ' + cur.split('/').slice(-2).join('/') });
+        return out;
+    };
+    var isLayer = function (n) { return kindOf(n) === 'pcb' && !/\.(asc|zip|pcb)$/i.test(n); };
+    var nasAttach = async function (folder, name) {
+        if (EXT) { if (window._dsOpenInNewTab) window._dsOpenInNewTab(folder, name); return; }   // 보기 전용 — 열어 보기만
+        var has = data().sheets.filter(function (s) { return [s.file].concat(s.group || []).some(function (g) { return g && fkey(g) === fkey({ folder: folder, name: name }); }); })[0];
+        if (has) { dataW().active = has.id; ST.cat = 'all'; ST.panel = ''; renderAll(); _toast('📌 ' + _t('이미 등록된 자료라 그 자료를 엽니다.', 'Already registered — showing it.'), 'info', 2500); return; }
+        var kind = kindOf(name), here = PART, u0 = unitOf(), p0 = projFolderName();
+        if (kind === 'other') { _toast(_t('이 창에서 볼 수 없는 형식이라 연결 프로그램으로 엽니다: ', 'Not viewable here — opening locally: ') + name, 'info', 4000); if (window._dsOpenInNewTab) window._dsOpenInNewTab(folder, name); return; }
+        var list = [];
+        try { list = (await window._dsList(folder)).files || []; } catch (e) { /* 크기만 모른다 */ }
+        var names = [name];
+        if (isLayer(name)) {   // 거버·드릴 층은 겹쳐 봐야 한 장이다 — 같은 폴더의 나머지 층도
+            var more = list.filter(function (f) { return f.name !== name && (isLayer(f.name) || isXyXls(f.name)); }).map(function (f) { return f.name; });
+            if (more.length && confirm(_t('같은 폴더에 거버·드릴 층이 ' + more.length + '개 더 있습니다. 한 장으로 같이 등록할까요?\n(취소 = 고른 파일만)', more.length + ' more gerber/drill layers here. Register them together?\n(Cancel = this file only)'))) names = names.concat(more);
+        }
+        if (here !== PART || u0 !== unitOf() || p0 !== projFolderName() || EXT) return;   // 그 사이 다른 보드·모델로 넘어갔다
+        var fs = names.map(function (n) { return { folder: folder, name: n, orig: n, type: '', size: (list.filter(function (f) { return f.name === n; })[0] || {}).size || 0, nas: 1 }; });   // nas:1 = 앱이 올린 게 아니라 NAS 에서 고른 것 — 자료를 지워도 NAS 파일은 남긴다
+        var sh = { id: newId(), title: names.length > 1 ? _t('거버 ', 'Gerber ') + names.length + _t('층', ' layers') : name.replace(/\.[^.]+$/, ''), cat: catGuess(name, kind, folder), kind: kind, file: fs[0], page: 1, marks: [] };
+        if (fs.length > 1) sh.group = fs.slice(1);
+        var d = dataW(); d.sheets.push(sh); d.active = sh.id; ST.cat = 'all'; ST.panel = '';
+        _dirty(); renderAll(); _toast('✅ ' + _t('NAS 자료를 등록했습니다 — ', 'Registered from NAS — ') + sh.title, 'success');
+    };
+    var nasOpen = function (cur) {
+        if (!window._dsOpenPicker) { _toast('⚠️ ' + _t('NAS 탐색기를 불러오지 못했습니다.', 'NAS browser unavailable.'), 'error'); return; }
+        window._dsOpenPicker({ folder: cur || folderRel(), folders: nasFolders(cur), title: EXT ? _t('NAS 자료 — 누르면 열어 보기', 'NAS files — click to open') : _t('NAS 자료 — 파일을 누르면 뷰어에 등록', 'NAS files — click to add to the viewer'), onPick: nasAttach });
+    };
+    // 자료 줄의 저장 위치 — 누르면 탐색기·윈도우 탐색기·경로 복사
+    var nasPathHtml = function (sh) {
+        var f = sh && sh.file; if (!f || !f.folder || !f.name) return '';
+        return '<button data-bp-act="nas-path" title="' + _esc(_t('NAS 저장 위치', 'NAS location') + '\n' + f.folder + '/' + f.name + ((sh.group || []).length ? '\n' + _t('외 ' + sh.group.length + '개', '+' + sh.group.length + ' more') : '') + '\n' + _t('누르면 탐색기로 열기 · 경로 복사', 'Click to browse or copy the path')) + '" style="' + BTN() + ' display:inline-flex; align-items:center; max-width:280px;">'
+            + '<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📁 ' + _esc(f.folder.split('/').join(' ▸ ')) + '</span><span>&nbsp;▾</span></button>';
     };
 
     // ── BOM 등록 점검 ────────────────────────────────────────────────
@@ -2414,6 +2459,7 @@
         });
         h += '<button data-bp-act="upload" title="' + _esc(catNow ? _t(catNow.ko + ' 올리기 (끌어다 놓기·Ctrl+V 캡처도 ' + catNow.ko + '(으)로)', 'Upload ' + catNow.en) : CIR() ? _t('자료 올리기 — 회로도·ARTWORK·거버·3D·사진을 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted') : _t('자료 올리기 — 사진·도면·분해도·3D 를 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted into photo/drawing/3D')) + '" style="' + BTN('accent') + '">＋ ' + _esc(catNow ? _t(catNow.ko, catNow.en) : _t('자료', 'File')) + '</button>'
             + (PART ? '' : '<button data-bp-act="auto" title="' + _esc(_t('NAS 부품배치 폴더·Document 첨부에서 가져오기', 'Import from NAS folder / Document attachments')) + '" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button>')
+            + '<button data-bp-act="nas" title="' + _esc(_t('NAS 탐색기 — 이미 올라가 있는 도면·회로도·ARTWORK 를 찾아 다시 올리지 않고 등록 · 폴더 경로 보기', 'Browse the NAS and register existing files')) + '" style="' + BTN() + '">📁 NAS</button>'
             + '</div>';
         if (sh) {
             var k = fkey(sh.file), pages = _pages[k] || 0, p = pageOf(sh);
@@ -2430,7 +2476,7 @@
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
-                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>'
+                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>' + nasPathHtml(sh)
                 + (sh.kind !== 'step' && sh.kind !== 'cad' && (!CIR() || (!v3 && (sh.marks || []).length)) ? chipBtnHtml() : '')
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
                 + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
@@ -2534,7 +2580,9 @@
                     : CIR() ? _esc(_t('회로도(PDF) · ARTWORK(PADS .pcb/.asc · DXF · DWG) · 거버(zip) · 3D(STEP) · 사진을 여기에 끌어다 놓거나 (이름·형식으로 자동 구분)', 'Drop schematics, artwork, gerber, STEP or photos here, or'))
                     : _esc(_t('사진 · 도면 · 분해도 · 3D · 기타 자료를 여기에 끌어다 놓거나 (이름·형식으로 자동 구분)', 'Drop photos, drawings, exploded views, 3D files here (auto-sorted), or'))) + '<br>'
                 + '<button data-bp-act="upload" style="' + BTN('accent') + '">＋ ' + _esc(_t('파일 올리기', 'Upload file')) + '</button> '
-                + (PART ? '<br>' : '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>')
+                + (PART ? '' : '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button> ')
+                + '<button data-bp-act="nas" style="' + BTN() + '">📁 ' + _esc(_t('NAS 에서 고르기', 'Pick from NAS')) + '</button><br>'
+                + '<span style="font-size:11px; color:#888;">' + _esc(_t('올리면 저장되는 곳: ', 'Uploads go to: ') + folderRel().split('/').join(' ▸ ')) + '</span><br>'
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
         }
         if (sh.kind === 'cad' && sh.file && /\.(dwg|dxf|pcb)$/i.test(sh.file.name || '')) sh.kind = kindOf(sh.file.name);   // 📐 예전에 '연결 프로그램만' 으로 올린 DWG·DXF 도 이제 창 안에서
@@ -3806,6 +3854,18 @@
         if (a === 'pcb-side') { if (_actEl) layerSide(_actEl.getAttribute('data-side')); return; }
         if (EXT && /^(upload|auto|auto-add|auto-all|sheet-del)$/.test(a)) { roBlock(); return; }
         var d = data(), sh = activeSheet(d);
+        if (a === 'nas') { nasOpen(); return; }
+        if (a === 'nas-path') {
+            var nf = sh && sh.file, nb = _actEl; if (!nf) return;
+            if (!window._pickDropdown || !nb) { nasOpen(nf.folder); return; }
+            setTimeout(function () {
+                window._pickDropdown(null, nb, [{ id: 'nas', label: _t('NAS 탐색기에서 이 폴더 보기', 'Browse this folder'), sub: '' }, { id: 'win', label: _t('윈도우 탐색기로 열기', 'Open in Windows Explorer'), sub: _t('이 파일을 고른 채로', 'file selected') }, { id: 'copy', label: _t('전체 경로 복사', 'Copy full path'), sub: '' }], null, function (id) {
+                    if (id === 'nas') nasOpen(nf.folder); else if (id === 'win') window._dsOpenExplorer(nf.folder, nf.name); else window._dsCopyPath(nf.folder, nf.name);
+                });
+                var pz = document.getElementById('pick-dd-pop'); if (pz) pz.style.zIndex = '100001';
+            }, 0);
+            return;
+        }
         if (a === 'upload') { var fi = document.getElementById('bp-file'); if (fi) fi.click(); return; }
         if (a === 'sort-dir') { ST.sort.asc = !ST.sort.asc; sortSave(); renderLeft(); return; }
         if (a === 'left-fold') {
@@ -3931,6 +3991,7 @@
     // Ctrl+V — 이 창이 열려 있고 입력칸이 아닐 때만. 3D/CAD 자료를 보고 있으면 그 캡처로 이어 등록.
     document.addEventListener('paste', function (e) {
         if (!isOpen()) return;
+        var dsm = document.getElementById('ds-pick-modal'); if (dsm && dsm.style.display !== 'none') return;   // 위에 뜬 NAS 탐색기가 받는다(두 번 올라가지 않게)
         var tg = e.target;
         if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
         var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(e, 'bom_capture') : [];
