@@ -29,6 +29,7 @@
         viewZoomMax: 1.1,                             // 상한 — 1 = 실제 A4 크기(794×1123px)
         zoomSteps: [50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 250],   // 문서 확대·축소(%) — 100 = 실제 A4 크기
         rowMinPx: { 'dev-proposal': 33 },             // 화면에서 한 줄 행 높이를 서식마다 맞춤 — 입력칸 줄 33px · 글만 있는 줄 25px 로 들쭉날쭉했다(2026-12-21 사용자 요청 "행 높이 통일")
+        cellPhotoRatio: 0.45,                         // 글 칸에 딸린 첨부(.doc-att-cell) 그림은 한 쪽 높이의 이 비율까지 — 줄이 한 쪽보다 커지면 통째로 다음 쪽으로 밀려 앞쪽이 빈다
         onePageSafety: 0.97,                          // 한 쪽에 맞춤 — 쪽 높이의 이 비율까지(재기와 실제 인쇄의 오차 여유)
         onePageMin: 0.4,                              // 한 쪽에 맞춤이 줄일 수 있는 바닥
         photoFitRatio: 0.85                           // 사진 맞춤 — 한 쪽 높이의 이 비율까지(구역 제목·파일 이름 줄이 같이 들어갈 여유, 0.9 는 경계에 걸렸다)
@@ -136,7 +137,7 @@
                 // 도면 위 라벨 핀 그림(js/67 부착 위치)은 고른 폭(px)이 크기다 — width:auto 로 풀면 원래 크기로 커져 도면을 덮었다
                 if (im.closest('[data-attach-mark-wrap]')) return;
                 if (im.complete && im.naturalHeight && im.naturalHeight < POLICY.photoMinPx) return;
-                im.style.setProperty('max-height', (im.closest('.doc-pf-land') ? maxHL : maxH) + 'px', 'important');
+                im.style.setProperty('max-height', ((im.closest('.doc-pf-land') ? maxHL : maxH) * (im.closest('.doc-att-cell') ? POLICY.cellPhotoRatio / POLICY.photoFitRatio : 1)) + 'px', 'important');
                 im.style.setProperty('width', 'auto', 'important');
                 im.style.setProperty('max-width', '100%', 'important');
                 im.style.setProperty('object-fit', 'contain', 'important');

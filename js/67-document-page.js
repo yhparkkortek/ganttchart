@@ -232,9 +232,10 @@
                         { key: '발생 부문',  hint: '예: H/W, F/W - EMI' },
                         { key: '발생 일자', label: '발생 일자', date: true },
                         { key: '디버깅 담당자' },
-                        { key: '문제 발생',  wide: true },
-                        { key: '발생 요인',  wide: true },
-                        { key: '해결 방법',  wide: true }
+                        // 글 + 참고 자료(2026-12-23 사용자 요청) — att = 그 칸 아래 첨부 칸의 저장 열쇠(att[…])
+                        { key: '문제 발생',  wide: true, area: true, rows: 3, att: 'att_dbg_problem' },
+                        { key: '발생 요인',  wide: true, area: true, rows: 3, att: 'att_dbg_cause' },
+                        { key: '해결 방법',  wide: true, area: true, rows: 3, att: 'att_dbg_fix' }
                     ]
                 }
             ])
@@ -5967,7 +5968,7 @@
             seen[k] = 1; out.push(o);
         };
         (window.DOC_FORMS || []).forEach(function (fm) {
-            (fm.sections || []).forEach(function (sec) {
+            (fm.sections || []).concat(_fieldAttSecs(fm)).forEach(function (sec) {
                 if (sec.kind !== 'photomark' && sec.kind !== 'labelattach') return;
                 _docPeekBuckets(fm.id).forEach(function (bk) {
                     var lab = (fm.label || fm.id) + (bk.tag ? ' ' + bk.tag : '') + ' ▸ ' + String(sec.title || sec.key || '').replace(/^#\s*/, '');
@@ -6027,8 +6028,15 @@
         var place = function () {
             if (!row.isConnected || el.style.display === 'none') return;
             var r = row.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 10;
-            // 오른쪽 → 왼쪽 → 둘 다 모자라면 줄을 가리지 않게 줄 끝에 붙인다
-            var x = r.right + gap + w <= window.innerWidth ? r.right + gap : (r.left - gap - w >= 0 ? r.left - gap - w : window.innerWidth - w - 6);
+            // 오른쪽 → 왼쪽 → 둘 다 모자라면 줄의 아래·위 중 넓은 쪽(그 줄의 열기·삭제 단추를 안 가리게, 그림은 그 높이에 맞춰 줄인다)
+            if (r.right + gap + w > window.innerWidth && r.left - gap - w < 0) {
+                var below = window.innerHeight - r.bottom, up = r.top > below, im0 = el.querySelector('img');
+                if (im0) { im0.style.maxHeight = Math.max(80, Math.min(PM_PEEK.h, (up ? r.top : below) - 50)) + 'px'; w = el.offsetWidth; h = el.offsetHeight; }
+                el.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + 40)) + 'px';
+                el.style.top = (up ? r.top - h - 4 : r.bottom + 4) + 'px';
+                return;
+            }
+            var x = r.right + gap + w <= window.innerWidth ? r.right + gap : r.left - gap - w;
             el.style.left = Math.max(6, x) + 'px';
             el.style.top = Math.max(6, Math.min(window.innerHeight - h - 6, r.top - 20)) + 'px';
         };
@@ -6087,7 +6095,7 @@
     };
     document.addEventListener('mouseover', function (ev) {
         var row = ev.target && ev.target.closest && ev.target.closest('[data-pm-peek]');
-        if (!row) { if (_peek.key) _peekHide(); return; }
+        if (!row || ev.target.closest('button')) { if (_peek.key) _peekHide(); return; }   // 줄 안 단추(열기·삭제) 위에서는 비킨다
         var key = row.getAttribute('data-pm-peek');
         if (key === _peek.key) return;
         _peekHide();
@@ -6191,8 +6199,8 @@
     };
     window._docPhotoExportPngs = async function (formId) {
         var form = _formById(formId);
-        var out = {}, want = 0, got = 0, errs = [];
-        var secs = (form ? _docSectionsOf(form) : []).filter(function (s) { return s.kind === 'photomark'; });
+        var out = {}, pct = {}, want = 0, got = 0, errs = [];
+        var secs = (form ? _docSectionsOf(form).concat(_fieldAttSecs(form)) : []).filter(function (s) { return s.kind === 'photomark'; });
         for (var si = 0; si < secs.length; si++) {
             var key = secs[si].key, list = (_docData(formId).att[key]) || [];
             for (var i = 0; i < list.length; i++) {
@@ -6214,6 +6222,7 @@
                         if (!src) src = _attUrl(a);
                         var im = await _pmLoadImg(src);
                         (out[key] = out[key] || []).push(_pmComposeOne(im, a.marks, pg));
+                        (pct[key] = pct[key] || []).push(a.wpct || 100);   // 칸 폭 대비 크기(photos 와 같은 순서)
                         got++;
                     } catch (e) {
                         // ⚠️ [2026-12-09 원본저장 점검] 예전엔 조용히 삼켜 '사진이 하나도 없는' 엑셀만 나왔다 → 이유를 모은다
@@ -6222,7 +6231,7 @@
                 }
             }
         }
-        return { photos: out, want: want, got: got, errs: errs };
+        return { photos: out, pct: pct, want: want, got: got, errs: errs };
     };
 
     // ── 📍 [2026-11-19, 모델명세서] 사진 위에 번호 표시 — 라벨사양서의 `labelattach`는 미리
@@ -6359,6 +6368,18 @@
     var _pmExtraTitle = function (base, n) {
         var t = String(base.title || ''), m = t.match(/^(#\s*)?(\d+)\.\s*(.*)$/);
         return m ? (m[1] || '') + m[2] + '-' + n + '. ' + m[3] : t + ' (' + (n + 1) + ')';
+    };
+    // 📎 [2026-12-23] 글 칸에 딸린 첨부(칸 정의 `att`) — 사진 칸(photomark)과 같은 모양의 가짜 구역으로 돌려준다.
+    //    화면은 그 칸 아래에 그리고(_docRender), 다른 칸 파일 쓰기·원본저장·엑셀은 이 목록으로 같이 돈다.
+    var _fieldAttSecs = function (form) {
+        var out = [];
+        ((form && form.sections) || []).forEach(function (s) {
+            (s.fields || []).forEach(function (f) {
+                if (f.att) out.push({ title: s.title + ' · ' + (f.label || f.key), kind: 'photomark', key: f.att, inCell: true,
+                                      hint: _t('참고 사진·문서를 끌어다 놓거나 아래 버튼으로 올려 주세요.', 'Drop reference files here.') });
+            });
+        });
+        return out;
     };
     var _docSectionsOf = function (form) {
         var out = [];
@@ -9037,9 +9058,9 @@
         //    그대로 쓰고(`_docAttachAdd`/`_docAttachPick`/`_docAttachRemove` 재사용),
         //    사진마다 전체 크기로 보여주며 클릭으로 번호 표시(📍)를 더하는 점만 다르다.
         var pmList = (_docData(form.id).att[s.key]) || [];
-        h += '<tr><td style="padding:8px;"><div class="doc-att" data-doc-att="' + _esc(s.key) + '">';
+        h += '<tr><td style="padding:8px;"><div class="doc-att' + (s.inCell ? ' doc-att-cell' + (pmList.length ? '' : ' doc-noprint') : '') + '" data-doc-att="' + _esc(s.key) + '">';
         if (!pmList.length) {
-            h += '<div style="color:#868e96; font-size:11.5px; padding:14px 6px;">'
+            h += '<div style="color:#868e96; font-size:11.5px; padding:' + (s.inCell ? '2px' : '14px') + ' 6px;">'
                + _esc(s.hint || _t('사진을 끌어다 놓거나 아래 버튼으로 올려 주세요.', 'Drop photos here.')) + '</div>';
         }
         pmList.forEach(function (a, i) {
@@ -9181,7 +9202,7 @@
                  + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
                : '')
            // ➕ 같은 칸을 한 쪽 더(11-1, 11-2 …) · 더한 쪽은 🗑 로 뺀다 — 서식에 그 구역이 있을 때만(고객 도면 등 숨은 서식 칸도 된다)
-           + ('<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
+           + (s.inCell ? '' : '<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
            + ' title="' + _esc(_t('같은 칸을 바로 아래에 한 쪽 더 (' + _pmExtraTitle(s.pmBase ? { title: s.title.replace(/^(#\s*)?(\d+)-\d+\./, '$1$2.').replace(/ \(\d+\)$/, '') } : s, _pmExtraIds(form.id, s.pmBase || s.key).length + 1).replace(/^#\s*/, '') + ')',
                                  'Add another page of this section below')) + '"'
            + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
@@ -10512,6 +10533,11 @@
                                                         f.autoNow !== undefined ? f.autoNow : a.v)
                               : f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
                                         : _inputCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, !!f.date);
+                    // 📎 글 아래 첨부 칸 — 사진 칸 그리기를 그대로 쓰고 표 껍데기(<tr><td>)만 벗긴다
+                    if (f.att) {
+                        var fas = _fieldAttSecs(form).filter(function (x) { return x.key === f.att; })[0];
+                        cellH = cellH.replace(/<\/td>$/, '') + _pmSectionHtml(form.id, fas).replace(/^<tr><td[^>]*>/, '').replace(/<\/td><\/tr>$/, '') + '</td>';
+                    }
                     if (f.reqLink) cellH = cellH.replace(/<\/td>$/, _reqLinkHtml() + '</td>');
                     // 🔽 고르기 목록(datalist) — 목록에서 고르거나 그대로 적는다(새 프로젝트 등록 고객사 칸과 같은 방식)
                     if (f.list && !f.options) {
@@ -11641,6 +11667,19 @@
             try {
                 var srPayload = window._docSampleReportFields(form.id);
                 srPayload.name = name;
+                // 📎 디버깅 내역 세 칸의 참고 자료 — 화면에 보이는 그대로(고른 쪽·📍) 그림으로, 미리보기가 없는 파일은 이름만
+                var srSecs = _fieldAttSecs(form), srAtt = (_docData(form.id).att) || {};
+                if (srSecs.some(function (x) { return (srAtt[x.key] || []).length; })) {
+                    _toast('⏳ ' + _t('참고 자료를 그림으로 만드는 중…', 'Preparing attachments…'), 'info');
+                    var srPh = await window._docPhotoExportPngs(form.id);
+                    srPayload.cellFiles = {};
+                    srSecs.forEach(function (x) {
+                        srPayload.cellFiles[x.key] = { photos: srPh.photos[x.key] || [], pct: srPh.pct[x.key] || [],
+                                                       names: (srAtt[x.key] || []).map(function (a) { return a.orig || a.name; }) };
+                    });
+                    if (srPh.got < srPh.want) _toast('⚠️ ' + _t('참고 자료 ' + (srPh.want - srPh.got) + '장은 그림으로 못 만들어 이름만 적습니다', (srPh.want - srPh.got) + ' attachment image(s) skipped')
+                        + (srPh.errs.length ? ' — ' + srPh.errs[0] : ''), 'error');
+                }
                 srRes = await fetch(BACKEND + '/doc/sample-report-docx', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(srPayload)
@@ -11712,6 +11751,7 @@
             }
             if ((s.kind === 'photomark' || s.kind === 'attach') && s.key) out.att[s.key] = (d.att && d.att[s.key]) || [];
         });
+        _fieldAttSecs(form).forEach(function (x) { out.att[x.key] = (d.att && d.att[x.key]) || []; });
         return out;
     };
 
@@ -11859,7 +11899,13 @@
                 push((s.fields || []).map(function (f) { return f.label || f.key; }), 'thead');
                 push((s.fields || []).map(function (f) { return f.calc ? _autoOf(ctx, f.from).v : val(f.key, f.from); }), 'tdata');
             } else {
-                (s.fields || []).forEach(function (f) { push([f.label || f.key, val(f.key, f.from)], f.wide ? 'kv-wide' : 'kv'); });
+                (s.fields || []).forEach(function (f) {
+                    push([f.label || f.key, val(f.key, f.from)], f.wide ? 'kv-wide' : 'kv');
+                    ((f.att && d.att[f.att]) || []).forEach(function (a) {   // 📎 칸에 딸린 참고 자료 — 파일 이름과 📍 설명
+                        push(['', '📎 ' + (a.orig || a.name)], 'kv-wide');
+                        (a.marks || []).forEach(function (m, mi) { push(['', '    ' + (mi + 1) + '. ' + m.text], 'kv-wide'); });
+                    });
+                });
             }
             push([], 'gap');
         });

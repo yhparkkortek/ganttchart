@@ -999,3 +999,12 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
 - 검증 `node tests/doc-checksheet-page.cdp.mjs`(진짜 인쇄 PDF, `RES=48` 로 해상도 많은 경우).
 - 👁 **(2026-12-23 사용자 요청) `다른 칸 파일 쓰기` 목록은 마우스를 올리면 미리보기**(js/67 `_linkListBox`·`#pm-peek`, 라벨 부착 위치 목록도 같이) — 그림은 그대로, PDF·오피스는 원래 칸에서 고른 첫 쪽. 0.18초(오피스는 0.7초) 머물 때만 읽고, 이미 그린 것은 다시 안 받는다. 수치 `PM_PEEK`. 검증 `node tests/prod-photo-pages.cdp.mjs` 14/14
 - 👁 **(2026-12-23 사용자 요청) PARTS 파일도 마우스를 올리면 미리보기** — 비교표 Picture 칸의 파일 이름(js/22e)과 NAS 파일 목록 창(js/48 `_dsOpenPicker` — 사양서 배지·페이지마다의 📁 NAS 공용). 붙이는 길은 `window._pmPeekAttr({folder,name,orig,size})`(js/67) 하나, 볼 수 있는 형식(그림·PDF·오피스)에만 붙는다. 60MB 넘는 파일은 안 받고, 받은 PDF 는 최근 20개만 기억(`PM_PEEK`). 검증 `node tests/parts-file-peek.cdp.mjs` 7/7
+
+## 📎 글 칸에 딸린 첨부 — Sample Report 디버깅 내역 (2026-12-23 사용자 요청)
+
+- `문제 발생`·`발생 요인`·`해결 방법` = 여러 줄 글 + 그 칸 아래 참고 자료. 칸 정의에 `att:'<저장 열쇠>'` 한 줄이면 다른 서식 칸에도 붙는다(js/67 `_fieldAttSecs`).
+- 첨부 칸은 모델명세서 사진 칸(`_pmSectionHtml`) 그대로 — 끌어놓기·Ctrl+V·PDF/오피스 미리보기·자르기·크기·📍·다른 칸 파일 쓰기. `쪽 추가` 만 없다.
+- 빈 첨부 칸은 인쇄에 안 나온다. 그림은 한 쪽 높이의 45%까지(`DOC_PRINT_FIT.cellPhotoRatio`) — 더 크면 표 줄이 통째로 다음 쪽으로 밀려 앞쪽이 빈다.
+- 엑셀 DATA 엔 파일 이름, 원본저장(Word)엔 글 아래에 그림(`cellFiles` → `_sr_cell_files`, 백엔드 재시작 뒤)과 `첨부: 파일 이름`.
+- 검증 `node tests/debug-attach.cdp.mjs` 7/7 · `python -I -X utf8 tests/test_sample_report_optical_docx.py` 24/24.
+- ⚠️ 원본저장을 부르는 하네스는 `gantt_save_native_off=1` 과 내려받기 거부를 꼭 걸 것 — 안 걸면 진짜 백엔드가 시험 파일을 다운로드 폴더에 쓰고 사람 Word 로 연다(실제로 났다).

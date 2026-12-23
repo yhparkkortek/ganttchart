@@ -11662,6 +11662,39 @@ def _sr_relabel(tbl, addr, text):
     cell.text = text
 
 
+# 📎 디버깅 내역 세 칸의 참고 자료(js/67 칸 정의 `att`) → 글 아래에 그림
+_SR_T18_FILES = {'att_dbg_problem': (4, 0), 'att_dbg_cause': (6, 0), 'att_dbg_fix': (8, 0)}
+
+
+def _sr_cell_files(cell, item, width_in=6.9, max_h_in=4.8):
+    """칸 글 아래에 참고 자료를 넣는다. item = `{photos:[dataURL…], pct:[칸 폭 %…], names:[파일 이름…]}`(화면이 그려 보낸 것).
+    그림으로 못 만든 파일도 이름은 남긴다 — 없는 줄 알게 하지 않는다. 그림은 비율을 지켜 한 쪽의 절반 높이 안으로."""
+    import base64
+    from docx.shared import Inches
+    if not isinstance(item, dict):
+        return 0
+    pct = item.get('pct') or []
+    n = 0
+    for i, b in enumerate(item.get('photos') or []):
+        try:
+            raw = base64.b64decode(str(b).split(',', 1)[-1])
+            run = cell.add_paragraph().add_run()
+            shp = run.add_picture(io.BytesIO(raw))
+            p = float(pct[i]) if i < len(pct) and pct[i] else 100.0
+            w = Inches(width_in * max(10.0, min(100.0, p)) / 100.0)
+            h = int(shp.height * w / float(shp.width))
+            if h > Inches(max_h_in):
+                w, h = int(w * Inches(max_h_in) / float(h)), Inches(max_h_in)
+            shp.width, shp.height = int(w), int(h)
+            n += 1
+        except Exception as e:
+            print('[sample-report] 참고 자료 그림 넣기 실패:', e)
+    names = [str(x) for x in (item.get('names') or []) if x]
+    if names:
+        cell.add_paragraph('첨부: ' + ', '.join(names))
+    return n
+
+
 def _sr_set(tbl, addr, value):
     if value not in (None, ''):
         r, c = addr
@@ -11774,6 +11807,10 @@ def doc_sample_report_docx():
                 t[6].cell(r, c).text = str(v)
         for k, addr in _SR_T18_CELLS.items():
             _sr_set(t[18], addr, fields.get(k))
+        cell_files = req.get('cellFiles')
+        if isinstance(cell_files, dict):
+            for att_key, addr in _SR_T18_FILES.items():
+                _sr_cell_files(t[18].cell(*addr), cell_files.get(att_key))
         # 🔬 광학 측정 이력 — 화면·엑셀과 같은 모양의 표를 검토 내역서(표6) 바로 뒤에
         optical = req.get('optical')
         if isinstance(optical, dict) and optical.get('rows'):

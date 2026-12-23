@@ -131,5 +131,28 @@ ok('광학 이력이 없으면 표 없음', not any('Dim' in [x.text for x in t.
 
 ok('광학 이력이 없으면 구역도 양식 그대로(3개)', len(doc2.sections) == 3, len(doc2.sections))
 
+print('📎 디버깅 내역 — 세 칸의 참고 자료')
+from PIL import Image  # noqa: E402
+import base64  # noqa: E402
+
+
+def png(w, h):
+    b = io.BytesIO()
+    Image.new('RGB', (w, h), '#1971c2').save(b, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode('ascii')
+
+
+r3 = c.post('/doc/sample-report-docx', json={
+    'name': 't3.docx', 'fields': {'customer': 'TEST', '문제 발생': '깜박임\n재현됨', '해결 방법': '저항 변경'}, 'checksheets': {}, 'attachments': {},
+    'cellFiles': {'att_dbg_problem': {'photos': [png(400, 900), 'data:image/png;base64,깨짐'], 'pct': [100, 100], 'names': ['a.png', 'log.zip']},
+                  'att_dbg_cause': {'photos': [png(600, 300)], 'pct': [50], 'names': ['b.png']}}})
+t18 = Document(io.BytesIO(r3.data)).tables[18]
+ext = lambda cell: [(int(e.get('cx')) / 914400.0, int(e.get('cy')) / 914400.0) for e in cell._tc.iter('{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent')]
+c4, c6, c8 = t18.cell(4, 0), t18.cell(6, 0), t18.cell(8, 0)
+ok('글이 먼저, 그 아래 첨부 이름', c4.text.startswith('깜박임') and '첨부: a.png, log.zip' in c4.text, c4.text)
+ok('세로로 긴 그림은 한 쪽 절반 높이 안(비율 유지), 깨진 그림은 건너뜀', len(ext(c4)) == 1 and ext(c4)[0][1] <= 4.81 and abs(ext(c4)[0][1] / ext(c4)[0][0] - 2.25) < 0.02, ext(c4))
+ok('50% 그림은 칸 폭의 절반', len(ext(c6)) == 1 and abs(ext(c6)[0][0] - 3.45) < 0.02, ext(c6))
+ok('첨부 없는 칸은 글만', c8.text == '저항 변경' and not ext(c8), c8.text)
+
 print('결과: %d 통과 / %d 실패' % (OK, FAIL))
 sys.exit(1 if FAIL else 0)

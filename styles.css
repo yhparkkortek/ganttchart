@@ -3180,6 +3180,8 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body .doc-src.own { color:#7a5210; }
 #doc-page-body .doc-att { display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px dashed #a3d9e0;
     border-radius:6px; background:#f7fcfd; min-height:64px; align-items:flex-start; }
+#doc-page-body .doc-att.doc-att-cell { min-height:0; margin-top:6px; }   /* 글 칸에 딸린 첨부 */
+@media print { #tab-print-area .doc-att.doc-att-cell { border:none !important; background:none !important; padding:0 !important; } }
 #doc-page-body .doc-att .thumb { width:118px; border:1px solid #cfe3e5; border-radius:5px; background:#fff; padding:4px; }
 #doc-page-body .doc-att .thumb img { width:100%; height:76px; object-fit:contain; display:block; }
 /* ✅ 점검표(SPL Check sheet) — 칸은 V, 머리글 V = 열 전체 선택/해제. 시트 한 장이 종이 한 쪽에 들어가야 해서
