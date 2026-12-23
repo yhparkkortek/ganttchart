@@ -240,7 +240,7 @@
     var hex = function (c) { var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(c || '')); return m ? [1, 2, 3].map(function (i) { return Math.round(parseInt(m[i], 16) / 2.55) / 100; }) : [0.5, 0.5, 0.5]; };
     window._pcbStepOfMount = function (title, m, look, omit) {   // omit = 원본 3D 로 따로 넣을 자재(js/124)
         var b = m.board, ox = b.bbox[0], oy = b.bbox[1], th = b.th, sh = function (q) { return [q[0] - ox, q[1] - oy]; };
-        var solids = [{ name: 'PCB ' + mm(th) + 'T', rgb: [0.12, 0.4, 0.16], pts: b.outline.map(sh), holes: m.bigHoles().map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.d / 2 }; }), z0: 0, z1: th }], n = { fix: 0, m3d: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, skip = 0, parts = 0;
+        var solids = [{ name: 'PCB ' + mm(th) + 'T', rgb: [0.12, 0.4, 0.16], pts: b.outline.map(sh), pholes: (b.inner || []).map(function (h) { return h.map(sh); }), holes: m.bigHoles().map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.d / 2 }; }), z0: 0, z1: th }], n = { fix: 0, m3d: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, skip = 0, parts = 0;
         // 🟩 배선·비아·실크(js/140) — look 'cu'. 구멍은 판에 뚫고, 동박·실크는 얇은 솔리드로
         var cu = look === 'cu' && window._pcbStepCopper ? window._pcbStepCopper(m) : null, mv = function (q) { return [q[0] - ox, q[1] - oy]; };
         if (cu) {

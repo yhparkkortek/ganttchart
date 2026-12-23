@@ -777,7 +777,8 @@
         flashListItem(code); p3dShow(pcbRefsOfCode(code));
     };
     // 3D 를 다시 세운 뒤 — 규격 모양(js/129) → 단계 색(js/122) → 고른 부품 차례로 다시 입힌다
-    var p3dAfter = function () { var m = _p3d && _p3d.mount; if (!m) return; if (m.stdApply) m.stdApply(); if (window._pcbDimsPaint) window._pcbDimsPaint(m, m._pdFlt || ''); p3dSel(); p3dNeedTags(); };
+    var p3dAfter = function () { var m = _p3d && _p3d.mount; if (!m) return; if (m.stdApply) m.stdApply(); if (window._bdPublishSoon) window._bdPublishSoon(m, PART, _p3d.k);   // 🔌 기구뷰어로(js/144)
+        if (window._pcbDimsPaint) window._pcbDimsPaint(m, m._pdFlt || ''); p3dSel(); p3dNeedTags(); };
     // 왼쪽 목록에 '3D 필요' 꼬리표 — 3D 를 세운 뒤에만 안다
     var p3dNeedTags = function () {
         var m = _p3d && _p3d.mount, need = {}; if (m && window._pcbNeed3d) window._pcbDimsRows(m).forEach(function (r) { if (r.p.code && window._pcbNeed3d(r)) need[r.p.code] = 1; });
@@ -2326,6 +2327,7 @@
     // ── 그리기 ───────────────────────────────────────────────────────
     var renderAll = function () {
         if (!document.getElementById(OV)) return;
+        if (window._bdMechTick && !PART && !EXT) window._bdMechTick();   // 🔌 회로뷰어에서 만든 보드 3D(js/144)
         var st = bomStore(), u = unitOf();
         var tEl = document.getElementById('bomplace-title');
         // 🔽 [2026-12-09 사용자 요청 "전체 화면에서도 도면 교체 — 드롭다운 상속"] 모델은 BOM 헤더와 같은 고르기 버튼(js/19b)
@@ -2476,7 +2478,8 @@
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
-                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>' + nasPathHtml(sh)
+                + (sh.board ? '<button data-bd-open="' + _esc(sh.board) + '" title="' + _esc(_t('이 3D 는 회로뷰어에서 만든 것 — 회로뷰어에서 고치면 여기도 저절로 바뀝니다', 'Made in the circuit viewer — edits there update this')) + '" style="' + BTN() + '">🔌 ' + _esc(_t('회로뷰어에서 열기', 'Open in circuit viewer')) + '</button>'
+                    : '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>' + nasPathHtml(sh))
                 + (sh.kind !== 'step' && sh.kind !== 'cad' && (!CIR() || (!v3 && (sh.marks || []).length)) ? chipBtnHtml() : '')
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
                 + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
@@ -2810,7 +2813,7 @@
                     if (_p3d !== me) { m.dispose(); return; }
                     me.mount = m; m.pcb = info;   // 패드 자리 — 부품 3D 자동 맞춤(js/131)
                     var redo0 = m.redo; m.redo = function () { redo0.apply(m, arguments); p3dAfter(); };
-                    if (window._pcbStd3d) window._pcbStd3d(m, info).then(function (n) { if (_p3d !== me || !n) return; p3dAfter(); if (me.dims) p3dDims(); var n2 = box.querySelector('#bp-3d-note'); if (n2 && !me.meas) { n2.textContent = _t('🧱 규격 모양 ' + n + '개 · ', n + ' standard shapes · ') + n2.textContent; n2.title = n2.textContent; } }).catch(function (e) { if (window._issueLog) { try { window._issueLog({ kind: 'pcb-std3d', msg: String((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } });
+                    (window._pcbStd3d ? window._pcbStd3d(m, info).then(function (n) { if (_p3d !== me || !n) return; p3dAfter(); if (me.dims) p3dDims(); var n2 = box.querySelector('#bp-3d-note'); if (n2 && !me.meas) { n2.textContent = _t('🧱 규격 모양 ' + n + '개 · ', n + ' standard shapes · ') + n2.textContent; n2.title = n2.textContent; } }).catch(function (e) { if (window._issueLog) { try { window._issueLog({ kind: 'pcb-std3d', msg: String((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } }) : Promise.resolve()).then(function () { m.bdReady = true; if (_p3d === me && window._bdPublishSoon) window._bdPublishSoon(m, PART, me.k); });   // 🔌 규격 모양까지 다 선 뒤 기구뷰어로(js/144)
                     var rd0 = m.renderer.render; m.renderer.render = function () { rd0.apply(this, arguments); p3dChipMove(); };   // 돌리기·확대·크기 바뀜 — 그릴 때마다 칩 자리도
                     ngChips();
                     var ks = Object.keys(m.kinds).sort(function (a, b) { return m.kinds[b] - m.kinds[a]; });
@@ -4094,5 +4097,5 @@
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
         renderAll: function () { renderAll(); }, undo: function () { uhGo(-1); }, redo: function () { uhGo(1); }, undoState: function () { return { idx: UH.idx, n: UH.stack.length }; }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,
-        fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet, readOnly: function () { return !!EXT; }, extOpen: function (p) { return extOpen(p); }, extEnd: function () { extEnd(); }, chipShown: chipShown, codeDelInSheet: codeDelInSheet, chipMenu: chipMenu };
+        fkey: fkey, fileUrl: fileUrl, newId: newId, activeSheet: activeSheet, readOnly: function () { return !!EXT; }, extOpen: function (p) { return extOpen(p); }, extEnd: function () { extEnd(); }, chipShown: chipShown, codeDelInSheet: codeDelInSheet, chipMenu: chipMenu };
 })();

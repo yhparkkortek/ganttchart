@@ -154,7 +154,7 @@
     //   머리엔 형식 버전·원본 크기를 적어, 원본이 바뀌었거나(크기 다름) 형식이 다르면 쓰지 않고 다시 읽는다.
     var cacheFile = function (f) { return { folder: f.folder, name: f.name + C.cacheSuffix }; };
     var encodeModel = async function (model, srcSize) {
-        var head = { v: C.cacheVer, srcSize: srcSize, ms: model.ms, root: model.root,
+        var head = { v: C.cacheVer, srcSize: srcSize, ms: model.ms, root: model.root, x: model.x,
             meshes: model.meshes.map(function (m) { return { name: m.name, color: m.color, np: m.pos.length, nn: m.nrm ? m.nrm.length : 0, ni: m.idx.length }; }) };
         var hb = new TextEncoder().encode(JSON.stringify(head));
         var pad = (4 - (hb.length % 4)) % 4;
@@ -180,14 +180,14 @@
             var pos = take(Float32Array, h.np), nrm = h.nn ? take(Float32Array, h.nn) : null, idx = take(Uint32Array, h.ni);
             return { name: h.name, color: h.color, pos: pos, nrm: nrm, idx: idx };
         });
-        return { root: head.root, meshes: meshes, ms: head.ms, fromCache: true };
+        return { root: head.root, meshes: meshes, ms: head.ms, x: head.x, fromCache: true };
     };
     var _cacheWhy = '';   // 저장본을 못 쓴 이유(백엔드 변환 뒤 실패를 사람에게 말하려고)
     var loadCache = async function (sh) {
         _cacheWhy = '';
         if (!window.DecompressionStream) { _cacheWhy = _t('이 브라우저는 압축 풀기를 지원하지 않습니다', 'no DecompressionStream'); return null; }
         try {
-            var r = await fetch(I().fileUrl(cacheFile(sh.file)));
+            var r = await fetch(I().fileUrl(cacheFile(sh.file)) + (sh.file.at ? '&_cb=' + encodeURIComponent(sh.file.at) : ''));   // at = 회로뷰어가 다시 올린 보드 3D(js/144)
             if (!r.ok) { _cacheWhy = 'HTTP ' + r.status; return null; }
             return await decodeModel(await r.blob(), sh.file.size || 0);
         } catch (e) { _cacheWhy = (e && e.message) || String(e); return null; }   // 저장본이 없거나 깨졌으면 원본에서 다시 읽는다
@@ -531,6 +531,7 @@
                 var mc = codeIn(m.name);
                 var g0 = mc ? { id: key, code: mc } : (grp || { id: path, code: '' });   // 코드가 없으면 그 부품 자기 노드 하나
                 obj.userData = { key: key, name: m.name || nm || ('#' + mi), trail: trail.join(' ▸ '), base: new THREE.Color(C.baseColor), grp: g0.id, grpCode: g0.code, chain: chain, mcode: mc };
+                if (model.x && model.x.board) obj.userData.own = base.getHex();   // 🔌 회로뷰어 보드 — 제 색 그대로
                 group.add(obj);
                 parts.push(obj);
             });
@@ -546,6 +547,7 @@
         controls.zoomToCursor = true;   // 휠 = 커서 자리로 확대(2D 도면과 같게)
         controls.addEventListener('change', function () { render(v); });
         v.redraw = function () { render(v); };   // js/137 이 부른다
+        v.bdRefresh = function () { groupGeom(v); buildEdges(v); applyPos(v.sheet, v); refresh(v.sheet, v); };   // js/144 가 모양을 바꾼 뒤
         window._orbitFree(THREE, controls, camera, renderer.domElement);
         v.controls = controls;
         var box = new THREE.Box3().setFromObject(group);
@@ -936,6 +938,7 @@
             var t0 = performance.now();
             while (i < v.parts.length && performance.now() - t0 < 30) {
                 var p = v.parts[i++];
+                if (p.userData.edge) continue;
                 try {
                     var e = new THREE.LineSegments(new THREE.EdgesGeometry(p.geometry, C.edgeAngle), mat);
                     e.raycast = function () {};   // 선은 누르기 대상이 아니다
@@ -1005,7 +1008,7 @@
             var a = parts[p.userData.key], mat = p.material, g = p.userData.grp;
             var sel = (v.sel && v.sel === g) || (a && ((armed && a.code === armed) || (hlc && a.code === hlc)));
             var ign = !a && ((sh.ignore || {})[g] || (sh.ignore || {})[p.userData.key]);
-            var col = sel ? C.armedColor : (g === hovG ? C.hoverColor : (a ? C.assignedColor : (v.ghost ? (ign ? C.ignoreColor : C.unassignedColor) : C.baseColor)));
+            var col = sel ? C.armedColor : (g === hovG ? C.hoverColor : p.userData.own != null ? p.userData.own : (a ? C.assignedColor : (v.ghost ? (ign ? C.ignoreColor : C.unassignedColor) : C.baseColor)));
             mat.color.setHex(col);
             mat.opacity = sel ? 1 : (v.xray && v.sel ? 0.12 : ((ign && v.ghost) ? 0.3 : 1));
             mat.depthWrite = mat.opacity === 1;
@@ -1014,6 +1017,7 @@
         buildHarness(v);
         if (window._b3t) window._b3t.sync(v);
         render(v);
+        if (window._bdSwap) window._bdSwap(sh, v);   // 🔌 회로뷰어 보드 3D 로 바꿔 끼우기(js/144) — 바뀐 것이 없으면 바로 돌아온다
     };
     // 🏷 [2026-12-04 사용자 요청 "코드 칩 ×수량 · 선으로 부품에 연결"] 코드마다 칩 하나('117451 ×28') —
     //    모델 바깥 테두리(화면 기준)에 두고 그 코드의 부품마다 지시선. 칩끼리 겹치면 세로로 민다.
@@ -2300,7 +2304,7 @@
         if (!v) return;
         if (v.worker) v.worker.terminate();
         if (v.ro) v.ro.disconnect();
-        if (v.parts) v.parts.forEach(function (p) { p.geometry.dispose(); p.material.dispose(); });
+        if (v.parts) v.parts.forEach(function (p) { p.geometry.dispose(); if (p.userData.bd0) p.userData.bd0.dispose(); p.material.dispose(); });
         if (v.controls) v.controls.dispose();
         if (v.renderer) { v.renderer.dispose(); if (v.renderer.forceContextLoss) v.renderer.forceContextLoss(); }
         delete _views[sheetId];

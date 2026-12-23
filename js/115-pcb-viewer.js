@@ -1069,6 +1069,7 @@
         return hit ? [hit.w, hit.d] : null;
     };
     var P3 = function () { return window.PCB_3D || {}; };
+    var polyArea = function (p) { var s = 0; for (var i = 0, j = p.length - 1; i < p.length; j = i++) s += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(s / 2); };
     var model3dOf = function (layers, info) {
         var bb = info.board, outline = null;
         var op = info.outlinePrims || []; layers.forEach(function (l) { if (l.kind === 'outline') op = op.concat(l.prims); });
@@ -1106,6 +1107,14 @@
         var holes = (info.holes || []).slice();
         if (!holes.length) layers.forEach(function (l) { if (l.kind === 'drill') l.prims.forEach(function (p) { if (p.t === 'flash' && p.a && p.a.p) holes.push({ x: p.x, y: p.y, d: p.a.p[0] }); }); });
         // 외곽 안쪽의 작은 닫힌 선 = 판에 뚫은 네모 구멍(뒤집어 다는 LED 의 빛 구멍) — 가운데와 짧은 변만
+        // ⭕ 판 안쪽을 크게 따낸 자리(8mm 이상) — 외곽 층의 닫힌 선 중 그 안에 동박·패드·구멍이 하나도 없는 것만(치수·금지 구역 선을 구멍으로 보지 않게)
+        var oA = polyArea(outline), inner = cuts.filter(function (c) {
+            var w = c.p.reduce(function (a, q) { return [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])]; }, [1e18, 1e18, -1e18, -1e18]);
+            if (Math.max(w[2] - w[0], w[3] - w[1]) < 8 || c.a > oA * 0.8 || !c.p.every(function (q) { return inPoly(q[0], q[1], outline); })) return false;
+            var hit = function (x, y) { return x > w[0] && x < w[2] && y > w[1] && y < w[3] && inPoly(x, y, c.p); };
+            return !holes.some(function (h) { return hit(h.x, h.y) && h.d < Math.min(w[2] - w[0], w[3] - w[1]) * 0.9; }) && !parts.some(function (p) { return (p.pads || []).some(function (q) { return hit(q[0], q[1]); }); })
+                && !layers.some(function (l) { return (l.copper || /^(cu|pad|via)$/.test(l.role || '')) && l.prims.some(function (p) { return p.t === 'flash' ? hit(p.x, p.y) : p.t === 'path' && p.pts.some(function (q) { return hit(q[0], q[1]); }); }); });
+        }).map(function (c) { return c.p.slice(0, -1); }).filter(function (p, i, a) { return !a.some(function (q, k) { return k !== i && (polyArea(q) > polyArea(p) || (k < i && Math.abs(polyArea(q) - polyArea(p)) < 1e-6)) && inPoly(p[0][0], p[0][1], q); }); });
         cuts = cuts.map(function (c) { var b = c.p.reduce(function (a, q) { return [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])]; }, [1e18, 1e18, -1e18, -1e18]); return { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, d: Math.min(b[2] - b[0], b[3] - b[1]), w: Math.max(b[2] - b[0], b[3] - b[1]) }; }).filter(function (c) { return c.w < 8; });
         // 🔩 나사 구멍 — PADS 는 나사 자리도 부품(SCH6 등, 구멍 둘레 동박 핀 여럿)으로 적어 상자로 섰다: 가운데에 큰 구멍이 있고 넷이 하나 이하(2026-12-17 사용자 지적)
         var big = {}; holes.forEach(function (h) { if (h.ref && h.d >= ((window.PCB_DIMS || {}).holeMin || 2)) (big[h.ref] = big[h.ref] || []).push(h); });
@@ -1113,7 +1122,7 @@
             var q = (info.parts || {})[p.ref], nets = {}; if (!q || !big[p.ref]) return; Object.keys(q.pins || {}).forEach(function (k) { var n = q.pins[k] && q.pins[k].net; if (n) nets[n] = 1; });
             p.screw = Object.keys(nets).length <= 1 && big[p.ref].length === 1 && big[p.ref].some(function (h) { return Math.hypot(h.x - p.x, h.y - p.y) < h.d / 2; });
         });
-        return { outline: outline, bbox: bb, parts: parts, holes: holes, cuts: cuts };
+        return { outline: outline, bbox: bb, parts: parts, holes: holes, cuts: cuts, inner: inner };
     };
     // 부품 하나의 높이·색 — 규칙은 PCB_3D.kinds(위에서부터 처음 맞는 것). bom = { desc, grp } (js/94 가 BOM 설치지점으로 찾아 준다)
     window._pcb3dKindOf = function (part, bom) {
@@ -1617,6 +1626,7 @@
         var root = new T.Group(); root.position.set(-cx, -cy, 0); scene.add(root);
         // 판
         var shp = new T.Shape(M.outline.map(function (q) { return new T.Vector2(q[0], q[1]); }));
+        (M.inner || []).forEach(function (h) { shp.holes.push(new T.Path(h.map(function (q) { return new T.Vector2(q[0], q[1]); }))); });   // ⭕ 안쪽을 따낸 자리
         var bg = new T.ExtrudeGeometry(shp, { depth: th, bevelEnabled: false, curveSegments: 4 }); bg.translate(0, 0, -th / 2);
         var boardMesh = new T.Mesh(bg, [new T.MeshStandardMaterial({ color: cfg.board || '#1d5a23', roughness: 0.8 }), new T.MeshStandardMaterial({ color: cfg.edge || '#c8b78a', roughness: 0.9 })]); root.add(boardMesh);
         // 면 그림 — 판 모양 평면에 그림 좌표로 uv
@@ -2113,7 +2123,7 @@
             kinds: kinds, conns: conns, ghosts: ghosts, screws: screws, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
             view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on, md) { if (md) meas.mode = md; measSet(on); }, measDims: function () { return meas.dims.map(function (dm) { return { t: dm.t || 'len', d: dm.t ? (dm.r ? dm.r * 2 : dm.u.angleTo(dm.w) * 180 / Math.PI) : dm.ax ? Math.abs(dm.b.clone().sub(dm.a).dot(dm.ax)) : dm.a.distanceTo(dm.b), off: dm.t ? dm.R : dm.off.length(), a: (dm.a || dm.c || dm.o).toArray(), b: dm.b ? dm.b.toArray() : null, s1: dm.s1, s2: dm.s2, lab: dm.lab.textContent }; }); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
-            board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thickSrc || (opts.thick ? 'bom' : 'def'), holes: M.holes || [], cuts: M.cuts || [] },
+            board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thickSrc || (opts.thick ? 'bom' : 'def'), holes: M.holes || [], cuts: M.cuts || [], inner: M.inner || [] },
             bigHoles: function () {   // 나사·가이드 구멍만, 판 안에 온전히 든 것·겹치지 않는 것
                 var min = (window.PCB_DIMS || {}).holeMin || 2, O = M.outline, out = [];
                 (M.holes || []).slice().sort(function (p, q) { return q.d - p.d; }).forEach(function (h) {
