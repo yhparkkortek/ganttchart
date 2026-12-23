@@ -8836,6 +8836,9 @@ def _docstore_load():
         if os.path.exists(DOCSTORE_CONFIG_FILE):
             with open(DOCSTORE_CONFIG_FILE, 'r', encoding='utf-8') as f:
                 cfg = json.load(f) or {}
+                off = _nas_offline()          # 🏠 NAS 에 못 닿으면 이 PC 사본의 자료실(설정 화면은 원래 경로를 본다)
+                if off and cfg.get('root') and not request.path.startswith(('/doc/config', '/nas/')):
+                    cfg['root'] = off.doc_root()
                 return {
                     'root': str(cfg.get('root') or ''),
                     'folders': [str(x) for x in (cfg.get('folders') or []) if str(x).strip()]
@@ -8961,9 +8964,39 @@ def _docstore_dir(folder, cfg=None, allow_text=False, create=True):
 #   ⚠️ 로그인은 1회만 — DSM 은 실패가 쌓이면 **IP** 를 차단한다. 재시도 금지 가드는 nas_dsm.py.
 #   ⚠️ 비밀번호는 이 파일을 지나가지 않는다 — 저장은 `python nas_set_login.py`(getpass + DPAPI).
 # ══════════════════════════════════════════════════════════════
+def _nas_offline():
+    """🏠 [2026-12-23] NAS 에 못 닿아 이 PC 사본을 쓰는 중이면 그 모듈, 아니면 None (nas_local.py).
+
+    ⚠️ **브라우저 요청 안에서만** 듣는다 — 배경 스레드(알람·브리핑·텔레그램)가 옛 사본으로 알림을 보내면 안 된다.
+    ⚠️ 설정 파일(nas_offline.json)이 없는 PC 와 nas_local.py 가 없는 PC 는 예전 그대로다.
+    """
+    try:
+        from flask import has_request_context
+        if not has_request_context():
+            return None
+        import nas_local
+        return nas_local if nas_local.is_local() else None
+    except Exception:
+        return None
+
+
 def _nas():
     import nas_dsm
-    return nas_dsm
+    off = _nas_offline()
+    return off.LOCAL if off else nas_dsm
+
+
+@app.before_request
+def _nas_page_guard():
+    """화면이 열린 곳(NAS/사본)과 지금 쓰는 곳이 다르면 쓰기를 거절 — 옛 사본이 NAS 를 덮지 않게."""
+    if request.method != 'POST' or not request.path.startswith('/nas/app/') or not request.args.get('_src'):
+        return None
+    try:
+        import nas_local
+        why = nas_local.check_page(request.args.get('_src'))
+    except Exception:
+        return None
+    return (jsonify({'ok': False, 'reason': 'nas-switched', 'message': why}), 409) if why else None
 
 
 @app.route('/nas/status', methods=['GET'])

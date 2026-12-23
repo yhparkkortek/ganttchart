@@ -60,3 +60,5 @@ tools/libredwg/
 
 # 동영상 매뉴얼 결과물(용량이 커서 저장소엔 안 넣는다)
 video-out/
+# 🏠 NAS 못 닿을 때 쓸 이 PC 사본 자리 (nas_local.py)
+nas_offline.json

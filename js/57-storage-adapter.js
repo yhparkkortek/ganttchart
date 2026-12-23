@@ -728,12 +728,36 @@
                  + '_' + Math.random().toString(36).slice(2, 8);
             opts.cache = 'no-store';
         }
+        // 🏠 [2026-12-23] 이 화면이 NAS 에서 열렸나, 이 PC 사본에서 열렸나 — 그 사이 바뀌었으면 백엔드가 쓰기를 거절한다(nas_local.py)
+        if (method !== 'GET' && window._nasPageSrc && /^\/nas\/app\//.test(route)) url += (url.indexOf('?') >= 0 ? '&' : '?') + '_src=' + window._nasPageSrc;
         if (payload !== undefined && method !== 'GET') {
             opts.headers = { 'Content-Type': 'application/json' };
             opts.body = JSON.stringify(payload);
         }
         var res = await _origFetch(url, opts);
+        if (res.status === 409 && window._nasPageSrc) {
+            var j9 = null; try { j9 = await res.clone().json(); } catch (e) { j9 = null; }
+            if (j9 && j9.reason === 'nas-switched' && !window._nasSwitchedTold) { window._nasSwitchedTold = true; localBar('🔄 ' + j9.message, true); }
+        }
         return res;
+    }
+    /** 🏠 화면 맨 위 띠 — 사본을 쓰는 중이거나, 쓰는 곳이 바뀌어 저장을 멈췄을 때 */
+    function localBar(text, bad) {
+        var b = document.getElementById('nas-local-bar');
+        if (!b) { b = document.createElement('div'); b.id = 'nas-local-bar'; (document.body || document.documentElement).appendChild(b); }
+        b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:40px;z-index:99990;padding:5px 14px;border-radius:14px;font-size:12px;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);background:' + (bad ? '#c92a2a' : '#8a5a00') + ';cursor:pointer;';
+        b.textContent = text; b.title = '누르면 숨깁니다';
+        b.onclick = function () { b.style.display = 'none'; };
+    }
+    /** 사본에서 열린 화면은 배경 작업(메일 자동 수집·배치, 결재 가져오기…)을 안 돌린다 — 사본에만 들어가고 NAS 엔 빠진다 */
+    function markLocal(s) {
+        window._nasPageSrc = s && s.offline ? 'local' : 'nas';
+        if (!s || !s.offline) return;
+        window._nasLocalMode = true;
+        var L = ['_autoMailFetchTick', 'approvalIntakeRun', '_ibAutoPlaceSweep', '_mbOffloadSweep', '_mbOffloadAllProjects'];
+        var quiet = function () { L.forEach(function (n) { if (typeof window[n] === 'function' && !window[n]._nasLocalQuiet) { var f = function () { return Promise.resolve(null); }; f._nasLocalQuiet = true; window[n] = f; } }); };
+        quiet(); setTimeout(quiet, 3000); setTimeout(quiet, 15000);
+        localBar('🏠 NAS 에 닿지 않아 이 PC 의 사본을 쓰고 있습니다' + (s.mirrorAt ? ' (받은 때 ' + s.mirrorAt + ')' : '') + ' — 여기서 저장한 것은 NAS 에 올라가지 않습니다');
     }
 
     async function nasJson(method, route, payload) {
@@ -1880,6 +1904,7 @@
             if (s && s.configured && !s.ok && s.reason === 'no_session') s = await nasLoginOnce(s);
             if (s && s.ok) {
                 _nasOnline = true;
+                markLocal(s);
                 // 🪪 [2026-11-05] 계정 id 를 **그 자체로** 드러낸다.
                 //    `currentUserName` 은 **표시용**이라 아래 조건에 걸리지 않으면 덮지 않고,
                 //    사람이 js/09 로 넣은 한글 실명·'로컬 사용자 (PC)' 가 그대로 남는다.
