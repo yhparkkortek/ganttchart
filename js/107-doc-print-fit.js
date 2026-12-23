@@ -25,8 +25,9 @@
         minAutoScale: 60,                             // '쪽 수 줄이기' 가 내려갈 수 있는 바닥
         photoMinPx: 160,                              // 이보다 작은 그림(서명·도장)은 사진 맞춤에서 뺀다
         leadPushPx: 60,                               // 큰 칸의 첫 그림 앞 글이 이 높이 이하면 칸째 다음 쪽으로(크롬 실측 — 면 이름 한 줄)
-        landViewZoom: 1,
-        rowMinPx: { 'dev-proposal': 33 },             // 화면에서 한 줄 행 높이를 서식마다 맞춤 — 입력칸 줄 33px · 글만 있는 줄 25px 로 들쭉날쭉했다(2026-12-21 사용자 요청 "행 높이 통일")                           // 화면의 가로 쪽 글자 배율 — 인쇄 비율(180/267≈0.67)은 글이 너무 작다(2026-12-21 사용자 요청 "조금 키워줘")
+        viewZoomMin: 0.6,                             // 화면 종이 배율(세로·가로 공통) 바닥 — 더 좁으면 문서 상자가 옆으로 굴러간다
+        viewZoomMax: 1.1,                             // 상한 — 1 = 실제 A4 크기(794×1123px)
+        rowMinPx: { 'dev-proposal': 33 },             // 화면에서 한 줄 행 높이를 서식마다 맞춤 — 입력칸 줄 33px · 글만 있는 줄 25px 로 들쭉날쭉했다(2026-12-21 사용자 요청 "행 높이 통일")
         onePageSafety: 0.97,                          // 한 쪽에 맞춤 — 쪽 높이의 이 비율까지(재기와 실제 인쇄의 오차 여유)
         onePageMin: 0.4,                              // 한 쪽에 맞춤이 줄일 수 있는 바닥
         photoFitRatio: 0.85                           // 사진 맞춤 — 한 쪽 높이의 이 비율까지(구역 제목·파일 이름 줄이 같이 들어갈 여유, 0.9 는 경계에 걸렸다)
@@ -216,6 +217,7 @@
             if (!document.body.classList.contains('printing-tab-document')) return;
             var pa = document.getElementById('tab-print-area');
             ensureStyle();   // '새 쪽' 인쇄 규칙이 든 style — 미리보기를 한 번도 안 켠 화면엔 아직 없다
+            if (pa) unwrap(pa);   // 화면 종이 틀(.doc-sheet)은 인쇄에 없다
             applyBreaks(pa && pa.firstElementChild);
             document.body.classList.toggle('doc-pf-has-land', !!(pa && pa.querySelector('.doc-pf-land')));
             // 한 쪽에 맞춤은 인쇄 배치로 재야 한다 — 그 구역이 있을 때만 인쇄 규칙을 잠깐 얹고(미리보기 measure 와 같은 방법) 재고 뗀다
@@ -338,20 +340,25 @@
             + '   border:1px solid #e8590c; background:#fff; color:#c2410c; cursor:pointer; vertical-align:middle; }'
             + ' #doc-page-body .doc-pf-or.on { background:#c2410c; color:#fff; }'
             + ' #doc-page-body .doc-pf-tagw { white-space:nowrap; }'
-            + ' @media screen { #tab-document .doc-land-sheet { zoom:var(--lk); width:var(--lw); min-height:var(--lh); box-sizing:border-box; position:relative; z-index:2; overflow-x:auto;'
-            + '   margin:28px 0 22px; padding:26px 34px 30px; background:#fff; border:1px solid #ced4da; box-shadow:0 2px 10px rgba(0,0,0,.12); }'
-            + ' #tab-document .doc-land-sheet::before { content:attr(data-land-label); position:absolute; top:-1px; right:-1px; padding:3px 12px;'
-            + '   font-size:15px; font-weight:600; color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; }'
-            + ' #tab-document .doc-land-sheet > .doc-sec:first-child { margin-top:4px; }'
-            // 📐 가로 종이 여러 장 — 장 경계에 책상색 띠(종이가 끊긴 모양)와 '가로 2/2 장' 표시
-            + ' #tab-document .doc-paper.doc-has-land { position:relative; }'
-            + ' #tab-document .doc-paper.doc-has-land::before { content:attr(data-port-label); position:absolute; top:0; right:0; padding:3px 12px;'
-            + '   font-size:15px; font-weight:600; color:#1864ab; background:#e7f5ff; border:1px solid #74c0fc; border-radius:0 0 0 8px; }'
-            + ' }'
+            // 📄 [2026-12-23 사용자 요청 "일반 워드 프로그램처럼 세로와 같은 비율로"] 가로 쪽이 있는 문서 = 따로 떨어진 종이들(landView)
+            + ' @media screen { #tab-document #doc-page-body .doc-desk .doc-paper.doc-sheets { background:none !important; border:none !important; box-shadow:none !important;'
+            + '   padding:0 !important; max-width:none !important; width:var(--pg-col) !important; min-width:0; }'
+            + ' #tab-document #doc-page-body.doc-has-memo .doc-desk:has(> .doc-sheets) { grid-template-columns:var(--pg-col) 224px !important; }'
+            + ' #tab-document #doc-page-body.doc-has-outline .doc-desk:has(> .doc-sheets) { grid-template-columns:176px var(--pg-col) !important; }'
+            + ' #tab-document #doc-page-body.doc-has-memo.doc-has-outline .doc-desk:has(> .doc-sheets) { grid-template-columns:176px var(--pg-col) 224px !important; }'
+            + ' #tab-document .doc-sheet { zoom:var(--sz); width:var(--sw); min-height:var(--sh); padding:var(--sp); margin:0 auto calc(20px / var(--sz)); box-sizing:border-box; position:relative;'
+            + '   background:#fff; border:1px solid #d5d9dd; box-shadow:0 2px 8px rgba(0,0,0,.14); }'
+            + ' #tab-document .doc-sheet > .doc-sec:first-child { margin-top:0 !important; }'
+            + ' #tab-document .doc-sheet::before { content:attr(data-sheet-label); position:absolute; top:0; right:0; padding:.2em .8em;'
+            + '   font-size:calc(11px / var(--sz)); font-weight:600; color:#868e96; }'
+            // 한 장에 맞춰 줄이는 종이 — 줄 높이를 촘촘하게(같은 높이로) 해서 글자를 덜 줄인다
+            + ' #tab-document .doc-sheet.doc-sheet-fit { --doc-row-h:24px !important; }'
+            + ' #tab-document .doc-sheet.doc-sheet-fit table.doc-t td, #tab-document .doc-sheet.doc-sheet-fit table.doc-t th { padding-top:1px !important; padding-bottom:1px !important; line-height:1.25 !important; }'
+            + ' #tab-document .doc-sheet.doc-sheet-fit .doc-in { padding-top:0 !important; padding-bottom:0 !important; min-height:0 !important; line-height:1.25 !important; } }'
             + ' @media screen { #tab-document .doc-paper[data-row-h] table.doc-t td, #tab-document .doc-paper[data-row-h] table.doc-t th { height:var(--doc-row-h); box-sizing:border-box; }'
             // 날짜 칸의 달력 단추(28px)가 그 줄만 37px 로 키웠다 — 입력칸 높이에 맞춘다
             + ' #tab-document .doc-paper[data-row-h] .doc-date-wrap .ms-cal-btn { height:24px !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; } }'
-            + ' @media print { .doc-land-sheet { display:contents !important; } }'
+            + ' @media print { .doc-sheet { display:contents !important; } }'
             + ' @page docLandPage { size: A4 landscape; margin: 15mm; }'
             + ' @media print { #tab-print-area .doc-pf-land { page: docLandPage; }'
             // 가로 구역은 세로 종이 폭보다 넓게 깔리는데 문서 상자(overflow:auto)가 그 폭에서 잘랐다(실측: 가로 쪽 오른쪽 1/3 잘림)
@@ -399,6 +406,7 @@
             var pa = document.getElementById('tab-print-area');
             var clone = pa && pa.firstElementChild;
             if (!clone) return null;
+            unwrap(clone);   // 화면 종이 틀(.doc-sheet)은 인쇄에 없다
             pa.classList.add('doc-pf-measure');
             // 종이 안쪽 폭(A4 210mm − 여백) 그대로 — 안 주면 고정 위치 상자가 내용 폭으로 줄어 글이 덜 꺾였다
             var paperW = (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) * PX_PER_MM;
@@ -605,97 +613,109 @@
             + '<span style="flex:1"></span>'
             + '<button onclick="window._docPrintPreview(false)">' + _t('끄기', 'Off') + '</button>';
     };
-    // 🔄 [2026-12-21 사용자 요청 "가로 페이지로 변경하면 가로 형태로 보여주면 좋겠어"] 화면에서도 가로 구역을 가로 종이로 —
-    //  가로 구역(다음 새 쪽·세로 구역 앞까지)을 틀(.doc-land-sheet) 하나로 묶어 **인쇄와 같은 비율**로 보인다:
-    //  가로 종이 안쪽 폭(267mm)으로 깔고 세로 종이 폭(180mm)에 맞게 줄인다(zoom 180/267) — 표가 가로로 넓게 펼쳐지고 글은 그만큼 작다.
-    //  틀은 화면 전용(@media screen, #tab-document 안에서만) — 인쇄 사본에선 display:contents 로 없는 것과 같다.
-    var LAND_K = (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) / (POLICY.pageMm.h - 2 * POLICY.pageMm.margin);
-    var landVars = function (paper) {
-        var cs = getComputedStyle(paper);
-        var W = paper.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-        if (!(W > 100)) return;
-        var z = Math.max(LAND_K, Math.min(1, +POLICY.landViewZoom || LAND_K));
-        //  📐 [2026-12-22 사용자 요청 "가로는 가로 보기로"] 가로 쪽은 **세로 종이보다 넓은 진짜 가로 종이**로 — 세로 종이와 같은 축척이면
-        //  가로 종이 폭 = W × 267/180(세로 종이 폭의 1.48배), 한 장 높이 = W. 세로 종이 왼쪽에 맞춰 오른쪽으로 펼치고,
-        //  창이 좁으면 문서 상자가 옆으로 스크롤된다. 글자 배율은 세로 쪽과 같은 1(z, POLICY.landViewZoom).
-        //  내용이 한 장보다 길면 가로 종이 N 장(장 사이 책상색 띠 + '가로 2/3 장'). 인쇄는 예전처럼 원본 엑셀대로 한 장에 맞춘다.
-        //  창이 좁아 문서 상자 안에 다 안 들어가면 가로 비율 그대로 통째로 줄인다(배치는 같고 배율만 — 잘리지 않게).
-        var full = W / LAND_K, host = paper.closest('#doc-page-body');
-        var right = host ? host.getBoundingClientRect().right - 18 : 0;
-        //  오른쪽 '수정·확인' 칸이 펼쳐져 있으면 그 칸 앞까지만(덮지 않게, 2026-12-22 확인 요청)
-        var mg = paper.parentNode && paper.parentNode.querySelector(':scope > .doc-margin');
-        if (mg && getComputedStyle(mg).display !== 'none') { var mr = mg.getBoundingClientRect(); if (mr.width > 0) right = Math.min(right, mr.left - 14); }
-        var avail = host ? right - paper.getBoundingClientRect().left - (parseFloat(cs.paddingLeft) || 0) : full;
-        var vis = Math.max(W, Math.min(full, avail)), target = vis * LAND_K;
-        z = z * vis / full;                                           // 줄인 만큼 글자도 — 안쪽 배치 폭(vis/z)은 늘 같다
-        //  🖨 [2026-12-22 사용자 지적 "인쇄는 1장으로 보여주는데 화면은 2/2장?"] 화면도 인쇄와 같이 **가로 한 장** —
-        //  내용이 한 장보다 길면 그 쪽만 배율을 줄여 한 장 안에 넣는다(인쇄의 '한 장에 맞춤'과 같은 일, 바닥 POLICY.onePageMin).
-        var zMin = Math.max(0.2, (+POLICY.onePageMin || 0.4) * z);
-        paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
-            var set = function (k) {
-                w.style.setProperty('--lk', String(k));
-                w.style.setProperty('--lw', (vis / k) + 'px');       // 줄이기 전 폭 — 보이는 폭 = vis(최대 W × 267/180)
-                w.style.setProperty('--lh', (target / k) + 'px');    // 줄이기 전 높이 — 보이는 높이 = vis × 180/267(가로 종이 한 장)
-            };
-            var k = z; set(k); w.style.height = ''; w.style.overflowY = '';
-            for (var i = 0; i < 6; i++) {
-                var h = w.getBoundingClientRect().height;
-                if (!(h > target * 1.003) || k <= zMin) break;
-                k = Math.max(zMin, k * target / h * 0.995); set(k);
-            }
-            if (w.getBoundingClientRect().height > target * 1.01) { w.style.height = (target / k) + 'px'; w.style.overflowY = 'auto'; }   // 바닥까지 줄여도 넘치면 틀 안 스크롤
-            w.setAttribute('data-land-label', _t('▭ A4 가로', '▭ A4 landscape') + (k < z - 0.005 ? _t(' · 한 장에 맞춤 ', ' · fit to one page ') + Math.round(k / z * 100) + '%' : ''));
+    // 📄 화면의 종이 — [2026-12-23 사용자 요청 "세로와 같은 페이지 비율로 / 일반 워드 프로그램처럼"]
+    //  가로 쪽이 있는 문서는 큰 종이 한 장이 아니라 **따로 떨어진 종이들**(.doc-sheet)로 보인다: 새 쪽 구역마다·방향이 바뀔 때마다 한 장.
+    //  세로 210×297mm · 가로 297×210mm, 여백 15mm(인쇄와 같음)를 **같은 배율 하나**로 — 가로 종이가 책상 폭에 들어가는 배율(상한 viewZoomMax).
+    //  '한 장에 맞춤'(print.onePage) 종이는 인쇄처럼 내용만 줄여 한 장에 넣는다(종이 크기는 그대로). 그 밖의 종이는 내용이 길면 아래로 늘어난다.
+    //  틀은 화면 전용 — 인쇄 사본에서는 unwrap 으로 벗긴다. 가로 쪽이 없는 문서는 예전 화면 그대로.
+    var unwrap = function (root) {
+        [].slice.call(root.querySelectorAll('.doc-sheet')).forEach(function (w) {
+            while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
+            w.remove();
         });
     };
-    var _landRO = null;
+    var sheetVars = function (paper) {
+        var host = paper.closest('#doc-page-body');
+        if (!host || !host.clientWidth) return;
+        var cs = getComputedStyle(host), col = host.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        ['.doc-outline', '.doc-margin'].forEach(function (q) {   // 펼쳐진 목차·'수정·확인' 칸 자리는 뺀다(덮지 않게)
+            var el = paper.parentNode.querySelector(':scope > ' + q);
+            if (el && getComputedStyle(el).display !== 'none') col -= (q === '.doc-outline' ? 176 : 224) + 14;
+        });
+        var PW = POLICY.pageMm.w * PX_PER_MM, PH = POLICY.pageMm.h * PX_PER_MM, M = POLICY.pageMm.margin * PX_PER_MM;
+        var s = Math.max(POLICY.viewZoomMin, Math.min(POLICY.viewZoomMax, (col - 4) / PH));
+        paper.style.setProperty('--pg-col', Math.floor(Math.max(PH * s, (host.classList.contains('doc-has-memo') || host.classList.contains('doc-has-outline')) ? 0 : col)) + 'px');
+        paper.parentNode.style.setProperty('--pg-col', paper.style.getPropertyValue('--pg-col'));
+        paper.querySelectorAll(':scope > .doc-sheet').forEach(function (w) {
+            var land = w.classList.contains('doc-land-sheet'), W = land ? PH : PW, H = land ? PW : PH;
+            var set = function (k) {   // k = 내용 배율. 종이의 보이는 크기·여백은 k 와 상관없이 같다
+                w.style.setProperty('--sz', String(s * k));
+                w.style.setProperty('--sw', (W / k) + 'px');
+                w.style.setProperty('--sh', (H / k) + 'px');
+                w.style.setProperty('--sp', (M / k) + 'px');
+            };
+            w.classList.remove('doc-sheet-fit');
+            set(1);
+            var fits = function () {
+                if (w.getBoundingClientRect().height > H * s + 1) return false;
+                // 표가 여백 밖으로 나가도 안 맞는 것(열 폭을 정한 넓은 표 — 참여 인력 16달)
+                var right = w.getBoundingClientRect().right - M * s + 2;
+                return ![].some.call(w.querySelectorAll('table'), function (x) { return x.getBoundingClientRect().right > right; });
+            };
+            var k = 1;
+            if (w.hasAttribute('data-one') && !fits()) {
+                w.classList.add('doc-sheet-fit');
+                if (!fits()) {
+                    var lo = POLICY.onePageMin, hi = 1;
+                    for (var i = 0; i < 8; i++) { var mid = (lo + hi) / 2; set(mid); if (fits()) lo = mid; else hi = mid; }
+                    k = lo; set(k);
+                }
+            }
+            w.setAttribute('data-sheet-label', (land ? _t('A4 가로', 'A4 landscape') : _t('A4 세로', 'A4 portrait'))
+                + (k < 0.995 ? _t(' · 한 장에 맞춤 ', ' · fit to one page ') + Math.round(k * 100) + '%' : ''));
+        });
+    };
+    var _landRO = null, _landW = 0;
     var landView = function () {
         var paper = document.querySelector('#tab-document #doc-page-body .doc-paper');
         if (!paper) return;
         ensureStyle();
-        // 행 높이 맞춤 — 서식마다 값(POLICY.rowMinPx), 화면 전용(아래 @media screen 규칙이 --doc-row-h 를 읽는다)
+        // 행 높이 맞춤 — 서식마다 값(POLICY.rowMinPx), 화면 전용(위 @media screen 규칙이 --doc-row-h 를 읽는다)
         var rh = (POLICY.rowMinPx || {})[formId()];
         if (rh) { paper.setAttribute('data-row-h', ''); paper.style.setProperty('--doc-row-h', rh + 'px'); }
         else { paper.removeAttribute('data-row-h'); paper.style.removeProperty('--doc-row-h'); }
-        paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
-            while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
-            w.remove();
-        });
-        var land = landOf(), br = breaksOf();
-        paper.classList.remove('doc-has-land');
+        if (_landRO) { _landRO.disconnect(); _landRO = null; }
+        unwrap(paper);
+        var land = landOf(), br = breaksOf(), one = defOf().one;
+        paper.classList.remove('doc-sheets');
         if (!Object.keys(land).length) return;
-        var cur = null;
+        var cur = null, curLand = false;
         [].slice.call(paper.children).forEach(function (el) {
-            if (el.classList.contains('doc-sec')) {
-                var k = secKey(el);
-                if (land[k] && !el.classList.contains('doc-chapter')) {
-                    if (!cur || br[k]) {   // 새 쪽에서 시작하는 가로 구역은 새 종이
-                        cur = document.createElement('div');
-                        cur.className = 'doc-land-sheet';
-                        cur.setAttribute('data-land-label', _t('▭ A4 가로', '▭ A4 landscape'));
-                        paper.insertBefore(cur, el);
-                    }
-                } else cur = null;
+            var sec = el.classList.contains('doc-sec'), k = sec ? secKey(el) : '', isL = sec ? !!land[k] : curLand;
+            // 첫 구역은 문서 제목·안내 줄과 같은 종이에(세로일 때)
+            var first = sec && cur && !cur.querySelector('.doc-sec');
+            if (!cur || (sec && (isL !== curLand || (br[k] && !first)))) {
+                cur = document.createElement('div');
+                cur.className = 'doc-sheet ' + (isL ? 'doc-land-sheet' : 'doc-port-sheet');
+                paper.insertBefore(cur, el);
+                curLand = isL;
             }
-            if (cur && el !== cur) cur.appendChild(el);
+            if (sec && one[k]) cur.setAttribute('data-one', '1');
+            cur.appendChild(el);
         });
-        paper.classList.add('doc-has-land');
-        paper.setAttribute('data-port-label', _t('▯ A4 세로', '▯ A4 portrait'));   // 세로 종이도 표시 — 가로 쪽과 한눈에 구분
-        landVars(paper);
-        if (window.ResizeObserver) {
-            if (_landRO) _landRO.disconnect();
-            _landRO = new ResizeObserver(function () { landVars(paper); });
-            _landRO.observe(paper);
-            var hostEl = paper.closest('#doc-page-body'); if (hostEl) _landRO.observe(hostEl);   // 창 폭이 바뀌면 가로 종이 배율도
+        paper.classList.add('doc-sheets');
+        sheetVars(paper);
+        var host = paper.closest('#doc-page-body');
+        if (window.ResizeObserver && host) {
+            _landW = host.clientWidth;
+            _landRO = new ResizeObserver(function () { if (host.clientWidth === _landW) return; _landW = host.clientWidth; sheetVars(paper); });   // 폭이 바뀔 때만
+            _landRO.observe(host);
         }
     };
     window._docLandView = landView;   // 하네스용
-    // 목차·'수정·확인' 칸을 접고 펼 때(js/67 은 클래스만 바꾸고 다시 그리지 않는다) 가로 종이 폭을 다시 맞춘다
+    // 목차·'수정·확인' 칸을 접고 펼 때(js/67 은 클래스만 바꾸고 다시 그리지 않는다) 종이 배율을 다시 맞춘다
     document.addEventListener('click', function (e) {
         if (!e.target || !e.target.closest || !e.target.closest('[data-doc-mg-hide], [data-doc-mg-show], [data-doc-ol-hide], [data-doc-ol-show]')) return;
-        setTimeout(function () { var p = document.querySelector('#tab-document #doc-page-body .doc-paper'); if (p) landVars(p); }, 60);
+        setTimeout(function () { var p = document.querySelector('#tab-document #doc-page-body .doc-paper'); if (p && p.classList.contains('doc-sheets')) sheetVars(p); }, 60);
     }, true);   // capture — js/67 이 그 클릭을 위로 안 올린다
 
     var paint = function () {
+        paintMarks();
+        // 쪽 표시(꼬리표·⤓)가 끼면 종이가 그만큼 길어진다 — 붙인 뒤 한 번 더 맞춘다
+        var p = document.querySelector('#tab-document #doc-page-body .doc-paper');
+        if (p && isOn() && p.classList.contains('doc-sheets')) sheetVars(p);
+    };
+    var paintMarks = function () {
         var body = document.getElementById('doc-page-body');
         var paper = body && body.querySelector('.doc-paper');
         if (!paper) return;
@@ -709,7 +729,7 @@
         bar.className = 'doc-pf-bar doc-noprint';
         bar.innerHTML = barHtml(r);
         var title = paper.querySelector('.doc-title');
-        if (title && title.nextSibling) paper.insertBefore(bar, title.nextSibling); else paper.insertBefore(bar, paper.firstChild);
+        if (title) title.parentNode.insertBefore(bar, title.nextSibling); else paper.insertBefore(bar, paper.firstChild);
         // 구역 제목마다 ⤓ 새 쪽
         var br = breaksOf();
         paper.querySelectorAll('.doc-sec').forEach(function (s) {

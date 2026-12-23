@@ -240,6 +240,11 @@
             ok('참여 인력 월 칸 = 입력칸, 안 적으면 참여율(기획 Start ~ DVR, 16달)', (q('pplm|f1|2026-01') || {}).value === '10%' && (q('pplm|f1|2027-04') || {}).value === '10%', (q('pplm|f1|2026-01') || {}).value);
             var sumOf = function (ym) { return (body.querySelector('[data-doc-calc-from^="dp:ppls:' + ym + ':"] .doc-calc-v') || {}).textContent; };
             eq('월 합계 줄', sumOf('2026-01'), '10%');
+            // 📅 [2026-12-23] 원본 7~8행 모양(묶음 머리글·비고) + 합계 줄이 달 열 바로 아래(한 칸씩 밀려 있었다)
+            var pth = [].filter.call(body.querySelectorAll('th'), function (t) { return /개발기간별 참여율/.test(t.textContent); })[0];
+            ok('달 위에 개발기간별 참여율 묶음(16칸)·비고 열', !!pth && pth.colSpan === 16 && /비고/.test(pth.parentNode.textContent), pth && pth.colSpan);
+            var pc = q('pplm|f1|2026-01'), ps = body.querySelector('[data-doc-calc-from^="dp:ppls:2026-01:"]');
+            ok('합계가 그 달 열 바로 아래', !!pc && !!ps && Math.abs(pc.closest('td').getBoundingClientRect().left - ps.getBoundingClientRect().left) < 2);
             // 🗓 달마다 따로 — 3월만 30 으로 고친다
             var m3 = q('pplm|f1|2026-03'); m3.value = '30'; m3.dispatchEvent(new Event('input', { bubbles: true }));
             eq('고친 달 합계 = 30%', sumOf('2026-03'), '30%');

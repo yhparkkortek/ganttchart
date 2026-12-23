@@ -8560,7 +8560,7 @@
             var api = _docRenderApi(form, ctx);
             // 덧열 칸 — 글자 = 계산 칸(from), { key } = 적을 수 있는 칸(서식 `fieldOf` 가 자동값을 준다)
             (s.extraCols.froms(row.id) || []).forEach(function (fr) {
-                h += !fr ? '<td></td>' : (typeof fr === 'object' ? api.inp(fr.key, { align: 'center' }) : api.calc(fr, { align: 'center' }));
+                h += !fr ? '<td></td>' : (typeof fr === 'object' ? api.inp(fr.key, { align: fr.align || 'center' }) : api.calc(fr, { align: 'center' }));
             });
         }
         return h + '</tr>';
@@ -8570,12 +8570,20 @@
         var h = '';
         if (s.colWidths || !hasNo) h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">';
         // 열 이름이 없는 표(PRODUCT SPEC)는 'NO' 만 있는 빈 머리글 줄을 그리지 않는다
-        if (!headIn && (s.columns || []).length) h += '<tr>' + (hasNo ? '' : '<th style="width:44px;">NO</th>') + s.columns.map(function (c, ci) {
+        // 덧열 머리글 — 글자 또는 { t, width, solo }(solo = 묶음 밖 열, 예: 비고). extraCols.group() 이 글을 주면
+        //  원본 엑셀처럼 두 줄 머리글(위 = 묶음 이름, 아래 = 열 이름)로 그린다(2026-12-23 개발발의서 참여 인력)
+        var exH = s.extraCols ? (s.extraCols.heads() || []).map(function (x) { return typeof x === 'object' ? x : { t: x }; }) : [];
+        var exIn = exH.filter(function (x) { return !x.solo; }), grp = exIn.length && s.extraCols.group ? s.extraCols.group() : '';
+        var rs = grp ? ' rowspan="2"' : '';
+        var exTh = function (x) { var w = x.width || s.extraCols.width; return '<th' + (x.solo ? rs : '') + ' style="' + (w ? 'width:' + w + ';' : '') + '">' + _esc(x.t) + '</th>'; };
+        if (grp) h += '<colgroup>' + (hasNo ? '' : '<col style="width:44px;">')   // 고정 배치는 첫 줄로 폭을 정한다 — 묶음 칸이 있으면 열마다 따로 준다
+            + s.columns.map(function (c, ci) { var w = s.colWidths && s.colWidths[ci]; return '<col' + (w ? ' style="width:' + w + ';"' : '') + '>'; }).join('')
+            + exH.map(function (x) { var w = x.width || s.extraCols.width; return '<col' + (w ? ' style="width:' + w + ';"' : '') + '>'; }).join('') + '</colgroup>';
+        if (!headIn && (s.columns || []).length) h += '<tr>' + (hasNo ? '' : '<th' + rs + ' style="width:44px;">NO</th>') + s.columns.map(function (c, ci) {
             var w = s.colWidths && s.colWidths[ci];
-            return '<th' + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
-        }).join('') + (s.extraCols ? (s.extraCols.heads() || []).map(function (x) {
-            return '<th style="' + (s.extraCols.width ? 'width:' + s.extraCols.width + ';' : '') + '">' + _esc(x) + '</th>';
-        }).join('') : '') + '</tr>';
+            return '<th' + rs + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
+        }).join('') + (grp ? '<th colspan="' + exIn.length + '">' + _esc(grp) + '</th>' + exH.filter(function (x) { return x.solo; }).map(exTh).join('') + '</tr><tr>' + exIn.map(exTh).join('')
+                           : exH.map(exTh).join('')) + '</tr>';
         var list = _tblRowList(form.id, s);
         list.forEach(function (row) { h += _tblRowHtml(form, s, row, ctx); });
         // 🧮 [2026-12-09] 덧열(계산 칸) 합계 줄 — 서식이 from 목록을 준다
@@ -8632,7 +8640,7 @@
     window._docTblAoa = function (formId, s, cellVal) {
         var hasNo = _tblHasNo(s), d = _docData(formId), sid = _tblSid(s);
         var ex = s.extraCols, ctxE = ex ? window._dgCollect() : null;
-        var noCols = !(s.columns || []).length, out = (_tblHeadIn(s) || noCols) ? [] : [(hasNo ? [] : ['NO']).concat(s.columns.slice(), ex ? ex.heads() || [] : [])];
+        var noCols = !(s.columns || []).length, out = (_tblHeadIn(s) || noCols) ? [] : [(hasNo ? [] : ['NO']).concat(s.columns.slice(), ex ? (ex.heads() || []).map(function (x) { return typeof x === 'object' ? x.t : x; }) : [])];
         if (noCols && !_tblHeadIn(s)) out.noHead = true;   // 머리글 없는 표 — 첫 줄도 값 줄
         _tblRowList(formId, s).forEach(function (r) {
             var row = [r.no];
