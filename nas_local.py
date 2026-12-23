@@ -81,9 +81,11 @@ def is_local():
 
 def check_page(src):
     """화면이 연 곳(src: 'nas'|'local'|'')과 지금 쓰는 곳이 다르면 거절 이유, 맞으면 None."""
-    if not config() or src not in ('nas', 'local'):
+    if not config():
         return None
     cur = 'local' if is_local() else 'nas'
+    if src not in ('nas', 'local'):          # 표시가 없는 화면(옛 코드) — NAS 에서 연 것으로 본다. NAS 를 쓰는 중이면 예전처럼 통과
+        src = 'nas'
     if src == cur:
         return None
     return ('NAS 연결 상태가 바뀌었습니다(이 화면은 %s 에서 열렸고 지금은 %s) — 섞이지 않게 저장을 멈췄습니다. 새로고침해 주세요.'

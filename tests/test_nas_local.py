@@ -56,6 +56,7 @@ r = put('개발3팀/a.json', b'{"old":1}'); t('집에서 연 화면의 쓰기는
 net['up'] = False; nas_local._S['at'] = 0; a = nas_local.is_local(); nas_local._S['at'] = 0; nas_local._S['downSince'] -= 100; b = nas_local.is_local()
 t('쓰던 중 잠깐 끊긴 건 안 넘어가고, 계속 끊기면 넘어간다', not a and b)
 t('회사에서 연 화면도 사본엔 안 쓴다', put('개발3팀/a.json', b'{}', '?_src=nas').status_code == 409)
+t('표시 없는 옛 화면도 사본엔 안 쓴다', put('개발3팀/a.json', b'{}', '').status_code == 409)
 net['up'] = True; setcfg(force=True); t('force 면 닿아도 사본', nas_local.is_local())
 shutil.rmtree(T, ignore_errors=True)
 print('%d/%d' % (ok, ok + bad)); sys.exit(1 if bad else 0)

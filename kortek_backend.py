@@ -8989,11 +8989,11 @@ def _nas():
 @app.before_request
 def _nas_page_guard():
     """화면이 열린 곳(NAS/사본)과 지금 쓰는 곳이 다르면 쓰기를 거절 — 옛 사본이 NAS 를 덮지 않게."""
-    if request.method != 'POST' or not request.path.startswith('/nas/app/') or not request.args.get('_src'):
+    if request.method != 'POST' or not request.path.startswith('/nas/app/') or request.path == '/nas/app/open-native':
         return None
     try:
         import nas_local
-        why = nas_local.check_page(request.args.get('_src'))
+        why = nas_local.check_page(request.args.get('_src') or '')
     except Exception:
         return None
     return (jsonify({'ok': False, 'reason': 'nas-switched', 'message': why}), 409) if why else None
