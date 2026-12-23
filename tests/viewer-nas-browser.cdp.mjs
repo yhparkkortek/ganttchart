@@ -67,5 +67,13 @@ try {
   r = await ev(`return {n:_bomPlacementInternals.data().sheets.length, del:__del, ask:__asks.at(-1)}`);
   chk(r.n === 1 && !r.del.length && /남깁니다/.test(r.ask), 'NAS 에서 고른 자료는 지워도 NAS 파일은 남김', r);
   await ev(`await _dsOpenExplorer('DOCUMENT/NEW/BOM 부품배치','x.pdf')`); chk((await ev(`return __open`)).at(-1) === '\\\\srv\\share\\lib\\DOCUMENT', '없는 폴더는 있는 위 폴더로', await ev(`return __open`));
+  // 기구뷰어(2026-12-23 "기구뷰어도") — 기구 부품 · BOM 부품배치 두 길 모두 같은 단추로 등록까지
+  await ev(`await bomPlacementOpenPart({type:'cat_METAL',model:'100002_BRACKET',files:[]}); await W(500);`);
+  chk(/기구뷰어/.test(await ev(`return $('#bomplace-box').innerText`)) && /저장되는 곳: PARTS ▸ METAL ▸ PHOTOS/.test(await ev(`return $('#bp-right').innerText`)), '기구 부품: 저장되는 곳');
+  const mech = async (l) => { await click(`$('#bp-right [data-bp-act="nas"]')`); await click(`[...document.querySelectorAll('#ds-pick-tabs .ds-tab')].find(e=>e.dataset.f==='DOCUMENT')`); await click(row('z.pdf'));
+    const q = await ev(`const s=_bomPlacementInternals.data().sheets.at(-1); return {f:s&&s.file, p:($('#bp-right [data-bp-act="nas-path"]')||{}).innerText}`); chk(q.f && q.f.folder === 'DOCUMENT' && q.f.name === 'z.pdf' && /DOCUMENT/.test(q.p), l, q); };
+  await mech('기구 부품: NAS 에서 골라 등록 + 저장 위치');
+  await ev(`bomPlacementClose&&bomPlacementClose(); switchTab('bom'); await W(400); $('#bom-place-btn').click(); await W(600);`);
+  await mech('BOM 부품배치: NAS 에서 골라 등록 + 저장 위치'); await shot('4-mech');
 } catch (e) { chk(false, '하네스 예외', String(e && e.stack || e)); }
 console.log(pass + '/' + (pass + fail)); ws && ws.close(); ch.kill(); process.exit(fail ? 1 : 0);
