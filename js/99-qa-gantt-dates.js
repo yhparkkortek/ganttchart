@@ -1549,7 +1549,7 @@
                 var top = function (o, n) { var ks = Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); return ks.slice(0, n).map(function (k) { return k + ' ' + o[k]; }).join(' · ') + (ks.length > n ? T(' 외 ' + (ks.length - n) + '명', ' +' + (ks.length - n)) : ''); };
                 L.push('', T('🔎 **한눈에** — 상태: ', '🔎 **At a glance** — status: ') + top(gS, 4) + T(' / 담당: ', ' / owner: ') + top(gW, 4)
                        + (gPast ? T(' / ⚠️ 마감 지난 미완료 **' + gPast + '건**', ' / ⚠️ **' + gPast + '** past due') : ''));
-                L.push(T('💡 "그 중 지연된 것만" · "담당자별로" · "3번 자세히" 처럼 좁혀 물어 보세요.', '💡 Narrow it: "only the late ones", "by owner", "#3 details".'));
+                L.push(T('🗣 "그 중 지연된 것만" · "담당자별로" · "3번 자세히" 처럼 좁혀 물어 보세요.', '💡 Narrow it: "only the late ones", "by owner", "#3 details".'));
             } catch (e) { /* 요약은 덧붙임 */ }
         }
         if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
