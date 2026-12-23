@@ -484,4 +484,4 @@ STELLAR32 ▸ AD BD ▸ ADONIS-QLW 를 저장 막은 탭(`?qabot=1` + `/doc/put`
 - 이렇게 고른 파일은 `file.nas = 1` — 자료를 지워도 **NAS 파일은 남긴다**(다른 보드가 올린 것일 수 있다, `sheetDelete`).
 - 자료를 보고 있으면 저장 위치 단추(`📁 PARTS ▸ … ▾`) — 이 폴더 보기 / 윈도우 탐색기로(파일을 고른 채) / 전체 경로 복사. 빈 화면엔 '올리면 저장되는 곳'.
 - 공용 탐색기 아래 줄에도 `📋 경로 복사`·`📁 윈도우 탐색기` — 모든 페이지의 NAS 창에 같이 생긴다. 함수 `_dsFullPath`·`_dsCopyPath`·`_dsOpenExplorer`(js/48), 백엔드는 원래 있던 `/doc/config`·`/open-folder` 라 재시작이 필요 없다. 없는 폴더는 만들지 않고 있는 위 폴더를 연다.
-- 검증 `BASE=http://localhost:8934 node tests/viewer-nas-browser.cdp.mjs` 14/14(진짜 마우스, 가짜는 백엔드 fetch·저장·confirm).
+- 검증 `BASE=http://localhost:8934 node tests/viewer-nas-browser.cdp.mjs` 17/17(진짜 마우스, 가짜는 백엔드 fetch·저장·confirm).
