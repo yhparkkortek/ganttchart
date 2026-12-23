@@ -427,7 +427,7 @@
             var last = [].filter.call(rs.querySelectorAll('tr'), function (tr) { return tr.querySelector('input[data-doc-text]'); });
             var tgt = last[last.length - 1];
             var lab = tgt.querySelector('input[data-doc-text]').value;
-            var passChk = [].filter.call(tgt.querySelectorAll('.doc-chk'), function (s) { return s.textContent.indexOf('합격') === 0; })[0];
+            var passChk = [].filter.call(tgt.querySelectorAll('.doc-chk'), function (s) { return /· 합격$/.test(s.title); })[0];
             passChk.click();
             var chkKey = passChk.getAttribute('data-doc-chk');
             ok(/res:/.test(chkKey), '점검표 열쇠가 해상도가 아니라 번호다: ' + chkKey);
@@ -437,7 +437,7 @@
             var rows2 = [].filter.call(rs2.querySelectorAll('tr'), function (tr) { return tr.querySelector('input[data-doc-text]'); });
             ok(rows2.length === 3, '해상도를 더했는데 줄이 안 는다 (' + rows2.length + ')');
             var same = rows2.filter(function (tr) { return tr.querySelector('input[data-doc-text]').value === lab; })[0];
-            ok(!!same && [].some.call(same.querySelectorAll('.doc-chk.on'), function (s) { return s.textContent.indexOf('합격') === 0; }),
+            ok(!!same && [].some.call(same.querySelectorAll('.doc-chk.on'), function (s) { return /· 합격$/.test(s.title); }),
                '줄이 밀리니 체크가 그 해상도를 안 따라간다');
             ok(![].some.call(rows2[0].querySelectorAll('.doc-chk'), function (s) { return s.classList.contains('on'); }),
                '새로 끼운 줄에 남의 체크가 붙었다');
@@ -479,7 +479,7 @@
             ok(addRow && /^add/.test(addRow.id), '보탠 줄의 열쇠가 번호다(자리가 바뀌면 체크가 밀린다): ' + (addRow && addRow.id));
             // 보탠 줄도 체크할 수 있고 엑셀에 나온다
             var addTr = added[0].closest('tr');
-            [].filter.call(addTr.querySelectorAll('.doc-chk'), function (s) { return s.textContent.indexOf('점검요청') === 0; })[0].click();
+            [].filter.call(addTr.querySelectorAll('.doc-chk'), function (s) { return /· 점검요청$/.test(s.title); })[0].click();
             ok(window._docToAoa('sample-report').some(function (r) { return r && r[1] === '보탠 점검 내역'; }),
                '보탠 내역이 엑셀에 안 들어간다');
 

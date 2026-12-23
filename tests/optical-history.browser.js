@@ -276,13 +276,17 @@
             LOG.push('── H. 점검표 열 전체 선택 · 해제 ──');
             var dF = (window.tabData.documents['sample-report@PROTO A'] || {}).fields || {};
             var chip = body.querySelector('[data-doc-chkall$="\u0001점검요청"]');
-            ok('열 전체 칩이 있다', !!chip);
+            ok('머리글에 점검 V 가 있다(전체 선택 줄은 없음)', !!chip && chip.tagName === 'TH' && /^점검V$/.test(chip.textContent) && !body.querySelector('.doc-chkall-row'), chip && chip.textContent);
             var tblC = chip && chip.closest('table');
             var colCells = function (tail) { return [].slice.call(tblC.querySelectorAll('[data-doc-chk]')).filter(function (x) { return x.getAttribute('data-doc-chk').slice(-tail.length) === tail; }); };
             var reqN = colCells('|점검요청').length;
             ok('점검요청 칸이 여러 개', reqN > 1, reqN);
             chip.click(); await sleep(20);
             eq('한 번 누르면 그 열 전부 켜짐', colCells('|점검요청').filter(function (x) { return x.classList.contains('on'); }).length, reqN);
+            ok('켜진 칸은 V, 머리글 V 도 켜진 모습', colCells('|점검요청')[0].textContent === 'V' && chip.classList.contains('on'));
+            colCells('|점검요청')[0].click();
+            ok('한 칸을 끄면 머리글 V 도 꺼진다', !chip.classList.contains('on') && colCells('|점검요청')[0].textContent === '');
+            colCells('|점검요청')[0].click();
             eq('다른 열(해당없음)은 그대로', colCells('|해당없음').filter(function (x) { return x.classList.contains('on'); }).length, 0);
             chip.click(); await sleep(20);
             eq('다시 누르면 전부 해제', colCells('|점검요청').filter(function (x) { return x.classList.contains('on'); }).length, 0);

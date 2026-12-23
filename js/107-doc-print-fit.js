@@ -63,10 +63,13 @@
         ((form && form.sections) || []).forEach(function (s) {
             var pr = s && s.print;
             if (!pr || !s.title) return;
-            var k = normK(s.title);   // secKey 와 같은 모양
-            if (pr.newPage) out.breaks[k] = true;
-            if (pr.land) out.land[k] = true;
-            if (pr.onePage) out.one[k] = true;
+            // 점검표(kind check)는 구역 하나가 시트 여러 장으로 그려진다 — 시트마다 같은 쪽 정리
+            (s.kind === 'check' ? (window.DOC_CHECK_SHEETS || []).map(function (x) { return x.key; }) : [s.title]).forEach(function (t) {
+                var k = normK(t);   // secKey 와 같은 모양
+                if (pr.newPage) out.breaks[k] = true;
+                if (pr.land) out.land[k] = true;
+                if (pr.onePage) out.one[k] = true;
+            });
         });
         return out;
     };
@@ -90,6 +93,7 @@
     var dirty = function () { try { (window._markNonGanttDirty || window.markUnsavedChanges || function () {})(); } catch (e) {} };
     // 구역 제목 글 — 제목 줄에 붙는 단추(⤓ 새 쪽·▼ 접기) 글은 뺀다(단추가 붙었을 때와 아닐 때 열쇠가 달라졌다 — 설계입력기준서 실측)
     var secKey = function (el) {
+        if (el.hasAttribute('data-pf-key')) return normK(el.getAttribute('data-pf-key'));   // 글이 상태 따라 바뀌는 제목(점검표 시트)
         var sp = el.querySelector(':scope > span');
         var t = sp ? sp.textContent : [].map.call(el.childNodes, function (n) {
             return n.nodeType === 3 ? n.textContent : ((n.tagName === 'BUTTON' || (n.classList && n.classList.contains('doc-pf-lab'))) ? '' : n.textContent);

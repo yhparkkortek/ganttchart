@@ -224,9 +224,9 @@
                   hint: '문제가 보이는 사진·자료를 올려 주세요.' },
                 { title: '# 제작 특이사항', kind: 'text', key: '제작특이사항' },
                 // ✅ SPL Check sheet — 항목은 js/68 `DOC_CHECK_SHEETS`(원본에서 기계로 뽑은 데이터)
-                { title: 'SPL Check sheet', kind: 'check' },
+                { title: 'SPL Check sheet', kind: 'check', print: { newPage: true, onePage: true } },   // 시트마다 한 쪽(2026-12-23 사용자 요청, js/107)
                 {
-                    title: '디버깅 내역', cols: 2,
+                    title: '디버깅 내역', cols: 2, print: { newPage: true },
                     fields: [
                         { key: '디버깅 제목' },
                         { key: '발생 부문',  hint: '예: H/W, F/W - EMI' },
@@ -9415,7 +9415,8 @@
                 //    kind==='check' 를 건너뛴다) — 시트 헤더 버튼이 접기/펼치기1(점검요청만)/
                 //    펼치기2(전체)를 전부 맡는다. hideNA 는 '전체' 상태에서만 뜻이 있고 그 아래
                 //    '🙈 N건 접힘 · 펴기' 링크로 계속 켜고 끌 수 있다.
-                h += '</table>';
+                // 시트 제목·표는 종이 바로 아래에 둔다 — 상자 안에 있으면 화면 종이 나누기(js/107 landView)가 시트마다 못 가른다
+                h += '</table></div>';
                 sheets.forEach(function (sh) {
                     var itemsAll = _sheetItems(sh, form.id);
                     // 📂 [2026-11-12 5차 요청] 시트 헤더 버튼 하나가 3단을 순환한다:
@@ -9444,7 +9445,9 @@
                               : (state === 'req' ? _t('전체 보기', 'Show all') : _t('접기', 'Collapse'));
                     var badge = state === 'collapsed' ? '(' + itemsAll.length + _t('개 항목', ' items') + ')'
                               : (state === 'req' ? '(' + reqCount + '/' + itemsAll.length + _t('개 항목', ' items') + ')' : '');
-                    h += '<div class="doc-sec doc-sec-sub' + (state === 'collapsed' ? ' doc-sec-collapsed' : '') + '" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">'
+                    h += '<div class="doc-sec doc-sec-sub' + (state === 'collapsed' ? ' doc-sec-collapsed' : '') + '"'
+                       // 쪽 정리 열쇠(js/107) — 제목 글엔 '(3/24개 항목)' 이 붙었다 떨어져 열쇠가 흔들린다. 접은 시트는 새 쪽을 만들지 않는다
+                       + ' data-pf-key="' + _esc((state === 'collapsed' ? '접힘 ' : '') + sh.key) + '" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">'
                        + '<span>' + _esc(sh.key) + (badge ? '<span class="doc-noprint" style="font-weight:normal;'
                            + ' color:#868e96; margin-left:8px;">' + _esc(badge) + '</span>' : '')
                        + '</span>'
@@ -9453,25 +9456,26 @@
                        + arrow + ' ' + _esc(label) + '</button>'
                        + '</div>';
                     if (state === 'collapsed') return;
-                    h += '<table class="doc-t" style="table-layout:fixed;">'
-                       + '<colgroup><col style="width:110px"><col><col style="width:168px">'
-                       + '<col style="width:150px"><col style="width:150px"></colgroup>'
-                       + '<tr><th>' + _esc(_t('항목', 'Group')) + '</th><th>' + _esc(_t('내역', 'Item')) + '</th>'
-                       + '<th>' + _esc(_t('개발담당자', 'Dev')) + '</th>'
-                       + '<th>' + _esc(_t('시제품담당자', 'Proto')) + '</th>'
-                       + '<th>' + _esc(_t('제품보증담당자', 'QA')) + '</th></tr>';
-                    // ☑ [2026-12-07 사용자 요청 "전체 선택 해제"] 열마다 전체 켜기/끄기 — 지금 보이는 줄에만
-                    if (items.length) {
-                        var allChip = function (pre, c) {
-                            return '<span class="doc-chk doc-chkall" data-doc-chkall="' + _esc(sh.key + '\u0001' + (pre || '') + c) + '"'
-                                 + ' title="' + _esc(_t('‘' + c + '’ 열 전체 선택 / 다시 누르면 전체 해제', 'Select / clear the whole column')) + '">'
-                                 + _esc(_t('전체', 'All')) + '</span>';
-                        };
-                        var allCell = function (cols, pre) { return '<th style="white-space:nowrap; font-weight:normal;">' + cols.map(function (c) { return allChip(pre, c); }).join('') + '</th>'; };
-                        h += '<tr class="doc-noprint doc-chkall-row"><th></th><th style="font-weight:normal; font-size:10.5px; color:#868e96; text-align:right;">'
-                           + _esc(_t('열 전체 선택 · 해제 →', 'Select / clear column →')) + '</th>'
-                           + allCell(['점검요청', '해당없음']) + allCell(['합격', '불합격', 'N/A'], CHK_PROTO_PRE) + allCell(['합격', '불합격', 'N/A']) + '</tr>';
-                    }
+                    // V [2026-12-23 사용자 요청] 담당자 칸은 좁은 V 칸 여덟 개, 남는 폭은 전부 내역. 전체 선택 줄은 없애고
+                    //  머리글의 `점검 V` 를 누르면 그 열 전체 선택/해제(보이는 줄만). 줄 높이는 styles.css `.doc-chkt` 만 예외로 촘촘하다.
+                    var CHK_COLS = [
+                        { who: _t('개발담당자', 'Dev'), pre: '', cols: [['점검요청', _t('점검', 'Req'), 37], ['해당없음', 'N/A', 34]] },
+                        { who: _t('시제품담당자', 'Proto'), pre: CHK_PROTO_PRE, cols: [['합격', _t('합', 'OK'), 27], ['불합격', _t('불', 'NG'), 27], ['N/A', 'N/A', 34]] },
+                        { who: _t('제품보증담당자', 'QA'), pre: '', cols: [['합격', _t('합', 'OK'), 27], ['불합격', _t('불', 'NG'), 27], ['N/A', 'N/A', 34]] }
+                    ];
+                    var chkOn = function (id, k) { return _docData(form.id).fields['chk|' + sh.key + '|' + id + '|' + k] === 'O'; };
+                    h += '<table class="doc-t doc-chkt" style="table-layout:fixed;"><colgroup><col style="width:84px"><col>'
+                       + CHK_COLS.map(function (g) { return g.cols.map(function (c) { return '<col style="width:' + c[2] + 'px">'; }).join(''); }).join('')
+                       + '</colgroup><tr><th rowspan="2">' + _esc(_t('항목', 'Group')) + '</th><th rowspan="2">' + _esc(_t('내역', 'Item')) + '</th>'
+                       + CHK_COLS.map(function (g) { return '<th colspan="' + g.cols.length + '" class="doc-chk-who">' + _esc(g.who) + '</th>'; }).join('') + '</tr><tr>'
+                       + CHK_COLS.map(function (g) {
+                           return g.cols.map(function (c) {
+                               var k = g.pre + c[0], all = items.length && items.every(function (it) { return chkOn(it.id, k); });
+                               return '<th class="doc-chkall' + (all ? ' on' : '') + '" data-doc-chkall="' + _esc(sh.key + '\u0001' + k) + '"'
+                                    + ' title="' + _esc(_t(g.who + ' ‘' + c[0] + '’ 열 전체 선택 / 다시 누르면 전체 해제', 'Select / clear the whole column')) + '">'
+                                    + _esc(c[1]) + '<b class="doc-noprint">V</b></th>';
+                           }).join('');
+                       }).join('') + '</tr>';
                     // 🧩 [2026-11-09 요청] 항목(묶음)은 **한 칸으로 묶는다**(rowspan).
                     //    ⚠️ 항목마다 줄이 **둘**(점검 줄 + Note 줄)이라 묶는 높이는 개수 × 2 다.
                     var span = {};
@@ -9482,7 +9486,7 @@
                         a = b + 1;
                     }
                     if (!items.length) {
-                        h += '<tr><td colspan="5" style="color:#b1432f;">'
+                        h += '<tr><td colspan="10" style="color:#b1432f;">'
                            + (state === 'req' ? _esc(_t('‘점검요청’ 으로 표시된 항목이 없습니다.', 'No items requested.'))
                               : naCount ? _esc(_t('이 장은 전부 ‘해당없음’ 으로 접혀 있습니다.', 'All items are N/A (hidden).'))
                                         : _esc(_t('이 장에 점검할 항목이 없습니다.', 'No items.')))
@@ -9492,14 +9496,14 @@
                         var base = 'chk|' + sh.key + '|' + it.id + '|';
                         // ⚠️ [2026-12-07] 시제품·보증 두 묶음이 같은 열쇠(`…|합격`)를 써서 한쪽을 누르면 다른 쪽도 켜졌다.
                         //    보증은 옛 열쇠 그대로(원본저장 Word 의 qa 칸이 그걸 읽는다), 시제품만 `시제품:` 을 붙인다.
-                        var cell = function (cols, pre) {
-                            return '<td style="text-align:center; white-space:nowrap;">' + cols.map(function (c) {
-                                var k = base + (pre || '') + c, on = _docData(form.id).fields[k] === 'O';
+                        var cells = CHK_COLS.map(function (g) {
+                            return g.cols.map(function (c) {
+                                var k = base + g.pre + c[0], on = _docData(form.id).fields[k] === 'O';
                                 // ⚠️ 색은 인라인이 아니라 **클래스**(`.doc-chk` / `.on`)로 — 팔레트가 먹어야 한다
-                                return '<span class="doc-chk' + (on ? ' on' : '') + '" data-doc-chk="' + _esc(k) + '"'
-                                     + ' title="' + _esc(c) + '">' + _esc(c) + (on ? ' O' : '') + '</span>';
-                            }).join('') + '</td>';
-                        };
+                                return '<td class="doc-chk' + (on ? ' on' : '') + '" data-doc-chk="' + _esc(k) + '"'
+                                     + ' title="' + _esc(g.who + ' · ' + c[0]) + '">' + (on ? 'V' : '') + '</td>';
+                            }).join('');
+                        }).join('');
                         // ✏️ [2026-11-09 요청] 내역은 **고칠 수 있다**. 기본값은 카탈로그(js/68)이고
                         //    사람이 고친 것만 저장한다 — 기본값과 같아지면 뺀다(다른 칸과 같은 규칙).
                         //    ⚠️ js/68 을 손으로 고치지 말라는 규칙은 그대로다. 여기 고친 값은 **이 프로젝트**
@@ -9522,8 +9526,7 @@
                            + '<td><input type="text" class="doc-in' + ((it.added || _hasOwn(form.id, tkey)) ? ' own' : '') + '"'
                            + (it.added ? ' data-doc-add="' + _esc(sh.key) + '\u0001' + _esc(it.g) + '\u0001' + _esc(it.id) + '"'
                                        : ' data-doc-text="' + _esc(tkey) + '" data-doc-def="' + _esc(it.q) + '"')
-                           + ' value="' + _esc(tv) + '" style="font-size:11.5px;'
-                           + (it.added ? ' width:calc(100% - 20px);' : '') + '"'
+                           + ' value="' + _esc(tv) + '"' + (it.added ? ' style="width:calc(100% - 20px);"' : '')
                            + (it.added ? ' placeholder="' + _esc(_t('보탤 점검 내역을 적으세요', 'new item')) + '"'
                               : (it.empty ? ' placeholder="' + _esc(_t('지원 해상도에서 고르면 여기에 나옵니다', 'pick resolutions above')) + '"' : ''))
                            + '>'
@@ -9533,16 +9536,16 @@
                                          + ' class="doc-noprint" title="' + _esc(_t('이 줄 빼기', 'remove'))
                                          + '" style="color:#b1432f; margin-left:4px;">✕</a>' : '')
                            + '</td>'
-                           + cell(['점검요청', '해당없음']) + cell(['합격', '불합격', 'N/A'], CHK_PROTO_PRE) + cell(['합격', '불합격', 'N/A'])
+                           + cells
                            + '</tr>'
                            // 📝 확인자 의견 줄 — 원본이 항목마다 하나씩 들고 있다.
                            //   ⚠️ [2026-11-09 요청] 굵은 `Note` 글자는 **지웠다**(항목 칸은 위에서 묶인다)
                            //      — 빈 라벨이 줄마다 끼면 묶음이 끊겨 보인다. 대신 무엇을 적는 칸인지
                            //      **안내 글**로 말한다("비고" 로는 누가 무엇을 적는지 알 수 없다).
-                           + '<tr><td colspan="4"><input type="text" class="doc-in" data-doc-key="' + _esc(base + 'note') + '"'
+                           + '<tr><td colspan="9"><input type="text" class="doc-in" data-doc-key="' + _esc(base + 'note') + '"'
                            + ' value="' + _esc(_docData(form.id).fields[base + 'note'] || '') + '"'
                            + ' placeholder="' + _esc(_t('확인자 의견 란 — 의견을 자유롭게 기재해주세요',
-                                                        'Reviewer comment — write freely')) + '" style="font-size:11px;"></td></tr>';
+                                                        'Reviewer comment — write freely')) + '"></td></tr>';
                     });
                     h += '</table>';
                     if (naCount) {
@@ -9559,7 +9562,7 @@
                            + ' style="color:var(--ui-accent, #00707d);">' + _esc(_t('해상도 고르기', 'pick')) + '</a></div>';
                     }
                 });
-                h += '<table style="display:none;">';
+                h += '<div class="doc-sec-wrap" style="display:none;"><table style="display:none;">';
             } else if (s.kind === 'history') {
                 // 📦 샘플 출고 이력 — 회차·출고일자·수량·그룹웨어 의뢰서
                 //   ⚠️ 회차는 **적는 값**이다(기본값만 넣어 준다) — 거래선마다 PROTO/ES/PP 가 달라
@@ -10528,26 +10531,34 @@
             }
         };
         // ✅ 점검표 칸 켜고 끄기 — 위임으로 받는다(167항목 × 8칸에 핸들러를 달지 않는다)
+        var chkPaint = function (x, on) { x.classList.toggle('on', on); x.textContent = on ? 'V' : ''; };   // 색은 클래스가 정한다(팔레트 대응)
+        var chkColCells = function (th) {   // 머리글 V 가 맡는 칸 — 그 표에 지금 보이는 같은 열
+            var cp = th.getAttribute('data-doc-chkall').split('\u0001'), tail = '|' + cp[1], head = 'chk|' + cp[0] + '|';
+            return [].filter.call(th.closest('table').querySelectorAll('[data-doc-chk]'), function (x) {
+                var kk = x.getAttribute('data-doc-chk');
+                return kk.indexOf(head) === 0 && kk.slice(-tail.length) === tail && kk.slice(head.length).split('|').length === 2;
+            });
+        };
+        var chkHeads = function (tbl) {     // 열이 다 켜져 있으면 머리글 V 도 켜진 모습
+            [].forEach.call(tbl.querySelectorAll('[data-doc-chkall]'), function (th) {
+                var cs = chkColCells(th);
+                th.classList.toggle('on', cs.length > 0 && cs.every(function (x) { return x.classList.contains('on'); }));
+            });
+        };
         body.onclick = function (e) {
             // ☑ 열 전체 선택/해제 — 그 표에 지금 보이는 같은 열 칸만. 다 켜져 있으면 전부 끄고, 아니면 전부 켠다.
             var ca = e.target && e.target.closest ? e.target.closest('[data-doc-chkall]') : null;
             if (ca) {
-                var cp = ca.getAttribute('data-doc-chkall').split('\u0001');
-                var tail = '|' + cp[1], head = 'chk|' + cp[0] + '|';
-                var tbl = ca.closest('table');
-                var cells = [].slice.call(tbl ? tbl.querySelectorAll('[data-doc-chk]') : []).filter(function (x) {
-                    var kk = x.getAttribute('data-doc-chk');
-                    return kk.indexOf(head) === 0 && kk.slice(-tail.length) === tail && kk.slice(head.length).split('|').length === 2;
-                });
+                var cells = chkColCells(ca);
                 if (!cells.length) return;
                 var dd = _docData(form.id);
                 var allOn = cells.every(function (x) { return dd.fields[x.getAttribute('data-doc-chk')] === 'O'; });
                 cells.forEach(function (x) {
                     var kk = x.getAttribute('data-doc-chk');
                     if (allOn) delete dd.fields[kk]; else dd.fields[kk] = 'O';
-                    x.classList.toggle('on', !allOn);
-                    x.textContent = x.getAttribute('title') + (!allOn ? ' O' : '');
+                    chkPaint(x, !allOn);
                 });
+                chkHeads(ca.closest('table'));
                 _markDirty();
                 return;
             }
@@ -10558,9 +10569,8 @@
                 if (d.fields[k] === 'O') delete d.fields[k]; else d.fields[k] = 'O';
                 _markDirty();
                 // 누른 칸만 다시 칠한다 — 167항목을 통째로 다시 그리면 눈에 띄게 느리다
-                var on = d.fields[k] === 'O';
-                el.classList.toggle('on', on);     // 색은 클래스가 정한다(팔레트 대응)
-                el.textContent = el.getAttribute('title') + (on ? ' O' : '');
+                chkPaint(el, d.fields[k] === 'O');
+                chkHeads(el.closest('table'));
                 return;
             }
             // 🏷 라벨 인증/정격 표의 O↔X 토글 — `<c|r>|<행번호>|<check|print>`, 플랫 fields 가 아니라

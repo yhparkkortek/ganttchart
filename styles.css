@@ -3172,12 +3172,20 @@ tr.jira-zebra-b { background: #e8f2f3; }
     border-radius:6px; background:#f7fcfd; min-height:64px; align-items:flex-start; }
 #doc-page-body .doc-att .thumb { width:118px; border:1px solid #cfe3e5; border-radius:5px; background:#fff; padding:4px; }
 #doc-page-body .doc-att .thumb img { width:100%; height:76px; object-fit:contain; display:block; }
-/* ✅ 점검표 칸 — 꺼짐/켜짐 */
-#doc-page-body .doc-chk { display:inline-block; min-width:30px; margin:0 1px; padding:1px 3px; cursor:pointer;
-    border:1px solid #cfe3e5; border-radius:4px; font-size:10px; line-height:14px; background:#fff; color:#adb5bd; }
-#doc-page-body .doc-chk.on { background:#00707d; color:#fff; border-color:#00707d; }
-#doc-page-body .doc-chk.doc-chkall { border-style:dashed; font-size:10px; color:#868e96; background:transparent; }
-#doc-page-body tr.doc-chkall-row > th { background:#f8fbfb; padding:2px 4px; }
+/* ✅ 점검표(SPL Check sheet) — 칸은 V, 머리글 V = 열 전체 선택/해제. 시트 한 장이 종이 한 쪽에 들어가야 해서
+   줄 높이·글자만 다른 표와 달리 촘촘하다(2026-12-23 사용자 요청). 켜진 색은 js/21 라이브 규칙과 두 곳을 같이. */
+#doc-page-body table.doc-t.doc-chkt { font-size:11px; table-layout:fixed !important; }
+#doc-page-body table.doc-t.doc-chkt td, #doc-page-body table.doc-t.doc-chkt th { padding:1px 3px; line-height:14px; }
+#doc-page-body table.doc-t.doc-chkt th { padding-top:2px !important; padding-bottom:2px !important; position:static; box-shadow:none; }   /* 전역 th 의 10px !important·따라오는 머리글을 이 표만 뺀다 */
+#doc-page-body table.doc-t.doc-chkt td.doc-lab.doc-grp { padding:1px 4px; width:84px; }
+#doc-page-body table.doc-t.doc-chkt .doc-in { display:inline-block; vertical-align:top; padding:0 3px; height:15px; line-height:14px; font-size:11px; }
+#doc-page-body table.doc-t.doc-chkt th.doc-chk-who { font-size:10px; padding:1px 0; white-space:nowrap; letter-spacing:-.3px; }
+#doc-page-body table.doc-t.doc-chkt th.doc-chkall { font-size:10px; padding:1px 0; white-space:nowrap; cursor:pointer; user-select:none; }
+#doc-page-body th.doc-chkall > b { margin-left:2px; color:#b9c0c7; }
+#doc-page-body th.doc-chkall:hover > b, #doc-page-body th.doc-chkall.on > b { color:#00707d; }
+#doc-page-body table.doc-t.doc-chkt td.doc-chk { padding:0; text-align:center; cursor:pointer; user-select:none; font-weight:bold; }
+#doc-page-body table.doc-t td.doc-chk.on { background:#eef6f7; color:#00707d; }
+@media (hover:hover) { #doc-page-body td.doc-chk:not(.on):hover::after { content:'V'; color:#c4c9ce; } }
 
 /* 📦 지금 보고 있는 회차 줄 — 색은 테마색이 **아니라 보색**이다(사용자 지시 2026-11-09).
    ⚠️⚠️ 여기는 **팔레트를 안 쓸 때의 기본값**이고, 라이브는 js/21 `_cpApplyLive` 가 덮는다.
