@@ -1537,6 +1537,21 @@
         }
         if (!srcs[0].open && !multi) L.push(T('(지금 열린 프로젝트가 아니라 그 프로젝트 파일을 읽었습니다)', '(read from that project\'s file, not the open one)'));
         if (whoCnt) L.push(T('담당자별: ', 'By owner: ') + Object.keys(whoCnt).sort(function (a, b) { return whoCnt[b] - whoCnt[a]; }).map(function (k) { return cell(k) + ' ' + whoCnt[k] + T('건', ''); }).join(' · '));
+        // 🔎 [2026-12-23 사용자 지적 "나열식 도표만 — 사람이 많은 양을 봐야 하면 AI 가 의미 없다"] 줄이 많으면 표 위에 한 줄 요약(상태·담당·마감 지난 것)
+        if (!whoCnt && all.length > (P.glanceOver || 15)) {
+            try {
+                var gS = {}, gW = {}, gPast = 0, gT0 = day0(now || new Date()).getTime();
+                all.forEach(function (x) {
+                    var sl = (window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status) || '-'; gS[sl] = (gS[sl] || 0) + 1;
+                    var wk = cell(x.who).slice(0, 18) || T('(담당 없음)', '(none)'); gW[wk] = (gW[wk] || 0) + 1;
+                    if (!x.done && x.end && x.end < gT0) gPast++;
+                });
+                var top = function (o, n) { var ks = Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); return ks.slice(0, n).map(function (k) { return k + ' ' + o[k]; }).join(' · ') + (ks.length > n ? T(' 외 ' + (ks.length - n) + '명', ' +' + (ks.length - n)) : ''); };
+                L.push('', T('🔎 **한눈에** — 상태: ', '🔎 **At a glance** — status: ') + top(gS, 4) + T(' / 담당: ', ' / owner: ') + top(gW, 4)
+                       + (gPast ? T(' / ⚠️ 마감 지난 미완료 **' + gPast + '건**', ' / ⚠️ **' + gPast + '** past due') : ''));
+                L.push(T('💡 "그 중 지연된 것만" · "담당자별로" · "3번 자세히" 처럼 좁혀 물어 보세요.', '💡 Narrow it: "only the late ones", "by owner", "#3 details".'));
+            } catch (e) { /* 요약은 덧붙임 */ }
+        }
         if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
         // [2026-12-11] "이번 주 새로 생긴 막힌 일·결정 요청" 0건 — 새로 생긴 건 없어도 지금 걸려 있는 건 몇 건인지 같이(다음 질문 거리)
         if (!all.length && parsed.fresh && /^(blocked|decision|issue)$/.test(parsed.kind.id) && window._qaGanttDatesPick) {
