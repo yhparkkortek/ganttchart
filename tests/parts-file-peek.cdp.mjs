@@ -78,6 +78,9 @@ try {
   chk(r === '100001_big.pdf+,100001_photo.png+,100001_spec.pdf+,100001_top.gbr-', '사양서 배지 → NAS 파일 목록, 볼 수 있는 형식에만', r);
   await over(row('100001_photo.png'), 900); r = await ev(pk); chk(r.on && r.w > 0 && r.inside && r.top, 'NAS 목록 그림 → 미리보기(창보다 앞)', r);
   await over(row('100001_spec.pdf'), 2500); r = await ev(pk); chk(r.on && Math.abs(r.w - r.h * 3) < 5 && r.t.includes('전체 3쪽') && r.inside, 'NAS 목록 PDF → 첫 쪽', r); await shot('p2-nas');
+  r = await ev(`const a=$('#pm-peek').getBoundingClientRect(), b=${row('100001_spec.pdf')}.getBoundingClientRect(); return a.bottom<=b.top||a.top>=b.bottom||a.left>=b.right||a.right<=b.left`);
+  chk(r, '미리보기가 그 줄(열기·삭제 단추)을 가리지 않음', r);
+  await over(row('100001_spec.pdf') + `.querySelector('.ds-open')`, 500); r = await ev(pk); chk(!r.on, '단추 위에서는 미리보기가 비킴', r);
   const before = pdfGets; await over(row('100001_big.pdf'), 700); r = await ev(pk);
   chk(r.on && /큰 파일\(90MB\)/.test(r.t) && pdfGets === before, '아주 큰 파일은 받지 않고 알려 줌', { r, pdfGets, before });
 } catch (e) { fail++; console.log('FAIL 실행 오류', e.stack); }

@@ -89,7 +89,10 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p }); await sleep(ms);
   };
   const pk = `const e=$('#pm-peek'), i=e&&e.querySelector('img'), b=e&&e.getBoundingClientRect(); return {on:!!e&&getComputedStyle(e).display!=='none', w:i?i.naturalWidth:0, h:i?i.naturalHeight:0, t:e?e.textContent:'', inside:!!b&&b.left>=0&&b.top>=0&&b.right<=innerWidth&&b.bottom<=innerHeight}`;
-  await over('d.pdf', 60); await over('z.hwp', 900);
+  { // 자리를 먼저 재고 연달아 지나간다(재는 시간이 끼면 '머문 것' 이 된다)
+    const at = await ev(`const f=n=>$$('${B} [data-pm-peek]').find(e=>e.textContent.includes(n)); f('d.pdf').scrollIntoView({block:'center'}); await W(100); return ['d.pdf','z.hwp'].map(n=>{const b=f(n).getBoundingClientRect(); return {x:b.left+60,y:b.top+b.height/2}})`);
+    await Promise.all(at.map(p => send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p }))); await sleep(900);
+  }
   r = await ev(pk); chk(r.on && r.t.includes('미리보기가 없는') && pdfGets === 0, '스쳐 지나간 PDF 는 안 받고, 못 보는 형식은 그렇다고 알림', { r, pdfGets });
   await over('pic.png', 900); r = await ev(pk); chk(r.on && r.w > 0 && r.inside, '그림 줄 → 그림 미리보기', r);
   await over('d.pdf', 2500); r = await ev(pk);
