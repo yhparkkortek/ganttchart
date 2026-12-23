@@ -1743,6 +1743,7 @@
         _quiet = true;
         Promise.resolve(window.wbOpen()).then(function () { if (S.who && window._wbWho) return window._wbWho(S.who); }).catch(function (e) { console.warn('[planner-board]', e); });
         _quiet = false;
+        if (window._wbForgetOpener) window._wbForgetOpener();   // 저절로 연 창 — 돌아갈 자리가 없다
         _wbHere = true; _wbAuto = true;
         var m = document.getElementById('wb-modal');   // 사람이 손대면 '내가 연 창' 으로 본다
         if (m && !m.dataset.pbHook) { m.dataset.pbHook = '1'; m.addEventListener('pointerdown', function () { _wbAuto = false; }, true); }

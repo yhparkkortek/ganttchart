@@ -9,7 +9,7 @@ let pass = 0, fail = 0; const chk = (c, l) => { c ? pass++ : fail++; console.log
 const click = async (p, n = 1) => { if (!p) throw new Error('누를 곳이 없다'); for (let k = 1; k <= n; k++) for (const type of ['mousePressed', 'mouseReleased']) await S.cdp('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: k }); await sleep(1300); };
 const at = (js) => S.ev(`(()=>{const e=${js};if(!e)return null;const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+Math.min(r.height/2,14)]})()`);
 const shown = (id) => S.ev(`(()=>{const e=document.getElementById('${id}');return !!(e&&e.offsetWidth)})()`);
-const back = (id) => at(`document.querySelector('#${id} [data-note-back]')`);
+const back = (id) => at(`document.querySelector('#${id} [data-nav-back]')`);
 const lit = () => S.ev(`[...document.querySelectorAll('#app-main *, #pv-modal *')].filter(e=>/inset/.test(e.style.boxShadow)).map(e=>(e.getAttribute('ondblclick')||e.dataset.calDay||e.textContent||'').slice(0,60)).join(' | ')`);
 const pic = async (n) => { if (shot) writeFileSync(join(shot, n + '.png'), Buffer.from((await S.cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
 try {

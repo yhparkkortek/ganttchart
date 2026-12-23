@@ -25,8 +25,8 @@
         return found;
     }
 
-    function capture() {
-        var ev = window.event, el = (ev && ev.target && ev.target.nodeType === 1) ? ev.target : document.activeElement;
+    function capture(from) {
+        var ev = window.event, el = from ? from : (ev && ev.target && ev.target.nodeType === 1) ? ev.target : document.activeElement;
         if (el === document.body || el === document.documentElement) el = null;
         var ctx = { tab: activeTab(), at: Date.now(), row: null, rowId: '', modalId: '', scrolls: [], scrollY: window.scrollY || 0, label: '' };
         if (el) {
@@ -80,9 +80,8 @@
         if (ctx.tab && activeTab() !== ctx.tab && typeof window.switchTab === 'function') { window.switchTab(ctx.tab); did = true; }
         if (ctx.modalId) {
             var m = document.getElementById(ctx.modalId);
-            // 하단 바·상단바처럼 늘 창보다 위에 있는 요소는 건드리지 않는다(올리면 오히려 z-index 가 낮아져 창 뒤로 간다)
-            var fixedTop = m && (+getComputedStyle(m).zIndex || 0) > (window._topModalZ || 9999);
-            if (m && !fixedTop && m.style.display !== 'none' && typeof window.bringModalToFront === 'function') { window.bringModalToFront(ctx.modalId); did = true; }
+            // 창만 올린다 — 사이드바·상단바·하단 바도 fixed 라 올리면 창을 덮거나(사이드바) 오히려 뒤로 간다(하단 바)
+            if (isWin(m) && m.style.display !== 'none' && typeof window.bringModalToFront === 'function') { window.bringModalToFront(ctx.modalId); did = true; }
         }
         // 탭 전환·창 되살리기가 화면을 다시 그릴 수 있어 한 틱 뒤에 위치를 맞춘다
         setTimeout(function () {
@@ -91,6 +90,55 @@
             if (row) { try { row.scrollIntoView({ block: 'center' }); } catch (e) { /* 무시 */ } flash(row); }
         }, 60);
         return did || !!ctx.row;
+    }
+
+    // ── 창 아래 [← 돌아가기] 공용 (2026-12-23) — 일일 노트 쓰기·열람(js/59) · 이슈 카드(js/88). 새 창도 이 셋이면 된다:
+    //    여는 함수 맨 앞  `_opener = _nav.openerOf(_opener, ['겉 id'])`  ·  창 아래  `_nav.backBtnHtml('window._xBack()', '말풍선')`  ·  닫은 뒤  `_nav.goBack(o)`
+    function isWin(m) {
+        if (!m) return false;
+        if (m.classList.contains('modal-overlay')) return true;
+        return Array.from(window._modalDragIds || []).some(function (id) { var b = document.getElementById(id); return !!b && (m === b || m.contains(b)); });
+    }
+    // 누른 곳 — 여는 함수가 읽기를 기다린 뒤에 불려도, 드롭다운 항목으로 열어도 **화면에서 누른 자리**를 알게
+    var POPS = '.row-action-popup, .topbar-popup, #wb-pick-pop', _press = null, _pressOut = null;
+    document.addEventListener('mousedown', function (e) {
+        if (!e.target || e.target.nodeType !== 1) return;
+        _press = { el: e.target, at: Date.now() };
+        if (!e.target.closest(POPS)) _pressOut = _press;
+    }, true);
+    /** prev = 지금 기억한 것 · ids = 그 창(들)의 겉 id. 창 안에서 누른 것이면 prev 를 그대로 — 처음 연 자리를 지킨다. */
+    function openerOf(prev, ids) {
+        var ev = window.event, el = ev && ev.target && ev.target.nodeType === 1 ? ev.target : (_press && Date.now() - _press.at < 5000 ? _press.el : null);
+        if (el && el.closest(POPS) && _pressOut) el = _pressOut.el;
+        var inWin = function (x) { return ids.some(function (id) { return !!x.closest('#' + id); }); };
+        if (el && inWin(el)) return prev;
+        var open = ids.some(function (id) { return shown(document.getElementById(id)); });
+        if (open && !(el && (el.closest('#app-main, #app-sidebar, #modal-taskbar') || isWin(outerFixed(el))))) return prev;   // 창이 부른 달력·확인창
+        if (!el) return null;
+        if (el.closest('#cal-day-popup-overlay')) return { cal: window._calPopDate, was: open };
+        var ctx = capture(el);
+        if (ctx.row === el) { var b = el.closest('button, a, [onclick]'); if (b && b.offsetHeight < 200) ctx.row = b; }
+        var at = ctx.row && ctx.row.getAttribute ? (ctx.row.getAttribute('ondblclick') ? 'ondblclick' : ctx.row.getAttribute('onclick') ? 'onclick' : '') : '';
+        return { ctx: ctx, was: prev ? prev.was : open, tag: ctx.row ? ctx.row.tagName : '', attr: at, sig: at ? ctx.row.getAttribute(at) : '' };
+    }
+    /** 창을 닫은 뒤 부른다. 화면은 저절로 다시 그려진다 — 누른 줄이 없어졌으면 같은 동작을 단 줄을 찾는다. */
+    function goBack(o) {
+        if (!o) return;
+        if (o.cal) {   // 캘린더의 날짜 창에서 열었으면 그 날짜 창으로
+            if (activeTab() !== 'calendar') window.switchTab('calendar');
+            if (window.calDayClick) window.calDayClick(o.cal);
+            return;
+        }
+        if (o.sig && !document.contains(o.ctx.row)) {
+            var a = Array.prototype.filter.call(document.querySelectorAll(o.tag + '[' + o.attr + ']'), function (r) { return r.getAttribute(o.attr) === o.sig; });
+            o.ctx.row = a.filter(function (r) { return r.getClientRects().length; })[0] || a[0] || null;
+        }
+        restore(o.ctx);
+    }
+    function backBtnHtml(js, tip) {
+        return '<button data-nav-back onclick="' + js + '" title="' + esc(tip || '') + '" '
+             + 'onmouseover="this.style.background=\'#d6e6f5\'; this.style.borderColor=\'#7fb0dd\';" onmouseout="this.style.background=\'#e8f4fd\'; this.style.borderColor=\'#a5c8f0\';" '
+             + 'style="padding:7px 14px; background:#e8f4fd; color:#1a4f7a; border:1px solid #a5c8f0; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">← ' + esc(T('돌아가기', 'Back')) + '</button>';
     }
 
     var _chipTimer = null;
@@ -114,7 +162,7 @@
         _chipTimer = setInterval(function () { if (activeTab() === ctx.tab || Date.now() - t0 > 60000) dropChip(); }, 1500);
     }
 
-    window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab };
+    window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab, openerOf: openerOf, goBack: goBack, backBtnHtml: backBtnHtml };
 
     // ↩🤖 [2026-12-11 사용자 요청 "AI 문답창에서 JIRA 같은 모달을 열어보고 다시 AI 문답창으로(원래 자리로) 돌아가는 기능"]
     //    문답 말풍선 안을 누른 뒤 1.5초 안에 새로 뜬 창(body 바로 아래 id 있는 고정 창)이 있으면 화면 아래에 `↩ AI 문답으로` 칩.

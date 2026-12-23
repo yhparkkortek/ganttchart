@@ -1270,6 +1270,7 @@
     '<div id="wb-list" style="flex:0 0 auto; max-height:96px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
     '<div id="wb-detail" style="flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;"></div>' +
   '</div>' +
+  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee;">' + (window._nav ? window._nav.backBtnHtml('window._wbBack()', T('보드에서 고른 카드면 보드로, 아니면 연 자리로', 'Back to the board, or to where you opened this')) : '') + '</div>' +
 '</div>';
         wrap.style.display = 'flex';
         ensureFind();
@@ -1279,7 +1280,26 @@
     }
 
     // ── 동작 ──────────────────────────────────────────────────────────────────
+    // ↩ [2026-12-23 사용자 요청 "이슈 카드 창에도 돌아가기"] 연 자리 기억은 공용(js/83). 보드에서 고른 카드면 먼저 보드로 돌아가고,
+    //    이미 떠 있던 창에 카드만 띄운 것(`was` — 상황판은 창을 저절로 연다)이면 닫지 않고 보드로 되돌린다.
+    var _opener = null, _fromBoard = false;
+    window._wbForgetOpener = function () { _opener = null; };
+    window._wbBack = function () {
+        var id = _sel, o = _opener;
+        if (!_board && (_fromBoard || (o && o.was))) {
+            var step = _fromBoard;
+            _fromBoard = false;
+            window._wbBoard();
+            var c = document.querySelector('#wb-detail [data-wb-card="' + String(id).replace(/"/g, '') + '"]');
+            if (c && window._nav) { c.scrollIntoView({ block: 'nearest' }); window._nav.flash(c); }
+            if (step) return;
+        } else window.wbClose();
+        _opener = null;
+        if (window._nav) window._nav.goBack(o);
+    };
     window.wbOpen = async function () {
+        _opener = window._nav ? window._nav.openerOf(_opener, ['wb-modal']) : null;
+        _fromBoard = false;
         render();
         if (!_people) loadPeople();
         if (!_doc) await load();
@@ -1288,10 +1308,10 @@
         paint();
         collectTasks(false);
     };
-    window.wbClose = function () { leaveCard(null); _sumOpen = ''; var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
+    window.wbClose = function () { _opener = null; _fromBoard = false; leaveCard(null); _sumOpen = ''; var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { leaveCard(id); _logOpen = ''; _sumOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
+    window._wbSelect = function (id) { _fromBoard = _board || _fromBoard; leaveCard(id); _logOpen = ''; _sumOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
@@ -1300,7 +1320,7 @@
         // 📁 [2026-12-15 사용자 "기본은 선택된 프로젝트"] 보드에서 거르는 프로젝트, 없으면 열린 프로젝트. 다른 것을 처음 고르면 바뀐다(pjAuto)
         var dp = _boardProj || openProject();
         if (dp) { b.keyProjects = [dp]; b.pjAuto = dp; }
-        _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _board = false;
+        _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _fromBoard = _board || _fromBoard; _board = false;
         saveSoon(); paint();
         var inp = document.getElementById('wb-title-in'); if (inp) inp.focus();
     };
@@ -2280,7 +2300,7 @@
     window._wbBoardTeam = function (on) { _boardTeam = !!on; if (_boardTeam) loadTeamDocs(); else paint(); };
     /** 카드를 누르면 그 카드 화면으로 — 팀원 카드면 그 사람 카드(읽기 전용)로 열고 그 카드를 고른다. */
     window._wbBoardOpen = async function (id, ownerKey) {
-        _board = false; _linkFor = null;
+        _fromBoard = true; _board = false; _linkFor = null;
         var mine = !ownerKey || String(ownerKey).toLowerCase() === String(myKey() || '').toLowerCase();
         if (!mine) await window._wbWho(ownerKey); else if (_who) await window._wbWho('');
         _sel = id; paint();
