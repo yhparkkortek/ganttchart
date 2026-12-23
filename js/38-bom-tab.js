@@ -1499,7 +1499,7 @@
     //    `#elec-view-bom`(표) 요소를 **id 그대로 모달 안으로 옮긴다**. 그래서 `_elecBomRender`·`_elecBomFetch`·
     //    `_elecBomExportExcel`·검색(`_BOM_SEARCH.elec`)·뷰 상태 줄기(`_bomVisibleRows`)가 손 안 대고 그대로 돈다.
     //    ⚠️ 옮긴 뒤엔 `#tab-elecparts` 밖이라 그 탭 범위 CSS 가 안 닿는다 → styles.css·js/21 에 `#elec-bom-box` 를 같이 적었다.
-    var _ELEC_BOM_OV = 'elec-bom-overlay';
+    var _ELEC_BOM_OV = 'elec-bom-overlay', ELEC_BOM_ONE_ROW_W = 1060;   // 이보다 좁으면 도구를 둘째 줄로
     window._elecBomIsOpen = function () {
         var ov = document.getElementById(_ELEC_BOM_OV);
         return !!(ov && ov.style.display !== 'none' && !ov.classList.contains('page-parked'));
@@ -1528,7 +1528,7 @@
         var btns = document.getElementById('eh-bom-btns');
         if (btns) {
             document.getElementById('elec-bom-tools').appendChild(btns);
-            btns.style.cssText = 'display:flex; align-items:center; flex-wrap:wrap; row-gap:4px; flex:1; min-width:0;';
+            btns.style.cssText = 'display:flex; align-items:center; row-gap:4px; flex:1; min-width:0; white-space:nowrap;';
             // SPEC 헤더에 있던 🔽 펼치기·📁 NAS 를 같은 모양으로(엑셀 저장 뒤에 — 🔍 는 엑셀 바로 앞에 붙는다)
             var BTN = 'padding:6px 12px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; font-size:13px;'
                     + ' font-weight:bold; cursor:pointer; transition:background .15s; margin-left:4px; white-space:nowrap;';
@@ -1556,6 +1556,11 @@
         }
         if (window._makeDraggable) { try { window._makeDraggable('elec-bom-box', 'elec-bom-drag'); } catch (e) { /* 모달 틀 실패가 BOM 을 막지 않게 */ } }
         if (window._bindClickToFront) { try { window._bindClickToFront(_ELEC_BOM_OV); } catch (e) { /* 〃 */ } }
+        // 📐 [2026-12-23] 도구가 제목·창 단추와 한 줄에 안 들어가는 폭(여백 맞춤 창은 600px)이면 제목 밑 둘째 줄로 — 좁은 가운데 칸에서 세 줄로 접혀 윗줄이 잘렸다.
+        //    그래도 모자라면 단추 글자를 접는 것은 페이지 헤더와 같은 js/89(`#elec-bom-tools`).
+        var box = document.getElementById('elec-bom-box');
+        if (window.ResizeObserver) new ResizeObserver(function () { box.classList.toggle('bom-narrow', box.offsetWidth < ELEC_BOM_ONE_ROW_W); }).observe(box);
+        if (window._hdrFitScan) window._hdrFitScan();
         return ov;
     };
 

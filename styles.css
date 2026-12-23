@@ -1680,6 +1680,16 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
 .concept-header-box.hfit-1 > .btn-group { flex-wrap: nowrap; }
 .concept-header-box.hfit-1 button:has(> .hfit-lab) { margin-left: 2px !important; }
 .concept-header-box.hfit-2 { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+/* 🧱 PARTS ▸ BOM 창의 도구 줄(js/38) — 좁은 창에선 제목 밑 둘째 줄, 모자라면 글자를 접는다(주 동작인 SAP 조회는 남긴다) */
+#elec-bom-box.bom-narrow #elec-bom-drag { flex-wrap: wrap; row-gap: 8px; padding-bottom: 9px !important; }
+#elec-bom-box.bom-narrow #elec-bom-tools { order: 9; flex: 1 0 100% !important; margin: 0 !important; }
+#elec-bom-tools.hfit-1 .hfit-lab, #elec-bom-tools.hfit-1 .hdr-find-lab { display: none; }
+#elec-bom-tools.hfit-1 #ep-bom-fetch-btn .hfit-lab { display: inline; }
+#elec-bom-tools.hfit-1 #eh-bom-btns > * { flex-shrink: 0; }
+#elec-bom-tools.hfit-1 button:has(> .hfit-lab) { padding-left: 8px !important; padding-right: 8px !important; }
+#elec-bom-tools.hfit-1 .mbtn-ico { margin-right: 0; }
+#elec-bom-tools.hfit-1 #ep-bom-fetch-btn .mbtn-ico { margin-right: 5px; }
+#elec-bom-tools.hfit-2 #eh-bom-btns { flex-wrap: wrap; }
 /* 🎨 [2026-11-30] 페이지 제목 아이콘 = Tabler 선 아이콘(js/23 _pageTitleHtml) — 글자보다 조금 크게, 글자 색을 따라간다 */
 .page-title-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 1px; }
 /* ========================================= */

@@ -13,7 +13,7 @@
 // ⚠️ 아이콘이 없는 단추는 글자를 접지 않는다(접으면 아무것도 안 남는다).
 (function () {
     'use strict';
-    var SEL = '.concept-header-box';
+    var SEL = '.concept-header-box, #elec-bom-tools';   // 뒤엣것은 PARTS ▸ BOM 창의 도구 줄(js/38)
     var _seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
 
     function isShown(el) { return !!(el && el.getClientRects().length); }
