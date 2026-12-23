@@ -1583,7 +1583,43 @@
         return window._dailyWriteGo(ymd(d));
     };
 
+    // ↩ [2026-12-23 사용자 요청 "일일 노트 창에도 돌아가기 버튼"] 쓰기·열람 창을 **어디서** 열었는지 기억한다(메일 원문 창과 같은 길, js/83).
+    //    창 안에서 날짜를 옮기거나 열람 → 고치기로 넘어가도 처음 연 자리를 지킨다. 캘린더의 날짜 창에서 열었으면 그 날짜 창으로 돌아간다.
+    var _noteOpener = null;
+    function noteWinShown(id) { var m = document.getElementById(id); return !!m && getComputedStyle(m).display !== 'none'; }
+    function rememberOpener() {
+        var ev = window.event, el = ev && ev.target && ev.target.nodeType === 1 ? ev.target : null;
+        if (el && el.closest('#daily-modal, #daily-view-modal')) return;                       // 창 안에서 누른 것
+        var open = noteWinShown('daily-modal') || noteWinShown('daily-view-modal');
+        if (open && !(el && el.closest('#app-main, #pv-modal'))) return;                       // 창이 부른 달력·확인창
+        if (el && el.closest('#cal-day-popup-overlay')) { _noteOpener = { cal: window._calPopDate }; return; }
+        _noteOpener = window._nav ? { ctx: window._nav.capture() } : null;
+        var tr = _noteOpener && _noteOpener.ctx.row;
+        _noteOpener && (_noteOpener.dbl = tr && tr.getAttribute ? tr.getAttribute('ondblclick') || '' : '');
+    }
+    window._dailyNoteBack = function (view) {
+        var o = _noteOpener; _noteOpener = null;
+        if (view) window.dailyCloseView(); else window.dailyCloseModal();
+        if (!o) return;
+        if (o.cal) {
+            if (window._nav && window._nav.activeTab() !== 'calendar') window.switchTab('calendar');
+            if (window.calDayClick) window.calDayClick(o.cal);
+            return;
+        }
+        // 목록은 저절로 다시 그려진다(60초 갱신) — 누른 줄이 없어졌으면 같은 사람·날짜의 줄을 찾는다
+        if (o.dbl && !document.contains(o.ctx.row)) {
+            o.ctx.row = Array.prototype.filter.call(document.querySelectorAll('#tab-daily tr[ondblclick]'), function (r) { return r.getAttribute('ondblclick') === o.dbl; })[0] || null;
+        }
+        window._nav.restore(o.ctx);
+    };
+    function backBtnHtml(view) {
+        return '<button data-note-back onclick="window._dailyNoteBack(' + (view ? 'true' : 'false') + ')" title="' + esc(view ? T('창을 닫고 연 자리로', 'Close and go back to where you opened this') : T('창을 닫고 연 자리로 — 적던 글은 초안으로 남습니다', 'Close and go back — your text is kept as a draft')) + '" '
+             + 'onmouseover="this.style.background=\'#d6e6f5\'; this.style.borderColor=\'#7fb0dd\';" onmouseout="this.style.background=\'#e8f4fd\'; this.style.borderColor=\'#a5c8f0\';" '
+             + 'style="padding:7px 14px; background:#e8f4fd; color:#1a4f7a; border:1px solid #a5c8f0; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">← ' + esc(T('돌아가기', 'Back')) + '</button>';
+    }
+
     window.dailyOpenModal = async function (dateStr) {
+        rememberOpener();
         if (!storageReady()) {
             toast(storageWhyBlocked(), 'warning', 7000);
             return;
@@ -2238,7 +2274,8 @@
     fileInputHtml() + filesHtml('') +
     '</div>' +
   '</div>' +
-  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee; text-align:right;">' +
+  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">' +
+    backBtnHtml(false) +
     '<span style="font-size:11px; color:#999;">' + esc(_doc.savedAt ? T('마지막 저장 ', 'Saved ') + new Date(_doc.savedAt).toLocaleString('ko-KR') : T('아직 저장 안 됨', 'Not saved yet')) + '</span>' +
   '</div>' +
 '</div>';
@@ -2646,6 +2683,7 @@
     window.dailyOpenView = async function (key, dateStr) {
         key = String(key || '').trim();
         if (!key) return;
+        rememberOpener();
         var date = dateStr || window._dailyTabDate || ymd();
         var lk = key.toLowerCase();
         var cache = (_dailyDayCache && _dailyDayCache.date === date) ? _dailyDayCache : null;
@@ -2904,6 +2942,7 @@
     '</span>' +
   '</div>' +
   '<div id="daily-view-body" style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' + body + '</div>' +
+  '<div style="flex-shrink:0; padding:9px 17px; border-top:1px solid #eee;">' + backBtnHtml(true) + '</div>' +
 '</div>';
         wrap.style.display = 'flex';      // 닫을 땐 none 이므로 열 때마다 켠다
         if (window._makeDraggable) window._makeDraggable('daily-view-box', 'daily-view-drag');

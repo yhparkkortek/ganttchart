@@ -80,7 +80,9 @@
         if (ctx.tab && activeTab() !== ctx.tab && typeof window.switchTab === 'function') { window.switchTab(ctx.tab); did = true; }
         if (ctx.modalId) {
             var m = document.getElementById(ctx.modalId);
-            if (m && m.style.display !== 'none' && typeof window.bringModalToFront === 'function') { window.bringModalToFront(ctx.modalId); did = true; }
+            // 하단 바·상단바처럼 늘 창보다 위에 있는 요소는 건드리지 않는다(올리면 오히려 z-index 가 낮아져 창 뒤로 간다)
+            var fixedTop = m && (+getComputedStyle(m).zIndex || 0) > (window._topModalZ || 9999);
+            if (m && !fixedTop && m.style.display !== 'none' && typeof window.bringModalToFront === 'function') { window.bringModalToFront(ctx.modalId); did = true; }
         }
         // 탭 전환·창 되살리기가 화면을 다시 그릴 수 있어 한 틱 뒤에 위치를 맞춘다
         setTimeout(function () {
