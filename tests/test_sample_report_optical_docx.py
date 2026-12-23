@@ -104,6 +104,20 @@ if tb is not None:
     title = ''.join(x.text or '' for x in prev.iter() if x.tag.endswith('}t'))
     ok('표 위 제목 줄', '광학 측정 이력' in title, title)
 
+    # 🔄 [2026-12-23] 광학 표만 가로 쪽 — 앞뒤 구역은 양식 그대로
+    from docx.oxml.ns import qn  # noqa: E402
+    seq, cur = [], []
+    for el in doc.element.body:
+        cur.append(el)
+        sp = el if el.tag == qn('w:sectPr') else el.find('.//' + qn('w:sectPr'))
+        if sp is not None:
+            seq.append((sp.find(qn('w:pgSz')).get(qn('w:orient')) or 'portrait', cur))
+            cur = []
+    ok('구역 5개 — 세로·가로(양식)·세로·가로(광학)·세로', [s[0] for s in seq] == ['portrait', 'landscape', 'portrait', 'landscape', 'portrait'], [s[0] for s in seq])
+    ok('가로 구역엔 제목·광학 표만', len(seq) == 5 and [e.tag.split('}')[1] for e in seq[3][1]] == ['p', 'tbl', 'p'] and seq[3][1][1] is tb._tbl)
+    ok('표 폭이 가로 본문 폭(10.6in) 안', 10.0 < sum(x.width for x in tb.rows[0].cells) / 914400.0 <= 10.7)
+    ok('머리글 줄은 쪽마다 되풀이', tb.rows[0]._tr.find('.//' + qn('w:tblHeader')) is not None)
+
 # 체크시트 시제품 칸 — proto 가 오면 그것, 없으면(옛 앱) 보증 값
 t12 = doc.tables[13]   # 광학 표가 표6 뒤에 끼어 체크시트 첫 장(원래 12번)이 13번
 ok('시제품 합격(4) = proto', t12.cell(3, 4).text == 'O' and t12.cell(3, 5).text != 'O', [t12.cell(3, c).text for c in range(2, 10)])
@@ -114,6 +128,8 @@ ok('옛 앱(proto 없음) — 시제품 칸에 보증 값', t12.cell(4, 4).text 
 r = c.post('/doc/sample-report-docx', json=dict(payload, optical=None))
 doc2 = Document(io.BytesIO(r.data))
 ok('광학 이력이 없으면 표 없음', not any('Dim' in [x.text for x in t.rows[0].cells] for t in doc2.tables if len(t.rows)))
+
+ok('광학 이력이 없으면 구역도 양식 그대로(3개)', len(doc2.sections) == 3, len(doc2.sections))
 
 print('결과: %d 통과 / %d 실패' % (OK, FAIL))
 sys.exit(1 if FAIL else 0)

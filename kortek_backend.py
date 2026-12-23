@@ -11493,7 +11493,8 @@ def _sr_label_table(cell, labels, ref=''):
 def _sr_optical_table(doc, anchor_tbl, opt):
     """🔬 [2026-12-07 사용자 요청 "원본저장 워드에도 같은 모양"] 광학 측정 이력을 화면·엑셀과 같은 표로
     `anchor_tbl` 바로 뒤에 넣는다. 내용은 프런트 `_docOpticalAoa` 그대로(rows·merges·hdrCells, 0번 줄 = 머리글).
-    오른쪽 10열(구분~PQ, 9P 번호·Lv 가 얹히는 자리)은 같은 폭 — 9포인트 등간격. 넣은 줄 수를 돌려준다."""
+    오른쪽 10열(구분~PQ, 9P 번호·Lv 가 얹히는 자리)은 같은 폭 — 9포인트 등간격. 넣은 줄 수를 돌려준다.
+    🔄 [2026-12-23 사용자 요청 "워드 파일도 광학 표 가로로"] 이 표만 가로 쪽 — 앞뒤에 구역 나누기를 넣는다(`_sr_landscape_wrap`)."""
     from docx.shared import Pt, Inches
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
@@ -11524,14 +11525,17 @@ def _sr_optical_table(doc, anchor_tbl, opt):
     tblPr.append(mar)
     # 폭 — 본문 폭 안에서 NO 만 넓게, 나머지는 같은 폭(오른쪽 10열 = 9포인트 등간격)
     try:
-        sec = doc.sections[0]
-        avail = (sec.page_width - sec.left_margin - sec.right_margin) / 914400.0
+        sec = doc.sections[-1]     # 표6 이 든 세로 구역 — 가로로 눕히면 쓸 수 있는 폭 = 세로 높이 - 좌우 여백
+        avail = (sec.page_height - sec.left_margin - sec.right_margin) / 914400.0
     except Exception:
-        avail = 6.7
-    no_w = 0.62
+        avail = 10.6
+    no_w = 0.9
     each = max(0.28, (avail - no_w) / float(ncol - 1))
     widths = [no_w] + [each] * (ncol - 1)
     # 병합 — 먼저 합치고, 글은 왼쪽 위 칸에만
+    # ⚡ python-docx 의 tb.cell()·row.cells 는 부를 때마다 표 전체를 다시 훑는다(샘플 14개에 57초 — 실측) → 합치기 전에 한 번만
+    grid = tb._cells
+    at = lambda r, c: grid[r * ncol + c]
     covered = {}
     for m in merges:
         try:
@@ -11540,7 +11544,7 @@ def _sr_optical_table(doc, anchor_tbl, opt):
             continue
         if not (0 <= r0 <= r1 < len(rows) and 0 <= c0 <= c1 < ncol):
             continue
-        tb.cell(r0, c0).merge(tb.cell(r1, c1))
+        at(r0, c0).merge(at(r1, c1))
         for rr in range(r0, r1 + 1):
             for cc in range(c0, c1 + 1):
                 if (rr, cc) != (r0, c0):
@@ -11559,7 +11563,7 @@ def _sr_optical_table(doc, anchor_tbl, opt):
         for c in range(ncol):
             if (r, c) in covered:
                 continue
-            cell = tb.cell(r, c)
+            cell = at(r, c)
             cell.text = ''
             para = cell.paragraphs[0]
             wide = covered.get(('wide', r, c))
@@ -11569,26 +11573,81 @@ def _sr_optical_table(doc, anchor_tbl, opt):
             if r == 0:
                 txt = txt.replace(' (', '\n(')   # 'Aging (min)' → 두 줄(좁은 칸에서 글자째 쪼개지지 않게)
             run = para.add_run(txt)
-            run.font.size = Pt(7)
+            run.font.size = Pt(8)
             if r == 0:
                 run.bold = True
                 shade(cell, 'D9EEF1')
             elif (r, c) in hdr:
                 run.bold = True
                 shade(cell, 'EEF6F7')
-    for r in tb.rows:
-        for i, w in enumerate(widths):
-            try:
-                r.cells[i].width = Inches(w)
-            except Exception:
-                pass
+    for col, w in zip(tb._tbl.tblGrid.gridCol_lst, widths):
+        col.w = Inches(w)
+    for tr in tb._tbl.tr_lst:
+        gi = 0
+        for tc in tr.tc_lst:     # 옆으로 합친 칸은 그 칸들 폭의 합
+            span = tc.grid_span
+            tc.width = Inches(sum(widths[gi:gi + span]))
+            gi += span
     title = doc.add_paragraph()
     tr = title.add_run(str(opt.get('title') or '광학 측정 이력'))
     tr.bold = True
     tr.font.size = Pt(10)
     anchor_tbl._tbl.addnext(title._p)
     title._p.addnext(tb._tbl)
+    # 샘플이 많아 쪽을 넘기면 머리글을 되풀이하고, 줄 가운데서 쪼개지 않는다
+    for i, tr in enumerate(tb._tbl.tr_lst):
+        trPr = tr.get_or_add_trPr()
+        trPr.append(OxmlElement('w:cantSplit'))
+        if i == 0:
+            trPr.append(OxmlElement('w:tblHeader'))
+    # 샘플 하나(NO 칸이 세로로 합쳐진 줄들)는 같은 쪽에 — 마지막 줄만 빼고 '다음 줄과 함께'
+    for m in merges:
+        if int(m['s']['c']) == 0:
+            for r in range(int(m['s']['r']), min(int(m['e']['r']), len(rows) - 1)):
+                for p in tb._tbl.tr_lst[r].iter(qn('w:p')):
+                    p.get_or_add_pPr().get_or_add_keepNext()
+    # 앞 표(검토 내역서)의 마지막 '특이사항' 칸이 높아 쪽을 3mm 넘긴다 — 그대로 두면 그 칸만 든 쪽이 하나 더 생긴다(Word 실측)
+    ht = anchor_tbl._tbl.tr_lst[-1].find('.//' + qn('w:trHeight'))
+    if ht is not None and int(ht.get(qn('w:val')) or 0) > 5400:
+        ht.set(qn('w:val'), '5400')
+    _sr_landscape_wrap(doc, title._p, tb._tbl)
     return len(rows) - 1
+
+
+def _sr_landscape_wrap(doc, first, last):
+    """본문의 first ~ last 를 가로 쪽 구역으로 감싼다 — 앞에 '여기까지 세로', 뒤에 '여기까지 가로' 구역 나누기 문단.
+    그 뒤는 문서의 마지막 구역(세로) 그대로. 머리글·바닥글은 앞 구역에서 이어받는다."""
+    import copy
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    base = doc.element.body.find(qn('w:sectPr'))
+
+    def brk(land):
+        sp = copy.deepcopy(base)
+        for el in list(sp):     # 쪽 번호를 다시 세지 않게
+            if el.tag == qn('w:pgNumType'):
+                sp.remove(el)
+        sz, mar = sp.find(qn('w:pgSz')), sp.find(qn('w:pgMar'))
+        if land:
+            w, h = sz.get(qn('w:w')), sz.get(qn('w:h'))
+            sz.set(qn('w:w'), h)
+            sz.set(qn('w:h'), w)
+            sz.set(qn('w:orient'), 'landscape')
+            mar.set(qn('w:top'), mar.get(qn('w:left')))
+            mar.set(qn('w:bottom'), '1000')     # 표 끝이 바닥글 선에 닿지 않게
+        p, pPr = OxmlElement('w:p'), OxmlElement('w:pPr')
+        # 1pt 문단 — 앞 표가 쪽을 꽉 채워도 이 문단이 빈 쪽을 만들지 않게
+        spc = OxmlElement('w:spacing')
+        for k, v in (('before', '0'), ('after', '0'), ('line', '20'), ('lineRule', 'exact')):
+            spc.set(qn('w:' + k), v)
+        pPr.append(spc)
+        pPr.append(sp)
+        p.append(pPr)
+        return p
+
+    first.addprevious(brk(False))
+    last.addnext(brk(True))
+
 
 def _sr_relabel(tbl, addr, text):
     """라벨 칸 글자만 바꾼다 — `cell.text =` 는 글자 조각(run)을 새로 만들어 굵기·크기를 잃는다."""
