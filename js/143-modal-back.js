@@ -9,6 +9,7 @@
     'use strict';
     // 데이터 — 제목 줄에 다는 창: 플래너 화면·도면·그림·다이어그램·AI 문답(세로 공간) · 새 프로젝트 마법사(아래에 [이전] 이 있어 헷갈린다)
     window.MODAL_BACK_HEADER = window.MODAL_BACK_HEADER || ['pv-box', 'bomplace-box', 'ep-lightbox-box', 'bdiag-box', 'gantt-qa-box', 'npw-box'];
+    window.MODAL_BACK_STEP = window.MODAL_BACK_STEP || {};   // 창 안에서 한 단계만 물러나는 창: { 상자 id: 함수 } — true 를 돌려주면 거기서 끝(닫지 않는다)
     window.MODAL_BACK_SKIP = window.MODAL_BACK_SKIP || [];   // 아예 안 다는 창
     var OWN = '[data-nav-back]:not([data-auto]), #cal-day-popup-back, #inbox-mailraw-back-btn';
     try { if (localStorage.getItem('gantt_modal_back_off') === '1') return; } catch (e) { /* 저장소를 못 쓰면 켠 채로 */ }
@@ -117,6 +118,8 @@
     };
     window._modalBackGo = function (id) {
         var box = document.getElementById(id); if (!box) return;
+        var step = window.MODAL_BACK_STEP[id];
+        if (step) { _going = true; try { if (step()) return; } catch (e) { console.warn('[modal-back]', id, e); } finally { _going = false; } }
         var o = (_st[id] || {}).o || null, x = closeBtnOf(box), root = rootOf(box);
         if (x) x.click(); else root.style.display = 'none';
         var tries = 0;
@@ -136,7 +139,11 @@
             if (!_going && window._nav) Object.keys(_st).forEach(function (id) {
                 var b = document.getElementById(id), s = _st[id];
                 if (!b || s.keep || !window._mreszIsShown(b) || rootOf(b).id !== rootId || !window._nav.pressedWithin(1500)) return;
-                s.o = window._nav.openerOf(s.o, [rootId], true);
+                var o = window._nav.openerOf(s.o, [rootId], true), from = o && o.ctx && o.ctx.modalId;
+                // 이 창에서 연 창(또는 방금 닫힌 창) 안을 누른 끝에 앞으로 나온 것이면 처음 연 자리를 지킨다 — 닫힌 창의 단추로 돌아갈 수는 없다
+                if (from && (!window._mreszIsShown(document.getElementById(from)) || Object.keys(_st).some(function (k) {
+                    var kb = document.getElementById(k), ko = _st[k].o; return kb && ko && ko.ctx && ko.ctx.modalId === rootId && rootOf(kb).id === from; }))) return;
+                s.o = o;
             });
             return r;
         };

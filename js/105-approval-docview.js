@@ -185,6 +185,15 @@
         if (_showTable && window.bringModalToFront) { try { window.bringModalToFront('apv-overlay'); } catch (e) { /* 무시 */ } }
     };
 
+    // ↩ 문서 창 위에 편 표 창의 돌아가기 = 표만 접고 문서로. ✕ 는 기안 전체를 취소하므로 그걸 누르면 적던 것이 날아간다(js/143)
+    window.MODAL_BACK_STEP = window.MODAL_BACK_STEP || {};
+    window.MODAL_BACK_STEP['apv-box'] = function () {
+        if (!_docOk || !_showTable) return false;   // 문서를 못 받아 표 창이 주 창이면 보통 창처럼
+        window.apvDocToggleTable();
+        if (window.bringModalToFront) window.bringModalToFront('apvdoc-overlay');
+        return true;
+    };
+
     // 문서에 자리가 없는 칸 + js/47 의 안내(첨부·SAP·선행 문서…)
     function extraHtml(rows, b) {
         var p = window._apvPending || {};

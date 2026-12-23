@@ -39,6 +39,12 @@ try {
     // ⑥ 저절로 뜬 창 — 누른 적이 없으면 닫기만
     await sleep(15200); await S.ev(`(()=>{openMyTeamModal();return 1})()`); await sleep(600); await click(back('my-team-box'), 250); l = await lit();
     chk(!await open('my-team-box') && !l, `저절로 뜬 창은 닫기만 — "${l}"`);
+    // ⑧ 기안 — 문서 창 위에 편 표 창의 돌아가기는 표만 접는다(✕ 는 기안 전체 취소라 적던 것이 날아간다)
+    await btn('zz-a', '__apv(1)'); await click(`document.getElementById('zz-a')`, 1500); chk(await open('apvdoc-box') && !await open('apv-box'), '기안: 문서 창이 주 창');
+    await click(`document.getElementById('apvdoc-table-btn')`); chk(await open('apv-box'), '표로 보기 → 표 창');
+    await S.ev(`(()=>{const v=document.getElementById('apv-v-1');v.value='고친 값';v.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`); await sleep(500);
+    await click(back('apv-box')); chk(!await open('apv-box') && await open('apvdoc-box') && await S.ev(`!!window._apvPending&&document.getElementById('apv-v-1').value`) === '고친 값', '표 창에서 돌아가기 → 문서 창, 적던 값 그대로');
+    await click(back('apvdoc-box'), 250); l = await lit(); chk(!await open('apvdoc-box') && !await open('apv-box') && l === 'zz-a', `문서 창에서 돌아가기 → 연 자리 — ${l}`); await sleep(1600);
     // ⑦ 영어 화면
     await S.ev(`(()=>{window._currentLang='en';openMyTeamModal();return 1})()`); await sleep(500); const en = await S.ev(`${back('my-team-box')}.textContent`); chk(/Back/.test(en), `영어 — ${en}`);
 } catch (e) { fail++; console.log('FAIL 예외 ' + (e.stack || e)); }

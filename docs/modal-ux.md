@@ -325,8 +325,9 @@ MutationObserver 로 지켜보다 60ms 묶어 다시 칠한다(js/21 을 건드�
   - 누르면 그 창의 ✕ 를 그대로 눌러 닫고 연 자리로 간다. ✕ 가 확인을 물어 안 닫히면 그대로 있고, 저절로 뜬 창은 닫기만 한다. 접었다 편 창·다른 페이지에 다녀온 창도 **처음 연 자리**를 지킨다. 창 안에서 연 창은 앞 창의 누른 곳으로.
   - 화면·스크롤은 **누른 순간**(mousedown) 것을 적는다 — 화면을 바꾸며 뜨는 창(주간 정리 등)은 뜬 뒤에 보면 이미 바뀌어 있다.
   - ⚠️ 크롬은 `justify-content:flex-end` 의 계산값을 `flow-end` 로 돌려준다 — `=== 'flex-end'` 로 비교하지 말 것.
+  - ⚠️ **✕ 가 "닫기" 가 아니라 "전체 취소" 인 창은 `MODAL_BACK_STEP[상자 id]` 에 한 단계 물러나는 함수를 단다**(true = 여기서 끝, 닫지 않음) — 기안 작성의 표 창(js/105): ✕ 는 기안을 통째로 취소하므로, 문서 창 위에 편 표 창의 돌아가기는 표만 접고 문서 창으로(적던 값 그대로).
   - ✕ 가 없는 작은 물음창(제품구분자 추가 등, [취소] 만 있는 것)엔 안 붙는다. 끄기 `gantt_modal_back_off=1`.
-  - 검증 `node tests/modal-back.cdp.mjs ["" 폭]` 모든 창(여는 단추를 진짜로 눌러 열고 → 자리 → 눌러 닫힘·깜박임) · `node tests/modal-back-cases.cdp.mjs` 10/10. 창 목록은 `tests/modal-windows.mjs` 한 곳.
+  - 검증 `node tests/modal-back.cdp.mjs ["" 폭]` 모든 창(여는 단추를 진짜로 눌러 열고 → 자리 → 눌러 닫힘·깜박임) · `node tests/modal-back-cases.cdp.mjs` 14/14. 창 목록은 `tests/modal-windows.mjs` 한 곳.
 - 🧩 **보드처럼 창 안에서 한 단계 뒤로 가야 하는 창만 제 버튼을 단다 — js/83 공용 셋** — 여는 함수 맨 앞 `_opener = _nav.openerOf(_opener, ['겉 id'])` · 창 아래 `_nav.backBtnHtml(js, 말풍선)` · 닫은 뒤 `_nav.goBack(o)`. 읽기를 기다린 뒤에 열리거나 드롭다운 항목으로 열어도 화면에서 누른 자리를 안다.
 - 검증 `node tests/calendar-popup-beside.cdp.mjs` 18/18(1366·2000, 진짜 마우스).
 
