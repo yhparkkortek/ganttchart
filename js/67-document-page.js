@@ -206,7 +206,7 @@
                 // 🔬 [2026-11-12 요청] "Gamma tuning 로그로 샘플 광학 측정 이력을 남기고 싶다" —
                 //    위 표는 사람이 손으로 두 지점만 적는 칸이고, 이건 **Gamma 리포트 zip(바코드별
                 //    Final_Report.txt)을 통째로 가져와 자동으로 쌓는** 이력이다. 다른 이름이다.
-                { title: '🔬 광학 측정 이력 (Gamma 리포트, 바코드별)', kind: 'optical' },
+                { title: '🔬 광학 측정 이력 (Gamma 리포트, 바코드별)', kind: 'optical', print: { land: true } },   // 19열 표라 기본 가로(2026-12-23 사용자 요청)
                 {
                     title: 'OSD Control', cols: 2,
                     fields: [

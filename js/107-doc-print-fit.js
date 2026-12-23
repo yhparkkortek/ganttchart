@@ -63,23 +63,26 @@
         ((form && form.sections) || []).forEach(function (s) {
             var pr = s && s.print;
             if (!pr || !s.title) return;
-            var k = String(s.title).replace(/^#\s*/, '').trim();   // secKey 와 같은 모양
+            var k = normK(s.title);   // secKey 와 같은 모양
             if (pr.newPage) out.breaks[k] = true;
             if (pr.land) out.land[k] = true;
             if (pr.onePage) out.one[k] = true;
         });
         return out;
     };
+    // 구역 이름 — 앞의 #·이모지를 뗀다. 이모지는 앱이 나중에 아이콘(<i>)으로 바꿔 글자에서 사라지므로(js/19) 그리는 때마다 이름이 달라졌다
+    var normK = function (s) { return String(s || '').replace(/^[^\p{L}\p{N}(\[<]+/u, '').trim(); };
     var mergedOf = function (def, own) {
         var o = {};
         Object.keys(def).forEach(function (k) { o[k] = true; });
-        Object.keys(own || {}).forEach(function (k) { if (own[k]) o[k] = true; else delete o[k]; });
+        Object.keys(own || {}).forEach(function (k0) { var k = normK(k0); if (own[k0]) o[k] = true; else delete o[k]; });
         return o;
     };
     // 사람의 선택을 적는다 — 기본과 같으면 지운다(기본을 바꿔도 손대지 않은 문서는 따라간다)
     var setOwn = function (name, k, on) {
         var f = fitOf(true), def = defOf()[name] || {};
         f[name] = f[name] || {};
+        Object.keys(f[name]).forEach(function (x) { if (x !== k && normK(x) === k) delete f[name][x]; });   // 이모지가 붙은 옛 이름
         if (!!on === !!def[k]) delete f[name][k]; else f[name][k] = !!on;
         if (!Object.keys(f[name]).length) delete f[name];
     };
@@ -91,7 +94,7 @@
         var t = sp ? sp.textContent : [].map.call(el.childNodes, function (n) {
             return n.nodeType === 3 ? n.textContent : ((n.tagName === 'BUTTON' || (n.classList && n.classList.contains('doc-pf-lab'))) ? '' : n.textContent);
         }).join('');
-        return String(t || '').replace(/^#\s*/, '').trim();
+        return normK(t);
     };
     window._docPrintSecKey = secKey;   // 하네스용
 

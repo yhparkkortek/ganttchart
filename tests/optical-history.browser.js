@@ -99,6 +99,7 @@
             eq('SPEC X 허용오차 = Customer SPEC ±', (body.querySelector('[data-doc-optspec="xTol"]') || {}).placeholder, '0.015');
             eq('SPEC Lv = Customer SPEC', (body.querySelector('[data-doc-optspec="lv"]') || {}).placeholder, '300-350');
 
+            ok('기본 가로 종이에 놓인다', !!tbl().closest('.doc-land-sheet'));
             LOG.push('── B. TXT 하나씩 + 짝(Log) 불러오기 ──');
             var files = [
                 new File([utf16(report('T001', ['231.50', '247.50', '255.00'], 169, ['0.3055', '0.3350', '337.4745'], ['0.6794', '0.2605', '0.1428', '0.3156', '0.6783', '0.0618'], '95.1069', false))], 'T001_Final_Report.txt'),
@@ -144,7 +145,7 @@
             ok('Gamut 은 누를 수 있다', document.getElementById('opt-gamut-0').classList.contains('opt-gamut-link'));
 
             LOG.push('── D. 9포인트 펼침·균일도(수동) ──');
-            var w0 = tbl().getBoundingClientRect().width, cols0 = tbl().querySelectorAll('thead th').length;
+            var w0 = tbl().offsetWidth, cols0 = tbl().querySelectorAll('thead th').length;
             window._docOpticalTogglePts(); await sleep(30);
             t = tbl();
             eq('펼침 = 샘플당 2줄 + 9포인트 2줄', t.querySelectorAll(':scope > tbody > tr').length, 9);
@@ -156,7 +157,7 @@
                 var a = c.getBoundingClientRect(), b = lastTh[i].getBoundingClientRect(); return Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1; }),
                 ptTh.map(function (c, i) { return Math.round(c.getBoundingClientRect().left) + '/' + Math.round(lastTh[i].getBoundingClientRect().left); }).join(' '));
             eq('펼쳐도 열 수 그대로(머리글)', t.querySelectorAll('thead th').length, cols0);
-            ok('펼쳐도 표 폭 그대로', Math.abs(t.getBoundingClientRect().width - w0) < 1, w0 + ' → ' + t.getBoundingClientRect().width);
+            ok('펼쳐도 표 폭 그대로', Math.abs(t.offsetWidth - w0) <= 1, w0 + ' → ' + t.offsetWidth)   /* 종이 배율(js/107)과 상관없는 폭 */;
             ok('표가 바깥 상자보다 넓지 않다', t.scrollWidth <= t.parentNode.clientWidth + 1, t.scrollWidth + ' / ' + t.parentNode.clientWidth);
             eq('9포인트 입력칸 = Lv 만 2×9', t.querySelectorAll('input[data-doc-opt*="|points"]').length, 18);
             eq('X/Y 9포인트 입력칸 없음', t.querySelectorAll('input[data-doc-opt*="|pointsX"],input[data-doc-opt*="|pointsY"]').length, 0);
