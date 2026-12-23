@@ -5916,7 +5916,7 @@
     };
     var _pmWaitMsg = function (a) {
         return _pmIsOffice(a)
-            ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file to PDF… (first time 10–20 s)')
+            ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 20초~2분, 다음부터는 바로)', 'Converting the Office file to PDF… (first time 20 s – 2 min)')
             : _t('PDF 미리보기 준비 중…', 'Preparing PDF preview…');
     };
     var _pmPrevSeed = function (a, file) {
@@ -6059,7 +6059,7 @@
     };
     window._pmPeekAttr = function (a) { return _peekAttr(a, true); };
     // NAS 목록을 훑으면 PDF 가 메모리에 계속 쌓인다 — 여기서 받은 것은 최근 keep 개만(지운 것은 다시 볼 때 다시 받는다)
-    var _peekLoaded = [];
+    var _peekLoaded = [], _peekOffice = null;   // _peekOffice = 지금 변환 중인 오피스 문서
     var _peekTrim = function () {
         while (_peekLoaded.length > PM_PEEK.keep) {
             var k = _peekLoaded.shift();
@@ -6083,8 +6083,19 @@
         }
         if (!_pmPdf[k] && !_pmPrevFail[k]) {
             if (a.size > PM_PEEK.maxMB * 1048576) { msg(_t('큰 파일(' + Math.round(a.size / 1048576) + 'MB)이라 미리보기를 만들지 않습니다 — 열어서 확인해 주세요', 'Too large to preview — open it instead')); return; }
+            // 오피스 변환은 하나에 20초~2분(실측) — 목록을 훑는다고 줄을 세우지 않는다. 하나가 도는 동안은 기다렸다가 그때 보고 있는 것만 시작
+            var office = _pmIsOffice(a);
+            if (office && _peekOffice) {
+                msg(_t('다른 문서를 바꾸는 중입니다 — 끝나면 이 문서를 시작합니다', 'Converting another document — this one is next'));
+                while (_peekOffice && seq === _peek.seq) await new Promise(function (r) { setTimeout(r, 300); });
+                if (seq !== _peek.seq) return;
+            }
             msg(_pmWaitMsg(a)); await _pmWaitIdle(k);
-            if (!_pmPdf[k]) { await _pmPrevLoad(a); if (_pmPdf[k]) { _peekLoaded.push(k); _peekTrim(); } }
+            if (!_pmPdf[k]) {
+                if (office) _peekOffice = k;
+                try { await _pmPrevLoad(a); } finally { if (office) _peekOffice = null; }
+                if (_pmPdf[k]) { _peekLoaded.push(k); _peekTrim(); }
+            }
         }
         if (!_pmPdf[k]) { msg('⚠ ' + (_pmPrevFail[k] || _t('미리보기를 만들지 못했습니다', 'Preview failed'))); return; }
         var n = _pmPages[k] || 1, p = _pmParsePages(a.pages, n)[0];

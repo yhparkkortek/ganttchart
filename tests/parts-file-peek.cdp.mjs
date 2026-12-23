@@ -32,7 +32,7 @@ const PDF = (() => {
   b += `xref\n0 6\n0000000000 65535 f \n` + at.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('') + `trailer<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;
   return Buffer.from(b, 'latin1').toString('base64');
 })();
-let pdfGets = 0;
+let pdfGets = 0; const office = [];
 const PNG = readFileSync(join(ROOT, 'assets/kortek-logo.png')).toString('base64');
 try {
   let t; for (let i = 0; i < 120 && !t; i++) { await sleep(250); try { t = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find(x => x.type === 'page'); } catch { /* 아직 */ } }
@@ -42,9 +42,13 @@ try {
     if (d.id) { wait.get(d.id)(d); wait.delete(d.id); }
     else if (d.method === 'Fetch.requestPaused') {
       const img = d.params.request.url.includes('/doc/get'), pdf = img && /\.pdf/.test(d.params.request.url); if (pdf) pdfGets++;
-      const L = d.params.request.url.includes('/doc/list') ? { ok: true, files: [['100001_spec.pdf', 900], ['100001_photo.png', 900], ['100001_top.gbr', 900], ['100001_big.pdf', 90 * 1048576]].map(([name, size]) => ({ name, size, mtime: '2026-01-01' })), dirs: [] }
+      const L = d.params.request.url.includes('/doc/list') ? { ok: true, files: [['100001_spec.pdf', 900], ['100001_photo.png', 900], ['100001_top.gbr', 900], ['100001_big.pdf', 90 * 1048576], ['100001_a.docx', 900], ['100001_b.docx', 900], ['100001_c.docx', 900]].map(([name, size]) => ({ name, size, mtime: '2026-01-01' })), dirs: [] }
         : d.params.request.url.includes('/doc/config') ? { ok: true, configured: true, reachable: true, folders: ['PARTS'] } : null;
       if (L) { send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(L)).toString('base64') }); return; }
+      if (d.params.request.url.includes('/doc/to-pdf')) {   // 느린 오피스 변환 흉내 — 1.5초
+        office.push(/100001_(\w)\.docx/.exec(d.params.request.url)[1]);
+        setTimeout(() => send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/pdf' }], body: PDF }), 1500); return;
+      }
       send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: img ? 200 : 404, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: pdf ? 'application/pdf' : img ? 'image/png' : 'application/json' }], body: pdf ? PDF : img ? PNG : 'e30=' });
     }
   };
@@ -75,7 +79,7 @@ try {
   await click(`$$('#ep-adbd-thead a').find(a=>a.textContent.includes('📜')||/개 — /.test(a.title||''))`);
   const row = n => `$$('${D} .ds-row').find(e=>e.dataset.name==='${n}')`;
   r = await ev(`return $$('${D} .ds-row').map(e=>e.dataset.name+(e.dataset.pmPeek?'+':'-')).sort().join()`);
-  chk(r === '100001_big.pdf+,100001_photo.png+,100001_spec.pdf+,100001_top.gbr-', '사양서 배지 → NAS 파일 목록, 볼 수 있는 형식에만', r);
+  chk(r === '100001_a.docx+,100001_b.docx+,100001_big.pdf+,100001_c.docx+,100001_photo.png+,100001_spec.pdf+,100001_top.gbr-', '사양서 배지 → NAS 파일 목록, 볼 수 있는 형식에만', r);
   await over(row('100001_photo.png'), 900); r = await ev(pk); chk(r.on && r.w > 0 && r.inside && r.top, 'NAS 목록 그림 → 미리보기(창보다 앞)', r);
   await over(row('100001_spec.pdf'), 2500); r = await ev(pk); chk(r.on && Math.abs(r.w - r.h * 3) < 5 && r.t.includes('전체 3쪽') && r.inside, 'NAS 목록 PDF → 첫 쪽', r); await shot('p2-nas');
   r = await ev(`const a=$('#pm-peek').getBoundingClientRect(), b=${row('100001_spec.pdf')}.getBoundingClientRect(); return a.bottom<=b.top||a.top>=b.bottom||a.left>=b.right||a.right<=b.left`);
@@ -83,5 +87,9 @@ try {
   await over(row('100001_spec.pdf') + `.querySelector('.ds-open')`, 500); r = await ev(pk); chk(!r.on, '단추 위에서는 미리보기가 비킴', r);
   const before = pdfGets; await over(row('100001_big.pdf'), 700); r = await ev(pk);
   chk(r.on && /큰 파일\(90MB\)/.test(r.t) && pdfGets === before, '아주 큰 파일은 받지 않고 알려 줌', { r, pdfGets, before });
+  // 오피스 셋을 차례로 머물며 지나간다 — 변환은 첫 것과 마지막에 보고 있는 것만
+  await over(row('100001_a.docx'), 900); await over(row('100001_b.docx'), 750); r = await ev(pk); const mid = r.t;
+  await over(row('100001_c.docx'), 4500); r = await ev(pk);
+  chk(office.join() === 'a,c' && mid.includes('다른 문서를 바꾸는 중') && r.t.includes('100001_c.docx'), '오피스 변환은 한 번에 하나, 지나간 것은 안 바꿈', { office, mid, r });
 } catch (e) { fail++; console.log('FAIL 실행 오류', e.stack); }
 console.log(`\n${pass}/${pass + fail}`); ch.kill(); srv.close(); process.exit(fail ? 1 : 0);
