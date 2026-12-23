@@ -68,7 +68,17 @@ try {
   chk(n1 === n0 - 1, '되돌리기로 마지막 치수가 사라짐', [n0, n1]);
   await ev(`${VV} v.explode=1; const e=v.host.querySelector('[data-b3ex]'); e.value=100; e.dispatchEvent(new Event('input',{bubbles:true})); await W(400)`);
   m = await ev(`${VV} return _b3t.calc(v.sheet.meas3[1]).v`); chk(near(m, 40), '분해해도 값은 조립 상태 그대로', m); await shot('explode');
-  await btn('reset'); await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
+  // ── 도면 치수(2026-12-23) — 끌어서 바깥으로 · X·Y·Z · 부품 크기 · 오른쪽 클릭 지우기
+  await btn('reset'); await sleep(300); await btn('meas-clear'); await btn('fit'); await cam([0.5, -0.8, 1.1]);
+  const D = () => ev(`${VV} const r=v.renderer.domElement.getBoundingClientRect(); return _b3t.dimsAt(v).map(h=>({x:r.left+h.c.x,y:r.top+h.c.y,o:h.o,ax:h.ax}))`), pull = async (q, dx, dy) => { await mouse('mouseMoved', q.x, q.y, 'none'); await sleep(150); await mouse('mousePressed', q.x, q.y, 'left', 1); for (let k = 1; k <= 6; k++) { await mouse('mouseMoved', q.x + dx * k / 6, q.y + dy * k / 6, 'left', 1); await sleep(40); } await mouse('mouseReleased', q.x + dx, q.y + dy); await sleep(300); };
+  await A([0, 0, 20]); await A([100, 0, 20]); const cp0 = await ev(`${VV} return v.camera.position.toArray().join()`); await pull((await D())[0], 0, 70); let g = await ev(`${VV} const m=v.sheet.meas3[0]; return {n:v.sheet.meas3.length,o:m.o,v:_b3t.calc(m).v,cam:v.camera.position.toArray().join(),keys:Object.keys(m).join()}`);
+  chk(g.n === 1 && g.o && Math.abs(g.o[0]) < 0.01 && Math.hypot(...g.o) > 3 && near(g.v, 100) && g.cam === cp0, '치수선을 끌면 바깥으로(값·시점 그대로)', g); chk(g.keys === 'f,o', '저장되는 것은 치수와 띄운 거리뿐', g.keys); await shot('dim-off');
+  await btn('mode-z'); await A([40, 24, 60]); await A([90, 0, 0]); m = await last(); g = await ev(`${VV} return v.sheet.meas3.slice(-1)[0].ax`); chk(g === 'z' && near(m.v, 60), 'Z 방향만 — 핀 윗면 ↔ 판 아랫면 60 mm', m); await shot('dim-z');
+  await btn('mode-x'); await A([0, 0, 20]); await A([100, 60, 20]); m = await last(); chk(near(m.v, 100), 'X 방향만', m); await btn('mode-y'); await A([0, 0, 20]); await A([100, 60, 20]); m = await last(); chk(near(m.v, 60), 'Y 방향만', m);
+  await btn('meas-clear'); await btn('mode-part'); await A([80, 45, 20]); g = await ev(`${VV} return (v.sheet.meas3||[]).map(m=>m.ax+_b3t.calc(m).v)`); chk(g.join() === 'x100,y60,z20', '부품 한 번에 가로·세로·높이', g); await shot('dim-part');
+  const q0 = (await D())[2]; await click(q0.x, q0.y, 'right'); g = await ev(`${VV} return {n:v.sheet.meas3.length,vis:v.parts.every(p=>p.visible)}`); chk(g.n === 2 && g.vis, '치수 오른쪽 클릭 = 그 치수만 지우기(부품은 안 숨김)', g);
+  await btn('meas-clear'); await btn('mode-'); await A([30 + 15 * Math.cos(-Math.PI / 4), 30 + 15 * Math.sin(-Math.PI / 4), 60]); await btn('meas-keep'); await pull((await D())[0], 60, -20); g = await ev(`${VV} const m=v.sheet.meas3[0]; return {k:m.f[0].k,o:m.o,v:_b3t.calc(m).v}`); chk(g.k === 'arc' && near(g.v, 30) && Math.abs(g.o[2]) < 0.01, '지름 치수도 끌어서 옮기기', g); await shot('dim-dia');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
   chk(await ev(`${VV} return !v.meas.on && bomPlacementIsOpen()`), 'Esc = 재기만 끔(창은 그대로)');
   // ── 단면
   await cam([0.6, -1, 0.5]); await btn('section'); await sleep(300); await btn('sec-Y'); await sleep(400);

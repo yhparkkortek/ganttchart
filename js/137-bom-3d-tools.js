@@ -5,6 +5,7 @@
 //     잘려 나간 쪽은 눌리지 않는다. 보는 상태일 뿐이라 저장하지 않는다.
 //   · 📏 재기 — 꼭짓점·모서리·원·평면·원통을 알아서 잡는다. 하나 = 길이·지름·면적·좌표, 둘 = 거리·각도.
 //     값은 늘 **조립 상태의 실제 치수**(분해해 벌려도 안 변한다). 남긴 치수는 sheet.meas3(부품 안 좌표) — Ctrl+Z 로 되돌림.
+//     (2026-12-23 사용자 요청) 남긴 치수는 도면처럼 보조선 + 화살표 — 잡고 끌면 바깥으로(m.o), 오른쪽 클릭 = 지우기. X·Y·Z 한 방향만(m.ax)·부품 한 번에 가로·세로·높이.
 //   · 🎥 보기 — 여섯 방향 단추(js/95) · 평행 투영 · 고른 부품에 맞춤/그것만/숨기기.
 //   수치는 BOMPLACE_3D_TOOLS(데이터). AI 0회. 라이브러리 추가 없음(three 는 js/95 가 준 것).
 // ════════════════════════════════════════════════════════════════════════════
@@ -194,7 +195,7 @@
             if (!p.userData.b3em) { var eg = p.userData.edge ? p.userData.edge.geometry : new v.THREE.EdgesGeometry(p.geometry, 25); p.userData.b3em = edgeMap(eg.getAttribute('position').array, 1e-3); }
             M = p.userData.b3em;
         }
-        var done = function (f) { f.part = p.userData.key; return f; };
+        var done = function (f) { f.part = p.userData.key; f.at = at; return f; };
         if (M) {
             var bn = -1, bd = C.pxPoint, bs = -1, be = C.pxEdge, i, q;
             var sc = new Array(M.pts.length);
@@ -240,7 +241,13 @@
         if (da || db) { var dd = da || db, lo = da ? pa : pb, pt = da ? pb : pa; return D(pt, add(lo, dd, dot(sub(pt, lo), dd)), _t('선에서 수직 거리', 'Point to line')); }
         return D(pa, pb, a.k === 'arc' && b.k === 'arc' ? _t('중심 거리', 'Centre distance') : _t('두 점 거리', 'Distance'));
     };
-    var calc = function (m) { return m.f.length > 1 ? pair(m.f[0], m.f[1]) : one(m.f[0]); };
+    var DG = new WeakMap();   // 치수마다 끌 때 쓸 기준(그릴 때 적음) — 저장되는 자료에는 안 넣는다
+    var AXV = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+    var axLen = function (m) {   // 한 방향(X·Y·Z) 길이만
+        var pa = ptOf(m.f[0]), pb = ptOf(m.f[1]), L = Math.abs(dot(sub(pb, pa), AXV[m.ax]));
+        return { t: len(L), v: L, p: pa, q: pb, nm: (m.nm === 'part' ? _t('부품 크기 ', 'Part size ') : '') + _t(m.ax.toUpperCase() + ' 방향 거리', m.ax.toUpperCase() + ' distance'), x: _t('직선 ', 'line ') + len(nrm(sub(pb, pa))) };
+    };
+    var calc = function (m) { return m.ax && m.f.length > 1 ? axLen(m) : m.f.length > 1 ? pair(m.f[0], m.f[1]) : one(m.f[0]); };
     // 저장할 만큼만(반올림, 삼각형 목록은 빼고) — 원호는 그릴 점을 몇 개만
     var slim = function (f) {
         var R = function (x) { return Array.isArray(x) ? x.map(R) : typeof x === 'number' ? Math.round(x * 1e5) / 1e5 : x; }, o = {};
@@ -272,20 +279,64 @@
             if (f.k === 'arc' || f.k === 'cyl') dotAt(add(f.c, o), col); else if (f.k === 'pt') dotAt(add(f.p, o), col);
             return o;
         };
+        // 남긴 치수 = 도면 모양 — 보조선 · 치수선 · 화살표 · 선을 따라 놓은 숫자. 잡아 끌 자리는 v._dh 에 적어 둔다
+        var tri = function (tip, ux, uy, col) { x.beginPath(); x.moveTo(tip.x, tip.y); x.lineTo(tip.x + ux * 11 - uy * 3.6, tip.y + uy * 11 + ux * 3.6); x.lineTo(tip.x + ux * 11 + uy * 3.6, tip.y + uy * 11 - ux * 3.6); x.closePath(); x.fillStyle = col; x.fill(); };
+        var onLine = function (m, a, b, at, t, col, still, out) {
+            var ln = Math.hypot(b.x - a.x, b.y - a.y), g = ln < 3 ? 0 : Math.atan2(b.y - a.y, b.x - a.x); if (g > Math.PI / 2) g -= Math.PI; if (g < -Math.PI / 2) g += Math.PI;
+            x.font = '600 12px sans-serif'; var tw = x.measureText(t).width + 10;
+            if (!still && ln < tw + 26) {   // 짧은 치수 — 숫자를 뺀 쪽으로 눕혀 비킨다
+                var ox = out ? out.x : 0, oy = out ? out.y : 0, ol = Math.hypot(ox, oy); if (ol < 4) { ox = ln < 3 ? 0 : (b.y - a.y) / ln; oy = ln < 3 ? -1 : -(b.x - a.x) / ln; if (oy > 0.01) { ox = -ox; oy = -oy; } ol = 1; }
+                var k = Math.abs(ox / ol) * tw / 2 + Math.abs(oy / ol) * 10 + 6; at = { x: at.x + ox / ol * k, y: at.y + oy / ol * k }; g = 0;
+            }
+            x.save(); x.translate(at.x, at.y); x.rotate(g); x.fillStyle = 'rgba(255,255,255,.95)'; x.strokeStyle = col; x.lineWidth = 1; x.beginPath(); if (x.roundRect) x.roundRect(-tw / 2, -9, tw, 18, 4); else x.rect(-tw / 2, -9, tw, 18); x.fill(); x.stroke();
+            x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 0, 0.5); x.restore(); x.textAlign = 'left';
+            v._dh.push({ m: m, a: a, b: b, c: at, w: tw, g: g });
+        };
+        var dimLine = function (m, P, Q, un, t, col) {
+            var o = m.o || [0, 0, 0], e1 = add(P, o), L = dot(sub(Q, P), un), e2 = add(e1, un, L), ends = [[P, e1], [Q, e2]], a = S(e1), b = S(e2), ln = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / ln, uy = (b.y - a.y) / ln;
+            ends.forEach(function (w2) { var d = sub(w2[1], w2[0]), l = nrm(d), px = pxWorld(v, w2[1]); if (l < px * 2) return; d = uni(d); poly([add(w2[0], d, Math.min(px * 3, l * 0.2)), add(w2[1], d, px * 6)], col, 1); });
+            poly([e1, e2], col, 1.5); if (ln > 26) { tri(a, ux, uy, col); tri(b, -ux, -uy, col); }
+            DG.set(m, { t: 'len', at: P, un: un }); var m0 = S(add(P, un, L / 2)), m1 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; onLine(m, a, b, m1, t, col, false, { x: m1.x - m0.x, y: m1.y - m0.y });
+        };
+        var kept = function (m, col) {
+            var c = calc(m), o0 = feat(m.f[0], col), f0 = m.f[0];
+            if (m.f.length < 2) {
+                if (f0.k === 'line') { dimLine(m, add(f0.a, o0), add(f0.b, o0), uni(sub(f0.b, f0.a)), c.t, col); return; }
+                if ((f0.k === 'arc' || f0.k === 'cyl') && m.o) {
+                    var C0 = add(f0.c, o0), ud = uni(m.o), R1 = add(C0, ud, f0.r), R2 = add(C0, ud, -f0.r), E = add(C0, ud, Math.max(nrm(m.o), f0.r)), s1 = S(R1), s2 = S(R2), se = S(E), ln = Math.hypot(s1.x - s2.x, s1.y - s2.y) || 1, wx = (s1.x - s2.x) / ln, wy = (s1.y - s2.y) / ln, sml = ln < 32;
+                    poly([sml ? add(R2, ud, -pxWorld(v, R2) * 16) : R2, E], col, 1.5); tri(s1, sml ? wx : -wx, sml ? wy : -wy, col); tri(s2, sml ? -wx : wx, sml ? -wy : wy, col);
+                    DG.set(m, { t: 'dia', at: C0, n: f0.n }); onLine(m, s2, se, se, c.t, col, true); return;
+                }
+                var at0 = add(f0.k === 'arc' && f0.pts ? f0.pts[0] : ptOf(f0), o0); leader(m, at0, c.t, c.nm, col); return;
+            }
+            var o1 = feat(m.f[1], col), pq = pairPts(m, c, o0, o1);
+            if (c.deg) { poly(pq, col, 1.6, [5, 4]); dotAt(pq[0], col); dotAt(pq[1], col); leader(m, add(pq[0], sub(pq[1], pq[0]), 0.5), c.t, c.nm, col); return; }
+            var un = m.ax ? AXV[m.ax] : nrm(sub(pq[1], pq[0])) < 1e-9 ? [1, 0, 0] : uni(sub(pq[1], pq[0])); dimLine(m, pq[0], pq[1], un, (m.ax ? m.ax.toUpperCase() + ' ' : '') + c.t, col);
+        };
+        var leader = function (m, at, t1, t2, col) {   // 넓이·각도·좌표 — 말풍선을 끌면 선이 따라간다
+            var w1 = add(at, m.o || [0, 0, 0]), q = S(w1); if (m.o) poly([at, w1], col, 1); DG.set(m, { t: 'tag', at: at }); tag(q, t1, t2, col);
+            x.font = '600 12px sans-serif'; v._dh.push({ m: m, a: q, b: q, c: { x: q.x + 45, y: q.y - 20 }, w: 84, g: 0, h: 34 });
+        };
+        var pairPts = function (m, c, o0, o1) {
+            var p = add(c.p, o0), q = add(c.q, o1); if (m.ax || c.deg) return [p, q];
+            if (m.f[0].k === 'plane' && m.f[1].k !== 'plane') return [add(c.p, o1), add(c.q, o0)];   // 수선의 발은 면 쪽 부품을 따라간다
+            if (!dirOf(m.f[1]) && dirOf(m.f[0]) && m.f[1].k !== 'plane') return [add(c.p, o1), add(c.q, o0)];
+            return [p, q];
+        };
         var draw = function (m, col) {
             var c = calc(m), o0 = feat(m.f[0], col);
             if (m.f.length < 2) { tag(S(add(m.f[0].k === 'arc' && m.f[0].pts ? m.f[0].pts[0] : ptOf(m.f[0]), o0)), c.t, c.nm, col); return; }
-            var o1 = feat(m.f[1], col), p = add(c.p, o0), q = add(c.q, o1);
-            if (m.f[0].k === 'plane' && m.f[1].k !== 'plane' && !c.deg) { p = add(c.p, o1); q = add(c.q, o0); }   // 수선의 발은 면 쪽 부품을 따라간다
-            else if (!dirOf(m.f[1]) && dirOf(m.f[0]) && m.f[1].k !== 'plane' && !c.deg) { p = add(c.p, o1); q = add(c.q, o0); }
+            var o1 = feat(m.f[1], col), pq = pairPts(m, c, o0, o1), p = pq[0], q = pq[1];
             poly([p, q], col, 1.6, c.deg ? [5, 4] : null); dotAt(p, col); dotAt(q, col);
             var a = S(p), b = S(q); tag({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, c.t, c.deg ? c.nm : c.x, col);
         };
+        v._dh = [];
         if (!v.anim) {
-            ((v.sheet && v.sheet.meas3) || []).forEach(function (m) { if (!stale(v, m)) draw(m, C.selColor); });
-            var T = v.meas;
+            ((v.sheet && v.sheet.meas3) || []).forEach(function (m) { if (!stale(v, m)) kept(m, C.selColor); });
+            var T = v.meas, bx = T && T.on && T.hbox && boxGrp(v, T.hbox);
+            if (bx) [0, 1, 2].forEach(function (a) { edgesOf(bx, a).forEach(function (e) { poly(e, C.hovColor, 1.5); }); });
             if (T && T.on) {
-                if (T.hov && !(T.sel && T.hov.part === T.sel.part && T.hov.k === T.sel.k && nrm(sub(ptOf(T.hov), ptOf(T.sel))) < 1e-6 && T.hov.k !== 'plane')) { if (T.sel) draw({ f: [T.sel, T.hov] }, C.hovColor); else draw({ f: [T.hov] }, C.hovColor); }
+                if (T.hov && !(T.sel && T.hov.part === T.sel.part && T.hov.k === T.sel.k && nrm(sub(ptOf(T.hov), ptOf(T.sel))) < 1e-6 && T.hov.k !== 'plane')) { if (T.sel) draw({ f: [T.sel, T.hov], ax: AXV[v.mmode] ? v.mmode : undefined }, C.hovColor); else draw({ f: [T.hov] }, C.hovColor); }
                 else if (T.sel) draw({ f: [T.sel] }, C.selColor);
             }
         }
@@ -294,6 +345,46 @@
         [['X', 1, 0, 0, '#e03131'], ['Y', 0, 1, 0, '#2f9e44'], ['Z', 0, 0, 1, '#1971c2']].map(function (a) { var d = new v.THREE.Vector3(a[1], a[2], a[3]).applyQuaternion(inv); return { n: a[0], d: d, c: a[4] }; }).sort(function (a, b) { return a.d.z - b.d.z; })
             .forEach(function (a) { var ex = cx + a.d.x * 22, ey = cy - a.d.y * 22; x.strokeStyle = a.c; x.lineWidth = 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(ex, ey); x.stroke(); x.fillStyle = a.c; x.font = '700 10px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(a.n, cx + a.d.x * 30, cy - a.d.y * 30); x.textAlign = 'left'; });
     };
+    // ── 부품 크기 · 치수 끌기 ──────────────────────────────────────────
+    var boxGrp = function (v, key) { var p0 = v.byKey[key]; if (!p0) return null; var b = new v.THREE.Box3(), o = p0.position; (v.groups[p0.userData.grp] || [p0]).forEach(function (p) { b.union(p.geometry.boundingBox); }); return { lo: [b.min.x + o.x, b.min.y + o.y, b.min.z + o.z], hi: [b.max.x + o.x, b.max.y + o.y, b.max.z + o.z], o: arr(o) }; };
+    var edgesOf = function (b, a) { var q = (a + 1) % 3, w = (a + 2) % 3, r = []; [0, 1].forEach(function (i) { [0, 1].forEach(function (j) { var p1 = [], p2 = []; p1[a] = b.lo[a]; p2[a] = b.hi[a]; p1[q] = p2[q] = i ? b.hi[q] : b.lo[q]; p1[w] = p2[w] = j ? b.hi[w] : b.lo[w]; r.push([p1, p2]); }); }); return r; };
+    // 가로·세로·높이 셋 — 화면에서 부품 바깥쪽에 보이는 변에 하나씩, 바깥으로 조금 띄워서(모델의 X·Y·Z 방향으로 잰다)
+    var partSize = function (v, key) {
+        var b = boxGrp(v, key); if (!b) return; var c = add(b.lo, sub(b.hi, b.lo), 0.5), sc = scr(v, c), s = sheetW(v), gap = pxWorld(v, c) * 26, out = [], used = {};
+        [0, 1, 2].forEach(function (a) {
+            if (b.hi[a] - b.lo[a] < 1e-6) return;
+            var best = null; edgesOf(b, a).forEach(function (e, i) { var m = add(e[0], sub(e[1], e[0]), 0.5), q = scr(v, m), l = Math.hypot(q.x - sc.x, q.y - sc.y) + (q.y - sc.y) * 0.2; if (!best || l > best.l) best = { l: l, e: e, m: m }; });
+            var o = [0, 0, 0], ob = -1; [(a + 1) % 3, (a + 2) % 3].forEach(function (k) { var u = [0, 0, 0]; u[k] = best.m[k] >= c[k] ? 1 : -1; var q = scr(v, add(best.m, u, gap)), q0 = scr(v, best.m), l = Math.hypot(q.x - sc.x, q.y - sc.y) - Math.hypot(q0.x - sc.x, q0.y - sc.y); if (l > ob) { ob = l; o = u.map(function (z) { return z * gap; }); } });
+            out.push({ f: best.e.map(function (p) { return slim({ k: 'pt', p: sub(p, b.o), part: key }); }), ax: 'xyz'[a], nm: 'part', o: o });
+        });
+        s.meas3 = (s.meas3 || []).concat(out); if (I().dirty) I().dirty();
+    };
+    var dimAt = function (v, ev) {   // 누른 자리의 남긴 치수(숫자 상자 · 치수선 6px)
+        var r = v.renderer.domElement.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, L = v._dh || [];
+        for (var i = L.length - 1; i >= 0; i--) {
+            var h = L[i], dx = x - h.c.x, dy = y - h.c.y, c = Math.cos(h.g), s = Math.sin(h.g); if (Math.abs(dx * c + dy * s) < h.w / 2 + 1 && Math.abs(dy * c - dx * s) < (h.h || 18) / 2 + 1) return h.m;
+            var ex = h.b.x - h.a.x, ey = h.b.y - h.a.y, l2 = ex * ex + ey * ey, t = l2 ? Math.max(0, Math.min(1, ((x - h.a.x) * ex + (y - h.a.y) * ey) / l2)) : 0; if (l2 && Math.hypot(x - h.a.x - ex * t, y - h.a.y - ey * t) < 6) return h.m;
+        }
+        return null;
+    };
+    var dimDrag = function (v, m, ev) {
+        var T = v.THREE, g = DG.get(m), n, vd = arr(v.camera.getWorldDirection(new T.Vector3())), o0 = (m.o || [0, 0, 0]).slice(), V = function (a) { return new T.Vector3(a[0], a[1], a[2]); };
+        if (g.t === 'dia') n = Math.abs(dot(g.n, vd)) > 0.15 ? g.n : vd; else if (g.t === 'tag') n = vd;
+        else {   // 치수선과 나란하고 화면을 가장 많이 보는 모델 축 평면 위에서 — 없으면 화면을 보는 면
+            var bd = 0.3; n = null; [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach(function (a) { var k = Math.abs(dot(a, vd)); if (Math.abs(dot(a, g.un)) < 0.02 && k > bd) { bd = k; n = a; } });
+            if (!n) { n = add(vd, g.un, -dot(vd, g.un)); if (nrm(n) < 1e-6) n = crs(g.un, Math.abs(g.un[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]); }
+        }
+        var pl = new T.Plane().setFromNormalAndCoplanarPoint(V(n).normalize(), V(add(g.at, g.t === 'dia' ? [0, 0, 0] : o0))), at = function (e) { var q = ray(v, e.clientX, e.clientY).ray.intersectPlane(pl, new T.Vector3()); return q && arr(q); }, s0 = at(ev), moved = false;
+        v.controls.enabled = false; v.meas.drag = true;
+        var mv = function (e) {
+            if (!moved && Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) < 3) return; var q = at(e); if (!q || !s0) return; var o = g.t === 'dia' ? sub(q, g.at) : add(o0, sub(q, s0)); if (g.t === 'len') o = add(o, g.un, -dot(o, g.un)); if (g.t === 'dia' && nrm(o) < 1e-6) return;
+            m.o = o.map(function (z) { return Math.round(z * 1e4) / 1e4; }); moved = true; redraw(v);
+        };
+        var up = function () { window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); v.controls.enabled = true; if (v.meas) v.meas.drag = false; if (!moved) { if (g.t) window._b3t.click(v, ev); return; } if (I().dirty) { sheetW(v); I().dirty(); } redraw(v); };   // 끌지 않았으면 그 자리 모양을 누른 것
+        window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true);
+    };
+    var dimDel = function (v, i) { var s = sheetW(v); if (!s.meas3 || i < 0) return; s.meas3.splice(i, 1); if (!s.meas3.length) delete s.meas3; if (I().dirty) I().dirty(); panel(v); redraw(v); };
+
     // 면 강조(그 면의 삼각형만 옅게 덧칠)
     var faceMesh = function (v, f, color) {
         if (!f || !f.tris) return null;
@@ -424,13 +515,14 @@
                 // 누를 때마다 줄 수가 바뀌면 3D 화면이 위아래로 튄다 → 단추는 늘 두고 쓸 수 없을 때만 흐리게
                 + B('meas-keep', '📌 ' + _t('이 값 남기기', 'Keep'), _t('고른 하나의 값(지름·길이·넓이)을 남기기', 'Keep this value'), false, !M.sel) + B('meas-esc', _t('고른 것 취소', 'Clear pick'), 'Esc', false, !M.sel)
                 + (B('meas-list', _t('남긴 치수 ', 'Kept ') + list.length + (M.list ? ' ▾' : ' ▸'), _t('목록 펴기/접기', 'Show list'), M.list, !list.length) + B('meas-clear', '✕ ' + _t('모두 지우기', 'Clear all'), '', false, !list.length)) + B('meas', _t('닫기', 'Close'), _t('재기 끄기(남긴 치수는 그대로 보임)', 'Stop measuring')));
+            h += row([['', _t('자동', 'Auto'), _t('꼭짓점·모서리·원·면을 알아서 — 거리·각도·지름·길이·넓이', 'Distance, angle, diameter, length, area')], ['x', 'X', _t('두 곳의 X 방향 거리만', 'X distance only')], ['y', 'Y', _t('두 곳의 Y 방향 거리만', 'Y distance only')], ['z', 'Z', _t('두 곳의 Z 방향 거리만', 'Z distance only')], ['part', _t('부품', 'Part'), _t('부품을 한 번 누르면 가로·세로·높이', 'Click a part for its size')]].map(function (q) { return B('mode-' + q[0], q[1], q[2], (v.mmode || '') === q[0]); }).join('') + '<span style="color:#888;">' + _t('치수는 끌면 바깥으로 · 오른쪽 클릭 = 지우기', 'Drag a dimension outward · right-click = delete') + '</span>');
             var LN = '<div style="height:17px; line-height:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
             if (M.sel) { var c = one(M.sel); h += LN + '">' + _esc(c.nm) + ' <b style="color:' + C.selColor + ';">' + _esc(c.t) + '</b>' + (c.x ? ' <span style="color:#555;">' + _esc(c.x) + '</span>' : '') + ' <span style="color:#888;">· ' + _t('하나 더 누르면 둘 사이 거리·각도', 'Click another for distance / angle') + '</span></div>' + LN + ' color:#555;">' + partInfo(v, M.sel.part) + '</div>'; }
-            else h += LN + ' color:#888;">' + _t('꼭짓점·모서리·원·면을 누르세요', 'Click a vertex, edge, circle or face') + '</div>' + LN + ' color:#888;">' + _t('하나 = 크기 · 둘 = 사이 거리·각도 · Esc = 취소', 'One = size · two = distance or angle · Esc = cancel') + '</div>';
+            else h += LN + ' color:#888;">' + (v.mmode === 'part' ? _t('크기를 볼 부품을 누르세요 — 모델의 X·Y·Z 방향으로 잽니다', 'Click a part (sizes along model X, Y, Z)') : AXV[v.mmode] ? _t('두 곳을 누르세요 — ' + v.mmode.toUpperCase() + ' 방향 거리만 잽니다', 'Click two points — ' + v.mmode.toUpperCase() + ' distance only') : _t('꼭짓점·모서리·원·면을 누르세요', 'Click a vertex, edge, circle or face')) + '</div>' + LN + ' color:#888;">' + _t('하나 = 크기 · 둘 = 사이 거리·각도 · Esc = 취소', 'One = size · two = distance or angle · Esc = cancel') + '</div>';
             if (v.explode > 0 || (v.sheet && v.sheet.moves && Object.keys(v.sheet.moves).length)) h += '<div style="color:#7a5200;">' + _t('분해해 벌린 상태여도 값은 조립했을 때의 치수입니다', 'Values are for the assembled state') + '</div>';
             if (list.length && M.list) h += '<div style="max-height:110px; overflow-y:auto;">' + list.map(function (m, i) {
                 var bad = stale(v, m), q = bad ? null : calc(m);
-                return '<div style="display:flex; gap:6px; align-items:center; padding:2px 0; border-top:1px solid #eef1f4;"><span style="flex:1; min-width:0;">' + (i + 1) + '. ' + (bad ? _t('부품을 찾지 못함', 'part not found') : _esc(q.nm) + ' <b>' + _esc(q.t) + '</b>') + '</span><button data-b3tdel="' + i + '" title="' + _esc(_t('이 치수 지우기', 'Delete')) + '" style="width:20px; height:20px; padding:0; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:#b1432f; cursor:pointer;">✕</button></div>';
+                return '<div style="display:flex; gap:6px; align-items:center; padding:2px 0; border-top:1px solid #eef1f4;"><span style="flex:1; min-width:0;">' + (i + 1) + '. ' + (bad ? _t('부품을 찾지 못함', 'part not found') : _esc(q.nm) + ' <b>' + _esc(q.t) + '</b>' + (q.x ? ' <span style="color:#888;">' + _esc(q.x) + '</span>' : '')) + '</span><button data-b3tdel="' + i + '" title="' + _esc(_t('이 치수 지우기', 'Delete')) + '" style="width:20px; height:20px; padding:0; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:#b1432f; cursor:pointer;">✕</button></div>';
             }).join('') + '</div>';
         }
         el.style.display = h ? 'flex' : 'none'; el.innerHTML = h;
@@ -439,7 +531,16 @@
         [['section', !!S], ['measure', !!M]].forEach(function (t) { var b = v.host.querySelector('[data-b3="' + t[0] + '"]'); if (b) { b.style.background = t[1] ? '#e6f7e9' : ''; b.style.boxShadow = t[1] ? 'inset 0 0 0 2px #4cd137' : ''; b.style.color = t[1] ? '#2b8a3e' : ''; } });
     };
     var sheetW = function (v) { var d = I().dataW ? I().dataW() : null, s = d && d.sheets.filter(function (x) { return x.id === v.sheet.id; })[0]; if (s) v.sheet = s; return v.sheet; };
-    var keep = function (v, fs) { var s = sheetW(v); (s.meas3 = s.meas3 || []).push({ f: fs.map(slim) }); if (I().dirty) I().dirty(); };
+    var keep = function (v, fs) {
+        var s = sheetW(v), m = { f: fs.map(slim) }, f = m.f[0]; if (AXV[v.mmode] && fs.length > 1) m.ax = v.mmode;
+        if (fs.length < 2 && (f.k === 'arc' || f.k === 'cyl')) { var e = add([1, 1, 0], f.n, -(f.n[0] + f.n[1])); if (nrm(e) < 0.1) e = crs(f.n, [0, 0, 1]); m.o = add([0, 0, 0], uni(e), f.r + pxWorld(v, add(f.c, offOf(v, f))) * 34).map(function (z) { return Math.round(z * 1e4) / 1e4; }); }
+        (s.meas3 = s.meas3 || []).push(m); if (I().dirty) I().dirty(); };
+    // X·Y·Z 만 잴 때는 누른 자리의 점으로(모서리면 그 위의 점, 원이면 중심)
+    var axPt = function (v, f) {
+        if (!f || !AXV[v.mmode] || f.k === 'pt' || f.k === 'arc') return f; var p = f.at || ptOf(f);
+        if (f.k === 'line') { var d = sub(f.b, f.a); p = add(f.a, d, Math.max(0, Math.min(1, dot(sub(p, f.a), d) / (dot(d, d) || 1)))); }
+        return { k: 'pt', p: p, part: f.part };
+    };
     var measOff = function (v) { if (v.meas) v.meas = { on: false }; };
     var measOn = function (v) {
         if (v.hDraw || v.dragMode) ['harness', 'drag'].forEach(function (a) { var b = v.host.querySelector('[data-b3="' + a + '"]'); if (b && ((a === 'harness' && v.hDraw) || (a === 'drag' && v.dragMode))) b.click(); });
@@ -480,6 +581,7 @@
         else if (a === 'sec-view') secStart(v, arr(v.camera.position.clone().sub(v.controls.target)), null, 'view');
         else if (/^sec-[XYZ]$/.test(a)) { var x = a.slice(4); secStart(v, x === 'X' ? [1, 0, 0] : x === 'Y' ? [0, 1, 0] : [0, 0, 1], null, x); }
         else if (a === 'meas') measOff(v);
+        else if (/^mode-/.test(a)) { v.mmode = a.slice(5); v.meas.sel = v.meas.hov = v.meas.hbox = null; }
         else if (a === 'meas-list') v.meas.list = !v.meas.list;
         else if (a === 'meas-esc') { v.meas.sel = null; }
         else if (a === 'meas-keep') { keep(v, [v.meas.sel]); v.meas.sel = null; }
@@ -512,12 +614,17 @@
             }
             var M = v.meas; if (!M || !M.on) return false;
             var f = pickFeat(v, ev);
+            if (v.mmode === 'part') { if (f) partSize(v, f.part); M.hbox = null; panel(v); redraw(v); return true; }
+            f = axPt(v, f);
             if (!f) M.sel = null; else if (!M.sel) M.sel = f; else { keep(v, [M.sel, f]); M.sel = null; }
             M.hov = null; panel(v); redraw(v); return true;
         },
         hover: function (v, ev) {
             var M = v.meas; if (v.anim || !M || !M.on) return false;
-            M.hov = pickFeat(v, ev); v.renderer.domElement.style.cursor = 'crosshair'; redraw(v); return true;
+            if (M.drag) return true; M.hbox = null;
+            if (!M.sel && dimAt(v, ev)) { M.hov = null; v.renderer.domElement.style.cursor = 'move'; redraw(v); return true; }
+            var f = pickFeat(v, ev); if (v.mmode === 'part') { M.hov = null; M.hbox = f && f.part; } else M.hov = axPt(v, f);
+            v.renderer.domElement.style.cursor = 'crosshair'; redraw(v); return true;
         },
         busy: function (v) { return !!(v.meas && v.meas.on) || !!(v.sec && v.sec.pick); },
         sync: function (v) {
@@ -537,8 +644,12 @@
             host.addEventListener('click', function (ev) {
                 var b = ev.target.closest('[data-b3t]'), d = ev.target.closest('[data-b3tdel]');
                 if (b) { ev.stopPropagation(); cmd(v, b.getAttribute('data-b3t')); }
-                else if (d) { ev.stopPropagation(); var s = sheetW(v); if (s.meas3) { s.meas3.splice(+d.getAttribute('data-b3tdel'), 1); if (!s.meas3.length) delete s.meas3; if (I().dirty) I().dirty(); } panel(v); redraw(v); }
+                else if (d) { ev.stopPropagation(); dimDel(v, +d.getAttribute('data-b3tdel')); }
             });
+            // 남긴 치수 잡아 끌기 · 오른쪽 클릭 = 지우기 — 모델 돌리기·부품 숨기기보다 먼저 받는다(재는 중일 때만, 점을 찍는 중에는 점이 먼저)
+            var mine = function (ev) { return v.meas && v.meas.on && !v.meas.sel && !v.anim && ev.target === v.renderer.domElement ? dimAt(v, ev) : null; };
+            host.addEventListener('pointerdown', function (ev) { var m = mine(ev); if (!m) return; ev.stopImmediatePropagation(); if (ev.button === 0) { ev.preventDefault(); dimDrag(v, m, ev); } }, true);
+            host.addEventListener('contextmenu', function (ev) { var m = mine(ev); if (!m) return; ev.preventDefault(); ev.stopImmediatePropagation(); dimDel(v, v.sheet.meas3.indexOf(m)); }, true);
             host.addEventListener('input', function (ev) {
                 if (!ev.target.matches('[data-b3tsl]')) return;
                 var S = v.sec; S.d = S.rg[0] + (S.rg[1] - S.rg[0]) * ev.target.value / 1000; secPlane(v);
@@ -549,6 +660,7 @@
                 else if (ev.target.matches('[data-b3tu]')) { try { localStorage.setItem(UKEY, ev.target.value === 'mm' ? '' : ev.target.value); } catch (e) { /* 이번만 */ } ev.target.blur(); panel(v); redraw(v); }
             });
         },
+        dimsAt: function (v) { return (v._dh || []).map(function (h) { return { a: h.a, b: h.b, c: h.c, o: h.m.o, ax: h.m.ax }; }); },
         calc: calc, pickFeat: pickFeat, edgeMap: edgeMap, edgeOf: edgeOf   // 하네스용
     };
     document.addEventListener('keydown', function (e) {

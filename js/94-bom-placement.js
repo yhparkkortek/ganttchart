@@ -2789,18 +2789,19 @@
                     + '<span id="bp-3d-lay" style="display:none; align-items:center; gap:3px;">' + B('p3-layer-prev', '◀', _t('앞 레이어', 'Previous layer')) + '<span style="position:relative; display:inline-flex;"><button data-bp-act="p3-layer-pop" id="bp-3d-lay-sel" title="' + _esc(_t('볼 레이어 고르기 — 여러 개를 같이 켤 수 있습니다', 'Pick layers (several at once)')) + '" style="' + BTN() + ' max-width:210px; overflow:hidden; text-overflow:ellipsis;"></button><div id="bp-3d-lay-pop" style="display:none; position:absolute; left:0; top:26px; z-index:30; width:250px; overflow-y:auto; background:#fff; color:#333; border:1px solid #ced4da; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.3); font-size:12px;"></div></span>' + B('p3-layer-next', '▶', _t('다음 레이어', 'Next layer')) + '</span>' : '')
                 + (window._pcbBulk3d ? B('p3-models', '🧊 ' + _esc(_t('부품 3D 파일 등록', 'Add part 3D files')), _t('제조사 STEP 이나 보드 조립 STEP 을 올려 부품을 진짜 모양으로 — 부품을 먼저 눌러 고르면 그 부품의 등록 칸이 바로 열립니다', 'Register STEP models; select a part first to open its form')) : '')
                 + (window._pcbDimsPanel ? B('p3-dims', '📏 ' + _esc(_t('치수', 'Sizes')), _t('부품마다 가로·세로·높이와 그 출처 — 승인원 치수를 넣어 확정', 'Part sizes and where they come from'))
-                    + B('p3-meas', '📐 ' + _esc(_t('측정', 'Measure')), _t('두 곳을 눌러 측정 — 판 외곽(모서리·변)·꼭짓점에 붙고, 치수선을 끌면 바깥으로 옮겨 화살표 치수로', 'Click two points — snaps to board outline; drag the dimension outward'))
+                    + B('p3-meas', '📐 ' + _esc(_t('측정', 'Measure')), _t('측정 — 직선·X·Y·높이(Z)·부품 크기·간격·지름·각도. 치수선을 끌면 바깥으로 옮겨집니다', 'Measure — line, X, Y, height, part size, gap, diameter, angle; drag a dimension outward'))
                     + B('p3-step', '📦 STEP', _t('기구 설계용 STEP 저장 — 판(외곽·나사 구멍)과 부품, 1:1 mm', 'Save a STEP file for mechanical CAD'))
                     + B('p3-xls', '📊 ' + _esc(_t('치수표', 'Size table')), _t('부품 자리·크기·높이·출처를 엑셀로', 'Export sizes to Excel')) : '')
                 + (window._pcbDimsUndo ? B('p3-undo', '↶ ' + _esc(_t('되돌리기', 'Undo')), _t('부품 3D 배치·등록·치수를 한 걸음 되돌리기 (Ctrl+Z) — 이 보드를 연 뒤에 바꾼 것만', 'Undo the last part 3D / size change (Ctrl+Z)')) + B('p3-redo', '↷', _t('다시 하기 (Ctrl+Y)', 'Redo (Ctrl+Y)')) : '')
                 + B('pcb-3d-png', '🖼 ' + _esc(_t('그림 저장', 'Save PNG')), _t('지금 화면을 PNG 로', 'Save current view as PNG'))
                 + '<span id="bp-3d-note" style="flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa; margin-left:6px;"></span>'
                 + '<button data-bp-act="pcb-3d" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>'
+                + '<div id="bp-3d-meas" style="display:none;"></div>'   // 📐 재는 종류·안내·결과(js/115 가 채운다)
                 + '<div style="flex:1; min-height:0; display:flex;"><div id="bp-3d-body" style="flex:1; min-width:0; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div><div id="bp-3d-dims" style="display:none; width:min(330px, 46%); flex-shrink:0; background:#fff; border-left:1px solid #dee2e6; flex-direction:column; overflow-y:auto; min-height:0;"></div></div>';
             _p3d = { k: k, bsig: bsig, box: box, mount: null, parts: true, faces: true }; if (window._pcbDimsHistFor) window._pcbDimsHistFor(k);
             var me = _p3d;
             if (info && G) {
-                window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: p3dThick().th, thickSrc: p3dThick().user ? 'user' : p3dThick().src, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
+                window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: p3dThick().th, thickSrc: p3dThick().user ? 'user' : p3dThick().src, fixOf: function (ref) { return p3dFixOf(k, ref); }, measBar: box.querySelector('#bp-3d-meas'), bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
                     var s2 = activeSheet(); if (!s2) return;
                     _p3dBk++; pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
                     var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code);
@@ -2911,12 +2912,6 @@
             if (_p3d === me) { me.mount.redo(); p3dAfter(); if (me.dims) p3dDims(); }
             _toast((dir < 0 ? '↶ ' + _t('되돌림 — ', 'Undone — ') : '↷ ' + _t('다시 — ', 'Redone — ')) + r.keys.slice(0, 3).join(', ') + (r.keys.length > 3 ? _t(' 외 ' + (r.keys.length - 3) + '종', ' +' + (r.keys.length - 3)) : '') + _t(' 치수·3D (팀 공용)', ' (team)'), 'success', 3500);
         } catch (e) { _toast('⚠️ ' + ((e && e.message) || e), 'warning', 7000); } finally { me.undoing = false; }
-    };
-    var p3dMeasNote = function (r) {
-        var nt = _p3d && _p3d.box.querySelector('#bp-3d-note'), f = function (v) { return (Math.round(v * 100) / 100).toFixed(2); }; if (!nt) return;
-        if (_p3d.note == null) _p3d.note = nt.textContent;
-        nt.textContent = !_p3d.meas ? _p3d.note : r ? '📐 ' + f(r.d) + ' mm · X ' + f(r.dx) + ' · Y ' + f(r.dy) + ' · ' + _t('높이차 ', 'Z ') + f(r.dz) : '📐 ' + _t('두 곳을 차례로 누르세요 — 판 모서리(주황)·변(하늘)·꼭짓점에 붙습니다 · 치수선을 끌면 바깥으로 · 숫자 오른쪽 클릭 = 지우기 · 단추를 다시 누르면 끝', 'Click two points — snaps to board outline; drag a dimension outward, right-click its value to delete');
-        nt.style.color = _p3d.meas ? '#ffd43b' : '#aaa'; if (!_p3d.meas) _p3d.note = null;
     };
     var p3dName = function () { return String((PART && PART.model) || (activeSheet() || {}).title || 'board').replace(/[\\/:*?"<>|]/g, '_'); };
     var cuNote = function (r) {   // 🟩 배선·비아·실크(js/140) 결과 한 줄
@@ -3833,7 +3828,7 @@
         if (a === 'p3-layer' || a === 'p3-layer-prev' || a === 'p3-layer-next') { p3dLayerGo(a === 'p3-layer' ? 0 : a === 'p3-layer-prev' ? -1 : 1); return; }
         if (/^p3-layer-(pop|all|none|def)$/.test(a)) { p3dLayerAct(a); return; }
         if (a === 'p3-dims') { if (_p3d && _p3d.mount) { _p3d.dims = !_p3d.dims; p3dDims(); } return; }
-        if (a === 'p3-meas') { if (_p3d && _p3d.mount) { _p3d.meas = !_p3d.meas; _p3d.mount.measure(_p3d.meas); p3dMeasNote(null); } return; }
+        if (a === 'p3-meas') { if (_p3d && _p3d.mount) { _p3d.meas = !_p3d.meas; _p3d.mount.measure(_p3d.meas); } return; }
         if (a === 'p3-step') {
             var sb = _actEl; if (!window._pickDropdown || !sb) { p3dStep(); return; }
             setTimeout(function () {

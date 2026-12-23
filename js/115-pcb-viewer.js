@@ -1777,6 +1777,7 @@
         var down = null;
         renderer.domElement.addEventListener('pointerdown', function (ev) { down = [ev.clientX, ev.clientY]; });
         renderer.domElement.addEventListener('pointermove', function (ev) {
+            if (meas.on) { tip.style.display = 'none'; return; }   // 재는 중엔 부품 말풍선이 치수를 가린다
             var o = hitAt(ev), r = host.getBoundingClientRect();
             if (!o) { tip.style.display = 'none'; renderer.domElement.style.cursor = ''; return; }
             var u = o.userData;
@@ -1803,70 +1804,126 @@
             select(sel.map(function (m) { return m.userData.part.ref; }));
             return netG;
         };
-        // 📐 측정 — 두 곳을 누르면 치수. 판 외곽(모서리·변)과 부품 꼭짓점(화면 12px)에 붙는다.
-        //    (2026-12-17 사용자 요청 "PCB 외곽 측정이 안 된다 · 잡아서 바깥으로 옮기면 화살표 치수") — 다 잰 치수는 치수선·숫자를 잡고 끌면
+        // 📐 측정 — 직선 · X · Y · 높이(Z) · 부품(가로·세로·높이) · 간격 · 지름 · 각도 (2026-12-23 사용자 요청 "Z축·부품 측정이 안 된다 · 모든 측정이 다 되도록")
+        //    판 외곽(윗면·아랫면 모서리·변) · 부품 꼭짓점·모서리 · 구멍 중심에 붙는다. 다 잰 치수는 치수선·숫자를 잡고 끌면
         //    바깥으로 옮겨지고 도면처럼 보조선 + 양쪽 화살표 + 가운데 숫자로 그린다. 치수는 여러 개 남고, 숫자를 오른쪽 클릭하면 그 치수만 지운다.
-        var meas = { on: false, a: null, g: new T.Group(), dims: [], drag: null, hov: null, moved: false }; scene.add(meas.g);
+        var MODES = [['line', '직선', 'Line', '두 곳을 누르면 그 사이 직선 거리'], ['x', 'X', 'X', '두 곳의 가로(X) 거리만'], ['y', 'Y', 'Y', '두 곳의 세로(Y) 거리만'], ['z', '높이 Z', 'Height Z', '두 곳의 높이 차이 — 예: 부품 윗면 → 판 아랫면'],
+            ['part', '부품', 'Part', '부품을 한 번 누르면 가로·세로·높이 — 판을 누르면 판 크기·두께'], ['gap', '간격', 'Gap', '부품 두 개(또는 부품과 판)를 누르면 위에서 본 가장 가까운 간격'],
+            ['dia', '지름', 'Diameter', '구멍·둥근 모서리를 누르면 바로, 아니면 둘레 위 세 점'], ['ang', '각도', 'Angle', '① 꼭짓점 ② 한쪽 ③ 다른 쪽을 누르면 사이 각도']];
+        var meas = { on: false, mode: 'line', pts: [], tgt: null, g: new T.Group(), pend: new T.Group(), dims: [], drag: null, moved: false }; scene.add(meas.g); scene.add(meas.pend);
         var MC = cfg.measColor || 0xffd43b, mMat = function () { return new T.MeshBasicMaterial({ color: MC, depthTest: false, side: T.DoubleSide }); };
+        var V3 = function (x, y, z) { return new T.Vector3(x, y, z); }, AX = { x: V3(1, 0, 0), y: V3(0, 1, 0), z: V3(0, 0, 1) };
         var mScr = function (p) { var r = renderer.domElement.getBoundingClientRect(), q = p.clone().project(camera); return [(q.x + 1) / 2 * r.width, (1 - q.y) / 2 * r.height, q.z]; };
         var mPos = function (ev) { var r = renderer.domElement.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-        var mRay = function (ev) { var r = renderer.domElement.getBoundingClientRect(); mv.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mv, camera); };
+        var mRayAt = function (x, y) { var r = renderer.domElement.getBoundingClientRect(); mv.set(x / r.width * 2 - 1, -y / r.height * 2 + 1); ray.setFromCamera(mv, camera); };
+        var mRay = function (ev) { var m = mPos(ev); mRayAt(m[0], m[1]); };
         var pxAt = function (p) { return 2 * Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(p) / Math.max(1, renderer.domElement.clientHeight); };   // 화면 1px 의 길이(mm)
         var segPx = function (m, s1, s2) { var dx = s2[0] - s1[0], dy = s2[1] - s1[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((m[0] - s1[0]) * dx + (m[1] - s1[1]) * dy) / l2)) : 0; return Math.hypot(m[0] - s1[0] - t * dx, m[1] - s1[1] - t * dy); };
         var outW = (M.outline || []).map(function (q) { return [q[0] - cx, q[1] - cy]; });   // 판 외곽(보는 자리 기준)
-        // 붙을 자리 — { p, d(화면 px), k: 'corner'|'edge'|'vert'|'free' }
+        var faceZ = function () { return camera.position.z >= 0 ? th / 2 : -th / 2; };
+        // 부품 모서리 선분(보는 자리 좌표) — 부품마다 한 번만 센다
+        var segsOf = function (o) {
+            if (o.userData.meSeg) return o.userData.meSeg;
+            if (o.geometry.attributes.position.count > 600000) return (o.userData.meSeg = new Float32Array(0));
+            o.updateMatrixWorld(true); var g = new T.EdgesGeometry(o.geometry, 25); g.applyMatrix4(o.matrixWorld);
+            var a = g.attributes.position ? g.attributes.position.array : new Float32Array(0); g.dispose(); return (o.userData.meSeg = a);
+        };
+        // 누른 자리의 부품(테두리 바로 바깥 6px 까지) · 판
+        var mObj = function (ev) {
+            var m = mPos(ev), os = (partsG.visible ? meshes : []).concat(boardMesh), h = null, h0 = null;
+            [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].some(function (o, i) { mRayAt(m[0] + o[0], m[1] + o[1]); h = ray.intersectObjects(os, false)[0]; if (!i) h0 = h; return h && h.object !== boardMesh; });
+            return { part: h && h.object !== boardMesh ? h : null, hit: h0 };
+        };
+        var mSeen = function (p, os) {   // 가려진 자리는 붙지 않는다
+            var d = p.clone().sub(camera.position), l = d.length(); ray.set(camera.position, d.divideScalar(l)); var h = ray.intersectObjects(os, false)[0];
+            return !h || h.distance > l - Math.max(0.02, pxAt(p) * 1.5);
+        };
+        // 붙을 자리 — { p, d(화면 px), k: 'corner'|'edge'(판) · 'vert'|'pedge'(부품) · 'center'(구멍) · 'free', obj }
         var measHit = function (ev) {
-            mRay(ev); var m = mPos(ev), cand = [];
-            var hs = ray.intersectObjects((partsG.visible ? meshes : []).concat(boardMesh), false)[0];
-            if (hs) {
-                var best = null, bd = 12, pa = hs.object.geometry.attributes.position, v = new T.Vector3(), n = pa.count > 6000 ? 0 : pa.count;
-                var tryV = function (i) { v.fromBufferAttribute(pa, i).applyMatrix4(hs.object.matrixWorld); if (v.distanceTo(hs.point) > span * 0.1) return; var s = mScr(v), d = Math.hypot(s[0] - m[0], s[1] - m[1]); if (d < bd) { bd = d; best = v.clone(); } };
-                if (n) for (var i = 0; i < n; i++) tryV(i); else [hs.face.a, hs.face.b, hs.face.c].forEach(tryV);
-                if (best) cand.push({ p: best, d: bd, k: 'vert' });
+            var m = mPos(ev), o = mObj(ev), pm = o.part, cand = [], P0 = V3(), P1 = V3(), ps = V3(), j; mRay(ev);
+            if (pm) {
+                var A = segsOf(pm.object), lim = pxAt(pm.point) * 18, vb = null, vd = 12, eb = null, ed = 8;
+                for (j = 0; j + 5 < A.length; j += 6) {
+                    P0.set(A[j], A[j + 1], A[j + 2]); P1.set(A[j + 3], A[j + 4], A[j + 5]); ps.subVectors(P1, P0);
+                    var ll = ps.lengthSq(), tt = ll ? Math.max(0, Math.min(1, (pm.point.x - P0.x) * ps.x / ll + (pm.point.y - P0.y) * ps.y / ll + (pm.point.z - P0.z) * ps.z / ll)) : 0;
+                    if (ps.multiplyScalar(tt).add(P0).distanceTo(pm.point) > lim) continue;
+                    [P0, P1].forEach(function (q) { if (q.distanceTo(pm.point) > lim) return; var s = mScr(q), d = Math.hypot(s[0] - m[0], s[1] - m[1]); if (d < vd && mSeen(q, [pm.object, boardMesh])) { vd = d; vb = q.clone(); } });
+                    mRay(ev); ray.ray.distanceSqToSegment(P0, P1, null, ps); var s1 = mScr(ps), d1 = Math.hypot(s1[0] - m[0], s1[1] - m[1]);
+                    if (d1 < ed && mSeen(ps, [pm.object, boardMesh])) { ed = d1; eb = ps.clone(); } mRay(ev);
+                }
+                if (vb) cand.push({ p: vb, d: vd - 2, k: 'vert', obj: pm.object });
+                if (eb) cand.push({ p: eb, d: ed + 2, k: 'pedge', obj: pm.object });
             }
-            if (outW.length > 2) {   // 판 외곽 — 보이는 면(위/아래)의 모서리·변. 부품이 가려도, 판 밖을 눌러도 잡힌다
-                var z = camera.position.z >= 0 ? th / 2 : -th / 2, cb = null, cd = 12, eb = null, ed = 8, P0 = new T.Vector3(), P1 = new T.Vector3(), ps = new T.Vector3();
-                for (var j = 0, jn = outW.length; j < jn; j++) {
-                    P0.set(outW[j][0], outW[j][1], z); var s0 = mScr(P0), d0 = Math.hypot(s0[0] - m[0], s0[1] - m[1]);
-                    if (d0 < cd) { cd = d0; cb = P0.clone(); }
-                    var q1 = outW[(j + 1) % jn]; P1.set(q1[0], q1[1], z);
-                    ray.ray.distanceSqToSegment(P0, P1, null, ps); var s1 = mScr(ps), d1 = Math.hypot(s1[0] - m[0], s1[1] - m[1]);
-                    if (d1 < ed) { ed = d1; eb = ps.clone(); }
+            // 비스듬히 보며 부품을 눌렀으면 그 뒤의 판 변에 붙지 않는다(위에서 볼 때만 부품이 가려도 잡는다)
+            var zn = faceZ(), hide = pm && Math.abs(camera.getWorldDirection(V3()).z) < 0.85 ? [pm.object, boardMesh] : null, sees = function (q, z) { return z === zn && !hide ? true : mSeen(q, hide || [boardMesh]); };
+            if (outW.length > 2) [zn, -zn].forEach(function (z) {   // 판 외곽 — 보이는 면은 부품이 가려도, 판 밖을 눌러도 잡힌다. 반대 면은 옆에서 보여 가려지지 않았을 때만
+                var cb = null, cd = 12, eb2 = null, ed2 = 8;
+                for (var j2 = 0, jn = outW.length; j2 < jn; j2++) {
+                    P0.set(outW[j2][0], outW[j2][1], z); var s0 = mScr(P0), d0 = Math.hypot(s0[0] - m[0], s0[1] - m[1]);
+                    if (d0 < cd && sees(P0, z)) { cd = d0; cb = P0.clone(); }
+                    var q1 = outW[(j2 + 1) % jn]; P1.set(q1[0], q1[1], z); mRay(ev);
+                    ray.ray.distanceSqToSegment(P0, P1, null, ps); var s2 = mScr(ps), d2 = Math.hypot(s2[0] - m[0], s2[1] - m[1]);
+                    if (d2 < ed2 && sees(ps, z)) { ed2 = d2; eb2 = ps.clone(); }
                 }
                 if (cb) cand.push({ p: cb, d: cd - 4, k: 'corner' });   // 판 모서리는 조금 더 끌어당긴다
-                if (eb) cand.push({ p: eb, d: ed + 2, k: 'edge' });
-            }
-            if (!cand.length) return hs ? { p: hs.point.clone(), d: 99, k: 'free' } : null;
+                if (eb2) cand.push({ p: eb2, d: ed2 + 2, k: 'edge' });
+            });
+            if (!pm) (M.holes || []).forEach(function (h) { P0.set(h.x - cx, h.y - cy, zn); var s = mScr(P0), d = Math.hypot(s[0] - m[0], s[1] - m[1]); if (d < 10 && h.d / 2 / pxAt(P0) >= 4) cand.push({ p: P0.clone(), d: d - 3, k: 'center' }); });
+            var f = pm && o.hit && o.hit.object === pm.object ? pm : o.hit;
+            if (!cand.length) return f ? { p: f.point.clone(), d: 99, k: 'free', obj: f.object } : null;
             cand.sort(function (p, q) { return p.d - q.d; }); return cand[0];
         };
-        var measMark = function (p, grp, col) { var d = new T.Mesh(new T.SphereGeometry(span * 0.0035, 12, 8), new T.MeshBasicMaterial({ color: col || MC, depthTest: false })); d.position.copy(p); d.renderOrder = 9; (grp || meas.g).add(d); return d; };
+        var measMark = function (p, grp, col) { var d = new T.Mesh(new T.SphereGeometry(span * 0.0035, 12, 8), new T.MeshBasicMaterial({ color: col || MC, depthTest: false })); d.position.copy(p); d.scale.setScalar(Math.min(1, pxAt(p) * 4 / (span * 0.0035))); d.renderOrder = 9; (grp || meas.g).add(d); return d; };
         var freeGrp = function (g) { g.children.slice().forEach(function (c) { g.remove(c); if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); };
+        var mLine = function (g, pts, col, dash) { var l = new T.Line(new T.BufferGeometry().setFromPoints(pts), dash ? new T.LineDashedMaterial({ color: col || MC, depthTest: false, dashSize: span * 0.006, gapSize: span * 0.004 }) : new T.LineBasicMaterial({ color: col || MC, depthTest: false })); if (dash) l.computeLineDistances(); l.renderOrder = 9; g.add(l); return l; };
         var hovG = new T.Group(); scene.add(hovG);
         var dimDrop = function (dm) { var i = meas.dims.indexOf(dm); if (i >= 0) meas.dims.splice(i, 1); freeGrp(dm.g); meas.g.remove(dm.g); if (dm.lab.parentNode) dm.lab.parentNode.removeChild(dm.lab); };
-        var measClear = function () { meas.a = null; meas.dims.slice().forEach(dimDrop); freeGrp(meas.g); freeGrp(hovG); };
-        var fmtMm = function (v) { var s = (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, ''); return s + ' mm'; };
-        // 치수 한 개의 모양 — 보조선(점 → 치수선 조금 너머) · 치수선 · 양 끝 화살표(보조선을 향해 바깥쪽) · 숫자는 가운데에 선을 따라
-        var dimDraw = function (dm) {
-            freeGrp(dm.g);
-            var u = dm.b.clone().sub(dm.a), L = u.length(); if (L < 1e-9) { dm.lab.style.display = 'none'; return; } var un = u.clone().divideScalar(L);
-            var e1 = dm.a.clone().add(dm.off), e2 = dm.b.clone().add(dm.off), mid = e1.clone().add(e2).multiplyScalar(0.5), px = pxAt(mid), ol = dm.off.length();
-            var ln = function (p, q) { var l = new T.Line(new T.BufferGeometry().setFromPoints([p, q]), new T.LineBasicMaterial({ color: MC, depthTest: false })); l.renderOrder = 9; dm.g.add(l); };
-            if (ol > px * 2) { var on = dm.off.clone().divideScalar(ol), gap = Math.min(px * 3, ol * 0.2), over = px * 6; ln(dm.a.clone().addScaledVector(on, gap), e1.clone().addScaledVector(on, over)); ln(dm.b.clone().addScaledVector(on, gap), e2.clone().addScaledVector(on, over)); }
-            ln(e1, e2);
-            var vd = camera.position.clone().sub(mid).normalize(), pp = new T.Vector3().crossVectors(un, vd); if (pp.lengthSq() < 1e-9) pp.set(-un.y, un.x, 0); pp.normalize();
-            var al = Math.min(px * 11, L / 3), aw = al * 0.32;
-            [[e1, 1], [e2, -1]].forEach(function (r) {   // 화살촉 — 끝은 보조선 위, 몸은 치수선 안쪽
-                var tip = r[0], base = tip.clone().addScaledVector(un, al * r[1]), g = new T.BufferGeometry().setFromPoints([tip, base.clone().addScaledVector(pp, aw), base.clone().addScaledVector(pp, -aw)]);
-                var me = new T.Mesh(g, mMat()); me.renderOrder = 10; dm.g.add(me);
-            });
-            var s1 = mScr(e1), s2 = mScr(e2), sm = mScr(mid), ang = Math.atan2(s2[1] - s1[1], s2[0] - s1[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
-            var lab = dm.lab; lab.textContent = fmtMm(L); lab.style.display = sm[2] > 1 ? 'none' : 'block';
-            lab.style.left = sm[0] + 'px'; lab.style.top = sm[1] + 'px'; lab.style.transform = 'translate(-50%,-50%) rotate(' + ang.toFixed(1) + 'deg)';
+        var measReset = function () { meas.pts = []; meas.tgt = null; freeGrp(meas.pend); freeGrp(hovG); };
+        var measClear = function () { measReset(); meas.dims.slice().forEach(dimDrop); freeGrp(meas.g); };
+        var fmtN = function (v) { return (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, ''); }, fmtMm = function (v) { return fmtN(v) + ' mm'; };
+        var arrow = function (dm, tip, into, pp, al) { var base = tip.clone().addScaledVector(into, al), aw = al * 0.32, me = new T.Mesh(new T.BufferGeometry().setFromPoints([tip, base.clone().addScaledVector(pp, aw), base.clone().addScaledVector(pp, -aw)]), mMat()); me.renderOrder = 10; dm.g.add(me); };
+        var sideOf = function (un, at) { var pp = V3().crossVectors(un, camera.position.clone().sub(at).normalize()); if (pp.lengthSq() < 1e-9) pp.set(-un.y, un.x, 0); if (pp.lengthSq() < 1e-9) pp.set(1, 0, 0); return pp.normalize(); };
+        // 숫자 — 선을 따라 돌려 놓고, 선이 숫자보다 짧으면 선 옆으로 비킨다
+        var labPut = function (dm, s1, s2, sm, txt, out) {   // out = 치수를 뺀 방향(화면) — 짧은 치수의 숫자는 그쪽으로 눕혀 비킨다
+            var ln = Math.hypot(s2[0] - s1[0], s2[1] - s1[1]), ang = ln < 3 ? 0 : Math.atan2(s2[1] - s1[1], s2[0] - s1[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+            var lab = dm.lab; if (lab.textContent !== txt) { lab.textContent = txt; dm.lw = 0; } lab.style.display = sm[2] > 1 ? 'none' : 'block'; if (!dm.lw) dm.lw = lab.offsetWidth || 60;
+            var X = sm[0], Y = sm[1];
+            if (ln < dm.lw + 26 && !dm.c) {
+                var ox = out ? out[0] : 0, oy = out ? out[1] : 0, ol = Math.hypot(ox, oy); if (ol < 4) { ox = ln < 3 ? 0 : (s2[1] - s1[1]) / ln; oy = ln < 3 ? -1 : -(s2[0] - s1[0]) / ln; if (oy > 0.01) { ox = -ox; oy = -oy; } ol = 1; }
+                ox /= ol; oy /= ol; var k = Math.abs(ox) * dm.lw / 2 + Math.abs(oy) * 10 + 6; X += ox * k; Y += oy * k; ang = 0;
+            }
+            lab.style.left = X + 'px'; lab.style.top = Y + 'px'; lab.style.transform = 'translate(-50%,-50%) rotate(' + ang.toFixed(1) + 'deg)';
             dm.s1 = s1; dm.s2 = s2;
         };
+        // 치수 한 개의 모양 — 보조선(점 → 치수선 조금 너머) · 치수선 · 양 끝 화살표(보조선을 향해 바깥쪽) · 숫자
+        //   직선 {a, b, off, ax?(있으면 그 축 방향 길이만)} · 지름 {c, r, n, dir, R} · 각도 {o, u, w, lu, lw2, R}
+        var dimDraw = function (dm) {
+            freeGrp(dm.g);
+            if (dm.t === 'dia') {
+                var e = sideOf(dm.n, dm.c), f = V3().crossVectors(dm.n, dm.dir).normalize(), pts = [], pc = pxAt(dm.c), lo = Math.max(dm.R, dm.r), rpx = dm.r / pc, k;
+                for (k = 0; k <= 64; k++) pts.push(dm.c.clone().addScaledVector(dm.dir, dm.r * Math.cos(k / 32 * Math.PI)).addScaledVector(f, dm.r * Math.sin(k / 32 * Math.PI))); mLine(dm.g, pts);
+                var r1 = dm.c.clone().addScaledVector(dm.dir, dm.r), r2 = dm.c.clone().addScaledVector(dm.dir, -dm.r), end = dm.c.clone().addScaledVector(dm.dir, lo), sml = rpx < 16, back = dm.dir.clone().negate(), al0 = sml ? pc * 10 : pc * 11;
+                mLine(dm.g, [sml ? r2.clone().addScaledVector(back, pc * 16) : r2, end]); arrow(dm, r1, sml ? dm.dir : back, f, al0); arrow(dm, r2, sml ? back : dm.dir, f, al0);
+                labPut(dm, mScr(r2), mScr(end), mScr(end), 'Ø ' + fmtMm(dm.r * 2)); return;
+            }
+            if (dm.t === 'ang') {
+                var th0 = Math.acos(Math.max(-1, Math.min(1, dm.u.dot(dm.w)))), pw = V3().copy(dm.w).addScaledVector(dm.u, -dm.u.dot(dm.w)); if (pw.lengthSq() < 1e-12) pw.crossVectors(Math.abs(dm.u.z) < 0.9 ? AX.z : AX.x, dm.u); pw.normalize();
+                var at = function (q) { return dm.o.clone().addScaledVector(dm.u, dm.R * Math.cos(q)).addScaledVector(pw, dm.R * Math.sin(q)); }, tan = function (q) { return dm.u.clone().multiplyScalar(-Math.sin(q)).addScaledVector(pw, Math.cos(q)); }, ap = [], po = pxAt(dm.o), al1 = Math.min(po * 11, dm.R * th0 / 3);
+                for (var q = 0; q <= 40; q++) ap.push(at(th0 * q / 40)); mLine(dm.g, ap);
+                mLine(dm.g, [dm.o, dm.o.clone().addScaledVector(dm.u, Math.max(dm.lu, dm.R + po * 6))]); mLine(dm.g, [dm.o, dm.o.clone().addScaledVector(dm.w, Math.max(dm.lw2, dm.R + po * 6))]);
+                arrow(dm, at(0), tan(0), dm.u, al1); arrow(dm, at(th0), tan(th0).negate(), dm.w, al1);
+                var ms = mScr(at(th0 / 2)); labPut(dm, mScr(at(0)), mScr(at(th0)), ms, fmtN(th0 * 180 / Math.PI) + '°'); return;
+            }
+            var d = dm.b.clone().sub(dm.a), un = dm.ax ? dm.ax.clone() : d.clone().normalize(), L0 = d.dot(un), L = Math.abs(L0); if (L < 1e-9) { dm.lab.style.display = 'none'; return; } if (L0 < 0) un.negate();
+            var e1 = dm.a.clone().add(dm.off), e2 = e1.clone().addScaledVector(un, L), mid = e1.clone().add(e2).multiplyScalar(0.5), px = pxAt(mid);
+            [[dm.a, e1], [dm.b, e2]].forEach(function (x) { var v = x[1].clone().sub(x[0]), ol = v.length(); if (ol < px * 2) return; v.divideScalar(ol); mLine(dm.g, [x[0].clone().addScaledVector(v, Math.min(px * 3, ol * 0.2)), x[1].clone().addScaledVector(v, px * 6)]); });
+            mLine(dm.g, [e1, e2]);
+            var pp = sideOf(un, mid), al = Math.min(px * 11, L / 3); arrow(dm, e1, un, pp, al); arrow(dm, e2, un.clone().negate(), pp, al);
+            var m0 = mScr(mid.clone().sub(dm.off)), m1 = mScr(mid); labPut(dm, mScr(e1), mScr(e2), m1, (dm.pre || '') + fmtMm(L), [m1[0] - m0[0], m1[1] - m0[1]]);
+        };
         var measUpd = function () { meas.dims.forEach(dimDraw); };   // 확대·회전하면 화살표·숫자 자리를 다시(화면 크기 기준)
-        var dimAdd = function (a, b) {
-            var dm = { a: a, b: b, off: new T.Vector3(), g: new T.Group(), lab: document.createElement('div') }; meas.g.add(dm.g);
+        var dimAdd = function (dm) {
+            dm.off = dm.off || V3(); dm.g = new T.Group(); dm.lab = document.createElement('div'); meas.g.add(dm.g);
             dm.lab.style.cssText = 'position:absolute; z-index:3; background:rgba(30,30,30,.82); color:#' + ('000000' + MC.toString(16)).slice(-6) + '; font-family:inherit; font-size:12px; font-weight:600; line-height:1.2; padding:2px 6px; border-radius:4px; white-space:nowrap; cursor:move; user-select:none; transform-origin:50% 50%;';
             dm.lab.title = _t('끌면 치수선이 바깥으로 옮겨집니다 · 오른쪽 클릭 = 이 치수 지우기', 'Drag to offset · right-click to delete');
             dm.lab.addEventListener('pointerdown', function (ev) { if (ev.button === 0) { ev.preventDefault(); ev.stopPropagation(); dragStart(dm, ev); } });
@@ -1875,48 +1932,156 @@
         };
         // 끌기 — 치수선을 품은 면(판과 나란한 치수면 판 면, 아니면 화면을 보는 면) 위에서, 치수선에 수직인 만큼만 옮긴다
         var dragPlane = function (dm) {
-            var un = dm.b.clone().sub(dm.a).normalize(), vd = camera.getWorldDirection(new T.Vector3()), n;
-            if (Math.abs(un.z) < 0.2 && Math.abs(vd.z) > 0.25) n = new T.Vector3(0, 0, 1).addScaledVector(un, -un.z);
+            if (dm.t) { var nn = dm.t === 'dia' ? dm.n.clone() : V3().crossVectors(dm.u, dm.w); if (nn.lengthSq() < 1e-9) nn.copy(camera.position).sub(dm.o); return { pl: new T.Plane().setFromNormalAndCoplanarPoint(nn.normalize(), dm.c || dm.o) }; }
+            var un = dm.ax ? dm.ax.clone() : dm.b.clone().sub(dm.a).normalize(), vd = camera.getWorldDirection(V3()), n;
+            if (Math.abs(un.z) < 0.2 && Math.abs(vd.z) > 0.25) n = V3(0, 0, 1).addScaledVector(un, -un.z);
             else n = vd.clone().addScaledVector(un, -vd.dot(un));
-            if (n.lengthSq() < 1e-9) n = new T.Vector3(0, 0, 1);
-            return { un: un, pl: new T.Plane().setFromNormalAndCoplanarPoint(n.normalize(), dm.a) };
+            if (n.lengthSq() < 1e-9) n = V3(0, 0, 1);
+            return { un: un, pl: new T.Plane().setFromNormalAndCoplanarPoint(n.normalize(), dm.a.clone().add(dm.off)) };
         };
         var dragMove = function (ev) {
-            var d = meas.drag; if (!d) return; mRay(ev); var P = new T.Vector3(); if (!ray.ray.intersectPlane(d.pl, P)) return;
-            var w = P.sub(d.dm.a).sub(d.grab); d.dm.off.copy(w.addScaledVector(d.un, -w.dot(d.un))); meas.moved = true; dimDraw(d.dm); draw();
+            var d = meas.drag; if (!d || (!meas.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 3)) return; /* 거의 안 움직였으면 누름 */ mRay(ev); var P = V3(), dm = d.dm; if (!ray.ray.intersectPlane(d.pl, P)) return;
+            if (dm.t === 'dia') { P.sub(dm.c); var l = P.length(); if (l > 1e-6) { dm.dir = P.divideScalar(l); dm.R = l; } }
+            else if (dm.t === 'ang') dm.R = Math.max(pxAt(dm.o) * 12, P.distanceTo(dm.o));
+            else { var w = P.sub(dm.a).sub(d.grab); dm.off.copy(w.addScaledVector(d.un, -w.dot(d.un))); }
+            meas.moved = true; dimDraw(dm); draw();
         };
         var dragEnd = function () { if (!meas.drag) return; meas.drag = null; setTimeout(function () { meas.moved = false; }, 0); controls.enabled = true; window.removeEventListener('pointermove', dragMove); window.removeEventListener('pointerup', dragEnd); renderer.domElement.style.cursor = ''; };
         var dragStart = function (dm, ev) {
-            var pl = dragPlane(dm); mRay(ev); var P = new T.Vector3(); if (!ray.ray.intersectPlane(pl.pl, P)) P.copy(dm.a).add(dm.off);
-            var g0 = P.clone().sub(dm.a).sub(dm.off); g0.addScaledVector(pl.un, -g0.dot(pl.un));   // 잡은 자리와 치수선 사이 — 끌 때 튀지 않게
-            meas.drag = { dm: dm, pl: pl.pl, un: pl.un, grab: g0 }; meas.moved = false; controls.enabled = false;
+            var pl = dragPlane(dm), g0 = null; mRay(ev);
+            if (!dm.t) { var P = V3(); if (!ray.ray.intersectPlane(pl.pl, P)) P.copy(dm.a).add(dm.off); g0 = P.sub(dm.a).sub(dm.off); g0.addScaledVector(pl.un, -g0.dot(pl.un)); }   // 잡은 자리와 치수선 사이 — 끌 때 튀지 않게
+            meas.drag = { dm: dm, pl: pl.pl, un: pl.un, grab: g0, x: ev.clientX, y: ev.clientY }; meas.moved = false; controls.enabled = false;
             window.addEventListener('pointermove', dragMove); window.addEventListener('pointerup', dragEnd);
         };
-        // 판 위에서 치수선 가까이(화면 7px)를 누르면 그 치수를 끈다 — 돌리기보다 먼저 받는다
+        // 판 위에서 치수선 가까이(화면 7px)를 누르면 그 치수를 끈다 — 돌리기보다 먼저 받는다. 점을 찍는 중에는 점이 먼저
+        var dimNear = function (m) { var hit = null, hd = 7; if (meas.pts.length) return null; meas.dims.forEach(function (dm) { if (!dm.s1) return; var d = segPx(m, dm.s1, dm.s2); if (d < hd) { hd = d; hit = dm; } }); return hit; };
         host.addEventListener('pointerdown', function (ev) {
             if (!meas.on || ev.button !== 0 || ev.target !== renderer.domElement) return;
-            var m = mPos(ev), hit = null, hd = 7; meas.dims.forEach(function (dm) { if (!dm.s1) return; var d = segPx(m, dm.s1, dm.s2); if (d < hd) { hd = d; hit = dm; } });
-            if (hit) { ev.preventDefault(); dragStart(hit, ev); }
+            var hit = dimNear(mPos(ev)); if (hit) { ev.preventDefault(); dragStart(hit, ev); }
         }, true);
+        var say = function (text, x) { var s = mBar.querySelector('[data-meas-say]'); if (s) { s.textContent = text; s.title = text; } if (opts.onMeasure) opts.onMeasure(Object.assign({ text: text }, x || {})); };
+        var modeOf = function (k) { return MODES.filter(function (q) { return q[0] === k; })[0]; };
+        var measHint = function () {
+            var n = meas.pts.length, m = meas.mode, en = { line: 'Click two points', x: 'Click two points (X only)', y: 'Click two points (Y only)', z: 'Click two points (height only)', part: 'Click a part (or the board)', gap: 'Click two parts, or a part and the board', dia: 'Click a hole or a round edge, or three points on a circle', ang: 'Click the vertex, then a point on each arm' };
+            return _t(n || meas.tgt ? { dia: '둘레 위 점을 더 누르세요 (' + n + '/3)', ang: n === 1 ? '한쪽 팔 위의 점을 누르세요' : '다른 쪽 팔 위의 점을 누르세요', gap: '다른 부품이나 판을 누르세요' }[m] || '두 번째 점을 누르세요' : modeOf(m)[3], en[m]) + _t(' · 치수는 끌면 바깥으로 · 숫자 오른쪽 클릭 = 지우기', ' · drag a dimension outward · right-click its value to delete');
+        };
+        // 부품(또는 판)의 실제 크기 — 모양의 꼭짓점을 부품 방향으로 재서
+        var ptsOf = function (o) { if (o.userData.mePts) return o.userData.mePts; o.updateMatrixWorld(true); var pa = o.geometry.attributes.position, v = V3(), a = new Float32Array(pa.count * 3); for (var i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; } return (o.userData.mePts = a); };
+        var boxOf = function (o) {
+            var u = o.userData, a = ptsOf(o), best = null;
+            [0, u.adir ? Math.atan2(-u.adir[0], u.adir[1]) : 0, (u.box && u.box.rot) || 0].forEach(function (r) {
+                var c = Math.cos(r), s = Math.sin(r), b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+                for (var i = 0; i < a.length; i += 3) { var p = a[i] * c + a[i + 1] * s, q = a[i + 1] * c - a[i] * s, z = a[i + 2]; if (p < b[0]) b[0] = p; if (p > b[1]) b[1] = p; if (q < b[2]) b[2] = q; if (q > b[3]) b[3] = q; if (z < b[4]) b[4] = z; if (z > b[5]) b[5] = z; }
+                var ar = (b[1] - b[0]) * (b[3] - b[2]); if (!best || ar < best.ar * 0.999) best = { ar: ar, b: b, c: c, s: s };
+            });
+            best.at = function (p, q, z) { return V3(p * best.c - q * best.s, p * best.s + q * best.c, z); }; return best;
+        };
+        var partDims = function (o) {
+            var brd = o === boardMesh, B = boxOf(o), b = B.b, u = o.userData, bot = !brd && u.part.side === 'b', zs = bot ? -th / 2 : th / 2, zt = brd ? -th / 2 : bot ? b[4] : b[5];
+            var ctr = B.at((b[0] + b[1]) / 2, (b[2] + b[3]) / 2, zs), gap = pxAt(ctr) * 26, est = !brd && u.dim && u.dim.src === 'est', sc = function (p, q) { return mScr(B.at(p, q, zs)); };
+            var L = b[1] - b[0], W2 = b[3] - b[2], H2 = Math.abs(zt - zs);
+            // 가로는 화면 아래쪽 변, 세로는 오른쪽 변, 높이는 남은 왼쪽 모서리 — 서로 겹치지 않게
+            var lowV = sc((b[0] + b[1]) / 2, b[2])[1] >= sc((b[0] + b[1]) / 2, b[3])[1] ? 0 : 1, rgtU = sc(b[0], (b[2] + b[3]) / 2)[0] >= sc(b[1], (b[2] + b[3]) / 2)[0] ? 0 : 1;
+            var vv = b[2 + lowV], uu = b[rgtU], uo = b[1 - rgtU], du = B.at(rgtU ? 1 : -1, 0, 0), dv = B.at(0, lowV ? 1 : -1, 0);
+            var r = [dimAdd({ a: B.at(b[0], vv, zs), b: B.at(b[1], vv, zs), off: dv.clone().multiplyScalar(gap), pre: est ? '≈' : '' }), dimAdd({ a: B.at(uu, b[2], zs), b: B.at(uu, b[3], zs), off: du.clone().multiplyScalar(gap), pre: est ? '≈' : '' })];
+            if (H2 > 1e-6) r.push(dimAdd({ a: B.at(uo, vv, zs), b: B.at(uo, vv, zt), ax: AX.z, off: du.clone().multiplyScalar(-gap), pre: (brd ? 'T ' : 'H ') + (est ? '≈' : '') }));
+            var sr = !brd && u.dim && ((window.PCB_DIMS || {}).src || {})[u.dim.src], under = brd ? 0 : bot ? b[5] - th / 2 : -th / 2 - b[4];
+            say(brd ? _t('판 ', 'Board ') + fmtN(L) + ' × ' + fmtN(W2) + ' × ' + _t('두께 ', 't ') + fmtMm(th)
+                : u.part.ref + ' · ' + fmtN(L) + ' × ' + fmtN(W2) + ' × ' + _t('높이 ', 'H ') + fmtMm(H2) + ' · ' + _t('판 두께까지 ', 'incl. board ') + fmtMm(H2 + th) + (under > 0.05 ? _t(' · 반대 면으로 ', ' · below board ') + fmtMm(under) : '') + (sr ? ' · ' + _t('치수 출처: ' + sr.ko + (est ? ' — 실제와 다를 수 있음' : ''), 'source: ' + sr.en) : ''), { part: brd ? 'BOARD' : u.part.ref, l: L, w: W2, h: H2 });
+            return r;
+        };
+        // 간격 — 위에서 본 테두리(볼록 껍질)끼리 가장 가까운 두 점
+        var hullOf = function (o) {
+            if (o === boardMesh) return outW; if (o.userData.meHull) return o.userData.meHull;
+            var a = ptsOf(o), p = [], H3 = []; for (var i = 0; i < a.length; i += 3) p.push([a[i], a[i + 1]]); p.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
+            var cr = function (o1, x, y) { return (x[0] - o1[0]) * (y[1] - o1[1]) - (x[1] - o1[1]) * (y[0] - o1[0]); };
+            [p, p.slice().reverse()].forEach(function (ps) { var h = []; ps.forEach(function (q) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], q) <= 1e-9) h.pop(); h.push(q); }); h.pop(); H3 = H3.concat(h); });
+            return (o.userData.meHull = H3);
+        };
+        var near2 = function (A, B2, same) {   // → { d, p, q }. 겹치면 d = 0
+            var best = { d: 1e9 }, inP = function (q, P) { var c = false; for (var i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > q[1]) !== (P[j][1] > q[1]) && q[0] < (P[j][0] - P[i][0]) * (q[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+            var ps = function (q, a, b2, sw) { var dx = b2[0] - a[0], dy = b2[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0, f = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(q[0] - f[0], q[1] - f[1]); if (d < best.d) best = { d: d, p: sw ? f : q, q: sw ? q : f }; };
+            var o2 = function (a, b2, c) { return (b2[0] - a[0]) * (c[1] - a[1]) - (b2[1] - a[1]) * (c[0] - a[0]); }, X = false;
+            for (var i = 0; i < A.length && !X; i++) for (var j = 0; j < B2.length; j++) { var a = A[i], a2 = A[(i + 1) % A.length], c = B2[j], c2 = B2[(j + 1) % B2.length]; if (o2(a, a2, c) * o2(a, a2, c2) < 0 && o2(c, c2, a) * o2(c, c2, a2) < 0) { X = true; break; } ps(a, c, c2, false); ps(c, a, a2, true); }
+            if (X || (same && (inP(A[0], B2) || inP(B2[0], A))) || (!same && !inP(A[0], B2))) return { d: 0, over: true };
+            return best;
+        };
+        var nameOf = function (o) { return o === boardMesh ? _t('판 외곽', 'board edge') : o.userData.part.ref; };
+        var ringDraw = function (g, o, col) { var h = hullOf(o), b = o === boardMesh ? [0, 0, 0, 0, faceZ()] : boxOf(o).b; (o === boardMesh ? [b[4]] : [b[4], b[5]]).forEach(function (z) { mLine(g, h.concat([h[0]]).map(function (q) { return V3(q[0], q[1], z); }), col); }); };
+        var gapTgt = function (ev) { var o = mObj(ev); if (o.part) return o.part.object; if (o.hit) return boardMesh; var h = measHit(ev); return h && /corner|edge/.test(h.k) ? boardMesh : null; };
+        // 지름 — 판 구멍 → 부품의 둥근 모서리(js/137 의 원 찾기) → 없으면 세 점
+        var circAt = function (ev) {
+            var m = mPos(ev), zn = faceZ(), o = mObj(ev), best = null, bd = 6;
+            if (!o.part) (M.holes || []).forEach(function (h) { var c = V3(h.x - cx, h.y - cy, zn), s = mScr(c), d = Math.hypot(s[0] - m[0], s[1] - m[1]) - h.d / 2 / pxAt(c); if (d < bd) { bd = d; best = { c: c, r: h.d / 2, n: AX.z.clone() }; } });
+            if (best || !o.part || !window._b3t || !window._b3t.edgeOf) return best;
+            var h2 = measHit(ev), ob = o.part.object; if (!h2 || !/vert|pedge/.test(h2.k)) return null;
+            var E = ob.userData.meMap || (ob.userData.meMap = window._b3t.edgeMap(segsOf(ob), 1e-3)), bi = -1, b1 = 1e9, a = V3(), b2 = V3(), q = V3();
+            E.segs.forEach(function (s, i) { a.fromArray(E.pts[s[0]]); b2.fromArray(E.pts[s[1]]); new T.Line3(a, b2).closestPointToPoint(h2.p, true, q); var d = q.distanceTo(h2.p); if (d < b1 - 1e-9) { b1 = d; bi = i; } });
+            var f = bi >= 0 && b1 < 0.05 ? window._b3t.edgeOf(E, bi) : null; return f && f.k === 'arc' ? { c: V3().fromArray(f.c), r: f.r, n: V3().fromArray(f.n) } : null;
+        };
+        var diaAdd = function (c) { var d = V3(1, 1, 0).addScaledVector(c.n, -(c.n.x + c.n.y)); if (d.lengthSq() < 0.01) d.set(1, 0, 0); dimAdd({ t: 'dia', c: c.c, r: c.r, n: c.n, dir: d.normalize(), R: c.r + pxAt(c.c) * 34 }); say('Ø ' + fmtMm(c.r * 2) + ' · R ' + fmtMm(c.r) + ' · ' + _t('둘레 ', 'circumference ') + fmtMm(2 * Math.PI * c.r), { dia: c.r * 2 }); };
+        var circ3p = function (p) { var u = p[1].clone().sub(p[0]), w = p[2].clone().sub(p[0]), n = V3().crossVectors(u, w), n2 = n.lengthSq(); if (n2 < 1e-9) return null; var o = V3().crossVectors(n, u).multiplyScalar(w.lengthSq()).add(V3().crossVectors(w, n).multiplyScalar(u.lengthSq())).multiplyScalar(1 / (2 * n2)); return { c: p[0].clone().add(o), r: o.length(), n: n.normalize() }; };
         var measClick = function (ev) {
             if (meas.moved) { meas.moved = false; return; }   // 방금 끈 것은 누름이 아니다
-            var h = measHit(ev); if (!h) return; var p = h.p;
-            if (!meas.a) { freeGrp(hovG); meas.a = p; meas.aMark = measMark(p); draw(); if (opts.onMeasure) opts.onMeasure(null); return; }
-            var a = meas.a; meas.a = null; if (meas.aMark) { meas.g.remove(meas.aMark); meas.aMark.geometry.dispose(); meas.aMark.material.dispose(); meas.aMark = null; }
-            if (a.distanceTo(p) < 1e-6) { draw(); return; }
-            dimAdd(a, p); draw();
-            if (opts.onMeasure) opts.onMeasure({ d: a.distanceTo(p), dx: Math.abs(p.x - a.x), dy: Math.abs(p.y - a.y), dz: Math.abs(p.z - a.z) });
+            var md = meas.mode, o; freeGrp(hovG);
+            if (md === 'part') { o = mObj(ev); if (o.part || o.hit) partDims((o.part || o.hit).object); draw(); return; }
+            if (md === 'gap') {
+                o = gapTgt(ev); if (!o) return;
+                if (!meas.tgt) { meas.tgt = o; ringDraw(meas.pend, o); say(nameOf(o) + ' → ' + measHint()); draw(); return; }
+                var A = meas.tgt; if (A === o) { measReset(); say(measHint()); draw(); return; } if (A === boardMesh) { A = o; o = boardMesh; }
+                var g = near2(hullOf(A), hullOf(o), o !== boardMesh), zz = A.userData.part.side === 'b' ? -th / 2 : th / 2, t2 = nameOf(A) + ' – ' + nameOf(o) + ' · '; measReset();
+                if (g.over) say(t2 + (o === boardMesh ? _t('판 밖으로 나와 있습니다', 'extends past the board edge') : _t('위에서 보면 겹칩니다', 'overlap in top view')), { gap: 0 });
+                else { dimAdd({ a: V3(g.p[0], g.p[1], zz), b: V3(g.q[0], g.q[1], zz) }); say(t2 + _t('간격 ', 'gap ') + fmtMm(g.d) + _t(' (위에서 본 거리)', ' (top view)'), { gap: g.d }); }
+                draw(); return;
+            }
+            if (md === 'dia' && !meas.pts.length) { var c = circAt(ev); if (c) { diaAdd(c); draw(); return; } }
+            var h = measHit(ev); if (!h) return; meas.pts.push(h.p); measMark(h.p, meas.pend);
+            var P = meas.pts, a = P[0], b1 = P[1]; if (P.length < (md === 'dia' || md === 'ang' ? 3 : 2)) { say(measHint()); draw(); return; }
+            measReset();
+            if (md === 'dia') { var c3 = circ3p(P); if (c3) diaAdd(c3); else say(_t('세 점이 한 줄에 있어 원을 못 그립니다', 'Points are collinear')); draw(); return; }
+            if (md === 'ang') {
+                var u = b1.clone().sub(a), w = P[2].clone().sub(a), lu = u.length(), lw = w.length(); if (lu < 1e-6 || lw < 1e-6) { say(measHint()); draw(); return; }
+                u.divideScalar(lu); w.divideScalar(lw); dimAdd({ t: 'ang', o: a, u: u, w: w, lu: lu, lw2: lw, R: Math.min(lu, lw) * 0.6 }); var dg = Math.acos(Math.max(-1, Math.min(1, u.dot(w)))) * 180 / Math.PI;
+                say(_t('각도 ', 'Angle ') + fmtN(dg) + '° · ' + _t('보각 ', 'suppl. ') + fmtN(180 - dg) + '°', { deg: dg }); draw(); return;
+            }
+            var D3 = b1.clone().sub(a), r = { d: D3.length(), dx: Math.abs(D3.x), dy: Math.abs(D3.y), dz: Math.abs(D3.z) }, ax = AX[md];
+            if (r.d < 1e-6) { say(measHint()); draw(); return; }
+            var tx = fmtMm(r.d) + ' · X ' + fmtN(r.dx) + ' · Y ' + fmtN(r.dy) + ' · ' + _t('높이차 ', 'Z ') + fmtN(r.dz);
+            if (ax && Math.abs(D3.dot(ax)) < 0.005) { say(_t('두 점의 ' + { x: 'X', y: 'Y', z: '높이' }[md] + '가 같습니다(0 mm) · ', 'No difference on this axis · ') + tx, r); draw(); return; }
+            dimAdd({ a: a, b: b1, ax: ax ? ax.clone() : null, pre: ax ? { x: 'X ', y: 'Y ', z: 'H ' }[md] : '' }); say((ax ? { x: 'X ', y: 'Y ', z: _t('높이 ', 'Height ') }[md] + fmtMm(Math.abs(D3.dot(ax))) + ' · ' + _t('직선 ', 'line ') : '') + tx, r); draw();
         };
-        // 붙을 자리 미리 보기 — 판 모서리 = 주황 · 판 변 = 하늘 · 부품 꼭짓점 = 노랑
-        renderer.domElement.addEventListener('pointermove', function (ev) {
-            if (!meas.on || meas.drag || ev.buttons) return;
-            freeGrp(hovG); var m = mPos(ev), near = meas.dims.some(function (dm) { return dm.s1 && segPx(m, dm.s1, dm.s2) < 7; });
-            renderer.domElement.style.cursor = near ? 'move' : 'crosshair';
-            if (!near) { var h = measHit(ev); if (h && h.k !== 'free') measMark(h.p, hovG, h.k === 'corner' ? 0xff8c1a : h.k === 'edge' ? 0x4dd2ff : MC); }
-            if (meas.a) { var h2 = measHit(ev); if (h2) { var l = new T.Line(new T.BufferGeometry().setFromPoints([meas.a, h2.p]), new T.LineDashedMaterial({ color: MC, depthTest: false, dashSize: span * 0.006, gapSize: span * 0.004 })); l.computeLineDistances(); l.renderOrder = 9; hovG.add(l); } }
-            draw();
+        // 재는 종류·안내·결과 — 3D 화면을 가리지 않게 위쪽 한 줄(js/94 의 #bp-3d-meas), 없으면 화면 안에
+        var mBar = opts.measBar || host.appendChild(document.createElement('div')); mBar.style.cssText = (opts.measBar ? '' : 'position:absolute; left:0; top:0; right:0; z-index:4; background:#2b2b2b; ') + 'display:none; flex-wrap:wrap; gap:4px; align-items:center; padding:0 8px 6px; font-size:12px;';
+        var barDraw = function () {
+            mBar.style.display = meas.on ? 'flex' : 'none';
+            mBar.innerHTML = MODES.map(function (q) { return '<button data-meas="' + q[0] + '" title="' + _t(q[3], q[2]) + '" style="' + (window._uiPillStyle ? window._uiPillStyle(meas.mode === q[0]) : '') + '">' + _t(q[1], q[2]) + '</button>'; }).join('') + '<button data-meas="clear" title="' + _t('잰 치수 모두 지우기', 'Clear all') + '" style="' + (window._uiPillStyle ? window._uiPillStyle(false) : '') + '">✕ ' + _t('모두 지우기', 'Clear') + '</button><span data-meas-say style="flex:1 1 100%; height:31px; line-height:15.5px; overflow:hidden; color:#ffd43b;"></span>';
+        };
+        mBar.onclick = (function (ev) {
+            var b2 = ev.target.closest('[data-meas]'), k = b2 && b2.getAttribute('data-meas'); if (!k) return; ev.stopPropagation();
+            if (k === 'clear') measClear(); else { meas.mode = k; measReset(); } barDraw(); say(measHint()); draw();
         });
-        renderer.domElement.addEventListener('pointerleave', function () { if (hovG.children.length) { freeGrp(hovG); draw(); } });
+        var measEsc = function (ev) {   // Esc = 찍던 점만 취소(찍던 것이 없으면 원래대로)
+            if (gone) { document.removeEventListener('keydown', measEsc, true); return; }
+            if (ev.key !== 'Escape' || !meas.on || !(meas.pts.length || meas.tgt)) return; ev.preventDefault(); ev.stopImmediatePropagation(); measReset(); say(measHint()); draw();
+        };
+        document.addEventListener('keydown', measEsc, true);
+        var measSet = function (on) { meas.on = on; measClear(); barDraw(); renderer.domElement.style.cursor = ''; if (on) say(measHint()); draw(); };
+        // 붙을 자리 미리 보기 — 판 모서리 = 주황 · 판 변·부품 모서리 = 하늘 · 부품 꼭짓점 = 노랑 · 구멍 중심 = 연두. 화면 한 장에 한 번만 센다
+        var hovEv = null, hovRaf = 0, hovRun = function () {
+            hovRaf = 0; var ev = hovEv; if (gone || !meas.on || meas.drag || !ev) return;
+            freeGrp(hovG); var nr = dimNear(mPos(ev)), md = meas.mode; renderer.domElement.style.cursor = nr ? 'move' : 'crosshair';
+            if (!nr) {
+                if (md === 'part' || md === 'gap') { var o = md === 'gap' ? gapTgt(ev) : mObj(ev); if (md === 'part') o = (o.part || o.hit || {}).object; if (o) ringDraw(hovG, o, 0x4dd2ff); }
+                else {
+                    var c = md === 'dia' && !meas.pts.length ? circAt(ev) : null;
+                    if (c) { var e1 = V3().crossVectors(c.n, Math.abs(c.n.x) < 0.9 ? AX.x : AX.y).normalize(), e2 = V3().crossVectors(c.n, e1), ps = []; for (var i = 0; i <= 48; i++) ps.push(c.c.clone().addScaledVector(e1, c.r * Math.cos(i / 24 * Math.PI)).addScaledVector(e2, c.r * Math.sin(i / 24 * Math.PI))); mLine(hovG, ps, 0x69db7c); }
+                    else { var h = measHit(ev); if (h && h.k !== 'free') measMark(h.p, hovG, { corner: 0xff8c1a, edge: 0x4dd2ff, pedge: 0x4dd2ff, center: 0x69db7c }[h.k] || MC); if (h && meas.pts.length) mLine(hovG, [meas.pts[md === 'ang' ? 0 : meas.pts.length - 1], h.p], MC, true); }
+                }
+            }
+            draw();
+        };
+        renderer.domElement.addEventListener('pointermove', function (ev) { if (!meas.on || meas.drag || ev.buttons) return; hovEv = { clientX: ev.clientX, clientY: ev.clientY }; if (!hovRaf) hovRaf = requestAnimationFrame(hovRun); });
+        renderer.domElement.addEventListener('pointerleave', function () { hovEv = null; if (hovG.children.length) { freeGrp(hovG); draw(); } });
         renderer.domElement.addEventListener('click', function (ev) {
             if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) return;   // 돌리기 끝은 고르기 아님
             if (meas.on) { measClick(ev); return; }
@@ -1946,7 +2111,7 @@
         var api = {
             stepInfo: res && res.pcb,   // 🟩 도면 층(_layers) — STEP 배선·실크(js/140). m.pcb 는 js/94 가 따로 단다(부품 자동 맞춤이 그걸 본다)
             kinds: kinds, conns: conns, ghosts: ghosts, screws: screws, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
-            view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); renderer.domElement.style.cursor = ''; draw(); }, measDims: function () { return meas.dims.map(function (dm) { return { d: dm.a.distanceTo(dm.b), off: dm.off.length(), a: dm.a.toArray(), b: dm.b.toArray(), s1: dm.s1, s2: dm.s2, lab: dm.lab.textContent }; }); }, redraw: draw,
+            view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on, md) { if (md) meas.mode = md; measSet(on); }, measDims: function () { return meas.dims.map(function (dm) { return { t: dm.t || 'len', d: dm.t ? (dm.r ? dm.r * 2 : dm.u.angleTo(dm.w) * 180 / Math.PI) : dm.ax ? Math.abs(dm.b.clone().sub(dm.a).dot(dm.ax)) : dm.a.distanceTo(dm.b), off: dm.t ? dm.R : dm.off.length(), a: (dm.a || dm.c || dm.o).toArray(), b: dm.b ? dm.b.toArray() : null, s1: dm.s1, s2: dm.s2, lab: dm.lab.textContent }; }); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
             board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thickSrc || (opts.thick ? 'bom' : 'def'), holes: M.holes || [], cuts: M.cuts || [] },
             bigHoles: function () {   // 나사·가이드 구멍만, 판 안에 온전히 든 것·겹치지 않는 것
