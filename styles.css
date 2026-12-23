@@ -1021,6 +1021,22 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 .dd-grp-head.grp-viewer:hover, .dd-grp-head.grp-viewer.active { background: var(--ui-head-tint, #eef6f7); color: var(--ui-accent, #00707d); }
 .dd-grp-head:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--ui-cell-line, #e3e8ee); }
 #app-sidebar .sb-sub-empty { padding: 6px 10px 6px 52px; font-size: 12px; opacity: 0.6; color: #00636e; }
+/* 🪟 [2026-12-23] 사이드바가 접혔을 때 아이콘 오른쪽에 뜨는 하위 메뉴(js/93 #sb-fly) — 드롭다운 메뉴 한 벌(틀 #ced4da·둥글기 8·안쪽 6·그림자 .15, 항목 12.5px·7px 10px) */
+#sb-fly { position: fixed; z-index: 99000; background: #fff; border: 1px solid #ced4da; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); padding: 6px; min-width: 190px; max-width: 320px; max-height: calc(100vh - 16px); overflow-y: auto; }
+#sb-fly .sb-fly-title { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; color: #888; border-bottom: 1px solid var(--ui-cell-line, #e3e8ee); margin-bottom: 4px; white-space: nowrap; }
+#sb-fly .sb-sub-item { position: relative; padding: 7px 10px 7px 22px; font-size: 12.5px; color: #333; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#sb-fly .sb-sub-item:hover { background: var(--ui-head-tint, #eef6f7); }
+#sb-fly .sb-sub-item.active { font-weight: bold; background: var(--ui-head-tint, #eef6f7); color: var(--ui-accent, #00707d); }
+#sb-fly .sb-sub-item .sb-sub-grip { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font-size: 11px; opacity: 0; user-select: none; cursor: grab; }
+#sb-fly .sb-sub-item:hover .sb-sub-grip { opacity: 0.55; }
+#sb-fly .sb-sub-item.sb-sub-dragging { opacity: 0.4; }
+#sb-fly .sb-sub-item .sb-sub-tag { margin-left: 6px; font-size: 10px; font-weight: normal; opacity: 0.7; }
+#sb-fly .sb-sub-grp { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; color: #888; cursor: default; }
+#sb-fly .sb-sub-grp:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--ui-cell-line, #e3e8ee); }
+#sb-fly .sb-sub-grp.grp-viewer { cursor: pointer; padding-top: 6px; padding-bottom: 6px; border-radius: 4px; }
+#sb-fly .sb-sub-grp.grp-viewer:hover, #sb-fly .sb-sub-grp.grp-viewer.active { background: var(--ui-head-tint, #eef6f7); color: var(--ui-accent, #00707d); }
+#sb-fly .sb-sub-empty { padding: 6px 10px; font-size: 12px; color: #999; }
+#app-sidebar.collapsed .sb-item.sb-fly-open { background: rgba(255,255,255,0.45); }
 /* 🏷 [2026-11-30] 사이드바 맨 아래 버전 표시(js/23 APP_VERSION) — 메뉴와 같은 색을 흐리게, 접히면 짧은 글자만 */
 #app-sidebar .sb-ver {
     /* ⬅ [2026-11-30 사용자 요청] 왼쪽 맞춤 — 메뉴 아이콘 왼쪽 끝(테두리 3 + 여백 21 = 24px)에 맞춘다. 접히면 가운데. */

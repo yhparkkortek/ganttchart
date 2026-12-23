@@ -7,7 +7,7 @@
 //   · 그 페이지가 **이미 열려 있을 때** 사이드바 항목을 한 번 더 누르면 → 헤더 드롭다운과 같은 항목이
 //     그 아래로 펼쳐진다. 다시 누르면 접힌다. 하위 항목을 누르면 그 화면으로 바뀐다(드롭다운과 같은 함수).
 //   · 페이지가 열려 있지 않으면 예전처럼 그 페이지로 가기만 한다(이 파일은 끼어들지 않는다).
-//   · 사이드바가 접혀(아이콘만) 있으면 펼치지 않는다 — 누르면 예전 동작 그대로.
+//   · 사이드바가 접혀(아이콘만) 있으면 아래로 펼치지 않고 아이콘 오른쪽에 하위 메뉴를 띄운다(#sb-fly, 2026-12-23).
 //   · 다른 페이지로 가면 접는다.
 //
 // ■ 목록은 새로 만들지 않는다 — 각 헤더 드롭다운이 쓰는 원본·순서 키를 그대로 쓴다(`SB_SUBMENUS`, 데이터).
@@ -140,6 +140,7 @@
     /** 펼친 하위 메뉴를 다시 그린다(목록·강조). 열려 있지 않으면 표시만 맞춘다. */
     function render() {
         ensureCarets();
+        if (_flyTab) { try { flyRender(); } catch (e) { /* 무시 */ } }
         if (!_openTab) return;
         var def = SB_SUBMENUS[_openTab], it = itemOf(_openTab);
         if (!def || !it || !it.classList.contains('active')) { close(); return; }
@@ -162,6 +163,74 @@
         // 🖱️ 끌어서 순서 바꾸기 — 드롭다운과 같은 헬퍼·같은 저장 키(js/19b). 다시 그릴 때마다 다시 건다(innerHTML 로 항목이 새로 생긴다).
         if (def.orderKey && window._ddReorder && items.length > 1) window._ddReorder.init(box, def.orderKey, 'data-sub-id', 'sb-sub-dragging');
     }
+
+    // ── 🪟 사이드바가 접혔을 때(아이콘만) — 아이콘 오른쪽에 뜨는 하위 메뉴 [2026-12-23 사용자 요청
+    //    "사이드바 접혔을때 문서처럼 드롭다운은 표현이 안되는데"] — 펼친 사이드바와 같은 목록·같은 pick·같은 순서 키.
+    //    한 번 누르면 그 페이지를 열면서 뜨고, 다시 누르면 닫힌다. 바깥을 누르거나 Esc·다른 페이지·사이드바 펼치기면 닫힌다.
+    var _flyTab = null;
+    function flyClose() {
+        _flyTab = null;
+        var f = document.getElementById('sb-fly');
+        if (f) f.remove();
+        document.querySelectorAll('#app-sidebar .sb-item.sb-fly-open').forEach(function (x) { x.classList.remove('sb-fly-open'); });
+    }
+    function flyRender() {
+        if (!_flyTab) return;
+        var def = SB_SUBMENUS[_flyTab], it = itemOf(_flyTab);
+        if (!def || !it || !it.classList.contains('active') || !collapsed()) { flyClose(); return; }
+        var items = [], cur = null;
+        try { items = def.items() || []; } catch (e) { items = []; }
+        try { cur = def.current(); } catch (e) { /* 무시 */ }
+        var f = document.getElementById('sb-fly');
+        if (!f) {
+            f = document.createElement('div');
+            f.id = 'sb-fly';
+            f.className = 'sb-fly';
+            document.body.appendChild(f);
+            f.addEventListener('click', function (e) {
+                var sub = e.target.closest && e.target.closest('.sb-sub-item');
+                if (!sub) return;
+                e.stopPropagation();
+                var d = SB_SUBMENUS[_flyTab];
+                if (d) { try { d.pick(sub.getAttribute('data-sub-id')); } catch (err) { console.warn('[sb-fly] pick', err); } }
+                flyClose();
+                render();
+            });
+        }
+        var title = (it.querySelector('.sb-label') || {}).textContent || '';
+        var lastG = '';
+        f.innerHTML = '<div class="sb-fly-title">' + esc(String(title).trim()) + '</div>'
+            + (items.length ? items.map(function (o) {
+                var on = o.id === cur, gh = o.group && o.group !== lastG ? o.groupHtml : '';
+                lastG = o.group || '';
+                return gh + '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '">'
+                     + (def.orderKey ? '<span class="sb-sub-grip" title="' + esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '">⠿</span>' : '')
+                     + '<span class="sb-sub-label">' + o.labelHtml + '</span></div>';
+            }).join('') : '<div class="sb-sub-empty">' + esc(_t('항목 없음', 'No items')) + '</div>');
+        if (def.orderKey && window._ddReorder && items.length > 1) window._ddReorder.init(f, def.orderKey, 'data-sub-id', 'sb-sub-dragging');
+        // 자리: 아이콘 오른쪽, 위쪽을 항목에 맞춘다(아래가 모자라면 위로 올린다)
+        //   ⚠️ 접는 애니메이션 중엔 항목 폭이 아직 220px 라 right 를 쓰면 멀리 뜬다 — 접힌 폭(--sb-w-collapsed)을 쓴다
+        var r = it.getBoundingClientRect();
+        var sbW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb-w-collapsed')) || 60;
+        var sbL = (document.getElementById('app-sidebar') || it).getBoundingClientRect().left;
+        f.style.left = (sbL + sbW + 6) + 'px';
+        f.style.top = '0px';
+        var h = f.offsetHeight, top = r.top;
+        if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - 8 - h);
+        f.style.top = top + 'px';
+        it.classList.add('sb-fly-open');
+    }
+    function flyOpen(tab) { flyClose(); _flyTab = tab; flyRender(); }
+    window._sbFlyOpenTab = function () { return _flyTab; };
+    // 바깥 누르기·Esc·창 크기 바뀜이면 닫는다(사이드바 아이콘 클릭은 bindNav 가 따로 다룬다)
+    document.addEventListener('mousedown', function (e) {
+        if (!_flyTab) return;
+        var t = e.target;
+        if (t && t.closest && (t.closest('#sb-fly') || t.closest('#app-sidebar .sb-item[data-tab="' + _flyTab + '"]'))) return;
+        flyClose();
+    }, true);
+    document.addEventListener('keydown', function (e) { if (_flyTab && e.key === 'Escape') flyClose(); }, true);
+    window.addEventListener('resize', function () { if (_flyTab) flyClose(); });
 
     function toggle(tab) {
         if (_openTab === tab) { close(); return; }
@@ -191,9 +260,21 @@
             }
             // ② 이미 열린 페이지의 항목을 한 번 더 → 펼치기/접기 (사이드바 접힘이면 예전대로)
             var it = e.target.closest && e.target.closest('.sb-item[data-tab]');
-            if (!it || collapsed()) return;
+            if (!it) return;
             var tab = it.getAttribute('data-tab');
             if (!SB_SUBMENUS[tab]) return;
+            // 🪟 접힌 사이드바 — 아이콘 오른쪽에 하위 메뉴(다른 페이지면 연 뒤에 띄운다, 이미 떠 있으면 닫는다)
+            if (collapsed()) {
+                if (it.classList.contains('active')) {
+                    e.stopPropagation();
+                    if (_flyTab === tab) flyClose(); else flyOpen(tab);
+                    return;
+                }
+                setTimeout(function () {
+                    try { if (it.classList.contains('active') && collapsed()) flyOpen(tab); } catch (err) { /* 띄우기만 — 전환은 이미 끝났다 */ }
+                }, 0);
+                return;
+            }
             // (2026-12-09 사용자 요청 "클릭 한 번에 하위 메뉴") 다른 페이지 항목이면 원래 onclick(switchTab)이 페이지를 연 뒤 바로 펼친다
             if (!it.classList.contains('active')) {
                 setTimeout(function () {
@@ -235,6 +316,7 @@
                     var it = itemOf(_openTab);
                     if (!it || !it.classList.contains('active')) close(); else render();
                 } else ensureCarets();
+                if (_flyTab) flyRender();   // 다른 페이지면 flyRender 가 닫는다
             } catch (e) { /* 무시 */ }
             return r;
         };
@@ -245,7 +327,7 @@
     function wrapToggleSidebar() {
         var orig = window.toggleSidebar;
         if (typeof orig !== 'function' || orig._sbSubWrapped) return;
-        var w = function () { var r = orig.apply(this, arguments); try { if (collapsed()) close(); } catch (e) { /* 무시 */ } return r; };
+        var w = function () { var r = orig.apply(this, arguments); try { if (collapsed()) close(); flyClose(); } catch (e) { /* 무시 */ } return r; };
         w._sbSubWrapped = true;
         window.toggleSidebar = w;
     }
