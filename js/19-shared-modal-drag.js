@@ -741,6 +741,11 @@ window._modalFitWide = function(boxId, fresh) {
     if (!box || !r || r.w < 200 || r.h < 200) return false;
     if (fresh || !box.dataset.fitSeq) box.dataset.fitSeq = String(++window._modalFitSeq);
     const mySeq = +box.dataset.fitSeq;
+    // 🫨 [2026-12-23] 창에 정해 둔 최소 폭(CSS min-width — 메일 분석 740 · 기안 표 580 · 보관함 528 …)이 맞춤 폭보다 크면
+    //    창은 그 폭으로 열려 오른쪽이 화면 밖으로 나가고, '화면 안으로'(_clampModalToViewport)가 밀면 다시 이 함수가 되돌려
+    //    창이 좌우로 끝없이 떨렸다(1280 화면 실측 56px — 누르는 사이 단추가 비켜 ← 가 안 눌렸다). 처음부터 실제 폭으로 자리를 잡는다.
+    const minW = parseFloat(window.getComputedStyle(box).minWidth) || 0;
+    if (minW > r.w) { r.l = Math.max(6, r.l + r.w - minW); r.w = minW; }
     let leftEdge = Infinity;
     window._modalStackBases(boxId).forEach(function (o) {
         if (!((+o.dataset.fitSeq || 0) < mySeq)) return;
@@ -750,7 +755,7 @@ window._modalFitWide = function(boxId, fresh) {
     if (isFinite(leftEdge)) {
         const right2 = Math.round(leftEdge) - (r.gap || 10);
         const w2 = Math.min(r.w, right2 - r.fullL);
-        if (w2 >= window._modalStackFloor(boxId)) { r.w = w2; r.l = right2 - w2; box.dataset.fitStack = '1'; }
+        if (w2 >= Math.max(minW, window._modalStackFloor(boxId))) { r.w = w2; r.l = right2 - w2; box.dataset.fitStack = '1'; }
     }
     // 크기조절·위치 기억과 **같은 방식**: max-* 를 풀고 px 로 못박고, 가운데 정렬 transform 을 푼다
     const autoH = (window.MODAL_FIT_AUTO_H || []).indexOf(boxId) >= 0;

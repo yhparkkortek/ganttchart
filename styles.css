@@ -1230,6 +1230,8 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 
 /* 🔔 알람 화면은 간트 알람 → 업무 알람 차례로(2026-12-15 사용자 "하단 배치 말고 순차적으로") — 표는 내용만큼, 길면 줄어들어 안에서 스크롤 */
 #alarm-table-scroll { flex: 0 1 auto !important; min-height: 80px; }
+/* 13칸 고정 배치라 창이 옆에 붙어 좁아지면 날짜가 옆 칸(D-Day)을 덮었다(2026-12-23, 1280 실측) — 이 폭 밑으로는 줄이지 않고 옆으로 스크롤 */
+@media screen { #alarm-table { min-width: 960px; } }
 .alarm-sec-head { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--ui-head-tint, #eef6f7);
     border-bottom: 1px solid var(--ui-cell-line, #cfe3e5); font-size: 12.5px; font-weight: bold; color: var(--modal-hdr-text, #00707d); }
 .alarm-rule-box { flex-shrink: 0; margin-top: 12px; background: #fff; border-top: 1px solid var(--ui-cell-line, #cfe3e5); border-bottom: 1px solid var(--ui-cell-line, #cfe3e5); }
@@ -1670,16 +1672,18 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
 /* 📐 [2026-12-01 사용자 요청 "내 보고 쓰기 창 열 때 헤더 버튼 깨지는 것"] 헤더 맞춤(js/89) — 헤더가 **실제로 깨질 때만** 붙는다.
    1단계 hfit-1: 아이콘 있는 단추는 글자를 접고(말풍선으로) 단추는 줄어들지 않는다(줄면 글자가 세로로 깨졌다).
    2단계 hfit-2: 그래도 넘치면 헤더를 두 줄로. 단추 인라인 여백(6px 12px)·날짜 칸 최소폭(150px)을 줄이려고 !important */
-.concept-header-box.hfit-1 .hfit-lab,
-.concept-header-box.hfit-1 .hdr-find-lab { display: none; }
-.concept-header-box.hfit-1 .mbtn-ico { margin-right: 0; }
-.concept-header-box.hfit-1 button:has(> .hfit-lab) { padding-left: 9px !important; padding-right: 9px !important; }
-.concept-header-box.hfit-1 > *,
-.concept-header-box.hfit-1 > .btn-group > * { flex-shrink: 0; white-space: nowrap; }
-.concept-header-box.hfit-1 > .btn-group > span[style*="min-width"] { min-width: 0 !important; }
-.concept-header-box.hfit-1 > .btn-group { flex-wrap: nowrap; }
-.concept-header-box.hfit-1 button:has(> .hfit-lab) { margin-left: 2px !important; }
-.concept-header-box.hfit-2 { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+.hfit-h.hfit-1 .hfit-lab,
+.hfit-h.hfit-1 .hdr-find-lab { display: none; }
+.hfit-h.hfit-1 .mbtn-ico { margin-right: 0; }
+.hfit-h.hfit-1 button:has(> .hfit-lab) { padding-left: 9px !important; padding-right: 9px !important; }
+.hfit-h.hfit-1 > *,
+.hfit-h.hfit-1 > .btn-group > * { flex-shrink: 0; white-space: nowrap; }
+.hfit-h.hfit-1 > .btn-group > span[style*="min-width"] { min-width: 0 !important; }
+.hfit-h.hfit-1 > .btn-group { flex-wrap: nowrap; }
+.hfit-h.hfit-1 button:has(> .hfit-lab) { margin-left: 2px !important; }
+.hfit-h.hfit-2 { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+#doc-header-tools.hfit-1 .btn-group button > span:not([class]) { display: none; }   /* 원본저장 뒤의 (.docx) */
+#table-info.hfit-1 > #table-info-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* 🧱 PARTS ▸ BOM 창의 도구 줄(js/38) — 좁은 창에선 제목 밑 둘째 줄, 모자라면 글자를 접는다(주 동작인 SAP 조회는 남긴다) */
 #elec-bom-box.bom-narrow #elec-bom-drag { flex-wrap: wrap; row-gap: 8px; padding-bottom: 9px !important; }
 #elec-bom-box.bom-narrow #elec-bom-tools { order: 9; flex: 1 0 100% !important; margin: 0 !important; }

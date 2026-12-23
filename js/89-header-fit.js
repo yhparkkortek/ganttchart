@@ -13,7 +13,9 @@
 // ⚠️ 아이콘이 없는 단추는 글자를 접지 않는다(접으면 아무것도 안 남는다).
 (function () {
     'use strict';
-    var SEL = '.concept-header-box, #elec-bom-tools';   // 뒤엣것은 PARTS ▸ BOM 창의 도구 줄(js/38)
+    // [2026-12-23] 간트 제목 줄(#table-info)은 .concept-header-box 가 아니라서, 문서 페이지는 단추가 한 겹 안(#doc-header-tools)에 있어서 빠져 있었다 —
+    //   창을 연 채 보면 글자가 한 자씩 세로로 섰다(1366·1280 실측). 뒤엣것은 PARTS ▸ BOM 창의 도구 줄(js/38).
+    var SEL = '.concept-header-box:not(#doc-header-box), #doc-header-tools, #table-info, #elec-bom-tools';
     var _seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
 
     function isShown(el) { return !!(el && el.getClientRects().length); }
@@ -88,7 +90,8 @@
             if (!isShown(b)) continue;
             if (textWraps(b)) return true;                 // 글자가 두 줄 이상 = 세로로 깨짐
         }
-        if (h.querySelector('h2') && textWraps(h.querySelector('h2'))) return true;
+        var ti = h.querySelector('h2, #table-info-text');
+        if (ti && textWraps(ti)) return true;
         // ⚠️ 단추 묶음(.btn-group)의 scrollWidth 는 보지 않는다 — 눈으로 멀쩡한 캘린더 헤더(1366px)가 그 한 줄로 접혔다(실측).
         //    대신 묶음 안 칸들이 **여러 줄로 흩어졌나**를 본다(일일 보고 ‹ 날짜 › 📅 가 세 줄이 됐다 — 글자 검사로는 안 잡혔다).
         var gs = h.querySelectorAll(':scope > .btn-group');
@@ -124,6 +127,7 @@
     function watch(h) {
         if (_seen ? _seen.has(h) : h._hfitOn) return;
         if (_seen) _seen.add(h); else h._hfitOn = true;
+        if (h.id !== 'elec-bom-tools') h.classList.add('hfit-h');   // 페이지 제목 줄 — 접는 모양은 styles.css 한 벌(BOM 창은 제 규칙)
         var t = 0;
         // ⚠️ rAF 로 미루지 않는다 — 그리기가 쉬는 동안 rAF 가 안 오면 t 가 영영 남아 그 뒤 신호를 전부 버린다
         var later = function () { clearTimeout(t); t = setTimeout(function () { t = 0; fit(h); }, 30); };
