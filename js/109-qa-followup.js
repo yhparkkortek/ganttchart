@@ -2323,8 +2323,10 @@
     window._qaNoteIssues = async function (q) {
         await ident(); var t0 = t00(), dw = (new Date().getDay() + 6) % 7, days = []; if (/이번\s*주|요즘|최근/.test(q)) for (var d = t0 - dw * DAY; d <= t0; d += DAY) days.push(ymd(d + 36e5)); else days.push(ymd((/어제/.test(q) ? t0 - DAY : t0) + 36e5));
         var R = [], W = {}; for (var i = 0; i < days.length; i++) { var D = await window.dailyLoadDay(days[i]) || []; D.forEach(function (o) { var k = String(o.key || o.userKey || o.account || '').toLowerCase(), r = roster().filter(function (x) { return String(x.key || '').toLowerCase() === k; })[0], n = (r && r.name) || o.name || o.userName || k; if ((o.items || []).length) W[n] = 1; (o.items || []).forEach(function (x) { if (String(x.issue || '').trim()) R.push({ d: days[i], n: n, t: x.name, p: x.project, i: x.issue }); }); }); }
-        var wn = Object.keys(W);
-        return '📔 **팀 일일 노트의 막힌 일** (' + days.map(function (x) { return x.slice(5); }).join(', ') + ') — **' + R.length + '건**\n- 노트를 적은 사람 ' + wn.length + '명: ' + (wn.join(', ') || '없음') + (R.length ? '\n\n| 날짜 | 이름 | 업무 | 막힌 일 | 프로젝트 |\n|---|---|---|---|---|\n' + R.slice(0, 25).map(function (x) { return '| ' + [x.d.slice(5), x.n, cut(x.t, 40), cut(x.i, 120), bare(x.p) || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n적은 사람들의 막힌 일 칸은 비어 있습니다. 안 적은 사람에게 막힌 일이 없다는 뜻은 아닙니다.') + '\n\n_(일일 노트 그대로 — AI 호출 0회)_';
+        var wn = Object.keys(W), pjL = '';
+        // [2026-12-23 실측 955] "COSMIC 27 이번 주 일일 노트에 적힌 막힌 일" 이 JIRA 현황으로 샜다 — 프로젝트를 말했으면 그 프로젝트 업무의 막힌 일만
+        if (projIn(q)) { var d9 = await views(), ns9 = d9 ? await projNames(q, d9.V) : []; if (ns9.length) { var nb = function (x) { return bare(String(x || '')).toUpperCase().replace(/[\s_]+/g, ''); }, NS9 = ns9.map(nb); R = R.filter(function (x) { var pb = nb(x.p); return pb && NS9.some(function (n) { return pb.indexOf(n) >= 0 || n.indexOf(pb) >= 0; }); }); pjL = ns9.slice(0, 3).join(', ') + ' · '; } }
+        return '📔 **' + pjL + '팀 일일 노트의 막힌 일** (' + days.map(function (x) { return x.slice(5); }).join(', ') + ') — **' + R.length + '건**\n- 노트를 적은 사람 ' + wn.length + '명: ' + (wn.join(', ') || '없음') + (R.length ? '\n\n| 날짜 | 이름 | 업무 | 막힌 일 | 프로젝트 |\n|---|---|---|---|---|\n' + R.slice(0, 25).map(function (x) { return '| ' + [x.d.slice(5), x.n, cut(x.t, 40), cut(x.i, 120), bare(x.p) || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n적은 사람들의 막힌 일 칸은 비어 있습니다. 안 적은 사람에게 막힌 일이 없다는 뜻은 아닙니다.') + '\n\n_(일일 노트 그대로 — AI 호출 0회)_';
     };
     // 🎯 새로 만든 이슈 카드
     window._qaNewCards = async function (q) {
@@ -6703,7 +6705,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/남은\s*(일|업무|작업)/.test(q) && /담당자?\s*별|사람\s*별|누가|누구/.test(q)) return '_qaLeftByWho';
         if (/(노트|일일\s*보고)/.test(q) && /막힌|막혀/.test(q) && /팀/.test(q) && /(지난|저번|이번)\s*(주|달)/.test(q)) return '_qaTeamBlocked';
         if (/(노트|일일\s*보고)/.test(q) && /결정|요청|승인/.test(q) && /팀/.test(q) && /(지난|저번|이번)\s*(주|달)|오늘|어제/.test(q) && !/써\s*줘|초안/.test(q)) return '_qaTeamBlocked';   // [2026-12-23 실측 948]   // [2026-12-23 실측 936] '지난주 팀 일일 노트 막힌 일' 이 오늘 하루 것으로 — 기간이 있으면 팀 막힌 일(기간)
-        if (/(노트|일일\s*보고)/.test(q) && /막힌|막혀|문제|이슈/.test(q) && /팀|모두|전체|다들/.test(q)) return '_qaNoteIssues';
+        if (/(노트|일일\s*보고)/.test(q) && /막힌|막혀|문제|이슈/.test(q) && (/팀|모두|전체|다들/.test(q) || (projIn(q) && !/(내|나|제)\s*(노트|일일)/.test(q)))) return '_qaNoteIssues';
         if (/이슈\s*카드/.test(q) && /새로|신규|새\s/.test(q) && /생긴|만든|추가|등록|뭐|있/.test(q) && !/만들어|등록해|추가해/.test(q)) return '_qaNewCards';
         if (/(단계|마일스톤)\s*(날짜|일정)?\S*\s*(안\s*적|비어|빈|없는|빠진)/.test(q) && /프로젝트|어디|누구/.test(q)) return '_qaNoStageDate';
         if (/(일일\s*)?(노트|보고)/.test(q) && /(안\s*(쓴|적은|쓰|적|낸)|미작성|빠진)/.test(q) && /누구|사람|팀원|명/.test(q) && !/주간/.test(q)) return '_qaNoteMissing';
@@ -7156,6 +7158,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (!r && /(우리\s*)?팀/.test(q) && /결재/.test(q) && /대기|진행\s*중|미결|안\s*끝난|기다리/.test(q) && !/써\s*줘|초안|#G|내가|나한테|내\s*차례/.test(q) && typeof window._qaTeamApproval === 'function') return { direct: '_qaTeamApproval' };   // [2026-12-23 실측 951] '이번 주 우리 팀 결재 대기' 가 내 결재함으로
         if (!r && /^\s*(오늘|내일|모레|[월화수목금]요일)\s*(내\s*)?(회의|미팅)\s*(일정|있어|뭐야|알려\s*줘)?\s*[?？]?\s*$/.test(q) && typeof window._qaMeetOn === 'function') return { direct: '_qaMeetOn' };   // [2026-12-23 실측 951] '내일 회의' AI
         if (!r && /[A-Z]{3,}/.test(q) && /[가-힣A-Za-z]{2,}\s*재고\s*(는|가)?\s*(얼마|몇|있어|뭐야|알려\s*줘)?\s*[?？]?\s*$/.test(q) && !/\d{6}|써\s*줘|초안|#G|SAP|주요\s*자재|단가|완제품|BOM|[A-Z]{2,}\d*-\w/i.test(q)) return { direct: '_qaProjAsk', q: q.replace(/\s*(는|가)?\s*(얼마|몇|있어|뭐야|알려\s*줘)?\s*[?？]?\s*$/, '') + ' 관련 메일 보여줘' };   // [2026-12-23 실측 952] 'K2 49 BOE 0.4T 패널 재고' AI
+        // [2026-12-23 실측 955] "KGI 빛샘 대책 진행 상황 → 그 이슈 처음 언제 나왔어" 가 'JIRA GABJU-50 이슈 처음 언제 나왔어' 로 바뀐 뒤 AI 로 — 이슈 번호 + 처음·언제 등록 → 그 이슈 상세(만든 날·댓글 흐름)
+        if (!r) { var kj = /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/.exec(q); if (kj && /(처음|언제)\s*(나왔|생겼|등록|올라|시작|발생|만들)|(등록|생긴|만든)\s*(날|일|게\s*언제)|언제\s*(등록|생겼|올렸)/.test(q) && !/메일|원문|써\s*줘|초안|#G/.test(q)) return { q: kj[1] + ' 자세히' }; }
         // [2026-12-23 실측 944] "AMUSNET FLAT 전도 대책" AI(황변 같은 알려진 증상 말이 아니면 대책 정리로 안 갔다) · "COSMIC 듀얼 무예 한도샘플 있어" AI → 그 말이 든 메일
         if (!r && /[A-Z]{3,}/.test(q) && /\S{2,}\s*(대책|대응책|해결책|조치)\s*(은|이)?\s*(뭐야|알려\s*줘|정해졌어|나왔어)?\s*[?？]?\s*$/.test(q) && !/써\s*줘|초안|#G|제안|추천|\d{6}/.test(q)) return { direct: '_qaHist5W' };
         if (!r && /[A-Z]{3,}/.test(q) && /[가-힣A-Za-z]{2,}\s*(있어|있나|있나요|있어요|있음)\s*[?？]?\s*$/.test(q) && !/몇|언제|누가|누구|어디|써\s*줘|초안|#G|\d{6}|회의|일정|막힌|지연|마감|할\s*일|이슈|문제|재고|결재|기안|문서|체크\s*시트|불합격|합격|항목|파일|사진|도면/.test(q)) return { direct: '_qaProjAsk', q: q.replace(/\s*(있어|있나|있나요|있어요|있음)\s*[?？]?\s*$/, '') + ' 관련 메일 보여줘' };
@@ -7471,7 +7475,7 @@ window._qaRecurAns = async function (q) {
     var f = window._qaFollowupResolve;
     var KN = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '칠': 7, '팔': 8, '구': 9, '십': 10, '십일': 11, '십이': 12, '십삼': 13, '십사': 14, '십오': 15 };
     var ORD = { '첫': 1, '하나': 1, '한': 1, '둘': 2, '두': 2, '셋': 3, '세': 3, '넷': 4, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
-    var TAILOK = /^(자세히|자세하게|상세|상세히|내용|원문|본문|뭐야|뭐지|뭔데|뭐|보여\s*줘|보여\s*주세요|열어\s*줘|열어|알려\s*줘|알려\s*주세요|설명|요약|정리|더|메일|이슈|업무|답장|회신|담당|누구|언제|어디|상태|진행|$)/;
+    var TAILOK = /^(자세히|자세하게|상세|상세히|내용|원문|본문|뭐야|뭐지|뭔데|뭐|보여\s*줘|보여\s*주세요|열어\s*줘|열어|알려\s*줘|알려\s*주세요|설명|요약|정리|더|메일|이슈|업무|답장|회신|담당|누구|언제|어디|상태|진행|댓글|코멘트|첨부|$)/;
     function parse(q) {
         var s = String(q || '').trim().replace(/[.?!。？！~]+$/, '').replace(/^(그|이)\s*중에?서?\s*/, '').replace(/^(그럼|그러면|그|위에서?|여기서|방금|아까)\s+(?=\S)/, '').replace(/^(그|이)\s*중에?서?\s*/, '').trim();
         if (s.length > 34) return null;
