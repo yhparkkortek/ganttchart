@@ -24,7 +24,8 @@ def t(name, v):
     global ok, bad
     ok, bad = (ok + 1, bad) if v else (ok, bad + 1); print(('  ok ' if v else '  XX ') + name)
 
-t('설정 파일이 없으면 예전 그대로(NAS 로 나간다)', not nas_local.is_local() and c.get('/nas/app/list?rel=').status_code == 403 and '로그인' in c.get('/nas/app/list?rel=').get_json()['message'])
+with kb.app.test_request_context('/nas/app/list'): plain = kb._nas() is nas_dsm
+t('설정 파일이 없으면 예전 그대로(진짜 NAS 모듈)', plain and not nas_local.is_local() and c.get('/nas/app/list?rel=').status_code == 403)
 setcfg(); reset(); calls[:] = []
 s = c.get('/nas/status').get_json(); t('못 닿으면 status 가 ok + offline', s['ok'] and s['offline'] and s['user'] == 'tester')
 r = c.get('/nas/app/list?rel=').get_json(); t('루트 목록', {x['name'] for x in r['items']} >= {'개발3팀', 'App_Config'})
