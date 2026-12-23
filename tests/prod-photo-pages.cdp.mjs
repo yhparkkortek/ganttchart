@@ -25,6 +25,14 @@ const click = async sel => {   // 진짜 마우스 — 그 자리에 실제로 �
 };
 const shot = async n => { if (process.env.SHOT) writeFileSync(join(process.env.SHOT, n + '.png'), Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
 const btn = (box, t, n = 0) => `$$('${box} button').filter(b=>b.textContent.includes('${t}'))[${n}]`;
+// 3쪽 PDF — 쪽마다 크기가 다르다(2쪽만 세로 1:2) → 몇 쪽이 그려졌는지 모양으로 안다
+const PDF = (() => {
+  const o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3>>', ...[[300, 100], [100, 200], [300, 300]].map(z => `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${z.join(' ')}]>>`)];
+  let b = '%PDF-1.4\n'; const at = o.map((x, i) => { const p = b.length; b += `${i + 1} 0 obj${x}endobj\n`; return p; }); const xr = b.length;
+  b += `xref\n0 6\n0000000000 65535 f \n` + at.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('') + `trailer<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;
+  return Buffer.from(b, 'latin1').toString('base64');
+})();
+let pdfGets = 0;
 const PNG = readFileSync(join(ROOT, 'assets/kortek-logo.png')).toString('base64');
 try {
   let t; for (let i = 0; i < 120 && !t; i++) { await sleep(250); try { t = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find(x => x.type === 'page'); } catch { /* 아직 */ } }
@@ -33,8 +41,8 @@ try {
     const d = JSON.parse(m.data);
     if (d.id) { wait.get(d.id)(d); wait.delete(d.id); }
     else if (d.method === 'Fetch.requestPaused') {
-      const img = d.params.request.url.includes('/doc/get');
-      send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: img ? 200 : 404, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: img ? 'image/png' : 'application/json' }], body: img ? PNG : 'e30=' });
+      const img = d.params.request.url.includes('/doc/get'), pdf = img && /\.pdf/.test(d.params.request.url); if (pdf) pdfGets++;
+      send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: img ? 200 : 404, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: pdf ? 'application/pdf' : img ? 'image/png' : 'application/json' }], body: pdf ? PDF : img ? PNG : 'e30=' });
     }
   };
   await send('Page.enable');
@@ -73,6 +81,24 @@ try {
   await click(btn(B, '이 쪽 빼기'));
   r = await ev(`_renderProductImageSlots(); _renderProductImageSlots(); return {t:${titles}, asks:__asks.length, n:${per}, m:${mir}}`);
   chk(r.t.join() === '제품 사진 (2)' && r.asks === 1 && r.n.join() === '1,1' && r.m.join() === 'p1,p3', '2쪽 빼기 → 한 번 묻고, 뺀 사진은 되살아나지 않음', r);
+  // 👁 다른 칸 파일 쓰기 — 목록 줄에 마우스를 올리면 미리보기
+  await ev(`tabData.documents['cust-drawing']={att:{att_cust_drawing:[{name:'d.pdf',orig:'d.pdf',folder:'F',type:'application/pdf',pages:'2',at:'x'},{name:'pic.png',orig:'pic.png',folder:'F',type:'image/png',at:'x'},{name:'z.hwp',orig:'z.hwp',folder:'F',type:'',at:'x'}]}};`);
+  await click(btn(B, '다른 칸 파일 쓰기'));
+  const over = async (n, ms) => {
+    const p = await ev(`const r=$$('${B} [data-pm-peek]').find(e=>e.textContent.includes('${n}')); r.scrollIntoView({block:'center'}); await W(60); const b=r.getBoundingClientRect(); return {x:b.left+60,y:b.top+b.height/2}`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p }); await sleep(ms);
+  };
+  const pk = `const e=$('#pm-peek'), i=e&&e.querySelector('img'), b=e&&e.getBoundingClientRect(); return {on:!!e&&getComputedStyle(e).display!=='none', w:i?i.naturalWidth:0, h:i?i.naturalHeight:0, t:e?e.textContent:'', inside:!!b&&b.left>=0&&b.top>=0&&b.right<=innerWidth&&b.bottom<=innerHeight}`;
+  await over('d.pdf', 60); await over('z.hwp', 900);
+  r = await ev(pk); chk(r.on && r.t.includes('미리보기가 없는') && pdfGets === 0, '스쳐 지나간 PDF 는 안 받고, 못 보는 형식은 그렇다고 알림', { r, pdfGets });
+  await over('pic.png', 900); r = await ev(pk); chk(r.on && r.w > 0 && r.inside, '그림 줄 → 그림 미리보기', r);
+  await over('d.pdf', 2500); r = await ev(pk);
+  chk(r.on && Math.abs(r.h - r.w * 2) < 3 && r.t.includes('2쪽 / 전체 3쪽') && r.inside, 'PDF 줄 → 그 칸에서 고른 2쪽', r); await shot('5-peek');
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(150);
+  r = await ev(pk); chk(!r.on, '마우스를 떼면 사라짐', r);
+  await over('d.pdf', 500); await click(`$$('${B} [data-pm-peek]').find(e=>e.textContent.includes('d.pdf'))`);
+  r = Object.assign(await ev(pk), { n: await ev(`return tabData.documents['prod-photo'].att.att_prod_photo.map(a=>a.name).join()`) });
+  chk(!r.on && /d\.pdf$/.test(r.n) && pdfGets === 1, '누르면 그 파일이 붙고 미리보기는 닫힘 · PDF 는 한 번만 받음', { r, pdfGets });
   await ev(`switchTab('briefspec'); await W(500); _bsCustDrawingRender();`);
   await click(btn('#bs-cust-drawing', '쪽 추가'));
   r = await ev(`return $$('#bs-cust-drawing [data-doc-att]').length`); chk(r === 2, '고객 도면도 쪽 추가가 보임', r);

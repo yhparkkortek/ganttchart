@@ -6005,12 +6005,82 @@
             return 'window._docPhotoLinkPick(\'' + _esc(id) + '\',\'' + _esc(key) + '\',' + i + ')';
         });
     };
+    // 👁 [2026-12-23 사용자 요청 "파일 이름으로 구분이 어려운데 마우스 올리면 미리보기"] 다른 칸 파일 목록의 줄에 마우스를 올리면
+    //    그 파일의 그림(PDF·오피스는 그 칸에서 고른 첫 쪽)을 옆에 띄운다. 잠깐 머물 때만 읽는다 — 지나가기만 해도 전부 받지 않게,
+    //    오피스는 그 PC 의 오피스로 바꾸느라 무거워 더 기다린다. 이미 그려 둔 그림은 바로 나온다.
+    var PM_PEEK = { delay: 180, officeDelay: 700, w: 420, h: 420 };
+    var _peek = { files: {}, key: null, timer: 0, seq: 0, el: null };
+    var _peekHide = function () {
+        clearTimeout(_peek.timer); _peek.seq++; _peek.key = null;
+        if (_peek.el) _peek.el.style.display = 'none';
+    };
+    var _peekShow = function (row, html) {
+        if (!_peek.el) {
+            _peek.el = document.createElement('div');
+            _peek.el.id = 'pm-peek';
+            _peek.el.className = 'doc-noprint';
+            document.body.appendChild(_peek.el);
+        }
+        var el = _peek.el;
+        el.innerHTML = html;
+        el.style.display = 'block';
+        var place = function () {
+            if (!row.isConnected || el.style.display === 'none') return;
+            var r = row.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 10;
+            // 오른쪽 → 왼쪽 → 둘 다 모자라면 줄을 가리지 않게 줄 끝에 붙인다
+            var x = r.right + gap + w <= window.innerWidth ? r.right + gap : (r.left - gap - w >= 0 ? r.left - gap - w : window.innerWidth - w - 6);
+            el.style.left = Math.max(6, x) + 'px';
+            el.style.top = Math.max(6, Math.min(window.innerHeight - h - 6, r.top - 20)) + 'px';
+        };
+        place();
+        var im = el.querySelector('img');
+        if (im) {
+            im.onload = place;
+            im.onerror = function () { el.innerHTML = '<div class="pm-peek-msg">' + _esc(_t('그림을 불러오지 못했습니다', 'Could not load the image')) + '</div>'; place(); };
+        }
+    };
+    var _peekRun = async function (row, a, seq) {
+        var msg = function (t) { if (seq === _peek.seq) _peekShow(row, '<div class="pm-peek-msg">' + _esc(t) + '</div>'); };
+        var pic = function (src, sub) {
+            if (seq !== _peek.seq) return;
+            _peekShow(row, '<img src="' + _esc(src) + '" alt="" style="max-width:' + PM_PEEK.w + 'px; max-height:' + PM_PEEK.h + 'px;">'
+                + (sub ? '<div class="pm-peek-sub">' + _esc(sub) + '</div>' : ''));
+        };
+        var k = _pmPrevKey(a);
+        if (!_pmIsPdf(a)) {
+            var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(a.name || '');
+            if (isImg) pic(_pmPrev[k + '#1'] || _attUrl(a), ''); else msg(_t('미리보기가 없는 형식입니다', 'No preview for this file type'));
+            return;
+        }
+        if (!_pmPdf[k] && !_pmPrevFail[k]) { msg(_pmWaitMsg(a)); await _pmWaitIdle(k); await _pmPrevLoad(a); }
+        if (!_pmPdf[k]) { msg('⚠ ' + (_pmPrevFail[k] || _t('미리보기를 만들지 못했습니다', 'Preview failed'))); return; }
+        var n = _pmPages[k] || 1, p = _pmParsePages(a.pages, n)[0];
+        if (seq !== _peek.seq) return;
+        if (!_pmPrev[k + '#' + p]) { await _pmWaitIdle(k + '#' + p); await _pmRenderPage(k, p); }
+        if (_pmPrev[k + '#' + p]) pic(_pmPrev[k + '#' + p], _t(p + '쪽 / 전체 ' + n + '쪽', 'Page ' + p + ' of ' + n));
+        else msg('⚠ ' + (_pmPrevFail[k + '#' + p] || _t('미리보기를 만들지 못했습니다', 'Preview failed')));
+    };
+    document.addEventListener('mouseover', function (ev) {
+        var row = ev.target && ev.target.closest && ev.target.closest('[data-pm-peek]');
+        if (!row) { if (_peek.key) _peekHide(); return; }
+        var key = row.getAttribute('data-pm-peek');
+        if (key === _peek.key) return;
+        _peekHide();
+        var a = _peek.files[key];
+        if (!a) return;
+        _peek.key = key;
+        var seq = _peek.seq;
+        _peek.timer = setTimeout(function () { _peekRun(row, a, seq); }, _pmIsOffice(a) && !_pmPdf[_pmPrevKey(a)] ? PM_PEEK.officeDelay : PM_PEEK.delay);
+    });
+    ['pointerdown', 'wheel', 'keydown'].forEach(function (nm) { document.addEventListener(nm, function () { if (_peek.key) _peekHide(); }, { capture: true, passive: true }); });
+    document.documentElement.addEventListener('mouseleave', _peekHide);
     var _linkListBox = function (c, onPick) {
         var h = '<div style="margin-top:6px; border:1px solid #ced4da; border-radius:6px; padding:4px; background:#fff; max-width:560px;">';
         if (!c.length) return h + '<div style="padding:6px 8px; font-size:11.5px; color:#868e96;">'
             + _esc(_t('다른 칸(같은 모델의 사진 칸·라벨 부착 위치 도면)에 올린 파일이 아직 없습니다.', 'No files in other sections yet.')) + '</div></div>';
         c.forEach(function (o, i) {
-            h += '<div onclick="' + onPick(i) + '"'
+            _peek.files[_pmPrevKey(o.a)] = o.a;
+            h += '<div onclick="' + onPick(i) + '" data-pm-peek="' + _esc(_pmPrevKey(o.a)) + '"'
                + ' class="ui-hover-rows" style="display:flex; gap:8px; align-items:center; padding:5px 8px; cursor:pointer; border-radius:4px; font-size:12px;">'
                + '<span>' + (_pmIsPdf(o.a) ? '📄' : '🖼') + '</span>'
                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + _esc(o.a.orig || o.a.name) + '</span>'
