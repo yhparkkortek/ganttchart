@@ -807,6 +807,15 @@
             if (sndM) return { q: ((nmR ? '"' + nmR + '" ' : '') + sndM[2].trim() + ' 가 보낸' + (whenM ? ' ' + whenM[0] : '') + ' ' + rest).trim() };
             return { q: ((id ? id + ' ' : '') + (nmR ? '"' + nmR + '" ' : '') + rest).trim() };
         }
+        // 📧 [2026-12-23 실측 955] "내일 마감인 내 업무 → 그 중 메일로 온 것" AI → 앞 표에서 📧 줄만(메일 아닌 것도 같은 방식)
+        if (/(메일로|메일에서|메일)\s*(온|들어온|생긴)|📧/.test(q) && !/원문|답장|회신|보낸|요약/.test(q) && R.head && rows.length && rows[0].cells) {
+            var notM = /아닌|빼고|말고|없는/.test(q), mr9 = rows.filter(function (r) { return /📧/.test(r.text) !== notM; });
+            var L9 = ['📧 **' + (notM ? '앞 표에서 메일로 온 것이 아닌 업무' : '앞 표에서 메일로 들어온 업무') + '** — ' + mr9.length + '건 / ' + rows.length + '건', ''];
+            if (mr9.length) { L9.push('| ' + R.head.join(' | ') + ' |', '|' + '---|'.repeat(R.head.length)); mr9.forEach(function (r) { L9.push('| ' + r.cells.join(' | ') + ' |'); }); }
+            else L9.push(notM ? '모두 메일로 온 업무입니다.' : '메일로 온 업무(📧)가 없습니다.');
+            L9.push('', '_(앞 표의 📧 표시로 골랐습니다 — AI 호출 0회)_');
+            return { local: L9.join('\n') };
+        }
         // ⏰ [2026-12-14 실측] "SHUFFLER 3.0 이번 달 마감 업무 몇 건"(17건 표) → "그 중 지난 거" 가 주간 돌아보기·STELLAR 업무 60여 건을 늘어놓았다 —
         //    앞 표에 '마감' 열이 있으면 마감일이 오늘보다 앞이고 끝나지 않은(한 일·완료 아님) 줄만 바로 고른다(AI 0회)
         if (/지난|지연|밀린|넘긴|늦은|기한\s*(넘|지)|마감\s*지/.test(q) && R.head && rows.length && rows[0].cells) {
@@ -4077,7 +4086,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 📮 [2026-12-17] 위 두 답(고객이 한 말 · 물음과 답)에 이어 묻기 — "3번 원문", "두 번째 거 답장 초안", "그중 AMUSNET 것만", "제일 오래된 건"
     var ORD9 = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
     // ✂️ [2026-12-23 실측] 메일 원문을 보여 줄 때 서명·보안 문구(Confidentiality Statement, 전화·주소)가 글보다 길었다 — 첫 서명 표시에서 자르고 연락처 줄은 뺀다
-    window._qaCutSig = function (L) { var out = []; for (var i = 0; i < (L || []).length; i++) { var l = String(L[i] || '').trim(); if (/^(confidentiality\s*statement|이\s*메시지\s*및\s*첨부|this\s+message\s+and\s+attachment|-{3,}\s*original\s+message|-{4,}\s*$)/i.test(l.replace(/\s+/g, ' ')) || /^이메시지및첨부/.test(l)) break; if (/^(tel|fax|mobile|mail|e-?mail|phone|h\.?p)\b\.?\s*[:\s]\s*[+\d(\w]/i.test(l) || /(광역시|특별시|[가-힣]+시\s*[가-힣]+구)[가-힣\d\s]*(로|길)\s*\d/.test(l.replace(/\s/g, ' '))) continue; out.push(L[i]); } return out; };
+    window._qaCutSig = function (L) { var out = []; for (var i = 0; i < (L || []).length; i++) { var l = String(L[i] || '').trim(); if (/^(confidentiality\s*statement|이\s*메시지\s*및\s*첨부|this\s+message\s+and\s+attachment|-{3,}\s*original\s+message|-{4,}\s*$)/i.test(l.replace(/\s+/g, ' ')) || /^이메시지및첨부/.test(l)) break; if (/^(address|addr|주소)\s*[:：]/i.test(l)) continue; if (/^(tel|fax|mobile|mail|e-?mail|phone|h\.?p)\b\.?\s*[:\s]\s*[+\d(\w]/i.test(l) || /(광역시|특별시|[가-힣]+시\s*[가-힣]+구)[가-힣\d\s]*(로|길)\s*\d/.test(l.replace(/\s/g, ' '))) continue; out.push(L[i]); } return out; };
     window._qaMailListTail = function (q) {
         var L = window._qaSaidList; if (!L || Date.now() - L.at > 20 * 60000 || String((lastAnswer() || {}).text || '').replace(/\*/g, '').indexOf(L.sig.replace(/\*/g, '')) < 0) return lineTail(q); if (/^(거기|그\s*메일|그거|그\s*중|이\s*중|여기)\S*\s*.{0,10}(답|회신|답장)\S*\s*(온|왔|받|안)/.test(String(q || '').trim()) && String(q).length < 30) return '메일목록 ▸답'; var s = String(q || '').trim().replace(/^(그럼|그|위에서?|여기서|방금)\s+(?=\d|첫|두|세|네)/, ''), m = /^(\d{1,2})\s*(?:번째|번)/.exec(s), o = /^(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:번째|번)/.exec(s), n = m ? +m[1] : o ? ORD9.indexOf(o[1]) + 1 : /^(그거|그\s*메일|이거|이\s*메일|여기)(에|에다)?\s.*(답장|회신|원문)/.test(s) ? (/^\s*📮/.test(String((lastAnswer() || {}).text || '')) && L.cur) || (L.it.length === 1 ? 1 : 0) : /^답장\s*(초안\s*)?(써|작성)/.test(s) && /^\s*📮/.test(String((lastAnswer() || {}).text || '')) ? L.cur || 0 : 0, f = /^(?:그\s*중에?서?|이\s*중에?서?|여기서)?\s*(.{2,24}?)\s*(?:것|거|건)?\s*만(?:\s*(?:자세히|더)?\s*(?:보여\s*줘|골라\s*줘|알려\s*줘|줘)?)?[.?!]?$/.exec(s);
         if (!n && /^(그\s*중에?서?\s*)?(제일|가장|맨)\s*(오래된|먼저)/.test(s) && s.length < 24) n = L.it.length; if (!n && /^(그\s*중에?서?\s*)?(제일|가장|맨)\s*(최근|나중)/.test(s) && s.length < 24) n = 1;
@@ -7494,6 +7503,22 @@ window._qaRecurAns = async function (q) {
             var HH9 = window._ganttQaHistory || [];
             for (var hk9 = a.i - 1; hk9 >= 0 && hk9 >= a.i - 8; hk9--) { var hm9 = HH9[hk9]; if (!hm9 || hm9.role === 'user' || hm9.rawHtml) continue; var NI2 = window._qaNumItems(hm9.text); if (NI2.items.length >= 2 && !NI2.own) { var it9 = NI2.items[P.n - 1]; if (!it9) return { local: '⚠️ 앞 목록의 번호는 1~' + NI2.items.length + '번까지입니다.' }; var key9 = (/#G\d+/.exec(it9.text) || /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.exec(it9.text) || [])[0]; if (key9) return { q: key9 + ' ' + P.tail }; if (/^\d{1,2}\/\d{1,2}\b/.test(it9.text) && typeof window._qaSaidPick === 'function') { window._qaLine9 = { x: it9.raw, n: P.n }; return { direct: '_qaSaidPick', q: '메일목록 ▸줄' + P.n }; } break; } }
         }
+        // 🔁 [2026-12-23 실측 955] "ES 단계 남은 업무 → 그 중 HW 것만(짧은 안내) → 세 번 자세히" 가 AI 로 샜다 — 앞 답이 목록 없는 짧은 안내면 그 앞 목록의 번호
+        if (!NI.items.length && !NI.own && String(a.text).length < 260 && window._qaNumItems) {
+            var HHb = window._ganttQaHistory || [];
+            for (var hb = a.i - 1; hb >= 0 && hb >= a.i - 8; hb--) {
+                var hmb = HHb[hb]; if (!hmb || hmb.role === 'user' || hmb.rawHtml) continue;
+                var NIb = window._qaNumItems(hmb.text); if (NIb.items.length < 2 || NIb.own) continue;
+                var itb = NIb.items[P.n - 1]; if (!itb) return { local: '⚠️ 앞 목록의 번호는 1~' + NIb.items.length + '번까지입니다.' };
+                var keyb = (/#G\d+/.exec(itb.text) || /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.exec(itb.text) || [])[0]; if (keyb) return { q: keyb + ' ' + P.tail };
+                var hdb = /^\s*\S{1,3}\s*\*\*([^*\n]+)\*\*/m.exec(String(hmb.text || '')), pjb = hdb ? (hdb[1].split(/\s+·\s+/).filter(function (x) { return /_/.test(x); })[0] || '').trim() : '';
+                var tkb = itb.text.split(' | ').map(function (c) { return c.replace(/^📧\s*/, '').trim(); }).filter(function (c) { return c.length >= 2 && !/^#G\d+$|^[\d\/~\-.\s]+$/.test(c); })[0] || '';
+                if (pjb && tkb) return /원문|본문/.test(P.tail) ? { detail: { pj: pjb, tk: tkb.replace(/…\s*$/, ''), mode: 'raw' } } : /자세|상세|내용|뭐|보여|열어|알려|설명/.test(P.tail) ? { detail: { pj: pjb, tk: tkb.replace(/…\s*$/, '') } } : { q: pjb + ' "' + tkb.replace(/…\s*$/, '') + '" 업무 ' + P.tail };
+                break;
+            }
+        }
+        // [2026-12-23 실측 955] "SHUFFLER 4.3 열린 JIRA(1건) → 둘째 거 댓글" 이 AI 로 — 한 줄짜리 답에 번호가 넘치면 그렇다고
+        if (!NI.items.length && !NI.own && P.n > 1 && window._qaRowsOf) { var RRb = window._qaRowsOf(a).rows || []; if (RRb.length === 1) return { local: '⚠️ 앞 답에는 1건(' + String(RRb[0].text || '').split(' | ').slice(0, 2).join(' ').slice(0, 60) + ')뿐입니다 — "1번 ' + P.tail + '" 처럼 물어 주세요.' }; }
         if (!NI.items.length || NI.own) { var r0 = f.call(this, nq); return r0 || f.apply(this, arguments); }
         var it = NI.items[P.n - 1];
         if (!it) return { local: '⚠️ 앞 답의 번호는 1~' + NI.items.length + '번까지입니다. 화면의 번호를 누르거나 "' + NI.items.length + '번 자세히" 처럼 말해 주세요.' };
