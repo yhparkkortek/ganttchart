@@ -367,6 +367,36 @@
         }
     };
 
+    // 🧩 [2026-12-23 실측 — 사용자 "똑같은 질문인데 답변이 없음"] 붙여 넣은 메일에 답장을 써 달라는 질문이 코드 답(js/109)을 건너뛴 뒤에도
+    //    그 아래 메일 검색 블록(js/04h)에 걸려 "최근 1일 '연결과' 포함 메일이 없습니다" 로 끝났다 → 어려운 질문(_qaHardQ)은 입구 맨 바깥에서
+    //    코드 답 묶음 전체를 건너뛰고 AI 도구 루프로 바로(Claude 사용자는 에이전트, 아니면 예전 AI 도구 루프). 쓰기는 늘 초안 + 확인 버튼.
+    (function installHard() {
+        if (typeof window.sendGanttQaMessage !== 'function' || typeof window._qaToolLoop !== 'function' || !window._renderGanttQaMessages) { setTimeout(installHard, 1500); return; }
+        if (window.sendGanttQaMessage._hardQ) return;
+        setTimeout(function () {   // 다른 감싸기가 다 붙은 뒤 맨 바깥에
+            var orig = window.sendGanttQaMessage;
+            var w = async function () {
+                var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '', kind = q && window._qaHardQ ? window._qaHardQ(q) : '';
+                if (!kind || window._ganttQaSending || localStorage.getItem('gantt_qa_hard_off') === '1') return orig.apply(this, arguments);
+                var H = window._ganttQaHistory = window._ganttQaHistory || [], prior = H.slice();
+                H.push({ role: 'user', text: q }); var pm = { role: 'ai', text: '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
+                if (inp) inp.value = ''; window._ganttQaSending = true; window._renderGanttQaMessages();
+                var tr = null, err = '';
+                try { tr = await window._qaToolLoop(q, { priorHistory: prior, onStep: function (t) { pm.text = t; window._renderGanttQaMessages(); } }); } catch (e) { err = String(e && e.message || e).slice(0, 160); }
+                window._ganttQaSending = false; pm.pending = false;
+                var foot = tr && window._qaToolCallsFooter ? window._qaToolCallsFooter(tr.calls) : '';
+                if (tr && tr.draft && tr.draft.ok && !tr.draft.blocked && window._ganttQaShowConfirmButtons) {
+                    H.splice(H.indexOf(pm), 1);
+                    var cp = tr.draft.tool && tr.draft.tool.confirmPhrase;
+                    window._ganttQaShowConfirmButtons(tr.reply + foot, cp ? [{ label: '취소', value: '쓰기취소', style: 'cancel' }] : [{ label: '✅ 실행', value: '쓰기확정 ' + tr.draft.nonce, style: 'confirm' }, { label: '취소', value: '쓰기취소', style: 'cancel' }]);
+                } else pm.text = tr && tr.reply ? tr.reply + foot : '⚠️ AI 가 답을 만들지 못했습니다' + (err ? ' — ' + err : '') + '. AI 설정(키)을 확인하거나, 질문을 한 줄로 줄여 물어 주세요.';
+                window._renderGanttQaMessages(); if (inp) inp.focus();
+                try { if (window._issueLog) window._issueLog('qa-hard-route', { kind: kind, len: q.length, ok: !!(tr && tr.reply) }); } catch (e) { }
+            };
+            Object.keys(orig).forEach(function (k) { w[k] = orig[k]; }); w._hardQ = 1; window.sendGanttQaMessage = w;
+        }, 3000);
+    })();
+
     // 예전 도구 루프를 감싼다 — Claude 를 고른 사람만 에이전트, 실패하면 예전 길
     (function install() {
         if (typeof window._qaToolLoop !== 'function') { setTimeout(install, 1500); return; }
