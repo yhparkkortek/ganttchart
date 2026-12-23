@@ -1626,7 +1626,7 @@ ${question}
     //  i번째 줄에서 표가 시작하면 { html, end }, 아니면 null.
     //  표의 조건: 파이프로 시작하는 줄 + 바로 다음 줄이 `|---|---|` 구분선.
     //  (구분선이 없으면 표가 아니다 — 본문에 우연히 섞인 파이프 한 줄을 표로 만들지 않는다)
-    window._mdTableBlockAt = function(lines, i) {
+    window._mdTableBlockAt = function(lines, i, numOf) {
         var head = window._mdRowCells(lines[i]);
         if (!head || head.length < 2) return null;
         var sepCells = window._mdRowCells(lines[i + 1]);
@@ -1655,11 +1655,13 @@ ${question}
         var thS = 'padding:4px 7px; text-align:center; border-bottom:1px solid #cdd7e3; background:#eef3fa; position:sticky; top:0; font-weight:bold; white-space:nowrap;';
         var tdS = 'padding:4px 7px; border-bottom:1px solid #eef0f3; vertical-align:top; word-break:break-word;';
         var html = '<div style="overflow:auto; max-height:420px; margin:6px 0; border:1px solid #dde4ec; border-radius:5px;">'
-            + '<table style="border-collapse:collapse; font-size:11.5px; width:100%; table-layout:auto;"><thead><tr>'   // 전역 규칙이 fixed 로 만들어 열이 같은 폭(65px)으로 나뉘고 nowrap 칸이 옆 칸을 덮었다(2026-12-11 실측)
+            + '<table style="border-collapse:collapse; font-size:11.5px; width:100%; table-layout:auto;"><thead><tr>'
+            + (numOf ? '<th style="' + thS + ' width:1%;">#</th>' : '')   // 전역 규칙이 fixed 로 만들어 열이 같은 폭(65px)으로 나뉘고 nowrap 칸이 옆 칸을 덮었다(2026-12-11 실측)
             + head.map(function(h) { return '<th style="' + thS + '">' + h + '</th>'; }).join('')
             + '</tr></thead><tbody>'
             + body.map(function(r, i) {
                 var tds = '';
+                if (numOf) { var nn = numOf(i); tds += '<td style="' + tdS + ' white-space:nowrap; text-align:center;">' + (nn ? window._qaNumBadge(nn) : '') + '</td>'; }
                 for (var c = 0; c < head.length; c++) {
                     tds += '<td style="' + tdS + (colNoWrap[c] ? ' white-space:nowrap;' : '') + (c === longest && colMax[c] > 14 ? ' min-width:10em;' : '') + '">'
                          + (r[c] === undefined ? '' : r[c]) + '</td>';
@@ -1702,7 +1704,37 @@ ${question}
             + (tail.join('\n').trim() ? window._mdToHtml(tail.join('\n')) : '');
         return h;
     };
-    window._mdToHtml = function(raw) {
+    // 🔢🎙 [2026-12-23 사용자 요청 "분석해 준 내용을 꼬리에 꼬리를 물으려면 넘버링 또는 클릭이 가능해야 — 음성 명령에 용이하게"]
+    //    마지막 답의 항목(날짜·굵은 제목·#G·JIRA 번호로 시작하는 글머리 줄 + 표의 줄)에 글 순서대로 번호를 붙인다.
+    //    번호를 누르면 "N번 자세히" 를 묻고, 말로 "3번 자세히"·"삼 번 원문" 이라고 해도 같은 줄을 집는다(js/109 가 같은 함수로 센다).
+    //    저장된 답 글은 안 바꾼다(화면 전용) — 앞 답 글을 읽는 다른 꼬리말 규칙이 그대로 돈다.
+    //    답에 이미 "1. 2." 번호가 적혀 있으면 새로 매기지 않고 그 번호를 누를 수 있게만 한다.
+    window._qaNumItems = function (raw) {
+        var lines = String(raw || '').split('\n'), items = [], own = lines.some(function (l) { return /^\s?\d{1,2}[.)]\s+\S/.test(l); }), stop = false;
+        var itemRe = /^[-*•]\s+(?:\d{1,2}\/\d{1,2}\b|\*\*|📧\s*\*\*|#G\d|\[?[A-Z][A-Z0-9]{1,9}-\d+)/;
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i];
+            if (/^\s*(💡|⚡|🩺|🛠)/.test(l) || /^\s*_\(.*\)_\s*$/.test(l)) { stop = true; }
+            if (stop) continue;
+            if (own) { var m = /^\s?(\d{1,2})[.)]\s+\S/.exec(l); if (m) items.push({ li: i, n: +m[1], kind: 'o', raw: l, text: l.trim().replace(/^\d{1,2}[.)]\s+/, '').replace(/\*\*/g, '') }); continue; }
+            if (/^\|.*\|$/.test(l.trim()) && /^\|[\s:|-]+\|$/.test(String(lines[i + 1] || '').trim())) {   // 표 — 머리글·구분선 건너 몸통 줄마다
+                var j = i + 2, body = [];
+                for (; j < lines.length && /^\|.*\|$/.test(lines[j].trim()); j++) body.push(j);
+                body.forEach(function (k) { items.push({ li: k, kind: 't', raw: lines[k], text: lines[k].trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.replace(/\*\*/g, '').trim(); }).join(' | ') }); });
+                i = j - 1; continue;
+            }
+            if (itemRe.test(l)) items.push({ li: i, kind: 'b', raw: l, text: l.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') });
+        }
+        if (!own) { if (items.length < 2) items = []; items.forEach(function (it, k) { it.n = k + 1; }); }
+        return { own: own, items: items };
+    };
+    window._qaNumBadge = function (n) {
+        return '<span class="qa-num" data-q="' + n + '번 자세히" onclick="window._qaAskFollowup(this); event.stopPropagation();" title="눌러서 ' + n + '번 자세히 — 말로 &quot;' + n + '번 자세히&quot;·&quot;' + n + '번 원문&quot; 이라고 해도 됩니다"'
+            + ' style="display:inline-block; min-width:16px; height:16px; line-height:16px; padding:0 3px; margin-right:4px; border-radius:8px; border:1px solid var(--ui-accent, #00707d); color:var(--ui-accent, #00707d); background:#fff; font-size:10.5px; font-weight:700; text-align:center; cursor:pointer; text-indent:0; vertical-align:1px;">' + n + '</span>';
+    };
+    window._mdToHtml = function(raw, opts) {
+        const _numMap = {};
+        if (opts && opts.num && window._qaNumItems) { try { window._qaNumItems(raw).items.forEach(function (it) { _numMap[it.li] = it; }); } catch (e) { /* 번호 없이 */ } }
         let escaped = escapeHtml(raw || '');
         escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // **굵게**
         // [2026-10-13, 사용자 요청] ==형광펜== — SAP 가격 조회의 개당 단가 강조용. escapeHtml 이후라 안전.
@@ -1820,13 +1852,17 @@ ${question}
             if (inFu && rl.trim() === '') continue;
             // _(…)_ 꼬리 안내는 작은 회색 글(밑줄 글자가 그대로 찍혔다)
             if (/^\s*_\(.*\)_\s*$/.test(rl)) { out.push('<div style="font-size:10.5px; color:#999; margin-top:4px;">' + lines[li].trim().replace(/^_|_$/g, '') + '</div>'); continue; }
-            const tbl = window._mdTableBlockAt(lines, li);
+            const _tli = li, _hasTblNum = Object.keys(_numMap).some(function (k) { return _numMap[k].kind === 't' && +k > _tli && +k <= _tli + 400; });
+            const tbl = window._mdTableBlockAt(lines, li, _hasTblNum ? function (bi) { var it = _numMap[_tli + 2 + bi]; return it && it.kind === 't' ? it.n : 0; } : null);
             if (tbl) { out.push(tbl.html); li = tbl.end; continue; }
             // 가로줄(--- / ***) — AI 답변과 04h 결정론 답변이 구역 구분에 쓴다(글자 그대로 찍히던 것)
             if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(lines[li])) {
                 out.push('<div style="border-top:1px solid #e3e7ec; margin:8px 0 6px;"></div>');
                 continue;
             }
+            const _ni = _numMap[li];
+            if (_ni && _ni.kind === 'b') { out.push(renderLine(lines[li]).replace('•&nbsp;', window._qaNumBadge(_ni.n))); continue; }
+            if (_ni && _ni.kind === 'o') { const _om = /^\s?\d{1,2}[.)]\s+(.*)$/.exec(lines[li]); if (_om) { out.push(renderLine(_om[1]).replace(/^(<div[^>]*>)/, '$1' + window._qaNumBadge(_ni.n))); continue; } }
             out.push(renderLine(lines[li]));
         }
         flushFu();
@@ -2298,6 +2334,7 @@ ${question}
             if (mm.role !== 'user' && c) nextCls = c; else if (mm.role === 'user') nextCls = null;
         }
         window._qaClsAt = function (k) { return _clsArr[k] || null; };
+        var _qaLastAiIdx = -1; window._ganttQaHistory.forEach(function (m, k) { if (m && m.role !== 'user' && !m.error && !m.rawHtml) _qaLastAiIdx = k; else if (m && m.role === 'user') _qaLastAiIdx = _qaLastAiIdx; });
         box.innerHTML = window._ganttQaHistory.map(function(m, _histIdx) {
             const isUser = m.role === 'user';
             if (isUser && m._qIdx) { window._ganttQaMsgContentMap['Q' + m._qIdx] = m.text; window._ganttQaMsgKeyIndexMap['Q' + m._qIdx] = _histIdx; }
@@ -2331,7 +2368,7 @@ ${question}
                 ? `<div style="white-space:pre-wrap; word-break:break-word;">${escapeHtml(m.text)}</div>`
                 : (function() {
                     if (m.rawHtml) return `<div style="word-break:break-word;">${m.text}</div>`;
-                    let _bHtml = ((_clsArr[_histIdx] === 'general' || /^\s*[🔎🔍]\s*AI\s*추론/u.test(String(m.text || ''))) && window._qaCardNewsHtml) ? (window._qaCardNewsHtml(m.text) || window._mdToHtml(m.text)) : window._mdToHtml(m.text);
+                    let _bHtml = ((_clsArr[_histIdx] === 'general' || /^\s*[🔎🔍]\s*AI\s*추론/u.test(String(m.text || ''))) && window._qaCardNewsHtml) ? (window._qaCardNewsHtml(m.text) || window._mdToHtml(m.text)) : window._mdToHtml(m.text, { num: _histIdx === _qaLastAiIdx });
                     // 💡 [2026-09-30] "명령예시" 클릭 → 입력창 자동채움 + 즉시 전송
                     //    한국어가 포함된 "..." 따옴표 문자열만 대상. (?<!=) lookbehind로 attr="값" 형태 제외
                     _bHtml = _bHtml.replace(/(?<!=)"([^"<>]*[가-힣][^"<>]*)"/g, function(_m, cmd) {

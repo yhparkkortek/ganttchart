@@ -26,6 +26,7 @@
     }
     window._qaMissNote = missNote;
     window._qaLastAnswer = lastAnswer;      // 아래 플래너 묶음도 같은 '앞 답' 을 본다
+    window._qaRowsOf = rowsOf; window._qaIdOf = idOf;   // 🔢 아래 번호 집기(음성)가 같은 줄 셈을 쓴다
     function lastAnswer() {
         var H = window._ganttQaHistory || [];
         for (var i = H.length - 1; i >= 0; i--) {
@@ -7393,3 +7394,56 @@ window._qaRecurAns = async function (q) {
     };
     w._cv9 = 1; window._qaCustContacts = w;
 })();
+
+// 🔢🎙 [2026-12-23 사용자 요청 "분석해 준 내용을 꼬리에 꼬리를 물으려면 넘버링 또는 클릭 — 음성 명령에 용이하게"]
+//    화면에 붙인 번호(js/04g _qaNumItems)와 같은 셈으로 "3번 자세히"·"삼 번"·"세 번째 거 원문"·"둘째 꺼" 를 그 줄로 바꾼다(AI 0회).
+//    말로 하면 "3번" 이 "삼번"·"3 번이요"·"세번째꺼" 처럼 들어오므로 숫자로 맞춘 뒤 앞 답의 그 줄을 집는다.
+(function () {
+    if (!window._qaFollowupResolve || window._qaFollowupResolve._voiceNum9) return;
+    var f = window._qaFollowupResolve;
+    var KN = { '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '칠': 7, '팔': 8, '구': 9, '십': 10, '십일': 11, '십이': 12, '십삼': 13, '십사': 14, '십오': 15 };
+    var ORD = { '첫': 1, '하나': 1, '한': 1, '둘': 2, '두': 2, '셋': 3, '세': 3, '넷': 4, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+    var TAILOK = /^(자세히|자세하게|상세|상세히|내용|원문|본문|뭐야|뭐지|뭔데|뭐|보여\s*줘|보여\s*주세요|열어\s*줘|열어|알려\s*줘|알려\s*주세요|설명|요약|정리|더|메일|이슈|업무|답장|회신|담당|누구|언제|어디|상태|진행|$)/;
+    function parse(q) {
+        var s = String(q || '').trim().replace(/[.?!。？！~]+$/, '').replace(/^(그|이)\s*중에?서?\s*/, '').replace(/^(그럼|그러면|그|위에서?|여기서|방금|아까)\s+(?=\S)/, '').replace(/^(그|이)\s*중에?서?\s*/, '').trim();
+        if (s.length > 34) return null;
+        var m = /^(\d{1,2})\s*번\s*(째)?\s*(?:꺼|거|것|항목|줄|건)?\s*(?:이요|요|으로|이)?\s*(.*)$/.exec(s), n = 0, tail = '', kor = false;
+        if (m) { n = +m[1]; tail = m[3]; }
+        if (!n && (m = /^(\d{1,2})\s*[?]?\s*$/.exec(s))) { n = +m[1]; }
+        if (!n && (m = /^(십[일이삼사오]?|[일이삼사오육칠팔구])\s*번\s*(째)?\s*(꺼|거|것|항목|줄|건)?\s*(?:이요|요|으로)?\s*(.*)$/.exec(s))) {
+            if (/^(주|달|에|엔|년|분기|회|만|처럼|부터|까지|에는)/.test(m[4]) || !(m[2] || m[3] || (m[4] && TAILOK.test(m[4])) || m[4] === '')) return null;
+            if (m[1] === '사' && !(m[2] || m[3] || m[4])) return null;   // '사번' 은 직원 번호
+            if (m[1] === '이' && !(m[2] || m[3] || (m[4] && TAILOK.test(m[4]) && /^\S/.test(m[4])))) return null;   // '이번' 은 '이번 주' 일 수 있다 — 꼬리말이 있을 때만
+            n = KN[m[1]]; tail = m[4]; kor = true;
+        }
+        if (!n && (m = /^(첫|하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:번\s*)?째\s*(?:꺼|거|것|항목|줄|건)?\s*(?:이요|요)?\s*(.*)$/.exec(s))) { n = ORD[m[1]]; tail = m[2]; }
+        if (!n || n > 60) return null;
+        tail = String(tail || '').trim();
+        if (tail && !TAILOK.test(tail) && !/원문|본문|초안|답장|회신|요약|자세|내용/.test(tail)) return null;   // "2번 항목 말고 …" 같은 긴 말은 원래 길로
+        return { n: n, tail: tail || '자세히', kor: kor };
+    }
+    var g = function (q) {
+        var P = parse(q);
+        if (!P) return f.apply(this, arguments);
+        var a = window._qaLastAnswer && window._qaLastAnswer();
+        if (!a || !a.text || (a.m && a.m.rawHtml)) return f.call(this, P.n + '번째 ' + P.tail);
+        var NI = window._qaNumItems ? window._qaNumItems(a.text) : { own: false, items: [] }, nq = P.n + '번째 ' + P.tail;
+        if (!NI.items.length || NI.own) { var r0 = f.call(this, nq); return r0 || f.apply(this, arguments); }
+        var it = NI.items[P.n - 1];
+        if (!it) return { local: '⚠️ 앞 답의 번호는 1~' + NI.items.length + '번까지입니다. 화면의 번호를 누르거나 "' + NI.items.length + '번 자세히" 처럼 말해 주세요.' };
+        var SL = window._qaSaidList;
+        if (SL && Date.now() - SL.at < 20 * 60000 && String(a.text).replace(/\*/g, '').indexOf(String(SL.sig || '').replace(/\*/g, '')) >= 0) { var r1 = f.call(this, nq); if (r1) return r1; }
+        var key = (/#G\d+/.exec(it.text) || /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.exec(it.text) || [])[0];
+        var detail = /^(자세히|자세하게|상세|상세히|내용|원문|본문|뭐야|뭐지|뭔데|뭐|보여|열어|알려|설명|메일)/.test(P.tail);
+        if (!key && it.kind === 'b' && /^\d{1,2}\/\d{1,2}\b/.test(it.text) && detail && typeof window._qaSaidPick === 'function') { window._qaLine9 = { x: it.raw, n: P.n }; return { direct: '_qaSaidPick', q: '메일목록 ▸줄' + P.n }; }
+        var R = window._qaRowsOf ? window._qaRowsOf(a).rows : [], ri = R.findIndex(function (r) { return r.text === it.text; });
+        if (ri >= 0) { var r2 = f.call(this, (ri + 1) + '번째 ' + P.tail); if (r2) return r2; }
+        if (key) return { q: key + ' ' + P.tail };
+        var bt = (/\*\*([^*]{2,80})\*\*/.exec(it.raw) || [])[1] || it.text.split(' | ').sort(function (x, y) { return y.length - x.length; })[0] || it.text;
+        return { q: '"' + bt.replace(/^\d{1,2}\/\d{1,2}\s*/, '').trim().slice(0, 60) + '" ' + P.tail };
+    };
+    Object.keys(f).forEach(function (k) { g[k] = f[k]; });
+    g._voiceNum9 = true; g._voiceParse = parse;
+    window._qaFollowupResolve = g;
+})();
+
