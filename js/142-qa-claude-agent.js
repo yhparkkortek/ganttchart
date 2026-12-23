@@ -294,7 +294,19 @@
     })();
 
     // 판단을 묻는 질문이면 바로 답하기(js/109)를 건너뛴다 — js/109 가 늦게 _qaFollowupResolve 를 다시 씌울 수 있어 주기적으로 확인
-    window._qaClaudeAgentSynth = function (q) { return window._qaClaudeAgentOn() && window.QA_CLAUDE_AGENT.synth.test(String(q || '')); };
+    // 🧩 [2026-12-23 사용자 지적 "난이도 있는 질문인데 처음 AI 개입이 없었음 — 난이도 판단 후 AI 개입 기준이 뭔지"]
+    //    받은 메일 본문을 붙여 "적절한 답변 메일 부탁해" 라고 물었더니 본문 속 '박용훈 **책임**님' 이 '이슈 책임 구분' 코드 답에 걸렸다.
+    //    코드 답(낱말 → 정해진 조회)은 짧은 한 줄 질문용이다. 아래처럼 '글을 읽고 판단해야 하는' 질문은 코드 답을 건너뛰고 AI(도구 루프·에이전트)로 —
+    //    ① 여러 줄을 붙여 넣은 긴 글(메일·회의록 본문) ② 본문을 주고 답장·회신을 써 달라는 말 ③ 번호 매긴 물음이 둘 이상. 수치는 데이터.
+    window.QA_HARD = window.QA_HARD || { minChars: 160, minLines: 3, reply: /(답변|답장|회신|reply)\s*(메일|글)?\s*\S{0,4}\s*(써|작성|부탁|초안|만들|해\s*줘|드려)/i, multiAsk: 2 };
+    window._qaHardQ = function (q) {
+        var s = String(q || ''), H = window.QA_HARD, nl = (s.match(/\n/g) || []).length;
+        if (s.length >= H.minChars && nl + 1 >= H.minLines) return 'pasted';
+        if (nl >= 1 && s.length >= 80 && H.reply.test(s)) return 'reply';
+        if ((s.match(/(^|\n)\s*\d{1,2}[.)]\s+\S/g) || []).length >= H.multiAsk && s.length >= 80) return 'multi';
+        return '';
+    };
+    window._qaClaudeAgentSynth = function (q) { return window._qaClaudeAgentOn() && (window.QA_CLAUDE_AGENT.synth.test(String(q || '')) || !!window._qaHardQ(q)); };
     function wrapResolve() {
         var f = window._qaFollowupResolve;
         if (typeof f !== 'function' || f._claudeSynth) return;

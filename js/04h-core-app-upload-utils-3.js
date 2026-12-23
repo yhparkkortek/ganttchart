@@ -1477,9 +1477,27 @@
              + ' | ' + window._t('제목', 'Subject') + ' | ' + window._t('안읽음', 'New') + ' |\n'
              + '|---|---|---|---|\n' + rows;
     };
+    // 📨 [2026-12-23 사용자 지적 "나열식 도표만 — 사람이 많은 양의 정보를 봐야 한다면 AI 사용이 의미 없다"]
+    //    ① 같은 메일(시각·보낸이·제목)이 여러 줄로 나오던 것(실측 5줄 모두 같은 메일)을 한 줄로
+    //    ② 메일이 많으면(QA_MAIL_LIST.foldOver 통 넘게) 제목(Re:·Fw: 뗀 것)으로 묶어 '무슨 이야기가 몇 통 오갔고 마지막이 누구·언제' 를 위에 먼저 적고,
+    //       긴 표는 접어 둔다(펼쳐서 볼 수 있음, 번호로 가리키기도 그대로). AI 0회.
+    window.QA_MAIL_LIST = window.QA_MAIL_LIST || { foldOver: 12, topThreads: 6 };
+    window._qaMailSubjKey = function (sj) { var t = String(sj || ''), p; do { p = t; t = t.replace(/^\s*(re|fw|fwd|e|회신|답장|전달|回复|转发)\s*[:：]\s*/i, '').replace(/^\s*\[(내부|외부)\]\s*/, ''); } while (t !== p); return t.replace(/\s+/g, ' ').trim(); };
     window._qaMailPushTable = function (headerMd, mails) {
+        var seen9 = {}; mails = (mails || []).filter(function (m) { var k = String(m.at || '').slice(0, 16) + '|' + String(m.from || '') + '|' + String(m.subject || ''); if (seen9[k]) return false; seen9[k] = 1; return true; });
+        var P9 = window.QA_MAIL_LIST, fold9 = mails.length > P9.foldOver;
+        if (fold9) {
+            var G9 = {}, order9 = [];
+            mails.forEach(function (m) { var k = window._qaMailSubjKey(m.subject); if (!G9[k]) { G9[k] = { k: k, n: 0, last: m, who: {} }; order9.push(k); } var g = G9[k]; g.n++; if (String(m.at || '') > String(g.last.at || '')) g.last = m; g.who[String(m.from || '').replace(/\s*[(<].*$/, '').trim()] = 1; });
+            var TG = order9.map(function (k) { return G9[k]; }).sort(function (x, y) { return y.n - x.n || String(y.last.at).localeCompare(String(x.last.at)); });
+            headerMd += '\n\n**' + window._t('한눈에 — 메일 ' + mails.length + '통 · 이야기 ' + TG.length + '개', 'At a glance — ' + mails.length + ' mails · ' + TG.length + ' threads') + '**\n'
+                + TG.slice(0, P9.topThreads).map(function (g) { var w = Object.keys(g.who).filter(Boolean); return '- **' + g.k.slice(0, 70) + '** — ' + g.n + window._t('통', ' mails') + ' · ' + window._t('마지막 ', 'last ') + String(g.last.at || '').slice(5, 16).replace('T', ' ') + ' ' + String(g.last.from || '').replace(/\s*[(<].*$/, '').slice(0, 16) + (w.length > 1 ? ' · ' + w.slice(0, 3).join(', ') + (w.length > 3 ? window._t(' 외', ' +') : '') : ''); }).join('\n')
+                + (TG.length > P9.topThreads ? '\n- ' + window._t('그 밖 ' + (TG.length - P9.topThreads) + '개 이야기', (TG.length - P9.topThreads) + ' more') : '')
+                + '\n\n' + window._t('궁금한 이야기를 말해 주세요 — 예: "라벨 생산 적용 건 지금 어디까지 왔어", "3번 자세히"', 'Ask about a thread, e.g. "3번 자세히"');
+        }
         var md = window._qaMailMarkdownTable(mails);
         var html = window._qaBuildRowChipTable ? window._qaBuildRowChipTable('gwmail', mails) : '';
+        if (html && fold9) html = '<details style="margin-top:4px;"><summary style="cursor:pointer; color:var(--ui-accent, #00707d); font-size:12px;">📋 ' + window._t('메일 ' + mails.length + '통 전체 표 펼치기', 'Show all ' + mails.length + ' mails') + '</summary>' + html + '</details>';
         if (!html) {                       // 칩 표를 못 만들면 마크다운 표로 — 렌더러가 표로 그린다
             window._ganttQaHistory.push({ role: 'ai', text: headerMd + '\n\n' + md });
             return false;

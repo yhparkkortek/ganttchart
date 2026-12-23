@@ -1832,7 +1832,7 @@
             var q = inp ? inp.value.trim() : '';
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
-            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q))) {
+            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q)) && !(window._qaHardQ && window._qaHardQ(q))) {   /* 🧩 붙여 넣은 긴 글·답장 써 달라는 말은 코드 답을 건너뛰고 AI 로(js/142 _qaHardQ) */
                 var a3d = null; try { a3d = await window._qa3dAnswer(q); } catch (e) { a3d = null; }
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
@@ -7428,6 +7428,11 @@ window._qaRecurAns = async function (q) {
         var a = window._qaLastAnswer && window._qaLastAnswer();
         if (!a || !a.text || (a.m && a.m.rawHtml)) return f.call(this, P.n + '번째 ' + P.tail);
         var NI = window._qaNumItems ? window._qaNumItems(a.text) : { own: false, items: [] }, nq = P.n + '번째 ' + P.tail;
+        // 🔁 앞 답이 목록에서 한 줄을 집어 연 것("📮 앞 답의 3번째 — …")이면 번호는 그 앞 목록을 가리킨다 — "삼 번 원문 → 둘째 거 자세히"
+        if (NI.items.length < 2 && /^\s*📮\s*\*\*앞 답의 \d+번째/.test(a.text) && window._qaNumItems) {
+            var HH9 = window._ganttQaHistory || [];
+            for (var hk9 = a.i - 1; hk9 >= 0 && hk9 >= a.i - 8; hk9--) { var hm9 = HH9[hk9]; if (!hm9 || hm9.role === 'user' || hm9.rawHtml) continue; var NI2 = window._qaNumItems(hm9.text); if (NI2.items.length >= 2 && !NI2.own) { var it9 = NI2.items[P.n - 1]; if (!it9) return { local: '⚠️ 앞 목록의 번호는 1~' + NI2.items.length + '번까지입니다.' }; var key9 = (/#G\d+/.exec(it9.text) || /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.exec(it9.text) || [])[0]; if (key9) return { q: key9 + ' ' + P.tail }; if (/^\d{1,2}\/\d{1,2}\b/.test(it9.text) && typeof window._qaSaidPick === 'function') { window._qaLine9 = { x: it9.raw, n: P.n }; return { direct: '_qaSaidPick', q: '메일목록 ▸줄' + P.n }; } break; } }
+        }
         if (!NI.items.length || NI.own) { var r0 = f.call(this, nq); return r0 || f.apply(this, arguments); }
         var it = NI.items[P.n - 1];
         if (!it) return { local: '⚠️ 앞 답의 번호는 1~' + NI.items.length + '번까지입니다. 화면의 번호를 누르거나 "' + NI.items.length + '번 자세히" 처럼 말해 주세요.' };
