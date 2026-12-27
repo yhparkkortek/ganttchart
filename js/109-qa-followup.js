@@ -7622,10 +7622,18 @@ window._qaRecurAns = async function (q) {
             if (/(그제|그저께|어제|오늘|이번\s*주|지난\s*주).{0,8}메일/.test(s9) && /(얘기|이야기|언급|들어간|적힌)/.test(s9) && !/원문|요약|답장|회신|누가|누구|몇|고객이|보낸/.test(s9)) return { direct: '_qaMailWordIn', q: s9 };
             if (/(오늘|지금).{0,14}(안\s*하면|못\s*하면).{0,10}(큰일|안\s*되|문제|사고)/.test(s9)) return g0.call(this, '오늘 뭐부터 하지') || g0.apply(this, arguments);
             if (/(이랑|랑|하고|와|과|vs)\s/.test(s9) && pj9 && /일정/.test(s9) && /(뭐가|어디가|어느\s*(게|쪽|프로젝트)(이|가)?|누가)\s*더?\s*(급|빠르|먼저|늦)/.test(s9)) return g0.call(this, s9.replace(/(일정\s*)?(뭐가|어디가|어느\s*(게|쪽|프로젝트)(이|가)?|누가).*$/, '일정 비교')) || g0.apply(this, arguments);
+            // [2026-12-27 실측 410] 쌓인 질문 3,374개를 서로 견줘 '비슷한 말은 바로 답하는데 이것만 AI 로 가는' 것을 찾아 고침
+            if (pj9 && /다음\s*(마일스톤|단계)\s*까지/.test(s9) && /며칠|얼마나|언제/.test(s9) && !/업무|할\s*일|준비/.test(s9)) return { direct: '_qaNextStage', q: s9 };
+            if (/(요즘|최근).{0,10}(신경|집중|매달)/.test(s9) && /이슈|일|업무/.test(s9) && /[가-힣]{3}/.test(s9) && !pj9) { var f9 = g0.call(this, s9.replace(/(이슈|업무|일|거|것)\s*(뭐야|알려\s*줘)?\s*[?？]?$/, '프로젝트')); if (f9 && f9.direct === '_qaPersonFocus') return { direct: '_qaPersonFocus', q: s9 }; }
             if (/요일/.test(s9) && /(끝나는|끝내야\s*하는|마무리되는)\s*(일|거|것|업무)/.test(s9)) { var e9 = g0.call(this, s9.replace(/(끝나는|끝내야\s*하는|마무리되는)\s*(일|거|것|업무)/, '마감 업무')); if (e9) return e9.direct && !e9.q ? { direct: e9.direct, q: s9.replace(/(끝나는|끝내야\s*하는|마무리되는)\s*(일|거|것|업무)/, '마감 업무') } : e9; }
             if (/^\s*(그|이|해당)\s*메일/.test(s9)) { var am9 = window._qaLastAnswer && window._qaLastAnswer(), at9 = String(am9 && am9.text || ''); if (/메일 0통/.test(at9) && !/메일 [1-9]\d*통/.test(at9.replace(/간트에 들어온 메일 \d+통/g, ''))) return { local: '📧 앞 답에 메일이 한 통도 없어 가리킬 메일이 없습니다 — 메일이 나오는 질문을 먼저 하시거나 제목으로 물어 주세요.' }; }
         }
         var r = g0.apply(this, arguments);
+        // 물음말 없이 이름으로 끝난 질문("KGP-4 고객 사양 해상도") — '뭐야' 를 붙여 다시 본다. 엉뚱한 곳으로 가지 않게 받아 줄 함수는 정해 둔다(데이터)
+        if (!r && pj9 && s9.length < 46 && !/#G|초안|그\s|그거|비교|차이|재고|SAP/i.test(s9) && !/(야|줘|어|나|까|지|요|해|래|니|냐|죠|돼|데|음|봐)\s*[?？.!]*$/.test(s9)) {
+            var NT = window.QA_NOUN_TAIL = window.QA_NOUN_TAIL || [['뭐야', /^_qa(BomParts|SpecValAns|SpecOne|FwNow)$/], ['얼마야', /^_qaMcNow$/]];
+            for (var n9 = 0; n9 < NT.length; n9++) { var rn = null, qn = s9.replace(/[?？.\s]+$/, '') + ' ' + NT[n9][0]; try { rn = g0.call(this, qn); } catch (e) { rn = null; } if (rn && rn.direct && NT[n9][1].test(rn.direct) && !(rn.direct === '_qaMcNow' && /추이|별/.test(s9))) return { direct: rn.direct, q: rn.q || qn }; }
+        }
         var mq = r && typeof r.q === 'string' && /^(.+?)\s+"([^"]{2,120})"\s+업무\s+(?:메일\s*)?(?:원문|본문)(?:\s*(?:보여\s*줘|열어\s*줘|좀))?\s*$/.exec(r.q);
         if (mq) return { detail: { pj: mq[1].trim(), tk: mq[2].replace(/…\s*$/, '').trim(), mode: 'raw' } };
         // [2026-12-23 실측 954] "OBSIDIAN 27 열린 JIRA 담당자별 → 사 번 자세히" 가 'GABKD-3 "GABKD-3 2026-10-26" 자세히' 로 바뀌어 AI 로 샜다 — 이슈 번호만 남긴다

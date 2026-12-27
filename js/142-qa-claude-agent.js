@@ -185,6 +185,7 @@
         var C = window.QA_CLAUDE_AGENT, onStep = opts.onStep || function () {};
         var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
+        if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라]\n' + opts.evidence;
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
@@ -344,9 +345,89 @@
         var S = String(src || '').replace(/,/g, ''), toks = String(sum || '').replace(/,/g, '').match(/#G\d+|[A-Z]{2,}-\d+|\b\d{6}\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|\$?\d+(?:\.\d+)?/g) || [];
         return toks.filter(function (t) { return /\d{2,}|[#\/$.-]/.test(t); }).every(function (t) { return S.indexOf(t) >= 0 || S.indexOf(t.replace(/^\$/, '')) >= 0; });
     };
+    // 🔬 [2026-12-27 사용자 요청 "API 를 써서 질 높은 프로젝트 답변"] 요약이 코드 답 한 장만 받아 얕았다 → 프로젝트의 상태·원인·위험을 묻는 말이면
+    //    그 프로젝트의 근거 묶음(단계 일정·막힌 일·결정할 것·곧 마감·최근 메일의 핵심/할 일/문제)을 앱이 모아(AI 0회) 같이 넘긴다.
+    //    근거에 없는 숫자·날짜·번호가 든 줄은 코드가 뺀다. 에이전트(도구 루프)로 가는 질문에도 같은 묶음을 먼저 준다. 끄기: gantt_qa_deep_off=1, 수치·어휘는 QA_DEEP(데이터)
+    window.QA_DEEP = window.QA_DEEP || {
+        re: /상황|현황|어떻게\s*(되|돼|됐|된)|어때|어떤\s*상태|왜|원인|이유|위험|리스크|문제|이슈|괜찮|걱정|급한|급해|브리핑|히스토리|경과|준비|막힌|막혀|불만|대책|해결|정리해|요약해|설명해|신경|챙겨야|줘야\s*할|해야\s*할/,
+        not: /몇\s*(통|건|개|대|명)|목록|리스트만|이메일|전화|연락처|코드\s*(뭐|알)|재고|단가|얼마|초안|써\s*줘|보내\s*줘|열어\s*줘|등록|알람/,
+        maxProjects: 2, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 6000, effort: 'medium'
+    };
+    window._qaDeepQ = function (q) {
+        var D = window.QA_DEEP, s = String(q || '');
+        try { if (localStorage.getItem('gantt_qa_deep_off') === '1') return false; } catch (e) { }
+        return s.length < 400 && D.re.test(s) && !D.not.test(s);
+    };
+    // 그 질문의 프로젝트 근거 묶음(글). 프로젝트를 안 말했거나 너무 많으면 빈 글
+    window._qaDeepPack = async function (q) {
+        var D = window.QA_DEEP; if (!window._qaProjMentioned || !window._qaSourcesFor || !window._mailContentParse) return '';
+        var men = await window._qaProjMentioned(q); if (!men || !men.entries || !men.entries.length || men.entries.length > D.maxProjects) return '';
+        var g = await window._qaSourcesFor(q), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }).slice(0, D.maxProjects); if (!SS.length) return '';
+        var day = 864e5, p2 = function (n) { return (n < 10 ? '0' : '') + n; }, d0 = new Date(), today = d0.getFullYear() + '-' + p2(d0.getMonth() + 1) + '-' + p2(d0.getDate()), now = Date.now();
+        var one = function (v, n) { v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return v.length > n ? v.slice(0, n) + '…' : v; };
+        var out = ['오늘: ' + today + '(' + '일월화수목금토'[d0.getDay()] + ')'], names = SS.map(function (x) { return String(x.file || x.label || '').replace(/\.json$/i, ''); });
+        var stem = names.join(' ').toLowerCase();
+        var words = (String(q).match(/[A-Za-z][A-Za-z0-9\-]{1,}|[가-힣]{2,}/g) || []).map(function (w) { return w.toLowerCase().replace(/(에서|으로|이랑|은|는|이|가|을|를|의|도)$/, ''); })
+            .filter(function (w) { return w.length >= 2 && stem.indexOf(w) < 0 && !D.re.test(w) && !/^(지금|요즘|최근|이번|지난|다음|프로젝트|업무|알려|보여|있어|뭐야|제일|가장|우리|고객)/.test(w); });
+        for (var i = 0; i < SS.length; i++) {
+            var S = SS[i], c = S.ci, m = S.meta || {}, L = [], M = [];
+            out.push('\n■ 프로젝트 ' + names[i] + ' — 고객 ' + one(m.고객사, 40) + ' · PM ' + one(m.프로젝트담당자, 30) + (m.인치 ? ' · ' + m.인치 + '"' : ''));
+            // 단계는 이미 있는 답 함수의 글을 빌린다(두 벌 금지)
+            for (var fi = 0; fi < 2; fi++) { var fn = window[['_qaStageNow', '_qaNextStage'][fi]]; if (typeof fn === 'function') { try { window._qaPolishDepth = (window._qaPolishDepth || 0) + 1; var t = await fn(names[i]); if (t) out.push(one(String(t).replace(/_\([\s\S]*$/, ''), 900)); } catch (e) { } finally { window._qaPolishDepth--; } } }
+            S.gd.forEach(function (r, ri) {
+                if (!Array.isArray(r) || r._level === undefined) return;
+                var nx = S.gd[ri + 1]; if (nx && typeof nx._level === 'number' && nx._level > r._level) return;
+                var nm = one([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (x) { return x && String(x).trim(); })[0] || r[c.wbs], 80).replace(/\s*＊AI📧\s*$/, '');
+                var ct = c.content >= 0 ? String(r[c.content] || '') : '', P = window._mailContentParse(ct), st = c.status >= 0 ? String(r[c.status] || '') : '';
+                var o = { nm: nm, st: { '진행': '할 일', '완료': '한 일', '지연': '막힌 일', '보류': '막힌 일', '대기': '결정·요청' }[st] || st, s: String(r[c.start] || '').slice(0, 10), e: String(r[c.plan] || '').slice(0, 10), P: P, n: S.open ? '#G' + ri : '' };
+                if (P.isMail) { o.at = String((r._mailRaw && r._mailRaw.date) || r[c.start] || '').slice(0, 16); o.sj = r._mailRaw && r._mailRaw.subject || ''; o.hit = words.filter(function (w) { return (nm + ' ' + ct).toLowerCase().indexOf(w) >= 0; }).length; M.push(o); } else L.push(o);
+            });
+            var line = function (o) { return '- ' + [o.nm, o.st, o.s + (o.e && o.e !== o.s ? '~' + o.e : '')].filter(Boolean).join(' · '); };
+            var stuck = L.concat(M).filter(function (o) { return o.st === '막힌 일' || o.st === '결정·요청'; }).slice(-D.tasks);
+            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return line(o) + (o.P.issue ? ' — ' + one(o.P.issue, 160) : ''); }).join('\n'));
+            var due = L.filter(function (o) { var t = +new Date(o.e || o.s); return o.st !== '한 일' && t >= now - 14 * day && t <= now + D.dueDays * day; }).sort(function (a, b) { return a.e < b.e ? -1 : 1; }).slice(0, D.tasks);
+            if (due.length) out.push('[계획 업무 — 최근 2주 지난 것과 앞으로 ' + D.dueDays + '일]\n' + due.map(line).join('\n'));
+            M.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+            var pick = M.filter(function (o) { return o.hit; }).sort(function (a, b) { return b.hit - a.hit || (a.at < b.at ? 1 : -1); }).slice(0, D.topicMails);
+            M.forEach(function (o) { if (pick.length < D.mails / SS.length && pick.indexOf(o) < 0 && now - +new Date(o.at.replace(' ', 'T')) < D.mailDays * day) pick.push(o); });
+            pick.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+            if (pick.length) out.push('[메일 업무 — 최신순]\n' + pick.map(function (o) { return '- ' + o.at + ' ' + o.nm + (o.P.from ? ' (' + one(o.P.from, 20) + '→' + one(o.P.to, 20) + ')' : '') + ' [' + o.st + ']: ' + one(o.P.core, 300) + (o.P.todo ? ' / 할 일: ' + one(o.P.todo, 160) : '') + (o.P.issue ? ' / 문제: ' + one(o.P.issue, 140) : ''); }).join('\n'));
+        }
+        return out.join('\n').slice(0, D.maxChars);
+    };
+    // 근거 없는 줄만 뺀다 — 첫 줄(결론)이 걸리면 통째로 버린다. 반환 { text, cut }
+    window._qaDeepGround = function (sum, src) {
+        var A = String(sum || '').split('\n'), f = A.findIndex(function (l) { return l.trim(); }), n = 0;
+        if (f < 0 || !window._qaPolishGrounded(A[f], src)) return { text: '', cut: A.length };
+        var B = A.filter(function (l) { if (!l.trim() || window._qaPolishGrounded(l.replace(/^\s*\d+[.)]\s*/, ''), src)) return true; n++; return false; });
+        return { text: B.join('\n').replace(/\n{3,}/g, '\n\n').trim(), cut: n };
+    };
+    var DEEP_SYS = '너는 코텍(KORTEK, 산업용 디스플레이 제조사)의 노련한 프로젝트 매니저다. 바쁜 팀장·PM 이 읽고 바로 움직일 수 있게 [질문]에 답한다.\n'
+        + '근거는 [앱 자료]뿐이다(코드가 찾은 답 + 프로젝트의 단계·업무·메일 요약). 메일끼리 말이 다르면 가장 최근 것을 따르고 그렇다고 적는다.\n'
+        + '형식:\n- 첫 줄: 물은 것에 대한 결론 한두 문장을 **굵게**.\n- **지금 상태**: 핵심 사실 2~4줄. 사실마다 날짜와 누구(보낸 사람·담당)를 붙인다.\n'
+        + '- **왜 / 걸린 것**: 원인이나 막힌 이유를 서로 이어서 설명한다. 자료에 적힌 원인과 네 추정을 구분하고 추정에는 "(추정)" 을 붙인다.\n- **다음에 할 일**: 번호 매긴 1~3개. 누가 무엇을 언제까지(날짜는 자료에 있을 때만).\n'
+        + '- 자료에 없어 답 못 하는 부분이 있으면 마지막에 "확인 필요:" 한 줄.\n'
+        + '규칙: 물은 것과 상관없는 구역은 뺀다. 여러 이슈를 섞지 말고 질문이 가리키는 것부터. 자료에 없는 숫자·날짜·이름·번호를 쓰지 말고, 직접 센 건수도 쓰지 마라. 끝났다는 글이 없으면 끝난 일로 쓰지 마라. 표를 옮기지 마라. 머리말·인사 없이 한국어로.';
+    window._qaDeepAnswer = async function (q, txt, pack) {
+        var D = window.QA_DEEP, cl = await client(), model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
+        var src = String(txt || '').slice(0, window.QA_POLISH.maxInput) + '\n\n' + pack;
+        var r = await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
+        if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
+        var G = window._qaDeepGround((r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(), src + '\n' + q);
+        if (G.cut) { try { if (window._issueLog) window._issueLog('qa-deep-ungrounded', { q: String(q).slice(0, 80), cut: G.cut, all: !G.text }); } catch (e) { } }
+        window._qaDeepLast = { q: q, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
+        return G.text ? '🧠 ' + G.text + '\n\n---\n' + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
+    };
     window._qaPolishText = async function (q, txt) {
         if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt)) return txt;
         var P = window.QA_POLISH;
+        // 앞에서 질문을 바꿔 부르기도 한다("어디가 더 급해" → "일정 비교") — 사용자가 적은 말도 같이 넘긴다
+        var H0 = window._ganttQaHistory || [], u0 = ''; for (var hi = H0.length - 1; hi >= 0 && hi > H0.length - 5; hi--) if (H0[hi] && H0[hi].role === 'user') { u0 = String(H0[hi].text || '').trim(); break; }
+        var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
+        if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
+            try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep) return deep; }
+            catch (e4) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e4 && e4.message || e4).slice(0, 160) }); } catch (e5) { } }
+        }
         if (txt.length < P.minChars && txt.indexOf('|') < 0) return txt;
         try {
             var cl = await client(), model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
@@ -355,10 +436,10 @@
                     + '- 첫 줄: 물은 것에 대한 답 한 줄을 **굵게**(예: 언제·몇·누구·있다/없다·얼마). 자료로 답할 수 없으면 "자료에 없다" 고 쓴다.\n'
                     + '- 그 아래 핵심 근거 2~4줄(글머리표). 판단이 필요한 질문이면 자료에 근거한 짧은 의견 한 줄을 "판단:" 으로.\n'
                     + '- 자료에 없는 숫자·날짜·이름·번호를 쓰지 마라. 표·목록을 다시 옮기지 마라(자료는 아래에 그대로 붙는다). 머리말·인사 없이.',
-                messages: [{ role: 'user', content: '[질문]\n' + q + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
+                messages: [{ role: 'user', content: '[질문]\n' + qAll + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
             var sum = (r && r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
             if (!sum || r.stop_reason === 'refusal') return txt;
-            if (!window._qaPolishGrounded(sum, txt + '\n' + q)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
+            if (!window._qaPolishGrounded(sum, txt + '\n' + qAll)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
             window._qaPolishLast = { q: q, usage: r.usage, at: Date.now() };
             return '🧠 ' + sum + '\n\n---\n' + txt + '\n\n_🧠 맨 위 요약은 ' + model + ' 가 아래 앱 자료로만 썼습니다_';
         } catch (e) {
@@ -407,7 +488,8 @@
                 // 빠진 게 분명한 실행 요청은 예전처럼 먼저 되묻는다(AI 0회)
                 var vg = window._qaVagueGuide ? window._qaVagueGuide(question) : '';
                 if (vg) return { reply: vg, calls: [] };
-                try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn() })); }
+                var ev = ''; if (window._qaDeepQ(question)) { try { ev = await window._qaDeepPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
+                try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }
                 catch (e) {
                     console.warn('[Claude 에이전트] 예전 길로:', e && e.message);
                     try { if (window._issueLog) window._issueLog('qa-claude-agent-fail', { err: String(e && e.message || e).slice(0, 200) }); } catch (e2) { }
