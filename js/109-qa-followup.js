@@ -5917,7 +5917,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window._qaListDraft9 = function (s) {
         var L = window._qaSaidList, t = String((window._qaLastAnswer && (window._qaLastAnswer() || {}).text) || ''), m = /^\s*(\d{1,2})\s*번\s*(메일|거|것)?\S*\s*(에|에게|한테)?\s*(답장|회신|답변|재촉|독촉|리마인드)/.exec(s), op = /^\s*📮\s*\*\*(\d{1,2})번/.exec(t), n = m ? +m[1] : (/^\s*(그|이|방금)\s*메일\S*\s*(에)?\s*(답장|회신|답변|재촉|독촉)/.test(s) && op ? +op[1] : 0);
         if (!n || !L || !/초안|써|작성/.test(s)) return null; var sg = L.sig.replace(/\*/g, '').slice(0, 40); if (!op && t.replace(/\*/g, '').indexOf(sg) < 0) return null; if (op && t.indexOf(sg) < 0) return null; var x = L.it[n - 1]; if (!x || !x.mo || !x.mo.m) return null; var o = x.mo, ad = function (v) { return (String(v).match(/[\w.+\-]+@[\w.\-]+/g) || []); };
-        if (window._qaMineSe9(o)) return '내가 ' + md(x.t) + '에 "' + cut(o.sj, 80) + '" 제목으로 보낸 메일에 답이 없다. 회신을 정중하게 재촉하는 메일 초안 써줘. ' + (ad(o.to).length ? '받는 사람: ' + ad(o.to).filter(function (e) { return !window._qaMineSe9({ se: e }); }).slice(0, 5).join(', ') + '. ' : '받는 사람 주소는 메일에 없으니 누구에게 보낼지 물어봐라. ') + '그 메일에서 부탁한 것: ' + cut(x.say.join(' / '), 420);
+        if (window._qaMineSe9(o)) return '메일 초안 써줘. ' + (ad(o.to).length ? '받는 사람: ' + ad(o.to).filter(function (e) { return !window._qaMineSe9({ se: e }); }).slice(0, 5).join(', ') : '받는 사람 주소는 모르니 누구에게 보낼지 물어볼 것') + ' / 제목: "Re: ' + cut(o.sj, 80) + '" / 내용: ' + md(x.t) + ' 에 부탁드린 일의 진행을 정중하게 다시 여쭙고 회신을 청한다. 그때 부탁드린 것: ' + cut(x.say.join(' / '), 420);
         return x.w + ' 님(' + (ad(o.se)[0] || '주소 없음') + ')이 ' + md(x.t) + '에 "' + cut(o.sj, 80) + '" 제목으로 보낸 메일에 보낼 답장 초안 써줘. 그 메일 글: ' + cut(x.L.join(' / '), 700);
     };
     window.QA_MINE = window.QA_MINE || { days: 30,

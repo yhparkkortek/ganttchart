@@ -472,7 +472,7 @@
     //    (발송 전 "발송" 확인 문구보다 더 앞선 관문 — 확인창까지 가면 사람이 봐도 지어낸 주소인지
     //    구분이 안 된다). `_psGround`(js/62, #G 근거 없는 AI 문장을 버리는 것)와 같은 철학.
     function _qaCollectKnownEmails(steps, question) {
-        var EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
+        var EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;   // 문장 끝 마침표까지 주소로 읽어 질문에 적힌 주소를 없다고 막았다(2026-12-28)
         var known = {};
         (steps || []).forEach(function (s) {
             // [2026-12-07 실측] 앱 안 읽기 도구(qa_mail_context 등)는 표가 아니라 글(summary)로 준다 —
@@ -498,7 +498,7 @@
     }
     function _qaUnknownEmails(csv, known) {
         return String(csv || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean)
-            .filter(function (addr) { var m = addr.match(/[\w.+-]+@[\w-]+\.[\w.-]+/); return !known[(m ? m[0] : addr).toLowerCase()]; });   // "Jun Kim <a@b>" 모양도 주소만 대조
+            .filter(function (addr) { var m = addr.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/); return !known[(m ? m[0] : addr).toLowerCase()]; });   // "Jun Kim <a@b>" 모양도 주소만 대조
     }
     // 📖 [2026-11-18 사용자 요청 "읽기 답변도 고쳐줘"] gw_mail_send(쓰기) 는 위에서 막았지만,
     //    **읽기 전용** 질문("주소록에서 박용훈 찾아줘")도 AI가 조회 결과와 다른 주소를 요약
@@ -531,7 +531,7 @@
         var known = _qaCollectKnownEmails(steps, question);
         // [2026-12-27 실측] 앞 답에 나온 진짜 주소를 이어 묻기에서 '지어낸 주소' 라 했다 — 앞 답에서 표시 없이 지나간 주소는 안다(보여 주기만, 메일 보내기 허용 목록은 그대로)
         try { (typeof _ganttQaHistory !== 'undefined' ? _ganttQaHistory : []).slice(-8).forEach(function (h) { String((h && h.text) || '').replace(/([\w.+-]+@[\w-]+\.[\w-]+(?:\.[\w-]+)*)( \(⚠️)?/g, function (a, m1, bad) { if (!bad) known[m1.toLowerCase()] = true; return a; }); }); } catch (eH) { /* 앞 대화 없음 */ }
-        var EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
+        var EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;   // 문장 끝 마침표까지 주소로 읽어 질문에 적힌 주소를 없다고 막았다(2026-12-28)
         return String(text).replace(EMAIL_RE, function (m) {
             return known[m.toLowerCase()] ? m
                 : (m + window._t(' (⚠️조회 결과에 없음 — 지어낸 주소일 수 있음)',
