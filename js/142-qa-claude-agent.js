@@ -208,6 +208,7 @@
                 if (!r.text) throw new Error(A.label + ' 빈 답');
                 var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question) : r.text;
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
+                if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
@@ -336,7 +337,8 @@
                 var fn = r.direct, orig = window[fn];
                 var pw = async function (qq) {
                     window._qaPolishDepth = (window._qaPolishDepth || 0) + 1;
-                    var t; try { t = await orig.apply(this, arguments); } finally { window._qaPolishDepth--; }
+                    var t, j9 = Date.now(); try { t = await orig.apply(this, arguments); } finally { window._qaPolishDepth--; }
+                    if (window._qaPolishDepth === 0 && typeof t === 'string' && window._qaJiraMissNote) t = window._qaJiraMissNote(t, j9);
                     if (window._qaPolishDepth === 0 && window._qaNotFound(qq, t)) { var rt = await window._qaRetryByAgent(qq, t); if (rt) return rt; }
                     return window._qaPolishDepth === 0 && (window._qaPolishOn() || (window._qaDeepFreeOn() && (window._qaDeepQ(qq) || (window._qaUserAsked && window._qaDeepQ(window._qaUserAsked.q))))) ? await window._qaPolishText(qq, t) : t;   // 맨 바깥 호출에서만(안에서 서로 부를 때는 안 붙인다)
                 };
@@ -414,14 +416,14 @@
             });
             var line = function (o) { return '- ' + [o.nm, o.st, o.s + (o.e && o.e !== o.s ? '~' + o.e : '')].filter(Boolean).join(' · '); };
             var stuck = L.concat(M).filter(function (o) { return o.st === '막힌 일' || o.st === '결정·요청'; }).slice(-D.tasks);
-            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return line(o) + (o.P.issue ? ' — ' + one(o.P.issue, 160) : ''); }).join('\n'));
+            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return (o.P.isMail ? '- ' + [o.nm, o.st, '메일 ' + o.at.slice(0, 10)].join(' · ') + (o.P.core ? ' — ' + one(o.P.core, 160) : '') : line(o)) + (o.P.issue ? ' — 문제: ' + one(o.P.issue, 160) : ''); }).join('\n'));
             var due = L.filter(function (o) { var t = +new Date(o.e || o.s); return o.st !== '한 일' && t >= now - 14 * day && t <= now + D.dueDays * day; }).sort(function (a, b) { return a.e < b.e ? -1 : 1; }).slice(0, D.tasks);
             if (due.length) out.push('[계획 업무 — 최근 2주 지난 것과 앞으로 ' + D.dueDays + '일]\n' + due.map(line).join('\n'));
             M.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
             var pick = M.filter(function (o) { return o.hit; }).sort(function (a, b) { return b.hit - a.hit || (a.at < b.at ? 1 : -1); }).slice(0, D.topicMails);
             M.forEach(function (o) { if (pick.length < D.mails / SS.length && pick.indexOf(o) < 0 && now - +new Date(o.at.replace(' ', 'T')) < D.mailDays * day) pick.push(o); });
             pick.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
-            if (pick.length) out.push('[메일 업무 — 최신순]\n' + pick.map(function (o) { return '- ' + o.at + ' ' + o.nm + (o.P.from ? ' (' + one(o.P.from, 20) + '→' + one(o.P.to, 20) + ')' : '') + ' [' + o.st + ']: ' + one(o.P.core, 300) + (o.P.todo ? ' / 할 일: ' + one(o.P.todo, 160) : '') + (o.P.issue ? ' / 문제: ' + one(o.P.issue, 140) : ''); }).join('\n'));
+            if (pick.length) out.push('[메일 업무 — 최신순. 앞의 날짜는 메일 받은 날이지 기한이 아니다. 기한은 글에 "…까지" 라고 적힌 것만 쓰고, 품명이 비슷해도 수량이 다른 요청은 서로 다른 일로 적어라]\n' + pick.map(function (o) { return '- ' + o.at + ' ' + o.nm + (o.P.from ? ' (' + one(o.P.from, 20) + '→' + one(o.P.to, 20) + ')' : '') + ' [' + o.st + ']: ' + one(o.P.core, 300) + (o.P.todo ? ' / 할 일: ' + one(o.P.todo, 160) : '') + (o.P.issue ? ' / 문제: ' + one(o.P.issue, 140) : ''); }).join('\n'));
         }
         return out.join('\n').slice(0, D.maxChars);
     };

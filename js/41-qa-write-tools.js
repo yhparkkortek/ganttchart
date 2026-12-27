@@ -529,6 +529,8 @@
             });
         } catch (e0) { /* 날짜 고치기는 덧붙임 — 실패해도 원문 */ }
         var known = _qaCollectKnownEmails(steps, question);
+        // [2026-12-27 실측] 앞 답에 나온 진짜 주소를 이어 묻기에서 '지어낸 주소' 라 했다 — 앞 답에서 표시 없이 지나간 주소는 안다(보여 주기만, 메일 보내기 허용 목록은 그대로)
+        try { (typeof _ganttQaHistory !== 'undefined' ? _ganttQaHistory : []).slice(-8).forEach(function (h) { String((h && h.text) || '').replace(/([\w.+-]+@[\w-]+\.[\w-]+(?:\.[\w-]+)*)( \(⚠️)?/g, function (a, m1, bad) { if (!bad) known[m1.toLowerCase()] = true; return a; }); }); } catch (eH) { /* 앞 대화 없음 */ }
         var EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
         return String(text).replace(EMAIL_RE, function (m) {
             return known[m.toLowerCase()] ? m

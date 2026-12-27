@@ -1197,7 +1197,7 @@
             hits.slice(0, P.maxRows).forEach(function (x) {
                 var lab = window._ganttStatusLabel ? window._ganttStatusLabel(x.st) : x.st;
                 L.push('| ' + (multi ? cell(x.src.label).slice(0, 24) + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + (x.mail ? '📧 ' : '') + cell(x.name).slice(0, 60) + ' | ' + cell(x.who) + ' | '
-                       + ymd(x.s) + (x.e && x.e !== x.s ? '~' + ymd(x.e) : '') + ' | ' + cell(lab || '-') + ' | ' + cell(x.snip).slice(0, 90) + ' |');
+                       + ymd(x.s) + (x.e && x.e !== x.s && !(x.mail && x.e - x.s <= 864e5) ? '~' + ymd(x.e) : '') + (x.mail ? T(' 메일', ' mail') : '') + ' | ' + cell(lab || '-') + ' | ' + cell(x.snip).slice(0, 90) + ' |');
             });
             if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건 (최근 날짜 순으로 ' + P.maxRows + '건만)', '… ' + (hits.length - P.maxRows) + ' more'));
         }
@@ -1272,8 +1272,14 @@
             return r;
         };
         var dueIn = function (txt, baseTs) {
-            var m = String(txt || '').match(/(\d{1,2})\s*[\/월.]\s*(\d{1,2})\s*일?\s*(\([^)]{1,4}\))?\s*(까지|이내|전까지|中|중)/);
-            if (!m) return 0;
+            var m = String(txt || '').match(/(\d{1,2})\s*[\/월.]\s*(\d{1,2})\s*일?\s*(\([^)]{1,4}\))?\s*(까지|이내|전까지|中|중|(?:도착|입고|납품|발송)\s*(?:예정|요청|요망|완료))/);
+            // [2026-12-27 실측] '22일까지'·'월요일까지' 를 못 읽어 메일 받은 날을 기한이라 했다
+            if (!m) {
+                var b0 = day0(new Date(baseTs || Date.now())), m2 = /(?:^|[^\d월\/.])(\d{1,2})일\s*(?:\([^)]{1,4}\))?\s*까지/.exec(String(txt || '')), m3 = /([월화수목금토일])요일\s*까지/.exec(String(txt || ''));
+                if (m2 && +m2[1] >= 1 && +m2[1] <= 31) { var t2 = new Date(b0.getFullYear(), b0.getMonth() + (+m2[1] < b0.getDate() ? 1 : 0), +m2[1]); return t2.getTime(); }
+                if (m3) { var g3 = ('일월화수목금토'.indexOf(m3[1]) - b0.getDay() + 7) % 7; return new Date(b0.getFullYear(), b0.getMonth(), b0.getDate() + (g3 || 7)).getTime(); }
+                return 0;
+            }
             var b = new Date(baseTs || Date.now()), y = b.getFullYear(), mo = +m[1] - 1, d = +m[2];
             if (mo < 0 || mo > 11 || d < 1 || d > 31) return 0;
             if (mo < b.getMonth() - 6) y++; else if (mo > b.getMonth() + 6) y--;
@@ -1325,9 +1331,11 @@
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
                 var dt = dueIn((mc.todo || '') + ' ' + (mc.core || '') + ' ' + name, s || e), fromText = !!dt;
                 if (!dt) dt = e || s;
+                // [2026-12-27 실측] 메일 업무 완료일의 90% 는 메일 받은 날(+1일)을 넣은 값이라 기한이 아니다 — 글에 기한이 없고 그 값이면 '기한 안 적힘'
+                var noDue = !fromText && (!e || !s || e - s <= 864e5);
                 if (rngD && !(dt >= rngD[0].getTime() && dt <= rngD[1].getTime())) continue;
-                out[dir].push({ src: src, g: i, name: name, party: party, due: dt, fromText: fromText,
-                                who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: dt && dt < today });
+                out[dir].push({ src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || e, fromText: fromText,
+                                who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
         });
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
@@ -1337,9 +1345,10 @@
         var sec = function (key, title) {
             // 다가오는 것(기한 가까운 순) → 지난 것(최근 순) — 오래 묵은 것은 표에서 빼고 개수만
             var staleTs = today - P.staleDays * 864e5, all = out[key];
-            var stale = rngD ? [] : all.filter(function (x) { return x.due && x.due < staleTs; });
+            var stale = rngD ? [] : all.filter(function (x) { return (x.due || x.sent) && (x.due || x.sent) < staleTs; });
             var a = all.filter(function (x) { return stale.indexOf(x) < 0; });
-            a.sort(function (x, y) { return (x.late ? 1 : 0) - (y.late ? 1 : 0) || (x.late ? (y.due || 0) - (x.due || 0) : (x.due || 9e15) - (y.due || 9e15)); });
+            var rk9 = function (x) { return !x.due ? 2 : x.late ? 1 : 0; };
+            a.sort(function (x, y) { return rk9(x) - rk9(y) || (!x.due ? (y.sent || 0) - (x.sent || 0) : 0) || (x.late ? (y.due || 0) - (x.due || 0) : (x.due || 9e15) - (y.due || 9e15)); });
             var lateN = a.filter(function (x) { return x.late; }).length;
             L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (stale.length ? T(' (+오래된 ' + stale.length + ')', ' (+' + stale.length + ' stale)') : '') + (lateN ? T(' (기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
             if (!a.length) { L.push(T('(없음)', '(none)')); return; }
@@ -1347,14 +1356,14 @@
                    '|' + '---|'.repeat(5 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
             a.slice(0, P.maxRows).forEach(function (x) {
                 L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + cell(x.name).slice(0, 50) + ' | ' + cell(x.party).slice(0, 30) + ' | '
-                       + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : '-') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' |');
+                       + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : T('안 적힘(보낸 날 ', 'not stated (sent ') + ymd(x.sent) + ')') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' |');
             });
             if (a.length > P.maxRows) L.push(T('… 외 ' + (a.length - P.maxRows) + '건', '… ' + (a.length - P.maxRows) + ' more'));
             if (stale.length) L.push(T('ℹ️ 기한이 ' + P.staleDays + '일 넘게 지난 ' + stale.length + '건은 표에서 뺐습니다(이미 끝났는데 상태를 안 바꾼 것일 수 있음 — 간트에서 한 일로 바꾸면 사라집니다).', 'ℹ️ ' + stale.length + ' stale items omitted.'));
         };
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
-        L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다.', '[note] keep counts and dates as given.'));
+        L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다. 기한이 "안 적힘" 인 것은 기한이 지났다고 하지 마라 — 답이 왔는지 모르는 것이다.', '[note] keep counts and dates as given.'));
         if (got.note) L.push('', got.note);
         return { count: out.wait.length + out.owe.length, summary: L.join('\n') };
     };

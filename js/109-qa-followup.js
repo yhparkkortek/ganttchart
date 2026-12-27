@@ -2187,11 +2187,22 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     }
     async function jiraOpen(jql, n) {
         try {
-            if (window._jiraEnsureLogin) { var l = await window._jiraEnsureLogin(function () {}); if (l && l.ok === false) return null; }
+            if (window._jiraEnsureLogin) { var l = await window._jiraEnsureLogin(function () {}); if (l && l.ok === false) { window._qaJiraMissAt = Date.now(); return null; } }
             var d = await (await fetch(B + '/jira/search?maxResults=' + (n || 100) + '&jql=' + encodeURIComponent(jql))).json();
-            return d && Array.isArray(d.issues) ? d : null;
-        } catch (e) { return null; }
+            if (d && Array.isArray(d.issues)) return d; window._qaJiraMissAt = Date.now(); return null;
+        } catch (e) { window._qaJiraMissAt = Date.now(); return null; }
     }
+    // 🪐 [2026-12-27 실측] JIRA 를 못 읽은 것을 '이슈 0건' 이라 답했다 → 그 답을 만드는 동안 못 읽었으면 맨 위에 적는다(정리하는 AI 도 이 줄을 본다)
+    window._qaJiraMissNote = function (txt, since) {
+        var t = String(txt || ''); if (!t || !(window._qaJiraMissAt >= since) || !/이슈|JIRA|지라/i.test(t) || /(JIRA|지라)[^\n]{0,24}(못\s*읽|읽지\s*못|연결|로그인)/i.test(t)) return txt;
+        return 'ℹ️ 지금 JIRA 를 읽지 못했습니다. 아래에서 JIRA 이슈가 0건이거나 비어 있으면 없는 것이 아니라 모르는 것입니다.\n\n' + t;
+    };
+    // 에이전트 답용 — 이슈를 물었는데 답에 JIRA 이야기가 없으면, 읽을 수 있는지 한 번 보고 못 읽으면 밝힌다(10분 기억)
+    window._qaJiraAskNote = async function (q, txt) {
+        if (!/이슈|jira|지라/i.test(String(q || '')) || /이슈\s*카드/.test(q) || /JIRA|지라/i.test(String(txt || ''))) return txt;
+        if (!(Date.now() - (window._qaJiraMissAt || 0) < 6e5)) { var ok = await jiraOpen('ORDER BY created DESC', 1); if (ok) return txt; }
+        return 'ℹ️ 지금 JIRA 를 읽지 못해 JIRA 이슈는 빠진 답입니다. 아래는 간트와 이슈 카드로만 센 것입니다.\n\n' + txt;
+    };
 
     // ── 🚦 프로젝트 현황 ────────────────────────────────────────────────
     var _pj = null;
