@@ -238,3 +238,18 @@ tracespace 는 작가가 손을 놓았고 실제로 돌려 볼 수 없었으며,
 | [mem0](https://github.com/mem0ai/mem0) | 71k · Apache-2.0 | 대화에서 사실을 기억 | ❌ 저장은 하지만 교정에서 배우지는 않는다. 우리는 이미 `WorkMemory` 가 있다 |
 
 **실측 — 유사도로 길을 정해도 되나**: 쌓인 질문 3,042개(이름·숫자는 가림, 글자 2~3개 묶음 TF-IDF)에서 가장 비슷한 질문이 같은 답 함수로 가는 비율은 유사도 0.6↑ 68% · 0.7↑ 75% · **0.8↑ 80%**. 다섯에 하나가 틀리므로 **자동 판정엔 못 쓴다**. 대신 "비슷한 말은 바로 답하는데 이것만 AI 로 가는" 질문을 뽑는 데는 잘 듣는다(그날 11건 확인).
+
+### 시중 에이전트의 학습법 (2026-12-27, 각 회사 글)
+
+공통 고리: 실패 모으기 → 비슷한 것끼리 묶기 → 고칠 안 만들기 → **사람 승인** → 시험 통과 후 배포. 모델 자체를 다시 학습하는 곳은 Cursor 정도다.
+
+| 제품 | 배우는 법 | 출처 |
+|---|---|---|
+| Cursor | 제안을 받았나 버렸나를 신호로 모델을 자주 다시 학습 | https://cursor.com/blog/tab-rl · https://cursor.com/blog/real-time-rl-for-composer |
+| Intercom Fin | 못 푼 질문을 묶어 넣을 자료를 제안, 배포 전 모의 대화 | https://www.intercom.com/help/en/articles/8890980-how-to-optimize-fin |
+| Decagon | 모의 대화로 틀린 곳을 찾아 고치고 사람이 승인 | https://decagon.ai/blog/autopilot |
+| Sierra | 채점 AI 가 모든 대화를 검토 | https://sierra.ai/jp/blog/agent-monitoring |
+| Devin | 지적에서 배울 내용을 제안, 사용자가 승인 | https://docs.devin.ai/product-guides/knowledge.md |
+| Anthropic | 실제 실패로 평가 문제를 만든다 | https://anthropic.com/engineering/demystifying-evals-for-ai-agents |
+
+우리에게 들인 것: 교훈 노트(Devin 방식)·자동 채점(Sierra 방식). 다음 후보: 낮은 점수 답을 자동으로 묶기, 정답을 정해 둔 시험 묶음.
