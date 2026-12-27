@@ -641,7 +641,7 @@
                 if (!q || !(window._qaPolishOn() || window._qaDeepFreeOn()) || !window._qaDeepQ(q) || window._ganttQaSending) return ret;
                 H = window._ganttQaHistory || []; var from = last ? H.indexOf(last) + 1 : 0; if (last && !from) return ret;
                 var N = H.slice(from).filter(function (m) { return m && m.role === 'ai' && !m.pending; }), all = N.map(function (m) { return String(m.tgText || m.text || ''); }).join('\n');
-                if (!N.length || all.length < 120 || /🧠|✍️|쓰기확정/.test(all) || N.some(function (m) { return m.buttons || m.confirm; }) || window._qaIsAsking(all) || window._qaPendingWrite) return ret;
+                if (!N.length || /^\s*(🔖|📘)/.test(all) /* 그대로 두기로 한 답 — 안쪽 요약(560줄)과 같은 규칙 */ || all.length < 120 || /🧠|✍️|쓰기확정/.test(all) || N.some(function (m) { return m.buttons || m.confirm; }) || window._qaIsAsking(all) || window._qaPendingWrite) return ret;
                 var wait = { role: 'ai', text: '🧠 최근 메일과 일정을 읽고 정리하는 중…', pending: true }; H.splice(H.indexOf(N[0]), 0, wait); window._ganttQaSending = true; window._renderGanttQaMessages();
                 var ans = '';
                 try { var pack = await window._qaDeepPack(q); if (pack || all.length > 600) ans = await window._qaDeepAnswer(q, all, pack || ''); }
