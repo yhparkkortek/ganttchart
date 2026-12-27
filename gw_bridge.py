@@ -2433,7 +2433,7 @@ def mail_recent(date_from=None, date_to=None, folder='Inbox', unread_only=False,
         datetime.datetime.now(_KST) - datetime.timedelta(days=1))
     newest = _day_bounds(date_to, True)
 
-    out, page, unread_total, total = [], 1, None, None
+    out, page, unread_total, total, seen_ids = [], 1, None, None, set()
     while page <= 15 and len(out) < int(limit):
         body = {'folder': fol, 'sharedFlag': 'user', 'page': page}
         if unread_only:
@@ -2448,8 +2448,14 @@ def mail_recent(date_from=None, date_to=None, folder='Inbox', unread_only=False,
         rows = d.get('messageList') or []
         if not rows:
             break
+        # 낱말 검색 결과가 한 쪽뿐이면 서버가 다음 쪽에도 같은 쪽을 되풀이해 준다
+        # (2026-12-28 실측: 2통이 15번 = 30건) → 이미 본 메일만 있으면 끝난 것이다
+        fresh = [m for m in rows if m.get('id') is None or m.get('id') not in seen_ids]
+        if not fresh:
+            break
+        seen_ids.update(m.get('id') for m in fresh)
         stop = False
-        for m in rows:
+        for m in fresh:
             rec = _mail_brief(m)
             try:
                 when = datetime.datetime.fromisoformat(rec['at'])
