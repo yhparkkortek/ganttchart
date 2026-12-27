@@ -526,6 +526,7 @@
         // 번호로 고른 뒤엔 안쪽 표시('히스토리 ▸고르기1')가 질문으로 온다 — 표시를 AI 에 그대로 주면 번호를 다른 표에서 찾는다
         if (/▸고르기/.test(q)) { q = '[앱 자료] 에 정리된 그 이슈(맨 앞 제목)를 원인부터 지금 상태, 다음에 할 일까지 정리해 줘'; u0 = ''; }
         var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
+        if (/신입|처음\s*(맡|온|보는)|새로\s*온|쉽게\s*(설명|말|알려)/.test(u0 || q)) qAll += '\n(읽는 사람: 이 프로젝트를 처음 보는 사람. 쉬운 말로 15줄 안에 — 무엇을 누구에게 왜 만드는지, 지금 어느 단계인지, 가장 큰 걱정 두세 가지, 누구에게 물으면 되는지 차례로. 부품 번호·JIRA 번호·결재 번호는 꼭 필요한 것만 쓰고, 전문 말은 처음 나올 때 괄호로 짧게 푼다. 뜻을 모르는 약자는 풀지 않는다.)';
         if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
             try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep && window._qaNoAnswer(deep) && window._qaPolishOn()) { var rd = await window._qaRetryByAgent(q, txt); if (rd) return rd; } if (deep) return deep; }
             catch (e4) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e4 && e4.message || e4).slice(0, 160) }); } catch (e5) { } }
