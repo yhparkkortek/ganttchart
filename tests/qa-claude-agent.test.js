@@ -169,6 +169,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(w._qaNotFound('ZITRO 고객이 불만 말한 적 있어', '😟 불만 메일 — 0건\n고객이 보낸 요청 메일 0건을 봤지만 그런 말이 적힌 것은 없습니다.'), '메일 0건을 봤다는 답은 다시 찾는다');
     ok(!w._qaNotFound('KGI 메일 몇 통', '메일 0건'), '몇 통은 0이 답');
     ok(w.QA_DEEP.re.test('KGI 75 LED 대체 결정 누가 해줘야 해') && w.QA_DEEP.re.test('고객 클레임으로 번질 만한 거 있어'), '누가 해줘야·클레임은 깊은 답');
+    // ⑭ 정리·깊은 답 AI 에 오늘 날짜를 준다
+    ok(/^\[오늘\] \d{4}-\d{2}-\d{2}\([일월화수목금토]\)/.test(w._qaTodayLine()) && (src142.match(/window\._qaTodayLine\(\) \+/g) || []).length >= 5, '오늘 날짜를 요약·깊은 답·검사에 넣음');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

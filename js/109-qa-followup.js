@@ -5485,6 +5485,13 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return '👤 **' + nm + ' — ' + w[2] + ':** ' + (T[0] ? T[0] + (T[1] ? '·' + T[1] : '') + ' 중심으로 메일 업무 ' + L.length + '건' + (L.length ? '(' + L.slice(0, 2).map(function (r) { return cut(r.n, 24); }).join(', ') + (L.length > 2 ? ' 등' : '') + ')' : '') : '메일 업무 없음') + (I.length ? ', JIRA ' + I.length + '건(' + I.slice(0, 2).map(function (i) { return i.key; }).join(', ') + (I.length > 2 ? ' 등' : '') + ')' : '') + '\n\n이 사람에게 온 메일과 담당 JIRA 로 만든 것이라, 실제로 한 일은 본인의 일일 노트가 더 정확합니다.' + T0;
     };
     // ⏳ [2026-12-27 실측] "내 프로젝트 중에 고객 답만 기다리는 게 몇 개야" 를 열린 프로젝트만 보고 1개라 했다 → 내가 PM 인 프로젝트 전부에서, 우리 회사 누구든 고객에게 묻고 같은 제목으로 고객 답이 없는 것
+    // ⚖️ [2026-12-27 실측] "STELLAR 32 랑 OBSIDIAN 27 중에 어디가 더 막혀 있어" 에 '막힌 일' 만 보고 OBSIDIAN 은 기록이 없다고 했다(결정·요청 93건이 쌓여 있었다) → 막힌 일·결정·요청·지연·최근 문제 메일을 나란히
+    window._qaBlockCompare = async function (q) {
+        var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var ns = await projNames(q, d.V), V = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0; }); if (V.length < 2 || V.length > 6) return null;
+        var R = V.map(function (v) { var B = sumMails(g, t00() - 14 * DAY, t00() + DAY, function (o) { return (o.ps || [o.p]).indexOf(v.name) >= 0 && o.b; }); return { v: v, b: v.blocked.length, c: v.decide.length, l: v.late.length, od: v.oldDecide || 0, m: B.length, B: B.sort(function (x, y) { return y.t - x.t; }) }; });
+        R.sort(function (x, y) { return y.b - x.b || y.c - x.c || y.m - x.m; });
+        return '⚖️ **어디가 더 막혀 있나**\n\n| 프로젝트 | 막힌 일 | 결정·요청(최근) | 결정·요청(오래된 것) | 지연 | 문제를 적은 메일(14일) |\n|---|---|---|---|---|---|\n' + R.map(function (r) { return '| ' + [r.v.name, r.b, r.c, r.od, r.l, r.m].join(' | ') + ' |'; }).join('\n') + '\n\n' + R.map(function (r) { var L = r.v.blocked.slice(0, 3).map(function (x) { return '- 막힘: **' + cut(x.name, 60) + '**'; }).concat(r.v.decide.slice(0, 3).map(function (x) { return '- 결정·요청: **' + cut(x.name, 60) + '**'; })).concat(r.B.slice(0, 2).map(function (o) { return '- 문제 메일 ' + md(o.t) + ': ' + cut(o.b === true || o.b === 1 ? o.c : o.b, 130); })); return '**' + r.v.name + '**\n' + (L.join('\n') || '- 적힌 것 없음'); }).join('\n\n') + '\n\n현황 칸이 막힌 일·결정·요청인 업무와 이슈 카드, 문제가 적힌 메일만 셌습니다. 팀마다 현황을 적는 버릇이 달라 건수만으로 심각한 정도를 말하기는 어렵습니다. JIRA 이슈는 넣지 않았습니다.' + T0;
+    };
     var CPD9 = null; window._qaCustPendOne = async function (q) {   // 그 목록에서 "2번 자세히" — 프로젝트 하나의 기다리는 요청 전부
         var n = window._qaCustPendNo(q), k = n && CPD9.K[n - 1]; if (!k) return CPD9 ? '번호는 1~' + CPD9.K.length + '번까지 있습니다.' : null;
         return '⏳ **' + k + ' — 고객 답을 기다리는 요청** ' + CPD9.G[k].length + '건\n\n' + CPD9.G[k].map(function (x) { return '- ' + md(x.t) + ' (' + Math.round((t00() - x.t) / DAY) + '일째) ' + (x.idx >= 0 ? '#G' + x.idx + ' ' : '') + '**' + cut(x.name, 60) + '** → ' + cut(x.who, 80) + '\n  - ' + cut(x.ask, 260); }).join('\n') + T0;
@@ -7681,4 +7688,20 @@ window._qaRecurAns = async function (q) {
         return o.apply(this, arguments);
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._cp9 = 1; window._qaFollowupResolve = w;
+})();
+
+// ⚖️🙋 [2026-12-27] 두 프로젝트의 막힘 비교 · 앞 답의 첫 업무를 가리키는 "그거 누가 맡고 있어"(뒤에 나온 JIRA 번호를 집지 않게)
+(function blockWho9() {
+    var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._bw9) return;
+    function gRow(n) { var gd = window.globalData || [], z = String(n).replace(/\s+/g, ''), hit = -1; if (z.length < 6) return -1; for (var i = 1; i < gd.length; i++) { if (gd[i] && window._dailyRowName && String(window._dailyRowName(gd[i]) || '').replace(/^📧\s*/, '').replace(/\s*＊AI📧?\s*$/, '').replace(/\s+/g, '') === z) { if (hit >= 0) return -1; hit = i; } } return hit; }
+    var w = function (q) {
+        var s = String(q || '').trim();
+        if (s.length < 60 && /(중에|중|랑|이랑|와|과|하고|vs)/i.test(s) && /(어디|어느|뭐|누가|어떤)\S*\s*\S{0,6}\s*더\s*(막|심각|급|문제|밀)/.test(s) && !/#G|메일|일정|써\s*줘/.test(s) && (s.match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).length >= 2) return { direct: '_qaBlockCompare' };
+        if (s.length < 25 && /^(그거|그건|그\s*일|그\s*업무|이거)\s*(은|는)?\s*(지금\s*)?(누가|누구|담당)/.test(s)) {
+            var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string'; }).pop(), t = a ? a.text.split(/\n💡|\n---/)[0] : '', m = /["“「]([^"”」\n]{6,80})["”」]|^\s*(?:[-•]|\d+\.)\s*\*\*([^*\n]{6,80})\*\*/m.exec(t), j = t.search(/\b[A-Z]{4,}-\d+\b/);
+            if (m && (j < 0 || m.index < j)) { var i = gRow(String(m[1] || m[2]).replace(/^#G\d+\s*/, '')); if (i > 0) return { q: '#G' + i + ' 담당자가 누구야' }; }
+        }
+        return o.apply(this, arguments);
+    };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._bw9 = 1; window._qaFollowupResolve = w;
 })();

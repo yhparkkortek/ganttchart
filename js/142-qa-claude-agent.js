@@ -457,6 +457,8 @@
         B = B.filter(function (l, k) { if (!/^\s*(\*\*[^*]+\*\*:?|#+\s.*)\s*$/.test(l) || k === B.findIndex(function (x) { return x.trim(); })) return true; for (var z = k + 1; z < B.length; z++) if (B[z].trim()) return !/^\s*(\*\*[^*]+\*\*:?|#+\s.*)\s*$/.test(B[z]); return false; });
         return { text: B.join('\n').replace(/\n{3,}/g, '\n\n').trim(), cut: n };
     };
+    // 📅 [2026-12-27 실측] 정리하는 AI 가 오늘이 며칠인지 몰라 지난 마감(12/8)을 "임박" 이라 했다 → 자료 앞에 오늘 날짜와 날짜 읽는 법을 붙인다
+    window._qaTodayLine = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return '[오늘] ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '(' + '일월화수목금토'.charAt(d.getDay()) + ') — 이 날짜보다 앞선 마감은 "지남", 뒤면 "남음" 이다. 지난 날짜를 "임박"·"예정" 이라 쓰지 말고, 일주일 넘게 남은 날짜를 "직전"·"임박" 이라 쓰지 마라.\n\n'; };
     var DEEP_SYS = '너는 코텍(KORTEK, 산업용 디스플레이 제조사)의 노련한 프로젝트 매니저다. 바쁜 팀장·PM 이 읽고 바로 움직일 수 있게 [질문]에 답한다.\n'
         + '근거는 [앱 자료]뿐이다(코드가 찾은 답 + 프로젝트의 단계·업무·메일 요약). 메일끼리 말이 다르면 가장 최근 것을 따르고 그렇다고 적는다.\n'
         + '형식:\n- 첫 줄: 물은 것에 대한 결론 한두 문장을 **굵게**.\n- **지금 상태**: 핵심 사실 2~4줄. 사실마다 날짜와 누구(보낸 사람·담당)를 붙인다.\n'
@@ -475,7 +477,7 @@
         var p = window.getActiveAiProvider(), max = window.QA_DEEP.free.chars[p] || 9000, u = {}; if (!window.callAiBackend || !window._extractGanttQaAiText) return null;
         try { u = JSON.parse(localStorage.getItem('gantt_qa_deep_free_v1') || '{}'); } catch (e) { u = {}; }
         var d = new Date().toDateString(); u = u.d === d ? u : { d: d, n: 0 }; u.n++; try { localStorage.setItem('gantt_qa_deep_free_v1', JSON.stringify(u)); } catch (e) { }
-        var r = await window.callAiBackend(window.getActiveAiKey(), DEEP_SYS + '\n\n[앱 자료]\n' + (String(txt || '').slice(0, Math.round(max * 0.3)) + '\n\n' + pack).slice(0, max) + '\n\n[질문]\n' + q, { feature: '🔬 문답 깊은 답', question: q });
+        var r = await window.callAiBackend(window.getActiveAiKey(), DEEP_SYS + '\n\n' + window._qaTodayLine() + '[앱 자료]\n' + (String(txt || '').slice(0, Math.round(max * 0.3)) + '\n\n' + pack).slice(0, max) + '\n\n[질문]\n' + q, { feature: '🔬 문답 깊은 답', question: q });
         if (!r || !r.ok) throw r && r.error || new Error('무료 AI 응답 없음');
         var t = window._extractGanttQaAiText(r); if (!t || t === '(빈 응답)') return null;
         return { stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: null, model9: r.modelUsed || p };
@@ -484,9 +486,9 @@
         var D = window.QA_DEEP, cl = window._qaPolishOn() ? await client() : null, model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
         var les = window._qaLessonsText ? await window._qaLessonsText(q) : ''; if (les) pack = les + '\n\n' + pack;   // 📘 사람이 가르친 교훈(js/145)
         var src = String(txt || '').slice(0, window.QA_POLISH.maxInput) + '\n\n' + pack;
-        var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
+        var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: window._qaTodayLine() + '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
         if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
-        var G = window._qaDeepGround((r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(), src + '\n' + q);
+        var G = window._qaDeepGround((r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(), window._qaTodayLine() + src + '\n' + q);
         if (G.cut) { try { if (window._issueLog) window._issueLog('qa-deep-ungrounded', { q: String(q).slice(0, 80), cut: G.cut, all: !G.text }); } catch (e) { } }
         if (r.model9) model = r.model9;
         window._qaDeepLast = { q: q, model: model, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
@@ -533,12 +535,12 @@
                     + '- 첫 줄: 물은 것에 대한 답 한 줄을 **굵게**(예: 언제·몇·누구·있다/없다·얼마). 자료로 답할 수 없으면 "자료에 없다" 고 쓴다.\n'
                     + '- 그 아래 핵심 근거 2~4줄(글머리표). 판단이 필요한 질문이면 자료에 근거한 짧은 의견 한 줄을 "판단:" 으로.\n'
                     + '- 자료에 없는 숫자·날짜·이름·번호를 쓰지 마라. 표·목록을 다시 옮기지 마라(자료는 아래에 그대로 붙는다). 머리말·인사 없이.',
-                messages: [{ role: 'user', content: '[질문]\n' + qAll + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
+                messages: [{ role: 'user', content: window._qaTodayLine() + '[질문]\n' + qAll + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
             var sum = (r && r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
             if (!sum || r.stop_reason === 'refusal') return txt;
             // 정리하던 AI 가 "이 자료엔 답이 없다" 고 하면 코드가 엉뚱한 자료를 고른 것이다 → 에이전트가 이어받아 찾는다
             if (window._qaNoAnswer(sum) && !window._qaRetrying) { var rt = await window._qaRetryByAgent(q, txt); if (rt) return rt; }
-            if (!window._qaPolishGrounded(sum, txt + '\n' + qAll)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
+            if (!window._qaPolishGrounded(sum, window._qaTodayLine() + txt + '\n' + qAll)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
             window._qaPolishLast = { q: q, usage: r.usage, at: Date.now() };
             return '🧠 ' + sum + '\n\n---\n' + txt + '\n\n_🧠 맨 위 요약은 ' + model + ' 가 아래 앱 자료로만 썼습니다_';
         } catch (e) {
