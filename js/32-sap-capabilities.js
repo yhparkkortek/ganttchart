@@ -1059,7 +1059,7 @@
         { id: 'weather', kw: ['날씨', '기온', '미세먼지', '비 와', '비와', 'weather'],
           ko: '날씨는 이 앱이 다루지 않습니다 — 프로젝트 데이터·SAP·메일만 조회할 수 있어서 인터넷 날씨 서비스를 이용해주세요.',
           en: 'Weather is out of scope — this app only looks at project data, SAP and mail. Please use a weather service.' },
-        { id: 'market', kw: ['환율', '주가', '주식 시세', '코스피', '비트코인'],
+        { id: 'market', kw: ['환율', '주식', '주가 알려', '주가 얼마', '주가지수', '주식 시세', '코스피', '비트코인'],
           ko: '환율·시세는 이 앱이 다루지 않습니다 — 프로젝트 데이터·SAP·메일만 조회할 수 있습니다.',
           en: 'Exchange rates and market prices are out of scope — this app only looks at project data, SAP and mail.' },
         { id: 'news', kw: ['뉴스', '오늘 이슈', '속보'],
