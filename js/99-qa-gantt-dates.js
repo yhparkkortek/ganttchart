@@ -1351,6 +1351,19 @@
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
         });
+        // 📨 [2026-12-27 실측] 이미 온 것(샘플 3개 발송 완료)도 '못 받은 것' 이라 했다 → 요청 뒤 같은 스레드·같은 품번으로 온 상대 회사 메일(또는 도착·발송·완료 소식)을 붙인다
+        var FREE = /naver|daum|hanmail|nate|gmail|korea\.com|outlook|hotmail|163\.com|qq\.com/, MB = new Map(), nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|답장|전달)\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, adr = function (t) { return (String(t || '').match(/[\w.+-]+@[\w.-]+/g) || []).map(function (x) { return x.toLowerCase(); }); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; };
+        var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); };
+        ['wait', 'owe'].forEach(function (key) { out[key].forEach(function (x) {
+            var row = x.src.gd[x.g], m = row && row._mailRaw; if (!m || !m.date) return; var t = tm(m.date), su = nz(m.subject), me = adr(m.sender)[0] || '', who = key === 'wait' ? adr(m.to) : null, txt0 = String(row[x.src.ci.content] || '').replace(/\[출처\][\s\S]*/, ''), cs = txt0.match(/(?:^|[^\d])(1\d{5})(?!\d)/g) || []; cs = cs.map(function (c) { return c.replace(/\D/g, ''); });
+            var L9 = mailsIn(x.src).filter(function (o) {
+                if (o.t <= t || o.se === me) return false; var same = (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
+                if (key === 'owe') return same && addrSide(o.se) === true;
+                var party = who.some(function (a) { return a === o.se || (!FREE.test(a) && addrSide(a) !== true && a.split('@')[1] === o.se.split('@')[1]); });
+                return party || (/도착|입고|수령|발송|송부|완료/.test(o.core) && !/요청/.test(o.core));
+            }).sort(function (a, b) { return b.t - a.t; });
+            if (L9.length) x.news = ymd(L9[0].t) + ' ' + L9[0].sn + (x.src.open ? ' #G' + L9[0].i : '') + ': ' + L9[0].core.replace(/\s+/g, ' ').trim().slice(0, 90);
+        }); });
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
         var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (topics.length || persons.length ? '"' + topics.concat(persons).join(', ') + '" ' : '') + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
                  + T(' · 끝나지 않은 메일 업무를 [보낸이 → 받는이] 방향으로 가름(AI 0회)', ' · open mail tasks by direction')];
@@ -1360,23 +1373,23 @@
             var staleTs = today - P.staleDays * 864e5, all = out[key];
             var stale = rngD ? [] : all.filter(function (x) { return (x.due || x.sent) && (x.due || x.sent) < staleTs; });
             var a = all.filter(function (x) { return stale.indexOf(x) < 0; });
-            var rk9 = function (x) { return !x.due ? 2 : x.late ? 1 : 0; };
+            var rk9 = function (x) { return (x.news ? 3 : 0) + (!x.due ? 2 : x.late ? 1 : 0); };
             a.sort(function (x, y) { return rk9(x) - rk9(y) || (!x.due ? (y.sent || 0) - (x.sent || 0) : 0) || (x.late ? (y.due || 0) - (x.due || 0) : (x.due || 9e15) - (y.due || 9e15)); });
-            var lateN = a.filter(function (x) { return x.late; }).length;
-            L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (stale.length ? T(' (+오래된 ' + stale.length + ')', ' (+' + stale.length + ' stale)') : '') + (lateN ? T(' (기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
+            var lateN = a.filter(function (x) { return x.late && !x.news; }).length, newsN = a.filter(function (x) { return x.news; }).length;
+            L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (stale.length ? T(' (+오래된 ' + stale.length + ')', ' (+' + stale.length + ' stale)') : '') + (newsN ? T(' (그중 뒤에 소식이 온 것 ' + newsN + ', 소식 없는 것 ' + (a.length - newsN) + ')', ' (' + newsN + ' with later mail)') : '') + (lateN ? T(' (소식 없이 기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
             if (!a.length) { L.push(T('(없음)', '(none)')); return; }
-            L.push('| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + (key === 'wait' ? T('받을 곳', 'From') : T('요청한 곳', 'Asked by')) + ' | ' + T('기한', 'Due') + ' | ' + T('담당', 'Owner') + ' | ' + T('할 일', 'To do') + ' |',
-                   '|' + '---|'.repeat(5 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
+            L.push('| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + (key === 'wait' ? T('받을 곳', 'From') : T('요청한 곳', 'Asked by')) + ' | ' + T('기한', 'Due') + ' | ' + T('담당', 'Owner') + ' | ' + T('할 일', 'To do') + ' | ' + T('그 뒤 소식', 'Later mail') + ' |',
+                   '|' + '---|'.repeat(6 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
             a.slice(0, P.maxRows).forEach(function (x) {
                 L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + (x.more ? T(' 외 ' + x.more + '개', ' +' + x.more) : '') + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + cell(x.name).slice(0, 50) + ' | ' + cell(x.party).slice(0, 30) + (x.inner ? T(' (사내)', ' (internal)') : '') + ' | '
-                       + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : T('안 적힘(보낸 날 ', 'not stated (sent ') + ymd(x.sent) + ')') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' |');
+                       + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : T('안 적힘(보낸 날 ', 'not stated (sent ') + ymd(x.sent) + ')') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' | ' + (x.news ? cell(x.news) : T('없음', 'none')) + ' |');
             });
             if (a.length > P.maxRows) L.push(T('… 외 ' + (a.length - P.maxRows) + '건', '… ' + (a.length - P.maxRows) + ' more'));
             if (stale.length) L.push(T('ℹ️ 기한이 ' + P.staleDays + '일 넘게 지난 ' + stale.length + '건은 표에서 뺐습니다(이미 끝났는데 상태를 안 바꾼 것일 수 있음 — 간트에서 한 일로 바꾸면 사라집니다).', 'ℹ️ ' + stale.length + ' stale items omitted.'));
         };
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
-        L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다. 기한이 "안 적힘" 인 것은 기한이 지났다고 하지 마라 — 답이 왔는지 모르는 것이다.', '[note] keep counts and dates as given.'));
+        L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다. "그 뒤 소식" 이 있는 것은 못 받았다·답이 없다고 하지 말고 무슨 소식이 왔는지 한 줄로 따로 적어라(다 끝났는지는 소식 글로만 판단). 못 받은 것·답 없는 것으로 세는 것은 소식이 "없음" 인 것만이다. 기한이 "안 적힘" 인 것은 기한이 지났다고 하지 마라 — 답이 왔는지 모르는 것이다.', '[note] keep counts and dates as given.'));
         if (got.note) L.push('', got.note);
         return { count: out.wait.length + out.owe.length, summary: L.join('\n') };
     };
