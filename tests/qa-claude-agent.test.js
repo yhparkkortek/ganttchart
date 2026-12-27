@@ -165,6 +165,10 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     out = await w._qaNF('27 UHD 터치 업체 누구'); ok(/^메일에 EETI/.test(out) && /부품이 없다/.test(out), '못 찾은 답 → 다시 찾은 답 + 원래 답');
     ok(/바로 앞 답\): 바로앞답/.test(reqs[0].system) && /끝표시/.test(reqs[0].system) && /여기엔 없었다/.test(reqs[0].system), '앞 답을 길게, 어디를 이미 봤는지 알려 줌');
     reqs.length = 0; out = await w._qaNF('27 UHD 터치 메일 몇 통'); ok(reqs.length === 0, '건수를 묻는 말은 0이 답이라 그대로');
+    // ⑬ 아무것도 못 본 답(메일 0건)은 다시 찾고, 누가 정해야 하나는 깊은 답으로
+    ok(w._qaNotFound('ZITRO 고객이 불만 말한 적 있어', '😟 불만 메일 — 0건\n고객이 보낸 요청 메일 0건을 봤지만 그런 말이 적힌 것은 없습니다.'), '메일 0건을 봤다는 답은 다시 찾는다');
+    ok(!w._qaNotFound('KGI 메일 몇 통', '메일 0건'), '몇 통은 0이 답');
+    ok(w.QA_DEEP.re.test('KGI 75 LED 대체 결정 누가 해줘야 해') && w.QA_DEEP.re.test('고객 클레임으로 번질 만한 거 있어'), '누가 해줘야·클레임은 깊은 답');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();
