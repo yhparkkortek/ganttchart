@@ -239,7 +239,8 @@
                     if (gk && gate[gk]) step = { ok: false, id: u.name, args: u.input || {}, message: gate[gk] + ' — 이 시스템은 이번 답에서 빼고, 다른 조회만으로 답하라(그 사실을 한 줄 밝혀라). 로그인을 다시 시도하지 마라.' };
                     else {
                         onStep('🔍 ' + window._t(tool.title + ' 조회 중...', 'Running ' + tool.id + '...'));
-                        try { step = await window._qaRunTool(u.name, u.input || {}); } catch (e) { step = { ok: false, id: u.name, args: u.input || {}, message: String(e && e.message || e) }; }
+                        // 🔗 [2026-12-28 자동 신호] 게시판 번호를 1/1 로 지어내 403 — 예전 길(js/40)의 '지어낸 번호 막기' 가 여기엔 없었다
+                        try { step = (window._qaFromArgCheck && window._qaFromArgCheck(tool, u.input || {}, steps, question)) || await window._qaRunTool(u.name, u.input || {}); } catch (e) { step = { ok: false, id: u.name, args: u.input || {}, message: String(e && e.message || e) }; }
                         nCalls++;
                         var c = { id: step.id, args: step.args || {}, ok: step.ok, count: step.count, message: step.message || '' };
                         if (step.ok && (window.QA_ROW_CHIPS || {})[step.id] && Array.isArray(step.rows) && step.rows.length) c.rows = step.rows;

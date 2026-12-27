@@ -1741,8 +1741,8 @@
             desc: '게시물 1건의 본문 전체. 발췌만으로 부족할 때만 쓴다. 본문이 이미지뿐이면 bodyNote에 그 사유가 온다.',
             path: '/gw/board/post',
             params: [
-                { name: 'boardId', type: 'int', min: 1, max: 99999, req: true, desc: '게시판 id' },
-                { name: 'postId', type: 'int', min: 1, max: 9999999, req: true, desc: '게시물 id' }
+                { name: 'boardId', type: 'int', min: 1, max: 99999, req: true, from: 'gw_board', desc: '게시판 id (gw_board 결과의 boardId)' },
+                { name: 'postId', type: 'int', min: 1, max: 9999999, req: true, from: 'gw_board', desc: '게시물 id (gw_board 결과의 id)' }
             ]
         },
         {
@@ -2802,7 +2802,7 @@
     };
 
     /** 인자 `from` 검사 — 걸리면 실패 결과(AI 에게 되먹일 사유), 통과면 null. 값은 그 조회 도구 결과 JSON 에 숫자/글자 그대로 있어야 한다. */
-    window._qaFromArgCheck = function (tool, args, steps) {
+    window._qaFromArgCheck = function (tool, args, steps, question) {
         if (!tool || !args) return null;
         var ps = (tool.params || []).filter(function (p) { return p.from && args[p.name] !== undefined && args[p.name] !== ''; });
         for (var i = 0; i < ps.length; i++) {
@@ -2817,7 +2817,9 @@
                 })(s.rows, 0);
                 return found;
             });
-            if (!seen) return { ok: false, id: tool.id,
+            // 사용자가 번호를 직접 적었으면(게시물 주소를 붙여 넣은 경우) 지어낸 값이 아니다 — 한두 자리는 우연히 겹쳐서 뺀다
+            if (!seen && val.length >= 3 && String(question || '').split(/[^0-9A-Za-z]+/).indexOf(val) >= 0) seen = true;
+            if (!seen) return { ok: false, id: tool.id, args: args,
                 message: p.name + '=' + val + ' 은(는) 이번에 ' + p.from + ' 로 확인한 값이 아니다 — 지어내지 말고 먼저 '
                        + p.from + ' 를 불러 실제 값을 고르라. 사용자가 그 기능을 말한 게 아니면 이 도구를 쓰지 말라.' };
         }
@@ -3498,7 +3500,7 @@
                                          'Running ' + wanted[i].id + '...'));
                 // 🔗 [2026-12-07] 인자에 `from`(그 값을 알려 주는 조회 도구)이 적힌 칸은 이번 턴에 그 도구 결과에 나온 값만 받는다 —
                 //    AI 가 id 를 지어내 404 로 끝나던 자리(gw_todo_items boardId). 레지스트리 데이터라 다른 도구도 한 칸이면 된다.
-                var r = window._qaFromArgCheck ? window._qaFromArgCheck(tl, wanted[i].args, steps) : null;
+                var r = window._qaFromArgCheck ? window._qaFromArgCheck(tl, wanted[i].args, steps, question) : null;
                 if (!r) r = await window._qaRunTool(wanted[i].id, wanted[i].args);
                 steps.push(r);
                 // 🔗 [2026-10-29 실사용 제보] 행 클릭 칩 표(js/04h)는 **원본 행**이 있어야
