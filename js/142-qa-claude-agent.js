@@ -508,7 +508,7 @@
     };
     window._qaNotFound = function (q, t) {
         var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
-        return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
+        return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !/적는\s*칸이\s*없/.test(t.slice(0, R.headChars)) /* 앱에 칸 자체가 없으면 다시 찾아도 없다 — 상관없는 메일만 늘어놓았다 */ && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
     };
     window._qaNoAnswer = function (s) { var l = String(s || '').replace(/^🧠\s*/, '').split('\n').filter(function (x) { return x.trim(); })[0] || ''; return /자료(에|에는|에선|로는|만으로는)?\s*[^.]{0,40}(없다|없습니다|없음|알\s*수\s*없|답할\s*수\s*없|확인할\s*수\s*없|나오지\s*않)/.test(l); };
     window._qaRetryByAgent = async function (q, t) {
