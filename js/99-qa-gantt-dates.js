@@ -1110,7 +1110,7 @@
                 if (window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
                 if (rgDue && !(x.mail && window._ganttMailSkipped(x.row, src.ci || {})) && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) due++;
                 if (rgDue && x.mail && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) dueMail++;   // 마감 목록(꼬리 질문)은 메일 업무도 보여 주므로 따로 센다
-                if (rgDue && x.mail) { var md = x.row._mailRaw && x.row._mailRaw.date ? day0(new Date(String(x.row._mailRaw.date).replace(' ', 'T'))).getTime() : x.s; if (md && md >= rgDue[0] && md <= rgDue[1]) mailsIn++; }
+                if (rgDue && x.mail && !(x.row._mailRaw && x.row._mailRaw.approval)) { var md = x.row._mailRaw && x.row._mailRaw.date ? day0(new Date(String(x.row._mailRaw.date).replace(' ', 'T'))).getTime() : x.s; if (md && md >= rgDue[0] && md <= rgDue[1]) mailsIn++; }
             });
             rows.push({ src: src, due: due, dueMail: dueMail, mailsIn: mailsIn, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
         });

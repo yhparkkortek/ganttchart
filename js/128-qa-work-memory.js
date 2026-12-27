@@ -67,6 +67,7 @@
         try { _party = (window._storageMode && window._storageMode() === 'nas' && window.nasAppFile ? await window.nasAppFile.get(P.partyFile, { json: true }) : null) || {}; } catch (e) { _party = {}; }
         return _party;
     }
+    window._workParty = loadParty;
     function custStems(srcs) {
         var o = {}; srcs.forEach(function (s) { [String((s.meta || {}).고객사 || '').split('>')[0], bare(s.file).split(/[_\s]/)[0]].forEach(function (x) { x = x.toLowerCase().replace(/[^a-z0-9]/g, ''); if (x.length >= 3 && x !== 'kortek') o[x] = 1; }); }); return Object.keys(o);
     }
@@ -106,6 +107,7 @@
                 var tome = o.to.some(ours) || (my.name && (o.todo + o.core).indexOf(my.name) >= 0); if (!tome) { if (o.cc.some(ours)) out[sk].cc = (out[sk].cc || 0) + 1; return; }   /* [2026-12-21] 참조로만 받은 것은 세어서 밝힌다 — 고객 메일은 PM 이 참조인 경우가 많아 '0건' 만 보였다 */
                 /* [2026-12-28 실측] "지금 뭐부터 봐야 돼" 가 고른 3건이 모두 부탁이 아니었다 — 사내 사람이 바깥에 보낸 메일 · 내가 물은 것에 온 답 · 같이 받은 사람이 이미 답한 것 */
                 var top = newest(o.body), nameMe = my.name && o.todo.indexOf(my.name) >= 0;
+                if (/수신자\s*제위|전파\s*(드립|드리|합니|하오)/.test(String(o.body).slice(0, 400)) && !nameMe) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 if (isOurs(o.se) && !nameMe && o.to.some(function (e) { return !isOurs(e); })) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 if (sk !== 'cust' && top && !P.ask.test(top) && th.some(function (y) { return y.t < o.t && ours(y.se); })) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 // 할 일에 내 이름이 있으면 나에게 온 것. 없으면 — 참고용·전체 공지·다른 사람 이름이 적힌 것은 뺀다(뺀 수는 밝힌다)
