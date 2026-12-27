@@ -160,6 +160,9 @@
         var q = String((args && args.q) || '').slice(0, 200);
         var sf = window._qaGanttSourcesFor;
         var pq = window._qaNarrowQ ? await window._qaNarrowQ(q) : q;   // 프로젝트는 사람 원래 질문이 더 좁으면 그걸로(js/40)
+        // [2026-12-27 실측] "환율 때문에 재료비 오른 프로젝트 있어" — 여러 프로젝트를 묻는데 열린 것만 찾았다
+        var u9 = window._qaUserAsked, ua = u9 && u9.q && Date.now() - u9.at < 120000 ? String(u9.q) : '', many = /(어느|어떤|무슨)\s*프로젝트|프로젝트\S{0,2}\s*(있어|있나|있니|있는지|뭐|어디|몇)/;
+        if (many.test(ua || q) && !(window._qaProjMentioned && await window._qaProjMentioned(ua || q))) pq = '모든 프로젝트 ' + q;
         var got = sf ? await sf(pq) : { srcs: [], note: '' };
         var srcs = got.srcs || [];
         var terms = termsOf(String((args && args.keyword) || '').trim() || q, srcs);
