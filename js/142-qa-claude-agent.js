@@ -246,7 +246,7 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: resultText(step), ok: !!step.ok });
+                results.push({ use: u, text: window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }
@@ -487,6 +487,7 @@
         var D = window.QA_DEEP, cl = window._qaPolishOn() ? await client() : null, model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
         var les = window._qaLessonsText ? await window._qaLessonsText(q) : ''; if (les) pack = les + '\n\n' + pack;   // 📘 사람이 가르친 교훈(js/145)
         var src = String(txt || '').slice(0, window.QA_POLISH.maxInput) + '\n\n' + pack;
+        if (window._qaApvOld9) { txt = window._qaApvOld9(txt); pack = window._qaApvOld9(pack); }
         var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: window._qaTodayLine() + '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
         if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
         var G = window._qaDeepGround((r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(), window._qaTodayLine() + src + '\n' + q);
