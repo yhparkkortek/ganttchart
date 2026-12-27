@@ -185,6 +185,7 @@
         var C = window.QA_CLAUDE_AGENT, onStep = opts.onStep || function () {};
         var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
+        var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
@@ -300,11 +301,23 @@
     //    코드 답(낱말 → 정해진 조회)은 짧은 한 줄 질문용이다. 아래처럼 '글을 읽고 판단해야 하는' 질문은 코드 답을 건너뛰고 AI(도구 루프·에이전트)로 —
     //    ① 여러 줄을 붙여 넣은 긴 글(메일·회의록 본문) ② 본문을 주고 답장·회신을 써 달라는 말 ③ 번호 매긴 물음이 둘 이상. 수치는 데이터.
     window.QA_HARD = window.QA_HARD || { minChars: 160, minLines: 3, reply: /(답변|답장|회신|reply)\s*(메일|글)?\s*\S{0,4}\s*(써|작성|부탁|초안|만들|해\s*줘|드려)/i, multiAsk: 2 };
+    // 🌐 회사 밖 정보를 찾아야 하는 말 — 코드 답(부품 단가 조회 등)이 가로채지 않게 바로 에이전트로(web_search 도구). Claude 를 고르고 Tavily 키가 있을 때만
+    window.QA_WEB = window.QA_WEB || {
+        re: /(알아\s*봐|찾아\s*봐|조사해|검색해|웹에서|인터넷에서).{0,6}(줘|봐|주)?|(시장|가격)\s*(전망|동향|상황|이슈)|(규격|표준|인증|개정|판|edition|62368|60950|cispr|fcc|rohs|reach)\S*.{0,14}(언제부터|시행|의무|바뀌|최신|개정)|일반\s*(적인\s*)?기준/i,
+        topic: /단종|eol|대체품|대체\s*(부품|패널|ic)|시장|전망|동향|규격|표준|인증|시행|의무|제조사|스펙|사양|기준|데이터\s*시트|datasheet|웹|인터넷|최신/i,
+        not: /메일|간트|업무|일일|노트|jira|지라|회의|결재|주소록|재고|sap|bom|초안|써\s*줘/i
+    };
+    window._qaWebQ = function (q) {
+        var W = window.QA_WEB, s = String(q || '');
+        try { if (!window._qaClaudeAgentOn() || !localStorage.getItem('tavily_api_key')) return false; } catch (e) { return false; }
+        return s.length < 200 && W.re.test(s) && W.topic.test(s) && !W.not.test(s);
+    };
     window._qaHardQ = function (q) {
         var s = String(q || ''), H = window.QA_HARD, nl = (s.match(/\n/g) || []).length;
         if (s.length >= H.minChars && nl + 1 >= H.minLines) return 'pasted';
         if (nl >= 1 && s.length >= 80 && H.reply.test(s)) return 'reply';
         if ((s.match(/(^|\n)\s*\d{1,2}[.)]\s+\S/g) || []).length >= H.multiAsk && s.length >= 80) return 'multi';
+        if (window._qaWebQ(s)) return 'web';
         return '';
     };
     window._qaClaudeAgentSynth = function (q) { return window._qaClaudeAgentOn() && (window.QA_CLAUDE_AGENT.synth.test(String(q || '')) || !!window._qaHardQ(q)); };
@@ -320,7 +333,7 @@
                 var pw = async function (qq) {
                     window._qaPolishDepth = (window._qaPolishDepth || 0) + 1;
                     var t; try { t = await orig.apply(this, arguments); } finally { window._qaPolishDepth--; }
-                    return window._qaPolishDepth === 0 && window._qaPolishOn() ? await window._qaPolishText(qq, t) : t;   // 맨 바깥 호출에서만(안에서 서로 부를 때는 안 붙인다)
+                    return window._qaPolishDepth === 0 && (window._qaPolishOn() || (window._qaDeepFreeOn() && (window._qaDeepQ(qq) || (window._qaUserAsked && window._qaDeepQ(window._qaUserAsked.q))))) ? await window._qaPolishText(qq, t) : t;   // 맨 바깥 호출에서만(안에서 서로 부를 때는 안 붙인다)
                 };
                 Object.keys(orig).forEach(function (k) { pw[k] = orig[k]; }); pw._polish = 1; window[fn] = pw;
             }
@@ -349,9 +362,11 @@
     //    그 프로젝트의 근거 묶음(단계 일정·막힌 일·결정할 것·곧 마감·최근 메일의 핵심/할 일/문제)을 앱이 모아(AI 0회) 같이 넘긴다.
     //    근거에 없는 숫자·날짜·번호가 든 줄은 코드가 뺀다. 에이전트(도구 루프)로 가는 질문에도 같은 묶음을 먼저 준다. 끄기: gantt_qa_deep_off=1, 수치·어휘는 QA_DEEP(데이터)
     window.QA_DEEP = window.QA_DEEP || {
-        re: /상황|현황|어떻게\s*(되|돼|됐|된)|어때|어떤\s*상태|왜|원인|이유|위험|리스크|문제|이슈|괜찮|걱정|급한|급해|브리핑|히스토리|경과|준비|막힌|막혀|불만|대책|해결|정리해|요약해|설명해|신경|챙겨야|줘야\s*할|해야\s*할/,
+        re: /상황|현황|어떻게\s*(되|돼|됐|된)|어때|어떤\s*상태|왜|원인|이유|위험|리스크|문제|이슈|괜찮|걱정|급한|급해|브리핑|히스토리|경과|준비|막힌|막혀|불만|대책|해결|정리해|요약해|설명해|신경|챙겨야|줘야\s*할|해야\s*할|가능할까|될까|괜찮을까|맞출\s*수|요구\s*사항|핵심만|멈춰|결론/,
         not: /몇\s*(통|건|개|대|명)|목록|리스트만|이메일|전화|연락처|코드\s*(뭐|알)|재고|단가|얼마|초안|써\s*줘|보내\s*줘|열어\s*줘|등록|알람/,
-        maxProjects: 2, maxFamily: 8, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 10000, effort: 'medium'
+        maxProjects: 2, maxFamily: 8, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 10000, effort: 'medium',
+        // Claude 를 안 고른 사람(또는 Claude 가 실패했을 때)은 저장된 무료 키로 — 하루 한도가 작아 이 PC 에서 하루 이만큼만, 자료도 제공사 한도에 맞춰 줄인다
+        free: { dailyMax: 15, chars: { gemini: 22000, groq: 9000, mistral: 14000 } }
     };
     window._qaDeepQ = function (q) {
         var D = window.QA_DEEP, s = String(q || '');
@@ -444,14 +459,33 @@
         + '- **왜 / 걸린 것**: 원인이나 막힌 이유를 서로 이어서 설명한다. 자료에 적힌 원인과 네 추정을 구분하고 추정에는 "(추정)" 을 붙인다.\n- **다음에 할 일**: 번호 매긴 1~3개. 누가 무엇을 언제까지(날짜는 자료에 있을 때만).\n'
         + '- 자료에 없어 답 못 하는 부분이 있으면 마지막에 "확인 필요:" 한 줄.\n'
         + '규칙: 물은 것과 상관없는 구역은 뺀다. 여러 이슈를 섞지 말고 질문이 가리키는 것부터. 자료에 없는 숫자·날짜·이름·번호를 쓰지 말고, 직접 센 건수도 쓰지 마라. 끝났다는 글이 없으면 끝난 일로 쓰지 마라. 표를 옮기지 마라. 머리말·인사 없이 한국어로.';
+    window._qaDeepFreeOn = function () {
+        try {
+            if (window._qaPolishOn() || localStorage.getItem('gantt_qa_deep_free_off') === '1' || localStorage.getItem('gantt_qa_agent_off') === '1' || window._qaAiBlockedForTest) return false;
+            var p = window.getActiveAiProvider && window.getActiveAiProvider(); if (!window.QA_DEEP.free.chars[p] || !window.getActiveAiKey || !window.getActiveAiKey()) return false;
+            var u = JSON.parse(localStorage.getItem('gantt_qa_deep_free_v1') || '{}'); return u.d !== new Date().toDateString() || u.n < window.QA_DEEP.free.dailyMax;
+        } catch (e) { return false; }
+    };
+    // 무료 제공사로 같은 글을 쓰게 한다 — Claude 응답 모양으로 돌려준다
+    window._qaDeepFree = async function (q, txt, pack) {
+        var p = window.getActiveAiProvider(), max = window.QA_DEEP.free.chars[p] || 9000, u = {}; if (!window.callAiBackend || !window._extractGanttQaAiText) return null;
+        try { u = JSON.parse(localStorage.getItem('gantt_qa_deep_free_v1') || '{}'); } catch (e) { u = {}; }
+        var d = new Date().toDateString(); u = u.d === d ? u : { d: d, n: 0 }; u.n++; try { localStorage.setItem('gantt_qa_deep_free_v1', JSON.stringify(u)); } catch (e) { }
+        var r = await window.callAiBackend(window.getActiveAiKey(), DEEP_SYS + '\n\n[앱 자료]\n' + (String(txt || '').slice(0, Math.round(max * 0.3)) + '\n\n' + pack).slice(0, max) + '\n\n[질문]\n' + q, { feature: '🔬 문답 깊은 답', question: q });
+        if (!r || !r.ok) throw r && r.error || new Error('무료 AI 응답 없음');
+        var t = window._extractGanttQaAiText(r); if (!t || t === '(빈 응답)') return null;
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: null, model9: r.modelUsed || p };
+    };
     window._qaDeepAnswer = async function (q, txt, pack) {
-        var D = window.QA_DEEP, cl = await client(), model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
+        var D = window.QA_DEEP, cl = window._qaPolishOn() ? await client() : null, model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
+        var les = window._qaLessonsText ? await window._qaLessonsText(q) : ''; if (les) pack = les + '\n\n' + pack;   // 📘 사람이 가르친 교훈(js/145)
         var src = String(txt || '').slice(0, window.QA_POLISH.maxInput) + '\n\n' + pack;
-        var r = await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
+        var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
         if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
         var G = window._qaDeepGround((r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(), src + '\n' + q);
         if (G.cut) { try { if (window._issueLog) window._issueLog('qa-deep-ungrounded', { q: String(q).slice(0, 80), cut: G.cut, all: !G.text }); } catch (e) { } }
-        window._qaDeepLast = { q: q, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
+        if (r.model9) model = r.model9;
+        window._qaDeepLast = { q: q, model: model, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
         return G.text ? '🧠 ' + G.text + '\n\n---\n' + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
     };
     window._qaPolishText = async function (q, txt) {
@@ -466,6 +500,7 @@
             try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep) return deep; }
             catch (e4) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e4 && e4.message || e4).slice(0, 160) }); } catch (e5) { } }
         }
+        if (!window._qaPolishOn()) return txt;   // 짧은 요약은 Claude 를 고른 사람만(무료 한도를 아낀다)
         if (txt.length < P.minChars && txt.indexOf('|') < 0) return txt;
         try {
             var cl = await client(), model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
@@ -498,7 +533,7 @@
                 var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '', kind = q && window._qaHardQ ? window._qaHardQ(q) : '';
                 if (!kind || window._ganttQaSending || localStorage.getItem('gantt_qa_hard_off') === '1') return orig.apply(this, arguments);
                 var H = window._ganttQaHistory = window._ganttQaHistory || [], prior = H.slice();
-                H.push({ role: 'user', text: q }); var pm = { role: 'ai', text: '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
+                H.push({ role: 'user', text: q }); var pm = { role: 'ai', text: kind === 'web' ? '🌐 웹과 앱 자료를 찾아 답을 만드는 중… (AI)' : '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
                 if (inp) inp.value = ''; window._ganttQaSending = true; window._renderGanttQaMessages();
                 var tr = null, err = '';
                 try { tr = await window._qaToolLoop(q, { priorHistory: prior, onStep: function (t) { pm.text = t; window._renderGanttQaMessages(); } }); } catch (e) { err = String(e && e.message || e).slice(0, 160); }
@@ -527,7 +562,7 @@
             window._qaUserAsked = q ? { q: q, at: Date.now() } : null;   // 안에서 질문이 바뀌어도 사용자가 적은 말을 알 수 있게
             ret = await orig.apply(this, arguments);
             try {
-                if (!q || !window._qaPolishOn() || !window._qaDeepQ(q) || window._ganttQaSending) return ret;
+                if (!q || !(window._qaPolishOn() || window._qaDeepFreeOn()) || !window._qaDeepQ(q) || window._ganttQaSending) return ret;
                 H = window._ganttQaHistory || []; var from = last ? H.indexOf(last) + 1 : 0; if (last && !from) return ret;
                 var N = H.slice(from).filter(function (m) { return m && m.role === 'ai' && !m.pending; }), all = N.map(function (m) { return String(m.tgText || m.text || ''); }).join('\n');
                 if (!N.length || all.length < 120 || /🧠|✍️|쓰기확정/.test(all) || N.some(function (m) { return m.buttons || m.confirm; }) || window._qaIsAsking(all) || window._qaPendingWrite) return ret;
