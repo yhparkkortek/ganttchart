@@ -1304,7 +1304,7 @@
             return (t >= b.getTime() - 30 * 864e5 && t <= b.getTime() + 120 * 864e5) ? t : 0;
         };
         var wantW = P.waitRe.test(q), wantO = P.oweRe.test(q);
-        var topics = (q.match(P.topicRe) || []).map(function (w) { return w.toLowerCase(); });
+        var topics = args && args._allTopics ? [] : (q.match(P.topicRe) || []).map(function (w) { return w.toLowerCase(); });
         // 사람 이름("장연철 부장한테 요청한 거") — 주소록에 있는 낱말이면 그 사람이 상대인 업무만
         var persons = q.replace(/[?？!.,~]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(부장|과장|차장|대리|책임|선임|매니저|님|한테|에게|께|이|가|은|는|의|와|과|랑)+$/, ''); })
             .filter(function (w) { return /^[가-힣]{2,4}$/.test(w) && window._addrFindByName && window._addrFindByName(w); });
@@ -1400,6 +1400,8 @@
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
         L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다. "그 뒤 소식" 이 있는 것은 못 받았다·답이 없다고 하지 말고 무슨 소식이 왔는지 한 줄로 따로 적어라(다 끝났는지는 소식 글로만 판단). 못 받은 것·답 없는 것으로 세는 것은 소식이 "없음" 인 것만이다. 기한이 "안 적힘" 인 것은 기한이 지났다고 하지 마라 — 답이 왔는지 모르는 것이다.', '[note] keep counts and dates as given.'));
+        // [2026-12-27 실측] AI 가 '회신·자료' 라고 넘기면 그 글자가 든 업무만 남아 0건이라 했다 → 그 말이 든 것이 없으면 전체를 보여 주고 그렇다고 적는다
+        if (topics.length && !(out.wait.length + out.owe.length)) { var A9 = await window._qaCommitmentsTool({ q: q, _allTopics: true }); if (A9 && A9.count) { A9.summary = 'ℹ️ "' + topics.join(', ') + '" 이라는 말이 든 것은 없어 전체를 보여 줍니다.\n' + A9.summary; return A9; } }
         if (got.note) L.push('', got.note);
         return { count: out.wait.length + out.owe.length, summary: L.join('\n') };
     };
