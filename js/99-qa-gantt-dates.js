@@ -1321,7 +1321,7 @@
                 if (fs === true && ts === false) dir = 'wait';
                 else if (fs === false && ts === true) dir = 'owe';
                 // 사람을 짚어 '서경인이 요청한 거' 라고 물으면 사내에 요청한 것도(글에 기한이 적힌 것만) — 승인원 요청 두 건이 통째로 빠졌다
-                else if (fs === true && ts === true && persons.length && /요청|부탁|시킨|맡긴/.test(q) && persons.some(function (w) { return String(mc.from).indexOf(w) >= 0; }) && !persons.some(function (w) { return String(mc.to).indexOf(w) >= 0; })) { dir = 'wait'; inner = true; }
+                else if (fs === true && ts === true && persons.length && /요청|부탁|시킨|맡긴/.test(q + ' ' + ((window._qaLoopQuestion || {}).q || '') + ' ' + ((window._qaUserAsked || {}).q || '')) && persons.some(function (w) { return String(mc.from).indexOf(w) >= 0; }) && !persons.some(function (w) { return String(mc.to).indexOf(w) >= 0; })) { dir = 'wait'; inner = true; }
                 if (!dir || (dir === 'wait' ? !wantW : !wantO)) continue;
                 var party = String(dir === 'wait' ? mc.to : mc.from).trim();
                 var hay2 = (txt + ' ' + mc.from + ' ' + mc.to).toLowerCase();
