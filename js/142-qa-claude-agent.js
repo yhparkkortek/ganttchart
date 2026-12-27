@@ -521,6 +521,25 @@
             return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + t : '';
         } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
     };
+    // 👋 처음 보는 사람에게 하는 설명 — [2026-12-28 실측] 개요에 용도·시장·연간 수량·납품 목표가 다 있는데 AI 는 부품 번호와 업무 건수만 늘어놓았다 → 개요 사실을 먼저 주고 읽는 사람을 밝힌다
+    var NEWBIE_RE = /신입|처음\s*(맡|온|보는)|새로\s*(온|오는|들어온|맡은)|새\s*(사람|팀원|담당)\S*\s*(한테|에게|께)|쉽게\s*(설명|말|알려)/;
+    var NEWBIE_NOTE = '\n(읽는 사람: 이 프로젝트를 처음 보는 사람. 쉬운 말로 15줄 안에 — 무엇을 누구에게 왜 만드는지, 지금 어느 단계인지, 가장 큰 걱정 두세 가지, 누구에게 물으면 되는지 차례로. 부품 번호·JIRA 번호·결재 번호는 꼭 필요한 것만 쓰고, 전문 말은 처음 나올 때 괄호로 짧게 푼다. 뜻을 모르는 약자는 풀지 않는다.)';
+    window._qaNewbieIs = function (q) { return NEWBIE_RE.test(String(q || '')); };
+    window._qaNewbiePack = async function (q) {
+        var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null, g = await window._qaSourcesFor(men ? q : '이 프로젝트'), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd; });
+        var S = (men ? SS : SS.filter(function (x) { return x.open; }))[0]; if (!S || (men && SS.length > 1)) return null;
+        var td = S.td || (S.open ? window.tabData : null) || {}, m = S.meta || {}, u = td.summary || {}, v = function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 160); }, name = String(S.file || '').replace(/\.json$/i, '');
+        var today = new Date(new Date().getTime() + 9 * 36e5).toISOString().slice(0, 10), ms = u.milestones || {}, MN = { '기획Start': '기획 시작', '기획Finish': '기획 끝', ProtoDR: '시제품 검토(Proto DR)', ESStart: 'ES 시작', ESEnd: 'ES 끝', DVR: 'DVR', PPStart: 'PP 시작', PPEnd: 'PP 끝', PRA: 'PRA' };
+        var L = ['[개요 — 처음 보는 사람에게 먼저 말할 것]', '프로젝트: ' + name + ' · 고객: ' + v(m.고객사) + (m.인치 ? ' · 화면 ' + v(m.인치) + '인치' : '') + ' · 팀 ' + v(m.팀) + ' · 총괄(PM) ' + v(m.프로젝트담당자)];
+        if (v(u.purpose)) L.push('무엇을 왜(개요에 적힌 목적): ' + v(u.purpose)); if (v(u.background)) L.push('배경: ' + v(u.background)); if (v(u.volume)) L.push('예상 수량: ' + v(u.volume)); if (v(u.mpDate)) L.push('양산·납품 목표: ' + v(u.mpDate));
+        var md = (td.projectModels || m.models || []).filter(function (x) { return x && (x.KTKPN || x.고객모델내역); }).map(function (x) { return [v(x.unitId), v(x.고객모델내역), v(x.KTKPN)].filter(Boolean).join(' / '); });
+        if (md.length) L.push('모델 ' + md.length + '개(이름 / 고객이 적은 내역 / 사내 번호):\n- ' + md.join('\n- '));
+        var past = [], next = []; Object.keys(MN).forEach(function (k) { var x = ms[k] || {}, a = String(x.actualDate || '').slice(0, 10), d = String(x.date || '').slice(0, 10); if (a && a <= today) past.push(MN[k] + ' ' + a); else if (a || d) next.push(MN[k] + ' ' + (d ? '계획 ' + d : '') + (a ? ' · 다시 잡은 예정 ' + a : '')); });
+        if (past.length) L.push('지난 단계: ' + past.join(', ')); if (next.length) L.push('앞으로(아직 안 된 것): ' + next.join(', '));
+        var ro = [['HW담당자', '회로'], ['FW담당자', '펌웨어'], ['기구담당자', '기구'], ['TSP담당자', '터치'], ['Module담당자', '모듈'], ['Tooling담당자', '금형']].filter(function (x) { return v(m[x[0]]); }).map(function (x) { return x[1] + ' ' + v(m[x[0]]); }); if (ro.length) L.push('누구에게 물을지: ' + ro.join(' · '));
+        var deep = ''; try { deep = await window._qaDeepPack(name + ' 프로젝트 지금 상황'); } catch (e) { deep = ''; }
+        return { q: String(q) + NEWBIE_NOTE + '\n(업무 건수·지연 건수를 세어 늘어놓지 말고, 표를 만들지 않는다. 날짜 순서가 이상한 것 같은 자료 점검은 말하지 않는다. 개요의 목적·수량·납품 목표는 꼭 넣는다.)', ev: L.join('\n') + (deep ? '\n\n' + deep : '') };
+    };
     window._qaPolishText = async function (q, txt) {
         // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
         if (/^🔖/.test(String(txt || ''))) return txt;
@@ -532,7 +551,7 @@
         // 번호로 고른 뒤엔 안쪽 표시('히스토리 ▸고르기1')가 질문으로 온다 — 표시를 AI 에 그대로 주면 번호를 다른 표에서 찾는다
         if (/▸고르기/.test(q)) { q = '[앱 자료] 에 정리된 그 이슈(맨 앞 제목)를 원인부터 지금 상태, 다음에 할 일까지 정리해 줘'; u0 = ''; }
         var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
-        if (/신입|처음\s*(맡|온|보는)|새로\s*온|쉽게\s*(설명|말|알려)/.test(u0 || q)) qAll += '\n(읽는 사람: 이 프로젝트를 처음 보는 사람. 쉬운 말로 15줄 안에 — 무엇을 누구에게 왜 만드는지, 지금 어느 단계인지, 가장 큰 걱정 두세 가지, 누구에게 물으면 되는지 차례로. 부품 번호·JIRA 번호·결재 번호는 꼭 필요한 것만 쓰고, 전문 말은 처음 나올 때 괄호로 짧게 푼다. 뜻을 모르는 약자는 풀지 않는다.)';
+        if (NEWBIE_RE.test(u0 || q)) qAll += NEWBIE_NOTE;
         if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
             try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep && window._qaNoAnswer(deep) && window._qaPolishOn()) { var rd = await window._qaRetryByAgent(q, txt); if (rd) return rd; } if (deep) return deep; }
             catch (e4) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e4 && e4.message || e4).slice(0, 160) }); } catch (e5) { } }
@@ -627,6 +646,8 @@
                 // 빠진 게 분명한 실행 요청은 예전처럼 먼저 되묻는다(AI 0회)
                 var vg = window._qaVagueGuide ? window._qaVagueGuide(question) : '';
                 if (vg) return { reply: vg, calls: [] };
+                var nb9 = null; if (window._qaNewbieIs(question) && /설명|소개|알려|정리|요약|말해/.test(question) && String(question).length < 200) { try { nb9 = await window._qaNewbiePack(question); } catch (e8) { nb9 = null; } }
+                if (nb9) { try { return await window._qaAgentLoop(nb9.q, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: nb9.ev })); } catch (e9) { console.warn('[신입 설명] 보통 길로:', e9 && e9.message); } }
                 var ev = ''; if (window._qaDeepQ(question) || (String(question || '').length < 300 && !window._qaWebQ(question))) { try { ev = await window._qaDeepPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
                 try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }
                 catch (e) {
