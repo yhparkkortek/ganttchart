@@ -63,6 +63,8 @@
             var name = taskName(row);
             if (P.doneWords.indexOf(st) >= 0 || !name) continue;
             var item = Object.assign({ kind: 'row', name: name, idx: i, end: e || s, start: s || e }, more);
+            // 메일 업무 완료일은 대개 메일 받은 날(+1일)을 채운 값 — 글에 기한이 없으면 '마감' 이라 말하지 않게 표시(문답 답이 본다)
+            if (row._mailRaw && (!e || !s || e - s <= DAY) && !/까지|기한|납기|마감/.test(String((ci && ci.content >= 0 ? row[ci.content] : '') || ''))) item.noDue = true;
             var mail = !!(window._ganttRowIsMail && window._ganttRowIsMail(row, ci));
             if (mail) {
                 var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(row[ci.content]) || {} : {};

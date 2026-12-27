@@ -1271,6 +1271,12 @@
             ns.forEach(function (x) { var v = intl(x); if (v === true) r = true; else if (v === false && r === null) r = false; });
             return r;
         };
+        // [2026-12-27 실측] 'Austin(장영익)'·'Jun Kim' 처럼 우리 직원의 영문 이름을 업체로 봤다 → 메일 주소가 있으면 주소로 가른다(true 사내 · false 외부 · null 모름)
+        var addrSide = function (s) {
+            var A = String(s || '').toLowerCase().match(/@[a-z0-9.-]+/g) || []; if (!A.length) return null;
+            var own = function (d) { return selfOrg.some(function (w) { return d.indexOf(w) >= 0; }); };
+            return A.every(own) ? true : A.every(function (d) { return !own(d); }) ? false : null;
+        };
         var dueIn = function (txt, baseTs) {
             var m = String(txt || '').match(/(\d{1,2})\s*[\/월.]\s*(\d{1,2})\s*일?\s*(\([^)]{1,4}\))?\s*(까지|이내|전까지|中|중|(?:도착|입고|납품|발송)\s*(?:예정|요청|요망|완료))/);
             // [2026-12-27 실측] '22일까지'·'월요일까지' 를 못 읽어 메일 받은 날을 기한이라 했다
@@ -1296,7 +1302,7 @@
         var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
         var rngD = perT ? rangeOf(perT.id, new Date()) : null;
         var K = window.GANTT_STATUS_KIND || {}, kindOf = function (st) { return K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo'; };
-        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] }, custSkip = 0;
+        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] }, custSkip = 0, dupK = {};
         (got.srcs || []).forEach(function (src) {
             var gd = src.gd || [], ci = src.ci || {};
             if (!(ci.content >= 0) || !window._mailContentParse) return;
@@ -1310,9 +1316,12 @@
                 if (!mc || !mc.isMail || !mc.from || !mc.to) continue;
                 var name = rowName(row, ci), txt = name + ' ' + (mc.todo || '') + ' ' + (mc.core || '');
                 if (!P.actRe.test(txt)) continue;
-                var fs = side(mc.from), ts = side(mc.to), dir = null;
+                var mrA = row._mailRaw || {}, fs = addrSide(mrA.sender), ts = addrSide(mrA.to), dir = null, inner = false;
+                if (fs === null) fs = side(mc.from); if (ts === null) ts = side(mc.to);
                 if (fs === true && ts === false) dir = 'wait';
                 else if (fs === false && ts === true) dir = 'owe';
+                // 사람을 짚어 '서경인이 요청한 거' 라고 물으면 사내에 요청한 것도(글에 기한이 적힌 것만) — 승인원 요청 두 건이 통째로 빠졌다
+                else if (fs === true && ts === true && persons.length && /요청|부탁|시킨|맡긴/.test(q) && persons.some(function (w) { return String(mc.from).indexOf(w) >= 0; }) && !persons.some(function (w) { return String(mc.to).indexOf(w) >= 0; })) { dir = 'wait'; inner = true; }
                 if (!dir || (dir === 'wait' ? !wantW : !wantO)) continue;
                 var party = String(dir === 'wait' ? mc.to : mc.from).trim();
                 var hay2 = (txt + ' ' + mc.from + ' ' + mc.to).toLowerCase();
@@ -1333,8 +1342,12 @@
                 if (!dt) dt = e || s;
                 // [2026-12-27 실측] 메일 업무 완료일의 90% 는 메일 받은 날(+1일)을 넣은 값이라 기한이 아니다 — 글에 기한이 없고 그 값이면 '기한 안 적힘'
                 var noDue = !fromText && (!e || !s || e - s <= 864e5);
+                if (inner && !fromText) continue;
                 if (rngD && !(dt >= rngD[0].getTime() && dt <= rngD[1].getTime())) continue;
-                out[dir].push({ src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || e, fromText: fromText,
+                // 같은 메일이 여러 프로젝트에 들어 있으면 한 건(AMUSNET 셋에 29건으로 셌다)
+                var dk = dir + '|' + String(mrA.date || '') + '|' + String(mrA.subject || '') + '|' + name.replace(/\s+/g, ''), od = mrA.date ? dupK[dk] : null;
+                if (od) { if (od.src !== src) od.more = (od.more || 0) + 1; if (src.open && !od.src.open) { od.src = src; od.g = i; } continue; }
+                out[dir].push(dupK[dk] = { inner: inner, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || e, fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
         });
@@ -1355,7 +1368,7 @@
             L.push('| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + (key === 'wait' ? T('받을 곳', 'From') : T('요청한 곳', 'Asked by')) + ' | ' + T('기한', 'Due') + ' | ' + T('담당', 'Owner') + ' | ' + T('할 일', 'To do') + ' |',
                    '|' + '---|'.repeat(5 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
             a.slice(0, P.maxRows).forEach(function (x) {
-                L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + cell(x.name).slice(0, 50) + ' | ' + cell(x.party).slice(0, 30) + ' | '
+                L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + (x.more ? T(' 외 ' + x.more + '개', ' +' + x.more) : '') + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + cell(x.name).slice(0, 50) + ' | ' + cell(x.party).slice(0, 30) + (x.inner ? T(' (사내)', ' (internal)') : '') + ' | '
                        + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : T('안 적힘(보낸 날 ', 'not stated (sent ') + ymd(x.sent) + ')') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' |');
             });
             if (a.length > P.maxRows) L.push(T('… 외 ' + (a.length - P.maxRows) + '건', '… ' + (a.length - P.maxRows) + ' more'));

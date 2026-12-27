@@ -416,7 +416,7 @@
             });
             var line = function (o) { return '- ' + [o.nm, o.st, o.s + (o.e && o.e !== o.s ? '~' + o.e : '')].filter(Boolean).join(' · '); };
             var stuck = L.concat(M).filter(function (o) { return o.st === '막힌 일' || o.st === '결정·요청'; }).slice(-D.tasks);
-            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return (o.P.isMail ? '- ' + [o.nm, o.st, '메일 ' + o.at.slice(0, 10)].join(' · ') + (o.P.core ? ' — ' + one(o.P.core, 160) : '') : line(o)) + (o.P.issue ? ' — 문제: ' + one(o.P.issue, 160) : ''); }).join('\n'));
+            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return (o.P.isMail ? '- ' + [o.nm, o.st, '메일 ' + o.at.slice(0, 10) + (o.P.from ? ' ' + one(o.P.from, 20) + '→' + one(o.P.to, 20) : '')].join(' · ') + (o.P.core ? ' — ' + one(o.P.core, 160) : '') : line(o)) + (o.P.issue ? ' — 문제: ' + one(o.P.issue, 160) : ''); }).join('\n'));
             var due = L.filter(function (o) { var t = +new Date(o.e || o.s); return o.st !== '한 일' && t >= now - 14 * day && t <= now + D.dueDays * day; }).sort(function (a, b) { return a.e < b.e ? -1 : 1; }).slice(0, D.tasks);
             if (due.length) out.push('[계획 업무 — 최근 2주 지난 것과 앞으로 ' + D.dueDays + '일]\n' + due.map(line).join('\n'));
             M.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
