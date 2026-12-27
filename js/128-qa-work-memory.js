@@ -26,6 +26,8 @@
         req: /요청|문의|부탁|요망|회신|바랍니다|필요|확인\s*후|request|please|could you/i,
         skipSender: /no-?reply|jira|mailer|notification|hometax/i,
         // 요청받은 것에서 빼는 글 — 참고·안내·끝난 일, 여러 사람에게 한꺼번에 돌린 공지
+        // 새로 쓴 글에 부탁이나 물음이 있나 — 없으면 내가 물은 것에 온 답이다
+        ask: /[?？]|부탁|요청|회신|바랍니다|바라며|해\s*주(세요|시|십|셔)|주실|주시|please|could you|can you|need you|let (me|us) know|kindly/i,
         fyi: /참고\s*(요망|바람|바랍|하여)|참조\s*(및|요망|바람)|참석\s*요망|추가\s*조치\s*사항\s*없음|예정(임)?\.?$|완료함|대기\.?$|수령\s*및\s*확인/,
         mass: /(각|모든|전|관련)\s*(개발)?\s*(팀|부서|담당|연구원|개발)|수신자|관계자|참여자/,
         freeMail: /^(naver|hanmail|daum|nate|gmail|korea)\.(com|net)$/i,     // 회사를 알 수 없는 주소 — 공급사로 보되 그렇게 적는다
@@ -54,6 +56,8 @@
     function nsubj(s) { var x = String(s || ''), p; do { p = x; x = x.replace(/^\s*(\[[^\]]{1,12}\]\s*)?(re|fw|fwd|aw|답장|회신|전달)\s*[:：]\s*/i, ''); } while (x !== p); return x.replace(/\s+/g, ' ').trim().toLowerCase(); }
     function mailTime(r) { var s = String((r._mailRaw || {}).date || ''), m = /(20\d\d)[-.\/](\d{1,2})[-.\/](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2}))?/.exec(s); var t = m ? +new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : Date.parse(s); return t > 1e12 ? t : 0; }
     function rowName(r) { var k = ['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][r._level] || ''; return String((k ? r[k] : '') || (window._dailyRowName ? window._dailyRowName(r) : '') || '').replace(/^📧\s*/, '').replace(/\s*＊AI📧?\s*$/, '').trim(); }
+    /** 메일에서 새로 쓴 글만(인용·서명 앞까지) */
+    function newest(b) { return String(b || '').split(/-{4,}\s*(?:Original|원본)|\n\s*(?:From|보낸\s*사람|발신)\s*[:：]|-{20,}|={20,}|_{20,}|\n\s*(?:TEL|Tel|FAX|H\.P|E-?mail)\b/)[0].slice(0, 900).trim(); }
     function nameOfMail(s) { return String(s || '').replace(/\s*<.*$/, '').replace(/"/g, '').trim(); }
 
     // ── 상대가 누구인가 ──────────────────────────────────────────────────
@@ -86,7 +90,7 @@
                 if (!i || !r || !r._mailRaw) return; var m = r._mailRaw, t = mailTime(r); if (!t || t < from || P.skipSender.test(m.sender || '')) return;
                 var se = emails(m.sender)[0]; if (!se) return; var sub = nsubj(m.subject), uk = (m.key || (sub + '|' + t + '|' + se)) + '|' + rowName(r), idx = s.open ? i : -1;
                 if (seen[uk]) { if (seen[uk].ps.indexOf(bare(s.file)) < 0) seen[uk].ps.push(bare(s.file)); if (idx >= 0) seen[uk].idx = idx; return; }
-                var x = (window._mailContentParse && window._mailContentParse(r[(s.ci || {}).content])) || {}, o = { t: t, se: se, sn: nameOfMail(m.sender), to: emails(m.to), cc: emails(m.cc), subject: m.subject || '', sub: sub, name: rowName(r) || cut(m.subject, 50), core: x.core || '', todo: x.todo || '', ps: [bare(s.file)], idx: idx, st: String(r[(s.ci || {}).status] || '').trim() };
+                var x = (window._mailContentParse && window._mailContentParse(r[(s.ci || {}).content])) || {}, o = { t: t, se: se, sn: nameOfMail(m.sender), to: emails(m.to), cc: emails(m.cc), subject: m.subject || '', body: m.body2000 || '', sub: sub, name: rowName(r) || cut(m.subject, 50), core: x.core || '', todo: x.todo || '', ps: [bare(s.file)], idx: idx, st: String(r[(s.ci || {}).status] || '').trim() };
                 seen[uk] = o; M.push(o); if (sub.length >= 6) (TH[sub] = TH[sub] || []).push(o);
             });
         });
@@ -100,6 +104,10 @@
                 Object.keys(by).forEach(function (z) { var a = th.filter(function (y) { return y.t > o.t && kindOf(y.se, stems, my) === z; }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[z].out.push(item(o, by[z].map(function (e) { return who(e, my); }).filter(function (v, i, A) { return A.indexOf(v) === i; }).join(', '), a)); });
             } else if (KIND[sk]) {                                // 상대가 보낸 요청 — 나(우리 팀)에게 온 것만
                 var tome = o.to.some(ours) || (my.name && (o.todo + o.core).indexOf(my.name) >= 0); if (!tome) { if (o.cc.some(ours)) out[sk].cc = (out[sk].cc || 0) + 1; return; }   /* [2026-12-21] 참조로만 받은 것은 세어서 밝힌다 — 고객 메일은 PM 이 참조인 경우가 많아 '0건' 만 보였다 */
+                /* [2026-12-28 실측] "지금 뭐부터 봐야 돼" 가 고른 3건이 모두 부탁이 아니었다 — 사내 사람이 바깥에 보낸 메일 · 내가 물은 것에 온 답 · 같이 받은 사람이 이미 답한 것 */
+                var top = newest(o.body), nameMe = my.name && o.todo.indexOf(my.name) >= 0;
+                if (isOurs(o.se) && !nameMe && o.to.some(function (e) { return !isOurs(e); })) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
+                if (sk !== 'cust' && top && !P.ask.test(top) && th.some(function (y) { return y.t < o.t && ours(y.se); })) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 // 할 일에 내 이름이 있으면 나에게 온 것. 없으면 — 참고용·전체 공지·다른 사람 이름이 적힌 것은 뺀다(뺀 수는 밝힌다)
                 var named = scope === 'team' ? teamNames(my) : [my.name], hitMe = named.some(function (n) { return n && o.todo.indexOf(n) >= 0; });
                 var only = o.to.filter(isOurs).length === 1 && o.to.some(ours);      /* 우리 쪽 받는 사람이 나 하나면 '수신자' 는 나다 */
@@ -107,7 +115,7 @@
                 if (!hitMe && (!o.todo || P.fyi.test(o.todo) || P.mass.test(o.todo) || /[가-힣]{2,4}\s*(책임|매니저|팀장|담당|파트장|이사|부장|과장|대리)|[A-Z][a-z]+(\s[A-Z][a-z]+)?\s*(은|는|이|가)/.test(o.todo))) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 if (/(완료|종료)\s*$/.test(o.name)) { out[sk].skip = (out[sk].skip || 0) + 1; return; }      /* '발행 완료' 처럼 끝났다고 알려 준 것 */
                 if (hitMe && P.fyi.test(o.todo) && !/회신|제출|송부|검토|확인/.test(o.todo)) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
-                var b = th.filter(function (y) { return y.t > o.t && ours(y.se); }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[sk].in.push(item(o, who(o.se, my, o.sn), b));
+                var b = th.filter(function (y) { return y.t > o.t && (ours(y.se) || (y.se !== o.se && isOurs(y.se) && o.to.indexOf(y.se) >= 0 && (!nameMe || o.todo.indexOf((my.byMail[y.se] || {}).name || '\u0000') >= 0))); }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[sk].in.push(item(o, who(o.se, my, o.sn), b));
             }
         });
         // 같은 제목으로 여러 번 오간 것은 가장 최근 한 건만
