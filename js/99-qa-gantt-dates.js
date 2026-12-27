@@ -2199,7 +2199,7 @@
             if (parsed && !msParsed && !parsed.fresh && window._qaPersonPend && /간트에 해당하는 업무가 없습니다/.test(String(text || ''))) {
                 try {
                     var pn9 = (window._dailyRoster ? window._dailyRoster() : []).filter(function (r9) { return r9 && String(r9.name || '').length >= 3 && q.indexOf(r9.name) >= 0; }).map(function (r9) { return r9.name; });
-                    if (pn9.length === 1) { window._qaPolishDepth = (window._qaPolishDepth || 0) + 1; var pd9 = ''; try { pd9 = await window._qaPersonPend(pn9[0] + '한테 남은 일'); } finally { window._qaPolishDepth--; } if (/없는 것\*\* [1-9]/.test(String(pd9 || ''))) text = pd9.replace(/\n\n_\(앱에 적힌[^\n]*\)_\s*$/, '') + '\n\n---\n간트에 그 기간으로 잡힌 업무는 0건입니다. 위는 메일에서 찾은 남은 일입니다.\n\n_(앱에 적힌 것 그대로 — AI 호출 0회)_'; }
+                    if (pn9.length === 1) { window._qaPolishDepth = (window._qaPolishDepth || 0) + 1; var pd9 = ''; try { pd9 = await window._qaPersonPend(pn9[0] + '한테 남은 일'); } finally { window._qaPolishDepth--; } if (/없는 것\*\* [1-9]/.test(String(pd9 || ''))) { window._qaFuNote = null; text = pd9.replace(/\n\n_\(앱에 적힌[^\n]*\)_\s*$/, '') + '\n\n---\n간트에 그 기간으로 잡힌 업무는 0건입니다. 위는 메일에서 찾은 남은 일입니다.\n\n_(앱에 적힌 것 그대로 — AI 호출 0회)_'; } }
                 } catch (e9) { /* 덧붙임이라 실패해도 원래 답 */ }
             }
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
