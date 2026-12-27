@@ -546,6 +546,16 @@
         var deep = ''; try { deep = await window._qaDeepPack(name + ' 프로젝트 지금 상황'); } catch (e) { deep = ''; }
         return { q: String(q) + NEWBIE_NOTE + '\n(업무 건수·지연 건수를 세어 늘어놓지 말고, 표를 만들지 않는다. 날짜 순서가 이상한 것 같은 자료 점검은 말하지 않는다. 개요의 목적·수량·납품 목표는 꼭 넣는다.)', ev: L.join('\n') + (deep ? '\n\n' + deep : '') };
     };
+    // ✂️ 앞 답 한 장만 넘겨 줄이기·번역에 쓰는 한 번 부르기(js/109 _qaReshape9) — Claude 를 고르지 않은 사람은 고른 제공사로
+    window._qaPlainAi9 = async function (sys, text) {
+        if (window._qaPolishOn && window._qaPolishOn()) {
+            var cl = await client(), r = await cl.messages.create({ model: window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5', max_tokens: 3000, output_config: { effort: 'low' }, system: sys, messages: [{ role: 'user', content: text }] });
+            if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
+            return (r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
+        }
+        var key = window.getActiveAiKey ? window.getActiveAiKey() : null; if (!key) return '';
+        var res = await window.callAiBackend(key, sys + '\n\n' + text, { feature: 'qa-reshape' }); try { return String(window._extractGanttQaAiText ? window._extractGanttQaAiText(res) : '').trim(); } catch (e) { return ''; }
+    };
     window._qaPolishText = async function (q, txt) {
         // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
         if (/^(🔖|📘)|^(📆|🐢) \*\*[^\n]*(계획보다 늦어진 단계|늦어진 까닭)/.test(String(txt || ''))) return txt;   // 📘 = 사용법(이미 짧은 순서라 요약을 붙이면 같은 말이 두 번)

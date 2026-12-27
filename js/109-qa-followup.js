@@ -5918,7 +5918,34 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var L = window._qaSaidList, t = String((window._qaLastAnswer && (window._qaLastAnswer() || {}).text) || ''), m = /^\s*(\d{1,2})\s*번\s*(메일|거|것)?\S*\s*(에|에게|한테)?\s*(답장|회신|답변|재촉|독촉|리마인드)/.exec(s), op = /^\s*📮\s*\*\*(\d{1,2})번/.exec(t), n = m ? +m[1] : (/^\s*(그|이|방금)\s*메일\S*\s*(에)?\s*(답장|회신|답변|재촉|독촉)/.test(s) && op ? +op[1] : 0);
         if (!n || !L || !/초안|써|작성/.test(s)) return null; var sg = L.sig.replace(/\*/g, '').slice(0, 40); if (!op && t.replace(/\*/g, '').indexOf(sg) < 0) return null; if (op && t.indexOf(sg) < 0) return null; var x = L.it[n - 1]; if (!x || !x.mo || !x.mo.m) return null; var o = x.mo, ad = function (v) { return (String(v).match(/[\w.+\-]+@[\w.\-]+/g) || []); };
         if (window._qaMineSe9(o)) return '메일 초안 써줘. ' + (ad(o.to).length ? '받는 사람: ' + ad(o.to).filter(function (e) { return !window._qaMineSe9({ se: e }); }).slice(0, 5).join(', ') : '받는 사람 주소는 모르니 누구에게 보낼지 물어볼 것') + ' / 제목: "Re: ' + cut(o.sj, 80) + '" / 내용: ' + md(x.t) + ' 에 부탁드린 일의 진행을 정중하게 다시 여쭙고 회신을 청한다. 그때 부탁드린 것: ' + cut(x.say.join(' / '), 420);
-        return x.w + ' 님(' + (ad(o.se)[0] || '주소 없음') + ')이 ' + md(x.t) + '에 "' + cut(o.sj, 80) + '" 제목으로 보낸 메일에 보낼 답장 초안 써줘. 그 메일 글: ' + cut(x.L.join(' / '), 700);
+        return '메일 초안 써줘. 받는 사람: ' + (ad(o.se)[0] || '주소 모름(물어볼 것)') + ' / 제목: "Re: ' + cut(o.sj.replace(/^((re|fw|fwd)\s*[:：]\s*)+/i, ''), 80) + '" / 내용: ' + x.w + ' 님이 ' + md(x.t) + '에 보낸 메일에 대한 답장. 받은 메일 글: ' + cut(x.L.filter(function (l) { return !/Original\s*Message|^-{3,}/i.test(l); }).join(' / '), 700);
+    };
+    // ✂️ [2026-12-28 실측] 목록 뒤 "방금 거 세 줄로 줄여줘" 가 목록의 한 줄(업무)을 줄였고 "이거 표로 바꿔줘" 는 어느 업무냐고 되물었다 → 말이 전부 '앞 답을 어떤 모양으로' 뿐이면 앞 답 전체를 바꾼다. 표는 코드가(AI 0회), 줄이기·번역만 AI 한 번
+    window.QA_RESHAPE = window.QA_RESHAPE || { ref: /방금|이거|그거|이걸|그걸|이것|그것|위에|위의|위|앞|답변|답|내용|목록|거|것|전부|전체|다시|좀|더|에서|의|를|을|은|는/g,
+        how: /[한두세네]\s*줄(로|만)?|\d+\s*줄(로|만)?|한\s*문장(으로)?|짧게|줄여|줄이|간단(히|하게)|간략(히|하게)|요약|핵심만|엑셀(에|로|용)?|표(로|를)?|복사|붙일|붙여넣|붙이|영어(로)?|영문(으로)?|한국어(로)?|한글(로)?|베트남어(로)?|번역|바꿔서|바꿔|바꾸|만들어|정리|보여|보내|보낼|할\s*수|수|있게|하게|게|해서|해|줘요|줘|주세요|써|로/g };
+    window._qaReshapeOf9 = function (s) {
+        s = String(s || '').trim(); if (s.length > 40 || /#G|\d{3,}|[A-Za-z]{2,}/.test(s)) return ''; var C = window.QA_RESHAPE, left = s.replace(C.how, ' ').replace(C.ref, ' ').replace(/[\s.,!?~]/g, ''); if (left) return '';
+        var k = /영어|영문/.test(s) ? '영어' : /베트남어/.test(s) ? '베트남어' : /한국어|한글/.test(s) ? '한국어' : /엑셀|표|복사|붙/.test(s) ? '표' : /줄|문장|짧|간단|간략|요약|핵심/.test(s) ? '짧게' : ''; if (!k) return '';
+        var t = String((window._qaLastAnswer && (window._qaLastAnswer() || {}).text) || ''); return t.length < 60 || /^(🗂|🗒|⚠️)/.test(t) || /어느 것인지|골라 주세요|번호를 골라/.test(t.slice(0, 200)) ? '' : k;
+    };
+    window._qaReshape9 = async function (q) {
+        var k = (/▸모양(\S+)/.exec(q) || [])[1], a = window._qaLastAnswer && window._qaLastAnswer(), t = String((a && a.text) || '').replace(/^🧠\s*/, ''); if (!k || !t) return null;
+        var body = t.split(/\n💡|\n---\n🛠|\n_🧠/)[0].replace(/\n_\(앱에 적힌[^\n]*\)_/g, '').replace(/\n나머지 \d+건은 "나머지[^\n]*/g, '').trim(), hd = body.split('\n')[0].replace(/^[^\w가-힣*"]+/, '').replace(/\*\*/g, '').trim();
+        if (k === '표') {
+            if (/\n\s*\|[^\n]*\|\s*\n\s*\|\s*:?-/.test('\n' + body)) return '🔖 앞 답은 이미 표입니다. 표를 끌어서 고른 뒤 복사하면 엑셀에 칸 그대로 붙습니다.\n\n' + body.split('\n').filter(function (l) { return /^\s*\|/.test(l); }).join('\n') + T0;
+            var R = [], cur = null, cols = [], put = function (c, v) { if (!v) return; if (cols.indexOf(c) < 0) cols.push(c); cur[c] = cur[c] ? cur[c] + ' / ' + v : v; };
+            body.split('\n').slice(1).forEach(function (l) {
+                var m = /^(\d{1,3}\.|-|•)\s+(.+)$/.exec(l); if (m) { cur = {}; R.push(cur); var z = m[2].replace(/\*\*/g, ''), i = z.indexOf(' — '), h = i > 0 ? z.slice(0, i) : z, g = /^(?:(\d{1,2}\/\d{1,2})\s+)?(#G\d+)?\s*(.*)$/.exec(h.trim()); if (g[1]) put('날짜', g[1]); if (g[2]) put('#G', g[2]); put('업무', g[3]);
+                    (i > 0 ? z.slice(i + 3).split(' · ') : []).forEach(function (v, n) { v = v.trim(); var y = /^(받는 사람|보낸 사람|상대|기한|PM|마감)\s+(.+)$/.exec(v); if (y) return put(y[1], y[2]); if (/^\d{1,2}\/\d{1,2}/.test(v)) { var w = /^(\d{1,2}\/\d{1,2})\s*(.*)$/.exec(v); put('날짜', w[1]); if (w[2] && !/^\(/.test(w[2])) put('사람', w[2]); else if (w[2]) put('지난 날', w[2].replace(/[()]/g, '')); return; } put(n === 0 ? '프로젝트' : '비고', v); }); return; }
+                var s2 = /^\s+(-|•)?\s*(.+)$/.exec(l); if (s2 && cur) put(/^뒤 소식/.test(s2[2]) ? '뒤 소식' : '내용', s2[2].replace(/\*\*/g, '').replace(/^뒤 소식\s*/, ''));
+            });
+            if (R.length < 2) return '🔖 앞 답에는 표로 만들 목록이 없습니다. 목록이 나오는 질문 뒤에 다시 말해 주세요.' + T0;
+            return '🔖 **' + cut(hd, 90) + '** — 표로 바꿨습니다\n\n| 번호 | ' + cols.join(' | ') + ' |\n|' + '---|'.repeat(cols.length + 1) + '\n' + R.map(function (o, i) { return '| ' + (i + 1) + ' | ' + cols.map(function (c) { return cell(o[c] || ''); }).join(' | ') + ' |'; }).join('\n') + '\n\n표를 끌어서 고른 뒤 복사하면 엑셀에 칸 그대로 붙습니다.' + T0;
+        }
+        var ln = +((/(\d+)\s*줄/.exec(q) || [])[1] || { 한: 1, 두: 2, 세: 3, 네: 4 }[(/([한두세네])\s*줄/.exec(q) || [])[1]] || (/한\s*문장/.test(q) ? 1 : 3)), rule = '글에 없는 이름·날짜·숫자·판단을 보태지 마라. 머리말과 인사 없이 결과만 쓴다. #G 번호와 품번·모델 이름은 그대로 둔다.';
+        var out = await window._qaPlainAi9(k === '짧게' ? '아래 글은 사내 업무 앱이 방금 보여 준 답이다. 이 답 전체를 한국어 ' + ln + '줄로 줄여라. 첫 줄은 전체가 무엇이고 몇 건인지, 나머지는 가장 급하거나 오래된 것부터. 한 줄은 한 문장, 줄마다 "- " 로 시작. ' + rule : '아래 글은 사내 업무 앱이 방금 보여 준 답이다. 전체를 자연스러운 ' + k + '로 옮겨라. 번호와 줄 모양은 그대로 둔다. 앱 사용 안내 문장은 옮기지 마라. ' + rule, body.slice(0, 9000)).catch(function () { return ''; });
+        if (!out || (window._qaPolishGrounded && !window._qaPolishGrounded(out, body + ' ' + ln))) return '🔖 앞 답을 ' + (k === '짧게' ? '줄이지' : '옮기지') + ' 못했습니다. AI 답이 오지 않았거나 앞 답에 없는 숫자가 섞여 버렸습니다. 한 번 더 말해 주세요.' + T0;
+        return '🔖 **앞 답을 ' + (k === '짧게' ? ln + '줄로 줄였습니다' : k + '로 옮겼습니다') + '**\n\n' + out + (/보내|보낼/.test(q) ? '\n\n메일로 보내려면 받는 사람을 알려 주세요. 초안까지만 만들고 보내기는 직접 누르셔야 합니다.' : '') + '\n\n_(앞 답 글만 보고 AI 1회)_';
     };
     window.QA_MINE = window.QA_MINE || { days: 30,
         ask: /부탁|요청\s*(드|합)|바랍니다|회신|알려\s*주|확인\s*(해|후|필요)|까요|\?\s*$|please|could you/i, askNo: /참조\s*(부탁|바랍)|업무\s*참조|업무에\s*참[조고]|계산서\s*처리|참고\s*(부탁|바랍)|^(안녕|감사|수고)/,
@@ -8554,6 +8581,8 @@ window._qaRecurAns = async function (q) {
     function gRow(n) { var gd = window.globalData || [], z = String(n).replace(/\s+/g, ''), hit = -1; if (z.length < 6) return -1; for (var i = 1; i < gd.length; i++) { if (gd[i] && window._dailyRowName && String(window._dailyRowName(gd[i]) || '').replace(/^📧\s*/, '').replace(/\s*＊AI📧?\s*$/, '').replace(/\s+/g, '') === z) { if (hit >= 0) return -1; hit = i; } } return hit; }
     var w = function (q) {
         var s = String(q || '').trim();
+        if (/^메일 초안 써줘\. 받는 사람/.test(s)) return null;   // 앱이 만든 초안 문장 — 받은 메일 글의 낱말(생산·일정·패널…)로 다른 답이 가로채던 것(12건 중 9건)
+        var rs0 = window._qaReshapeOf9 && window._qaReshapeOf9(s); if (rs0) return { direct: '_qaReshape9', q: s + ' ▸모양' + rs0 };
         if (s.length < 50 && /VINA|비나|베트남|공장/i.test(s) && !/#G|써\s*줘|초안/.test(s) && (/(우리|본사|내)\s*(쪽\s*)?(답|회신)\S*\s*.{0,6}(기다|대기|없|안|못)/.test(s) || /(온|보낸)?\s*메일/.test(s) && /(답|회신)\S*\s*(안|못)\s*(한|했|준)/.test(s))) return { direct: '_qaVinaWaits' };
         // [2026-12-28 실측] 결재 문서번호를 JIRA 번호로 읽던 것 · 판단을 묻는 말(양산 들어가려면 뭐가 덜 됐나, 납기를 어떻게 당기나, 어느 업체가 싼가)에 글자가 같은 메일·BOM 을 늘어놓던 것 → 프로젝트 자료를 읽는 AI 로
         if (/(^|[^A-Z0-9])[A-Z][A-Z0-9]{1,3}-\d{4}-\d{3}(?!\d)/i.test(s) && !/ECO\d{4}/i.test(s)) { if (/결재|승인|도장|차례/.test(s) && /누가|누구|언제|어디까지|차례|끝났|됐/.test(s) && !/써\s*줘|초안|만들어|복사/.test(s)) return { direct: '_qaApprSigns' }; var rA = o.apply(this, arguments); return rA && rA.direct && !/^_qa(Appr|Eco)/.test(rA.direct) ? null : rA; }
