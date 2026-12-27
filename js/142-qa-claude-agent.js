@@ -548,6 +548,11 @@
         return { q: String(q) + NEWBIE_NOTE + '\n(업무 건수·지연 건수를 세어 늘어놓지 말고, 표를 만들지 않는다. 날짜 순서가 이상한 것 같은 자료 점검은 말하지 않는다. 개요의 목적·수량·납품 목표는 꼭 넣는다.)', ev: L.join('\n') + (deep ? '\n\n' + deep : '') };
     };
     // ✂️ 앞 답 한 장만 넘겨 줄이기·번역에 쓰는 한 번 부르기(js/109 _qaReshape9) — Claude 를 고르지 않은 사람은 고른 제공사로
+    // 📅 [2026-12-28 실측] AI 가 1월 8일을 목요일이라 했다(금요일) — 날짜 옆 괄호 요일은 코드가 달력으로 바로잡는다
+    window._qaFixDow9 = function (t) {
+        var W = '일월화수목금토', n = new Date(), fx = function (y, m, d) { m = +m; d = +d; if (m < 1 || m > 12 || d < 1 || d > 31) return ''; if (!y) { y = n.getFullYear(); var df = m - 1 - n.getMonth(); if (df < -6) y++; else if (df > 6) y--; } var x = new Date(+y, m - 1, d); return x.getMonth() === m - 1 ? W.charAt(x.getDay()) : ''; };
+        return String(t).replace(/((?:(20\d\d)[-.\/년]\s*)?(\d{1,2})(?:[-\/]|월\s*)(\d{1,2})일?\s*\()([일월화수목금토])(요일)?(?=[),\s])/g, function (a, h, y, m, d, w, k) { var c = fx(y, m, d); return c ? h + c + (k || '') : a; });
+    };
     window._qaPlainAi9 = async function (sys, text) {
         if (window._qaPolishOn && window._qaPolishOn()) {
             var cl = await client(), r = await cl.messages.create({ model: window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5', max_tokens: 3000, output_config: { effort: 'low' }, system: sys, messages: [{ role: 'user', content: text }] });
@@ -675,6 +680,7 @@
             return orig.apply(this, arguments);
         };
         wrapped._claudeAgent = 1;
-        window._qaToolLoop = wrapped;
+        var dow9 = async function () { var r = await wrapped.apply(this, arguments); if (r && typeof r.reply === 'string' && !r.draft) r.reply = window._qaFixDow9(r.reply); return r; }; Object.keys(wrapped).forEach(function (k) { dow9[k] = wrapped[k]; });
+        window._qaToolLoop = dow9;
     })();
 })();
