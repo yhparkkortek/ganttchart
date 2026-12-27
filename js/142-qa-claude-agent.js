@@ -88,7 +88,9 @@
         var P = '';
         try { P = window._qaToolStepPrompt ? window._qaToolStepPrompt(question, null, [], priorHistory) : ''; } catch (e) { P = ''; }
         var today = (P.match(/\[오늘\][^\n]*\n[^\n]*/) || [''])[0];
-        var hist = (P.match(/\n\[최근 대화\]\n[\s\S]*?\n(?=\n|\[)/) || [''])[0];
+        // [2026-12-27 실측] 예전 길은 앞 말 4개를 250자씩만 줘서 "아니야, 그건 메일에서 찾아야 해" 가 바로 앞이 아닌 그 전 답을 가리켰다 → 더 길게, 바로 앞 답은 그렇다고 적어서
+        var PH = (priorHistory || []).filter(function (m) { return m && !m.pending && (m.tgText || m.text); }).slice(-8);
+        var hist = PH.length ? '\n[최근 대화 — "그것·그 사람·아니야" 는 맨 끝의 답을 가리킨다]\n' + PH.map(function (m, i) { var near = i >= PH.length - 2; return (m.role === 'user' ? '사용자: ' : (i === PH.length - 1 ? 'AI(바로 앞 답): ' : 'AI: ')) + String(m.tgText || m.text).slice(0, near ? 2500 : 500); }).join('\n') + '\n' : '';
         var rules = P.split('판단 지침:\n')[1] || '';
         rules = rules.replace(/\(3번 형식\)/g, '').replace(/답\(3번\)/g, '답');
         return '너는 코텍(KORTEK) 사내 업무 앱의 AI 에이전트다. 사내 자료(간트 업무·메일·일일 노트·SAP·그룹웨어·JIRA·인사관리·NAS 문서)는 '
@@ -333,6 +335,7 @@
                 var pw = async function (qq) {
                     window._qaPolishDepth = (window._qaPolishDepth || 0) + 1;
                     var t; try { t = await orig.apply(this, arguments); } finally { window._qaPolishDepth--; }
+                    if (window._qaPolishDepth === 0 && window._qaNotFound(qq, t)) { var rt = await window._qaRetryByAgent(qq, t); if (rt) return rt; }
                     return window._qaPolishDepth === 0 && (window._qaPolishOn() || (window._qaDeepFreeOn() && (window._qaDeepQ(qq) || (window._qaUserAsked && window._qaDeepQ(window._qaUserAsked.q))))) ? await window._qaPolishText(qq, t) : t;   // 맨 바깥 호출에서만(안에서 서로 부를 때는 안 붙인다)
                 };
                 Object.keys(orig).forEach(function (k) { pw[k] = orig[k]; }); pw._polish = 1; window[fn] = pw;
@@ -487,6 +490,25 @@
         if (r.model9) model = r.model9;
         window._qaDeepLast = { q: q, model: model, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
         return G.text ? '🧠 ' + G.text + '\n\n---\n' + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
+    };
+    // 🔁 [2026-12-27 실측] "27 UHD 터치 업체 누구" → "저장된 BOM 에 없다" 로 끝났는데 메일에는 있었다 → 코드가 못 찾은 답이면 에이전트가 다른 곳까지 한 번 더 찾는다.
+    //    건수를 묻는 말(몇 통·몇 건)은 0이 답이라 그대로 둔다. Claude 를 고른 사람만. 어휘·수치는 QA_RETRY(데이터), 끄기 gantt_qa_retry_off=1
+    window.QA_RETRY = window.QA_RETRY || {
+        re: /든\s*(부품|업무|메일|줄)[이가]?\s*없|에\s*없다|찾지\s*못|못\s*찾|저장된\s*BOM\s*이\s*없|요청\s*\*{0,2}0건|적힌\s*(것|글|메일)이?\s*없|비어\s*있습니다|알\s*수\s*없습니다|판단할\s*수\s*없/,
+        notQ: /몇\s*(통|건|개|대|명)|건수|있는지만|재고|sap/i, headChars: 400, maxChars: 1500, timeoutSec: 45
+    };
+    window._qaNotFound = function (q, t) {
+        var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
+        return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
+    };
+    window._qaRetryByAgent = async function (q, t) {
+        var ua = window._qaUserAsked, q0 = ua && Date.now() - ua.at < 120000 ? ua.q : q;
+        try {
+            var H = (window._ganttQaHistory || []).filter(function (m) { return m && !m.pending; }), ev = '';
+            if (window._qaDeepQ(q0)) { try { ev = await window._qaDeepPack(q0); } catch (e0) { ev = ''; } }
+            var r = await Promise.race([window._qaAgentLoop(q0, { provider: 'claude', priorHistory: H, evidence: '[먼저 찾아본 곳의 결과 — 여기엔 없었다. 다른 곳(메일·앱 자료·부품 라이브러리·다른 프로젝트)을 찾아라]\n' + t.slice(0, 1200) + (ev ? '\n\n' + ev : '') }), new Promise(function (ok) { setTimeout(function () { ok(null); }, window.QA_RETRY.timeoutSec * 1000); })]);
+            return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + t : '';
+        } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
     };
     window._qaPolishText = async function (q, txt) {
         if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt) || window._qaIsAsking(txt)) return txt;

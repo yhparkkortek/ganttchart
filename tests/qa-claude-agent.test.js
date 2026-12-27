@@ -158,6 +158,13 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(/^\*\*앱 자료로/.test(w._qaDeepGround('**99일 늦음**\n- 270EA\n- 12/23 회의\n- 확인', '270EA 12/23').text) && w._qaDeepGround('**99일 늦음**\n- 12/29', '270EA').text === '', '결론만 걸리면 나머지를 살리고, 남는 게 없으면 버림');
     preq.length = 0; sumText = '**원인은 도면이다**\n- 270EA 거짓'; w._qaUserAsked = null; w._qaDX = async () => LONG; w._qaFollowupResolve = q => ({ direct: '_qaDX' }); delete w._qaFollowupResolve._claudeSynth; vm.runInContext(src142, w); w._qaFollowupResolve('q');
     out = await w._qaDX('COSMIC 사출 패임 원인이 뭐야'); ok(/^🧠 \*\*원인은 도면/.test(out) && !/270EA/.test(out) && /1줄은 뺐/.test(out) && preq.length === 1, '깊은 답: 근거 없는 줄은 빼고 코드 답은 아래에');
+    // ⑫ 코드가 못 찾은 답은 에이전트가 한 번 더 · 바로 앞 답을 길게 기억
+    delete store.gantt_qa_polish_off; w._qaNF = async () => '🔩 저장된 BOM 에 "터치" 이 든 부품이 없다'; w._ganttQaHistory = [{ role: 'user', text: '앞 질문' }, { role: 'ai', text: '바로앞답 ' + 'ㄱ'.repeat(600) + '끝표시' }]; w._qaUserAsked = null; reqs.length = 0;
+    w._qaClaudeAgentClient = fakeClient(() => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '메일에 EETI 로 나온다' }], usage: {} }));
+    w._qaFollowupResolve = q => ({ direct: '_qaNF' }); delete w._qaFollowupResolve._claudeSynth; vm.runInContext(src142, w); w._qaFollowupResolve('q');
+    out = await w._qaNF('27 UHD 터치 업체 누구'); ok(/^메일에 EETI/.test(out) && /부품이 없다/.test(out), '못 찾은 답 → 다시 찾은 답 + 원래 답');
+    ok(/바로 앞 답\): 바로앞답/.test(reqs[0].system) && /끝표시/.test(reqs[0].system) && /여기엔 없었다/.test(reqs[0].system), '앞 답을 길게, 어디를 이미 봤는지 알려 줌');
+    reqs.length = 0; out = await w._qaNF('27 UHD 터치 메일 몇 통'); ok(reqs.length === 0, '건수를 묻는 말은 0이 답이라 그대로');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

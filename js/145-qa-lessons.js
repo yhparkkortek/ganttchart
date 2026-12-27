@@ -116,7 +116,8 @@
             }
             if (PEND || P.show.test(q) || P.drop.test(q) || P.teach.test(q)) { if (inp) inp.value = ''; if (await handle(q)) return; if (inp) inp.value = q; }
             var ret = await f.apply(this, arguments);
-            if (pre) { try { var s = await shape(pre.q, pre.a, q); s.q = pre.q.slice(0, 120); ask(s); } catch (e) { /* 제안은 덤 — 답에는 영향 없음 */ } }
+            // 다듬는 1~2초 사이에 다음 질문을 적었으면 제안을 접는다 — 답을 만드는 중에 끼어들면 '생각 중' 말풍선이 남았다(2026-12-27 실측)
+            if (pre) { var n9 = (window._ganttQaHistory || []).length; try { var s = await shape(pre.q, pre.a, q); s.q = pre.q.slice(0, 120); if (!window._ganttQaSending && (window._ganttQaHistory || []).length === n9) ask(s); } catch (e) { /* 제안은 덤 — 답에는 영향 없음 */ } }
             return ret;
         };
         Object.keys(f).forEach(function (k) { w[k] = f[k]; }); w._lesson = 1; window.sendGanttQaMessage = w;
