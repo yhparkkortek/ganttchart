@@ -57,7 +57,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         var lines = t.split('\n'), skipped = false;
         for (var k = 0; k < lines.length; k++) {
             var raw = lines[k], l = raw.trim();
-            if (/^(💡|⚡|🩺|---\s*$|🛠)/.test(l)) break;   // 제안·칩·조회 기록 줄은 답의 줄이 아니다(실측: 💡 의 #G 를 '그거' 로 집었다)
+            if (/^(💡|⚡|🩺|---\s*$|🛠)/.test(l) || /^(\*\*|#+\s*)?(제외한 것|뺀 것|확인 범위|확인 필요|참고)/.test(l)) break;   // 제안·칩·조회 기록 줄은 답의 줄이 아니다(실측: 💡 의 #G 를 '그거' 로 집었다)
             // 번호 줄 아래 들여 쓴 줄(제목·설명)은 그 번호 줄에 붙인다 — "1. **GABKD-5** [열림] …\n   - [E3] 황변 발생"
             if (skipped && /^\s{2,}[-*•]?\s*\S/.test(raw)) continue;      // 줄로 안 잡힌 글머리의 설명이 앞줄에 붙어 남의 할 일이 섞였다(246차 실측)
             if (/^[-*•]\s/.test(raw)) skipped = false;
@@ -720,6 +720,9 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         if (recM && QA_FOLLOWUP.ref.test(q) && !/#G\d+/.test(q)) {
             var aR = lastAnswer();
             if (aR) {
+                // 메일 표면 번호(#G·JIRA)가 없는 줄이 대부분이다 — 날짜가 가장 늦은 메일을 제목으로 가리킨다
+                var MT = rowsOf(aR), sI = (MT.head || []).findIndex(function (h) { return /제목|subject/i.test(h); }), tI = (MT.head || []).findIndex(function (h) { return /시각|날짜|받은|time|date/i.test(h); });
+                if (sI >= 0 && tI >= 0 && (MT.head || []).some(function (h) { return /보낸|from/i.test(h); })) { var MB = MT.rows.filter(function (r) { return r.cells && r.cells[sI]; }).map(function (r) { var z = /(\d{1,2})[-\/](\d{1,2})(?:\s+(\d{1,2}):(\d\d))?/.exec(r.cells[tI] || ''); return { s: r.cells[sI], t: z ? +z[1] * 1e6 + +z[2] * 1e4 + +(z[3] || 0) * 100 + +(z[4] || 0) : 0 }; }).sort(function (a, b) { return b.t - a.t; })[0]; if (MB && MB.t) return { q: '"' + MB.s.replace(/"/g, '').slice(0, 90) + '" 메일 원문 보여줘' }; }
                 var RR = rowsOf(aR).rows.filter(function (r) { return idOf(r); });
                 var yr = new Date().getFullYear();
                 var dOf = function (r) { var m2 = /(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})/.exec(r.text); if (!m2) return 0; return m2[1] ? +new Date(+m2[1], +m2[2] - 1, +m2[3]) : +new Date(yr, +m2[4] - 1, +m2[5]); };
@@ -5958,6 +5961,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return '🔖 ⏳ **' + W.join(' ') + '까지 ' + (n > 0 ? n + '일 남았습니다' : n === 0 ? '오늘입니다' : -n + '일 지났습니다') + '** — ' + lb + ', ' + ns[0] + '\n\n- 이 날짜가 적힌 메일 ' + a.n + '곳, 가장 최근: ' + ln(a) + (R.length > 1 ? '\n\n**다른 날짜로 적힌 것**\n' + R.slice(1, 5).map(function (r) { return '- ' + md(r.t) + ' — ' + ln(r); }).join('\n') : '') + '\n\n간트에는 이 이름의 일정이 없어 메일에 적힌 날짜로 셌습니다. 그 뒤에 바뀌었는지는 담당자에게 확인해 주세요.' + T0;
     };
     window._qaTaskWhen = async function (q) {
+        if (/해결|무너|불량|깨[졌진]|파손|문제|이슈/.test(q) && !/일정|언제|날짜|며칠|남았/.test(q)) return null;   // 문제가 풀렸는지 묻는 말에 간트 시험 일정을 붙였다
         var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; if (/까지/.test(q) && /며칠|얼마/.test(q) && /남/.test(q)) { var dy9 = await window._qaDaysTo9(q, ns); if (dy9) return dy9; } var nm = ns[0], low = nm.toLowerCase();
         var W = (String(q).match(/[A-Za-z][A-Za-z0-9.&\-]*|[가-힣]{2,}/g) || []).map(function (w) { return w.replace(/(에서|으로|에|이|가|을|를|은|는|의|로|도)$/, ''); }).filter(function (w) { return w.length >= 2 && low.indexOf(w.toLowerCase()) < 0 && !/^(일정|언제|날짜|기간|마감|며칠|업무|알려|보여|뭐|어때|이야|이에요|인가요|나와|나오|돼|해|했|줘|시작|끝|결과|담당|누구|누가|몇|번|진행|상황|정리|바뀌|바꿔|바뀐|변경|적용|확인|검토|요청|회신|공유)/.test(w) && !/^(LNW|STELLAR|OBSIDIAN|SHUFFLER|AMUSNET|ZITRO|KONAMI|KGI|ICONIC|MVD|TVD|TPR)$/i.test(w); });
         // [2026-12-22 실측 930] "STELLAR 32 신뢰성 시험 일정" — 간트 단계 이름은 영어(RELIABILITY TEST)라 0건 → 한글 말에 간트 영어 이름을 더한다(데이터)

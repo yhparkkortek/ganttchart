@@ -1453,6 +1453,8 @@
             if (!c || !c.ok || !Array.isArray(c.rows) || !c.rows.length) return;
             var cfg = (window.QA_ROW_CHIPS || {})[c.id];
             if (!cfg || !window._qaBuildRowChipTable) return;
+            // [2026-12-28 실측] 그룹웨어가 쪽마다 같은 메일을 돌려줘 4통이 40줄로 나왔다 — 똑같은 줄은 하나만
+            var seenR = {}; c.rows = c.rows.filter(function (r) { var k; try { k = cfg.kind === 'gwmail' ? [r.at, r.from, r.subject].join('|') : JSON.stringify(r); } catch (eK) { return true; } if (seenR[k]) return false; seenR[k] = 1; return true; });
             var html = window._qaBuildRowChipTable(cfg.kind, c.rows);
             if (!html) return;
             window._ganttQaHistory.push({ role: 'ai', rawHtml: true, text: html });
