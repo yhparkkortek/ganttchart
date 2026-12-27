@@ -5707,7 +5707,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     function foreign9(s, nz, TK) {   // { 제목 열쇠: 고객 낱말 }
         var m0 = s.meta || {}, me = [s.file, m0.고객사, m0.메일키워드].join(' ').toLowerCase(), own = TK.filter(function (t) { return me.indexOf(t) >= 0; }), F = {}, OK = {}; if (!own.length) return F;
         (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return; var D = (([m.sender, m.to, m.cc].join(' ').toLowerCase()).match(/@[\w.-]+/g) || []).filter(function (d) { return d.indexOf('kortek') < 0; }).join(' '), h = TK.filter(function (t) { return D.indexOf(t) >= 0; }), k = nz(m.subject); if (!h.length) return; if (h.some(function (t) { return own.indexOf(t) >= 0; })) OK[k] = 1; else F[k] = h[0].toUpperCase(); });
-        Object.keys(OK).forEach(function (k) { delete F[k]; }); return F;
+        if (!Object.keys(OK).length) return {};   /* 고객 주소가 프로젝트 이름과 다른 곳은 판단하지 않는다 */ Object.keys(OK).forEach(function (k) { delete F[k]; }); return F;
     }
     async function openIss9(ns, days) {
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, G = [], fx = 0, PN = {}, TK9 = custToks9(g);
