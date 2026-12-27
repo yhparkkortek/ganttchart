@@ -515,7 +515,7 @@
     };
     window._qaNotFound = function (q, t) {
         var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
-        return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !/적는\s*칸이\s*없/.test(t.slice(0, R.headChars)) /* 앱에 칸 자체가 없으면 다시 찾아도 없다 — 상관없는 메일만 늘어놓았다 */ && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
+        return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !/적는\s*칸이\s*없/.test(t.slice(0, R.headChars)) /* 앱에 칸 자체가 없으면 다시 찾아도 없다 — 상관없는 메일만 늘어놓았다 */ && !/^\s*🔖[\s\S]*\n(- |\d+\. )/.test(t) /* 목록을 보여 준 답은 첫 줄이 0건이어도 답이다 */ && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
     };
     /* 이름을 js/109 의 "답 없는 메일" 함수와 겹치게 지어 그 답을 덮고 있었다(2026-12-28) */ window._qaSaysNoData = function (s) { var l = String(s || '').replace(/^🧠\s*/, '').split('\n').filter(function (x) { return x.trim(); })[0] || ''; return /자료(에|에는|에선|로는|만으로는)?\s*[^.]{0,40}(없다|없습니다|없음|알\s*수\s*없|답할\s*수\s*없|확인할\s*수\s*없|나오지\s*않)/.test(l); };
     window._qaRetryByAgent = async function (q, t) {
