@@ -73,7 +73,7 @@
     }
 
     // ── 여섯 칸 모으기 ───────────────────────────────────────────────────
-    /** kind cust|sup|dept · dir out(요청한)|in(요청받은) · scope mine|team → [{name,project,who,t,ask,done,doneAt,idx,subject}] */
+    /** kind cust|sup|dept · dir out(요청한)|in(요청받은) · scope mine|team|kortek(우리 회사 누구든) → [{name,project,who,t,ask,done,doneAt,idx,subject}] */
     window._workReqCollect = async function (scope) {
         await loadParty();
         if (window.dailyEnsureIdentity) { try { await window.dailyEnsureIdentity(); } catch (e) { /* 아래에서 주소 없이 */ } }
@@ -90,7 +90,7 @@
                 seen[uk] = o; M.push(o); if (sub.length >= 6) (TH[sub] = TH[sub] || []).push(o);
             });
         });
-        var out = { cust: { out: [], in: [] }, sup: { out: [], in: [] }, dept: { out: [], in: [] }, my: my, scope: scope, unknownTo: 0 }, ours = function (e) { var z = kindOf(e, stems, my); return z === 'me' || (scope === 'team' && z === 'team'); };
+        var out = { cust: { out: [], in: [] }, sup: { out: [], in: [] }, dept: { out: [], in: [] }, my: my, scope: scope, unknownTo: 0 }, ours = function (e) { var z = kindOf(e, stems, my); return z === 'me' || (scope === 'team' && z === 'team') || (scope === 'kortek' && isOurs(e)); };
         M.forEach(function (o) {
             if (o.st === '완료' || !P.req.test(o.name + ' ' + o.core + ' ' + o.todo)) return;
             var th = TH[o.sub] || [o], sk = kindOf(o.se, stems, my);
