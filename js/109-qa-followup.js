@@ -5918,7 +5918,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var L = window._qaSaidList, t = String((window._qaLastAnswer && (window._qaLastAnswer() || {}).text) || ''), m = /^\s*(\d{1,2})\s*번\s*(메일|거|것)?\S*\s*(에|에게|한테)?\s*(답장|회신|답변|재촉|독촉|리마인드)/.exec(s), op = /^\s*📮\s*\*\*(\d{1,2})번/.exec(t), n = m ? +m[1] : (/^\s*(그|이|방금)\s*메일\S*\s*(에)?\s*(답장|회신|답변|재촉|독촉)/.test(s) && op ? +op[1] : 0);
         if (!n || !L || !/초안|써|작성/.test(s)) return null; var sg = L.sig.replace(/\*/g, '').slice(0, 40); if (!op && t.replace(/\*/g, '').indexOf(sg) < 0) return null; if (op && t.indexOf(sg) < 0) return null; var x = L.it[n - 1]; if (!x || !x.mo || !x.mo.m) return null; var o = x.mo, ad = function (v) { return (String(v).match(/[\w.+\-]+@[\w.\-]+/g) || []); };
         if (window._qaMineSe9(o)) return '메일 초안 써줘. ' + (ad(o.to).length ? '받는 사람: ' + ad(o.to).filter(function (e) { return !window._qaMineSe9({ se: e }); }).slice(0, 5).join(', ') : '받는 사람 주소는 모르니 누구에게 보낼지 물어볼 것') + ' / 제목: "Re: ' + cut(o.sj, 80) + '" / 내용: ' + md(x.t) + ' 에 부탁드린 일의 진행을 정중하게 다시 여쭙고 회신을 청한다. 그때 부탁드린 것: ' + cut(x.say.join(' / '), 420);
-        return '메일 초안 써줘. 받는 사람: ' + (ad(o.se)[0] || '주소 모름(물어볼 것)') + ' / 제목: "Re: ' + cut(o.sj.replace(/^((re|fw|fwd)\s*[:：]\s*)+/i, ''), 80) + '" / 내용: ' + x.w + ' 님이 ' + md(x.t) + '에 보낸 메일에 대한 답장. 받은 메일 글: ' + cut(x.L.filter(function (l) { return !/Original\s*Message|^-{3,}/i.test(l); }).join(' / '), 700);
+        return '메일 초안 써줘. 받는 사람: ' + (ad(o.se)[0] || '주소 모름(물어볼 것)') + ' / 제목: "Re: ' + cut(o.sj.replace(/^((re|fw|fwd)\s*[:：]\s*)+/i, ''), 80) + '" / 내용: ' + x.w + ' 님이 ' + md(x.t) + '에 보낸 메일에 대한 답장(받은 글에 없는 약속이나 결정은 새로 쓰지 말 것). 받은 메일 글: ' + cut(x.L.filter(function (l) { return !/Original\s*Message|^-{3,}/i.test(l); }).join(' / '), 700);
     };
     // ✂️ [2026-12-28 실측] 목록 뒤 "방금 거 세 줄로 줄여줘" 가 목록의 한 줄(업무)을 줄였고 "이거 표로 바꿔줘" 는 어느 업무냐고 되물었다 → 말이 전부 '앞 답을 어떤 모양으로' 뿐이면 앞 답 전체를 바꾼다. 표는 코드가(AI 0회), 줄이기·번역만 AI 한 번
     window.QA_RESHAPE = window.QA_RESHAPE || { ref: /방금|이거|그거|이걸|그걸|이것|그것|위에|위의|위|앞|답변|답|내용|목록|거|것|전부|전체|다시|좀|더|에서|의|를|을|은|는/g,
@@ -5956,7 +5956,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var isMe = function (v) { return String(v || '').toLowerCase().indexOf(me + '@') >= 0; }, M = sumMails(g, t00() - C.days * DAY, t00() + DAY).sort(function (a, b) { return b.t - a.t; }), h = {}, A = [], re = K === '기다림' ? C.ask : K === '약속' ? C.will : C.dec, no = K === '기다림' ? C.askNo : K === '약속' ? C.willNo : C.decNo;
         M.forEach(function (o) {
             if ((K === '결정') === isMe(o.se) || (K === '결정' && (!isMe(o.to) || (o.to.match(/@/g) || []).length > 8))) return; var k = THK(o.sj); if (h[k]) return; h[k] = 1;
-            var L = ((mailSplit(o.m.body2000 || '', { se: o.se, to: o.to, t: o.t })[0] || {}).L || []).join('\n').split(/\n|(?<=[다요까])[.?!]\s*/).map(function (z) { return z.replace(/^[\s\/·\-]+/, '').trim(); }).filter(function (z) { return z.length > 7 && re.test(z) && !no.test(z); }); if (!L.length) return;
+            var L0 = ((mailSplit(o.m.body2000 || '', { se: o.se, to: o.to, t: o.t })[0] || {}).L || []); if (K === '기다림' && /(문의|요청|이슈|질문)\S*\s*(에\s*대한\s*|에\s*대해\s*)?(답변|회신|답)\S*\s*(을|를)?\s*드립니다/.test(L0.slice(0, 5).join(' '))) return;   // 남의 물음에 답한 메일 — 아래에 옮겨 적은 그 사람의 부탁을 내 부탁으로 읽었다
+            var L = L0.join('\n').split(/\n|(?<=[다요까])[.?!]\s*/).map(function (z) { return z.replace(/^[\s\/·\-]+/, '').trim(); }).filter(function (z) { return z.length > 7 && re.test(z) && !no.test(z); }); if (!L.length) return;
             var nx = M.filter(function (y) { return y.t > o.t && (THK(y.sj) === k || (o.m.key && [].concat(y.m.refs || []).indexOf(o.m.key) >= 0)) && isMe(y.se) === (K !== '기다림'); })[0]; if (nx) return;
             A.push(Object.assign({}, o, { q9: L.slice(0, 2).join(' / '), to9: o.to.replace(/<[^>]*>/g, '').split(/,|;/).map(function (z) { return z.replace(/["']/g, '').replace(/[\/@].*$/, '').trim(); }).filter(function (z) { return z && z !== (person('내').name || ''); }) }));
         });
@@ -8582,6 +8583,7 @@ window._qaRecurAns = async function (q) {
     var w = function (q) {
         var s = String(q || '').trim();
         if (/^메일 초안 써줘\. 받는 사람/.test(s)) return null;   // 앱이 만든 초안 문장 — 받은 메일 글의 낱말(생산·일정·패널…)로 다른 답이 가로채던 것(12건 중 9건)
+        var pk0 = /^(\d{1,2})\s*번\s*(메일\s*)?(원문|본문|자세히|상세히?|내용)(\s*(보여|알려)?\s*줘?)?$/.exec(s), sl0 = window._qaSaidList; if (pk0 && sl0 && Date.now() - sl0.at < 20 * 60000 && sl0.it[pk0[1] - 1] && /^\s*(✍️|📮|⚠️)/.test(String((window._qaLastAnswer && (window._qaLastAnswer() || {}).text) || ''))) return { direct: '_qaSaidPick', q: '메일목록 ▸' + pk0[1] };   // 초안을 만든 뒤에도 번호는 그 앞 목록을 가리킨다
         var rs0 = window._qaReshapeOf9 && window._qaReshapeOf9(s); if (rs0) return { direct: '_qaReshape9', q: s + ' ▸모양' + rs0 };
         if (s.length < 50 && /VINA|비나|베트남|공장/i.test(s) && !/#G|써\s*줘|초안/.test(s) && (/(우리|본사|내)\s*(쪽\s*)?(답|회신)\S*\s*.{0,6}(기다|대기|없|안|못)/.test(s) || /(온|보낸)?\s*메일/.test(s) && /(답|회신)\S*\s*(안|못)\s*(한|했|준)/.test(s))) return { direct: '_qaVinaWaits' };
         // [2026-12-28 실측] 결재 문서번호를 JIRA 번호로 읽던 것 · 판단을 묻는 말(양산 들어가려면 뭐가 덜 됐나, 납기를 어떻게 당기나, 어느 업체가 싼가)에 글자가 같은 메일·BOM 을 늘어놓던 것 → 프로젝트 자료를 읽는 AI 로
