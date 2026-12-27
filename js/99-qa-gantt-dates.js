@@ -416,7 +416,7 @@
             if (late.length) hItems.push({ label: T('지연(메일 행 제외)', 'Late'), value: late.length, color: 'var(--doc-label-mark, #e03131)' });
             hv = window._qaViz.bars({ title: src.label + ' — 업무 현황(리프)', items: hItems, unit: T('건', '') });
         }
-        return { summary: L.join('\n'), foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length, visual: hv ? { html: hv } : null };
+        return { summary: src.open ? L.join('\n') : L.join('\n').replace(/#G\d+ /g, '') /* 열리지 않은 프로젝트의 번호를 누르면 열린 프로젝트의 엉뚱한 줄로 갔다(2026-12-28) */, foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length, visual: hv ? { html: hv } : null };
     };
 
     // 🗓 [2026-12-07 사용자 요청] "이번 주 주요 이슈는 무엇이었는지, 다음 주를 위해 챙겨야 할 업무는 무엇인지" —
@@ -484,7 +484,7 @@
         L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남'); }, max));
         if (got.note) L.push('', got.note);
         L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');
-        return { summary: L.join('\n') };
+        return { summary: src.open ? L.join('\n') : L.join('\n').replace(/#G\d+ /g, '') };
     };
 
     // 📦 [2026-12-07 사용자 요청] "proto b 샘플이 언제 몇 set 출고됐는지, 제작했는지 — proto b 이력 정리해줘"
