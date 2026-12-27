@@ -5509,6 +5509,33 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         L.sort(function (a, b) { return b.o.t - a.o.t; }); if (!L.length) return '🔖 **' + ns[0] + ' — ' + mo + '월 생산 수량** 이 적힌 메일을 최근 120일에서 찾지 못했습니다. 생산 말(생산·제작·양산·투입·발주)과 ' + mo + '월, 수량이 한 문장에 같이 적힌 것만 봤습니다.' + T0;
         return '🔖 **' + ns[0] + ' — ' + mo + '월 생산 수량이 적힌 메일** ' + L.length + '건 (최근 것부터)\n\n' + L.slice(0, 6).map(function (x) { return '- ' + md(x.o.t) + (x.o.i >= 0 ? ' #G' + x.o.i : '') + ' **' + x.n.slice(0, 4).join(' · ') + '** — ' + x.o.w + '\n  - ' + cut(x.h, 240) + (x.o.b && x.h !== x.o.b ? '\n  - ⚠️ 문제로 적힌 것: ' + cut(x.o.b, 160) : ''); }).join('\n') + '\n\n메일마다 뜻이 다른 수량(계획·발주·재작업 등)이라 더하지 않았습니다. 확정 수량은 영업이나 생산 계획에서 확인해 주세요.' + T0;
     };
+    // 📆 [2026-12-27 실측] 메일 글 속 '○월 ○일까지' · '○/○ 입고·납품' — 실제 메일 182곳에 대 보고 정한 규칙(다운로드 기간·출장 기간은 뺀다)
+    function mailDates9(txt, mt) {
+        var out = [], b = new Date(mt); String(txt).split(/\n|(?<=[다요음함임])[.]\s+|(?<=[가-힣)])\.\s+(?=[가-힣A-Z])/).forEach(function (z) {
+            if (/다운로드|출장|연차|휴가|부재/.test(z)) return; var re = /(?:(20\d\d|\d\d)\s*(?:년|[.\-\/])\s*)?(\d{1,2})\s*(?:월\s*|[\/\-]\s*)(\d{1,2})(?![\d.%"”])\s*일?\s*(?:\([^)]{1,5}\))?/g, m;
+            while ((m = re.exec(z))) { var mo = +m[2], d = +m[3]; if (mo < 1 || mo > 12 || d < 1 || d > 31 || /[A-Za-z0-9.]$/.test(z.slice(0, m.index))) continue; var af = z.slice(m.index + m[0].length, m.index + m[0].length + 26), by = /^\s*(오전|오후|중)?\s*(까지|이내|내로|限|한\s|전까지)/.test(af), ar = /^[^,.]{0,18}(입고|납품|도착)/.test(af); if (!by && !ar) continue;
+                out.push({ t: +new Date(b.getFullYear() + (mo < b.getMonth() + 1 - 3 ? 1 : 0), mo - 1, d), by: by, ar: ar, z: z.replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim() }); }
+        }); return out;
+    }
+    function dated9(g, days, inP, keep) {
+        var R = [], S = {}; sumMails(g, t00() - days * DAY, t00() + DAY).forEach(function (o) { var P = (o.ps || [o.p]).filter(inP); if (!P.length) return; mailDates9([o.c, o.d, o.b].join('\n'), o.t).forEach(function (x) { if (!keep(x, o)) return; var k = md(x.t) + '|' + THK(o.sj); if (S[k]) { if (o.t > S[k].o.t) { S[k].o = o; S[k].x = x; } return; } R.push(S[k] = { x: x, o: o, p: P }); }); });
+        return R.sort(function (a, b) { return a.x.t - b.x.t; });
+    }
+    function dline9(r) { var o = r.o; return '- **' + md(r.x.t) + '** ' + (o.i >= 0 ? '#G' + o.i + ' ' : '') + '**' + cut(o.n, 46) + '** — ' + cut(r.p[0], 32) + (r.p.length > 1 ? ' 외 ' + (r.p.length - 1) : '') + ' · ' + md(o.t) + ' ' + who9(o.w) + (/@/.test(o.se || '') && !/kortek/i.test(o.se) ? ' (외부에서 온 메일)' : '') + '\n  - ' + cut(r.x.z, 170); }
+    // 📦 "발주했는데 아직 안 온 자재" — 들어올 날이 적힌 것을 지난 것 / 앞으로 로. 받았다는 말이 뒤따른 것은 뺀다
+    window._qaNotYet9 = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!g || !ns.length) return null; var inP = function (p) { return ns.indexOf(p) >= 0; }, got = /입고\s*(완료|되었|됐|됨|확인\s*완료)|수령(했|함|\s*완료)|도착(했|함|\s*완료)|잘\s*받았/, all = sumMails(g, t00() - 60 * DAY, t00() + DAY);
+        var A = dated9(g, 75, inP, function (x, o) { return (x.ar || /입고|납품|도착/.test(x.z)) && !/입고\s*기준|반납\s*입고/.test(x.z) && x.t >= o.t - DAY && x.t >= t00() - 35 * DAY; }), n0 = A.length;
+        A = A.filter(function (r) { return !all.some(function (o) { return o.t > r.o.t && THK(o.sj) === THK(r.o.sj) && got.test(o.c + ' ' + o.d); }); }); var P = A.filter(function (r) { return r.x.t < t00(); }).reverse(), F = A.filter(function (r) { return r.x.t >= t00(); });
+        return '🔖 **' + ns.slice(0, 2).join(', ') + ' — 들어온다고 적힌 자재·샘플**\n\n**날짜가 지났는데 받았다는 메일이 없는 것** ' + P.length + '건\n' + (P.length ? P.slice(0, 8).map(dline9).join('\n') : '- 없음') + '\n\n**앞으로 들어올 것** ' + F.length + '건\n' + (F.length ? F.slice(0, 8).map(dline9).join('\n') : '- 없음') + '\n\n메일에 날짜와 입고·납품이 같이 적힌 것만 봤습니다. 실제로 들어왔는지는 앱에 안 남으니 받는 분께 확인해 주세요. 날짜 없이 발주만 한 자재는 SAP 구매오더에서 봐야 합니다.' + T0;
+    };
+    // 📆 "LNW 가 1월까지 달라고 한 거" — 고객사(또는 프로젝트)의 메일 중 그 달 안의 기한이 적힌 것 (전엔 열린 프로젝트만 보고 없다고 했다)
+    window._qaMonthDue9 = async function (q) {
+        var m = /(\d{1,2})\s*월/.exec(q), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!m || !g) return null; var W = q.match(/[A-Za-z][A-Za-z0-9.]{1,}/g) || [], cu = W.filter(function (w) { return (g.srcs || []).some(function (s) { return new RegExp('^' + w + '_', 'i').test(s.file); }); })[0], ns = null; if (!cu || W.length > 1 || /\d/.test(q.replace(m[0], ''))) { var d = await views(); ns = d ? await projNames(q, d.V) : []; } if (!cu && !(ns && ns.length)) return null;
+        var n = new Date(), mo = +m[1], y = n.getFullYear() + (mo < n.getMonth() + 1 - 5 ? 1 : 0), a = /까지/.test(q) ? t00() : +new Date(y, mo - 1, 1), b = +new Date(y, mo, 1) - 1, inP = ns && ns.length ? function (p) { return ns.indexOf(p) >= 0; } : function (p) { return new RegExp('^' + cu + '[_ ]', 'i').test(p); };
+        var A = dated9(g, 100, inP, function (x) { return x.t >= a && x.t <= b; });
+        return '🔖 **' + (ns && ns.length ? ns.slice(0, 2).join(', ') : cu.toUpperCase() + ' 프로젝트 전부') + ' — ' + md(a) + '~' + md(b) + ' 기한이 적힌 것** ' + A.length + '건' + (A.length ? '\n\n' + A.slice(0, 15).map(dline9).join('\n') + (A.length > 15 ? '\n- 외 ' + (A.length - 15) + '건' : '') : '') + '\n\n메일 요약에 그 날짜가 까지·입고·납품으로 적힌 것입니다. 우리끼리 정한 날짜도 섞여 있어, 고객이 직접 달라고 한 날인지는 메일에서 확인해 주세요. 날짜 없이 "1월 중" 이라고만 적힌 것은 빠져 있습니다.' + T0;
+    };
     // 🧳 [2026-12-27 실측] "1월 첫째 주에 자리 비우는 사람" 에 그룹웨어 달력만 보고 없다고 했다(메일에 두 사람 출장이 적혀 있었다) → 메일에 적힌 '날짜~날짜 출장·연차' 를 사람마다
     // 그 기간이 누구 것인가 — 날짜 바로 앞에 주어로 적힌 이름만, '제가' 면 보낸 사람. 연락처·받는 사람으로 나온 이름은 아니다(첫 판이 그렇게 틀렸다)
     function awayWho9(z, at, from) {
@@ -7799,6 +7826,8 @@ window._qaRecurAns = async function (q) {
         if (s.length < 50 && window._qaIsProjWord && window._qaIsProjWord(s) && /어디(로|에)/.test(s) && /몇\s*(대|개|세트)/.test(s) && /보냈|보내|나갔|나가|출하|발송/.test(s) && !/써\s*줘|초안|#G/.test(s)) return { direct: '_qaDestQty9' };
         if (s.length < 45 && /(자리\S*\s*(를\s*)?비|부재|출장|휴가|연차)/.test(s) && /누구|누가|사람/.test(s) && /\d{1,2}\s*월/.test(s) && !/노트|써\s*줘|초안|신청|#G/.test(s)) return { direct: '_qaAwayList9' };
         if (s.length < 45 && /담당/.test(s) && /비어|빈\s/.test(s) && /프로젝트/.test(s) && /펌웨어|회로|기구|F\/?W|H\/?W|TSP|LCM|모듈|금형|PM|피엠|영업/i.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(s)) && !/써\s*줘|메일|업무|이슈/.test(s)) return { direct: '_qaNoMember' };
+        if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /(안|못)\s*(온|왔|들어온|들어왔|받은|받았)|미입고/.test(s) && /자재|샘플|부품|발주|물건/.test(s) && !/메일|회신|답장|답변|써\s*줘|초안|SAP|구매\s*오더|\bPO\b|#G|\d{6}/i.test(s)) return { direct: '_qaNotYet9' };
+        if (s.length < 45 && /[A-Za-z]{3,}/.test(s) && /\d{1,2}\s*월(?!\s*\d)/.test(s) && /(까지|안에|기한)/.test(s) && /달라|줘야|보내|해야|주기로|기한|납품|제출/.test(s) && !/몇\s*(대|개)|양산|마일스톤|써\s*줘|초안|#G|등록|jira/i.test(s)) return { direct: '_qaMonthDue9' };
         if (s.length < 50 && /UL/i.test(s) && /(파일|file)\s*(번호|넘버|no\b|number)|E\s*번호/i.test(s) && !/써\s*줘|초안/.test(s)) return { direct: '_qaUlFileNo9' };
         if (s.length < 45 && /라벨/.test(s) && /정격|소비\s*전력|입력\s*전압/.test(s) && !/써\s*줘|초안|메일|#G/.test(s)) return { direct: '_qaLabelRating9' };
         if (s.length < 50 && /노트/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /막힌|막힘/.test(s) && !/아직|안\s*풀|남은|누구|팀|써\s*줘/.test(s)) return { direct: '_qaMyDaily' };
