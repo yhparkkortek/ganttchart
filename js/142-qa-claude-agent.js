@@ -542,7 +542,7 @@
     };
     window._qaPolishText = async function (q, txt) {
         // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
-        if (/^(🔖|📘)/.test(String(txt || ''))) return txt;   // 📘 = 사용법(이미 짧은 순서라 요약을 붙이면 같은 말이 두 번)
+        if (/^(🔖|📘)|^📆 \*\*[^\n]*계획보다 늦어진 단계/.test(String(txt || ''))) return txt;   // 📘 = 사용법(이미 짧은 순서라 요약을 붙이면 같은 말이 두 번)
         if (/^📮 \*\*(앞 답의 )?\d+번/.test(String(txt || '')) && !/번역|요약|정리|뭐래|무슨\s*(말|뜻)|해석/.test(q + ' ' + ((window._qaUserAsked || {}).q || ''))) return txt;   // 원문을 보여 달라는 말 — 다시 쓰면 같은 글이 두 번 나온다(2026-12-28)
         if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt) || window._qaIsAsking(txt)) return txt;
         var P = window.QA_POLISH;
