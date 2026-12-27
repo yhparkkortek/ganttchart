@@ -1277,6 +1277,16 @@
             var own = function (d) { return selfOrg.some(function (w) { return d.indexOf(w) >= 0; }); };
             return A.every(own) ? true : A.every(function (d) { return !own(d); }) ? false : null;
         };
+        // 글의 '→ David Kim' 을 메일 머리의 이름·주소 짝에서 찾는다 — 받는 사람에 고객 동료가 같이 있으면 주소만으로는 못 가르고, 주소록엔 영문 이름이 없다
+        var namedSide = function (names, header) {
+            var H = (String(header || '').match(/(?:"[^"]*"|'[^']*'|[^,<>]*)\s*<[^<>]+>/g) || []).map(function (x) { return { n: x.replace(/<[^>]*>/, '').toLowerCase(), a: (/<([^>]+)>/.exec(x) || [])[1] || '' }; }), r = null;
+            String(names || '').split(/[,，/·&]|\s및\s|\s외/).forEach(function (n) {
+                var T9 = n.replace(/\(.*?\)|(책임|선임|매니저|팀장|부장|과장|차장|대리|이사|대표|님)+/g, ' ').toLowerCase().split(/\s+/).filter(function (x) { return x.length > 1; }); if (!T9.length) return;
+                var h = H.filter(function (x) { return T9.every(function (k) { return x.n.indexOf(k) >= 0; }); })[0]; if (!h) return; var v = addrSide(h.a);
+                if (v === true) r = true; else if (v === false && r === null) r = false;
+            });
+            return r;
+        };
         var dueIn = function (txt, baseTs) {
             var m = String(txt || '').match(/(\d{1,2})\s*[\/월.]\s*(\d{1,2})\s*일?\s*(\([^)]{1,4}\))?\s*(까지|이내|전까지|中|중|(?:도착|입고|납품|발송)\s*(?:예정|요청|요망|완료))/);
             // [2026-12-27 실측] '22일까지'·'월요일까지' 를 못 읽어 메일 받은 날을 기한이라 했다
@@ -1317,7 +1327,7 @@
                 var name = rowName(row, ci), txt = name + ' ' + (mc.todo || '') + ' ' + (mc.core || '');
                 if (!P.actRe.test(txt)) continue;
                 var mrA = row._mailRaw || {}, fs = addrSide(mrA.sender), ts = addrSide(mrA.to), dir = null, inner = false;
-                if (fs === null) fs = side(mc.from); if (ts === null) ts = side(mc.to);
+                if (fs === null) fs = side(mc.from); if (ts === null) ts = namedSide(mc.to, mrA.to); if (ts === null) ts = side(mc.to);
                 if (fs === true && ts === false) dir = 'wait';
                 else if (fs === false && ts === true) dir = 'owe';
                 // 사람을 짚어 '서경인이 요청한 거' 라고 물으면 사내에 요청한 것도(글에 기한이 적힌 것만) — 승인원 요청 두 건이 통째로 빠졌다
