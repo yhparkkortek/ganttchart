@@ -5485,10 +5485,16 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return '👤 **' + nm + ' — ' + w[2] + ':** ' + (T[0] ? T[0] + (T[1] ? '·' + T[1] : '') + ' 중심으로 메일 업무 ' + L.length + '건' + (L.length ? '(' + L.slice(0, 2).map(function (r) { return cut(r.n, 24); }).join(', ') + (L.length > 2 ? ' 등' : '') + ')' : '') : '메일 업무 없음') + (I.length ? ', JIRA ' + I.length + '건(' + I.slice(0, 2).map(function (i) { return i.key; }).join(', ') + (I.length > 2 ? ' 등' : '') + ')' : '') + '\n\n이 사람에게 온 메일과 담당 JIRA 로 만든 것이라, 실제로 한 일은 본인의 일일 노트가 더 정확합니다.' + T0;
     };
     // ⏳ [2026-12-27 실측] "내 프로젝트 중에 고객 답만 기다리는 게 몇 개야" 를 열린 프로젝트만 보고 1개라 했다 → 내가 PM 인 프로젝트 전부에서, 우리 회사 누구든 고객에게 묻고 같은 제목으로 고객 답이 없는 것
+    var CPD9 = null; window._qaCustPendOne = async function (q) {   // 그 목록에서 "2번 자세히" — 프로젝트 하나의 기다리는 요청 전부
+        var n = window._qaCustPendNo(q), k = n && CPD9.K[n - 1]; if (!k) return CPD9 ? '번호는 1~' + CPD9.K.length + '번까지 있습니다.' : null;
+        return '⏳ **' + k + ' — 고객 답을 기다리는 요청** ' + CPD9.G[k].length + '건\n\n' + CPD9.G[k].map(function (x) { return '- ' + md(x.t) + ' (' + Math.round((t00() - x.t) / DAY) + '일째) ' + (x.idx >= 0 ? '#G' + x.idx + ' ' : '') + '**' + cut(x.name, 60) + '** → ' + cut(x.who, 80) + '\n  - ' + cut(x.ask, 260); }).join('\n') + T0;
+    };
+    window._qaCustPendNo = function (q) { var s = String(q || '').trim(), m = /^(\d{1,2})\s*번/.exec(s), o = /^(첫|두|세|네|다섯)\s*(?:번째|번)/.exec(s); return m ? +m[1] : o ? ['첫', '두', '세', '네', '다섯'].indexOf(o[1]) + 1 : 0; };
     window._qaCustPending = async function (q) {
         var d = await views(), me = nameSet(person('내')); if (!d || !window._workReqCollect) return null; var mine = /내|제가|나/.test(q), P = d.V.filter(function (v) { return !mine || String(v.pm || '').split(/[,\/\s]+/).some(function (n) { return me[n]; }); }).map(function (v) { return v.name; }); if (!P.length) return null;
         var C = await window._workReqCollect('kortek'), G = {}, seen = 0; C.cust.out.forEach(function (x) { var p = P.filter(function (n) { return String(x.project).split(', ').some(function (y) { return bare(y).replace(/ 외 \d+$/, '') === n; }); })[0]; if (!p) return; seen++; if (!x.done) (G[p] = G[p] || []).push(x); });
         var K = Object.keys(G).sort(function (a, b) { return G[b].length - G[a].length; }), n = K.reduce(function (s, k) { return s + G[k].length; }, 0);
+        CPD9 = { at: Date.now(), K: K, G: G }; window._qaCustPendList = CPD9;
         return '⏳ **고객 답을 기다리는 ' + (mine ? '내 ' : '') + '프로젝트 ' + K.length + '개** (' + (mine ? '내가 PM 인 ' : '진행 중 ') + P.length + '개 중 · 답 없는 요청 ' + n + '건)' + (K.length ? '\n\n' + K.map(function (k, i) { var L = G[k].sort(function (a, b) { return a.t - b.t; }); return (i + 1) + '. **' + k + '** — ' + L.length + '건, 가장 오래된 것 ' + Math.round((t00() - L[0].t) / DAY) + '일째\n' + L.slice(0, 3).map(function (x) { return '   - ' + md(x.t) + ' ' + (x.idx >= 0 ? '#G' + x.idx + ' ' : '') + cut(x.name, 46) + ' → ' + cut(x.who, 40); }).join('\n') + (L.length > 3 ? '\n   - 외 ' + (L.length - 3) + '건' : ''); }).join('\n') : '') + '\n\n최근 ' + window.WORK_MEMORY.days + '일 메일에서 우리가 고객사 주소로 부탁한 ' + seen + '건을 보고, 같은 제목으로 고객 답이 안 보이는 것만 셌습니다. 전화로 받은 답이나 앱에 안 들어온 메일은 알 수 없고, 고객 답 말고 다른 일도 남아 있을 수 있습니다.' + T0;
     };
     // ⚡ [2026-12-27 실측] "퇴근 전에 끝낼 짧은 일" 에 담당 없는 남의 업무를 골랐다 → 나에게 온 요청 중 답·확인·전달만 하면 되는 것
@@ -7666,3 +7672,13 @@ window._qaRecurAns = async function (q) {
     window._qaFollowupResolve = g;
 })();
 
+// ⏳ [2026-12-27] 고객 답 대기 프로젝트 목록 뒤의 "2번 자세히" — 바로 앞 답이 그 목록일 때만
+(function custPend9() {
+    var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._cp9) return;
+    var w = function (q) {
+        var P9 = window._qaCustPendList, H = window._ganttQaHistory || [], a = H.filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string'; }).pop();
+        if (P9 && Date.now() - P9.at < 12e5 && String(q || '').length < 25 && window._qaCustPendNo(q) && a && a.text.indexOf('⏳ **고객 답을 기다리는 ') >= 0) return { direct: '_qaCustPendOne' };
+        return o.apply(this, arguments);
+    };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._cp9 = 1; window._qaFollowupResolve = w;
+})();
