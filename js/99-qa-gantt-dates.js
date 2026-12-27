@@ -1272,14 +1272,14 @@
     //    → 새로 쓴 부분(인용·서명 앞)이 짧고 부탁하는 말이 하나도 없으면 요청이 아니다. 본문이 비면 판단하지 않는다.
     var MAIL_CUT_RE = /\n?\s*(?:From\s*:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
     var MAIL_ASK_RE = /[?？]|\b(please|pls|kindly|could|can you|would you|need|require|request|let me know|let us know|send|provide|confirm if|advise|share|update|when|what|which|asap|must|should|want|check|review|attached|link|can we|look(?:ing)? forward to (?:receiv|hear)\w*|prefer|change|add|remove|revise|modify|make sure)\b|[까나]요|부탁|요청|바랍|바람|주세요|주시|주십|알려|회신|요망|필요|검토|확인\s*(후|해|바)|까지|请|麻烦/i;
-    window._qaMailOwn = function (body) { return String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim(); };
+    window._qaMailOwn = function (body) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim().split(/[-=*_]{10,}|Confidentiality Statement|이\s*메시지\s*및\s*첨부/i)[0], m = /(배상|드림|올림)(?=[\s.,]|$)/.exec(w.slice(40)); return (m ? w.slice(0, 40 + m.index) : w).trim(); };
     // 제목 줄기 — 답장마다 뒤쪽 '> 꼬리' 를 바꾸는 사람이 있어 앞쪽만 본다. 'A>B>C' 처럼 앞 토막이 짧으면 12자가 될 때까지 이어 붙인다(회사 이름 하나로 묶이지 않게)
     window._qaSubjBase = function (s) {
         var x = String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), p; do { p = x; x = x.replace(/^(\[[^\]]{1,12}\]\s*)?(re(\s*\[\d+\])?|fw|fwd|답장|회신|전달|回复|答复|转发)\s*[:：]\s*/i, ''); } while (x !== p);
         var P9 = x.split('>').map(function (y) { return y.trim(); }).filter(function (y) { return y && !/^kortek\s*\d+/.test(y); }), o = ''; for (var i = 0; i < P9.length; i++) { o += (o ? '>' : '') + P9[i]; if (o.length >= 12) break; } return o;
     };
     // '참조 바랍니다' · '요청하신 자료 송부' · 'please find' 는 부탁이 아니라 인사말이다
-    window._qaMailAskText = function (body) { return window._qaMailOwn(body).replace(/(참조|참고)\s*(만\s*)?(하여|하시어|하셔서|하시고|해)?\s*(주시기|주세요|주십시오|부탁|바랍|바람|요망|하시기|되시기)\S*(\s*(바랍|부탁)\S*)?/g, ' ').replace(/(요청|문의|부탁)\s*(하신|주신|드린|드렸던|하셨던)/g, ' ').replace(/please\s+(find|see|note|be advised)/ig, ' '); };
+    window._qaMailAskText = function (body) { return window._qaMailOwn(body).replace(/[^.!?。]*(있으시면|있으면|있을\s*경우|생기면|발생\s*시|궁금하신|문의\s*사항)[^.!?。]*/g, function (z) { return /까지/.test(z) ? z : ' '; }).replace(/if you (have|need)[^.!?]*/ig, ' ').replace(/(참조|참고)\s*(만\s*)?(하여|하시어|하셔서|하시고|해)?\s*(주시기|주세요|주십시오|요청|부탁|바랍|바람|요망|하시기|되시기)\S*(\s*(바랍|부탁|드립)\S*)?/g, ' ').replace(/(요청|문의|부탁)\s*(하신|주신|드린|드렸던|하셨던)/g, ' ').replace(/please\s+(find|see|note|be advised)/ig, ' '); };
     window._qaMailNoAsk = function (body, max) { var w = window._qaMailOwn(body); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(window._qaMailAskText(body)); };
     window._qaCommitmentsTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
