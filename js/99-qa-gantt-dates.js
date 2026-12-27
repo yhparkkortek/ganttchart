@@ -298,13 +298,13 @@
     window._qaLaterNews = function (gd, ci, open) {
         var nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
         var build = function () { A = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; return { i: i, r: r, t: tm(m.date), s: nz(m.subject), k: m.key, rf: [].concat(m.refs || []) }; }).filter(function (o) { return o && o.t; }); };
-        var FIX = /원안|원래\s*계획|계획대로|재개|해결|완료|정상화|이상\s*없|문제\s*없/, NOT = /미해결|미완료|(해결|완료|재개)\S*\s*(요청|필요|안\s|못|위해|방안|전까지)/;
+        var FIX = /원안|원래\s*계획|계획대로|재개|해결|정상화|이상\s*없|문제\s*없/, NOT = /미해결|(해결|재개)\S*\s*(요청|필요|안\s|못|위해|방안|전까지|이슈는)|판단\s*시|경우|되면/;
         return function (row) {
             var m = row && row._mailRaw; if (!m || !m.date) return ''; if (!A) build(); var t = tm(m.date), s = nz(m.subject); if (!t) return '';
             var L = A.filter(function (o) { return o.t > t && o.r !== row && ((m.key && o.rf.indexOf(m.key) >= 0) || (s.length > 14 && o.s.length > 14 && (o.s.indexOf(s) === 0 || s.indexOf(o.s) === 0))); }).sort(function (a, b) { return b.t - a.t; }); if (!L.length) return '';
             var tx = function (o) { var c = window._mailContentParse(o.r[ci.content]) || {}; return String(c.core || '').replace(/\s+/g, ' ').trim(); }, sh = function (o) { var d = new Date(o.t); return (d.getMonth() + 1) + '/' + d.getDate() + (open ? ' #G' + o.i : '') + ' ' + tx(o).slice(0, 100); };
             var fx = L.filter(function (o) { var x = tx(o); return FIX.test(x) && !NOT.test(x); })[0];
-            return '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
+            return (fx ? '✔ ' : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
         };
     };
     window._qaProjectHealthTool = async function (args) {
@@ -389,7 +389,8 @@
         L = L.concat(sect('■ ' + H.soonDays + '일 안 마감', soon.sort(function (a, b) { return a.e - b.e; })));
         L.push('');
         L.push('■ 놓치기 쉬운 것');
-        L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 문제점(아직 안 닫힘)', problems, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80) + news9(p.x); }));
+        L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 문제점(아직 안 닫힘)', problems.filter(function (p) { return news9(p.x).indexOf('✔') < 0; }), function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80) + news9(p.x); }));
+        var fixed9 = problems.filter(function (p) { return news9(p.x).indexOf('✔') >= 0; }); if (fixed9.length) L = L.concat(sect('  · 문제였지만 뒤에 풀렸다는 소식이 온 것(지금 문제로 꼽지 말 것)', fixed9, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80) + news9(p.x); }));
         L.push('[답할 때] ▶ 뒤는 같은 메일 줄기에서 나중에 온 소식이다. 그 소식으로 이미 풀렸으면 지금 막힌 문제로 꼽지 말고, 풀렸다고 적어라.');
         L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 할 일(아직 안 닫힘)', recentMail, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80); }));
         L = L.concat(sect('  · 날짜 없는 업무', noDate));
