@@ -1270,9 +1270,15 @@
     };
     // [2026-12-28 실측] 원문은 감사 인사 한 줄인데 메일 분석이 '회신 필요' 를 만들어 넣어, 고객이 이미 답한 것을 우리가 줘야 할 것이라 했다
     //    → 새로 쓴 부분(인용·서명 앞)이 짧고 부탁하는 말이 하나도 없으면 요청이 아니다. 본문이 비면 판단하지 않는다.
-    var MAIL_CUT_RE = /\n?\s*(?:From:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
+    var MAIL_CUT_RE = /\n?\s*(?:From\s*:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
     var MAIL_ASK_RE = /[?？]|\b(please|pls|kindly|could|can you|would you|need|require|request|let me know|let us know|send|provide|confirm if|advise|share|update|when|what|which|asap|must|should|want|check|review|attached|link|can we|look(?:ing)? forward to (?:receiv|hear)\w*|prefer|change|add|remove|revise|modify|make sure)\b|[까나]요|부탁|요청|바랍|바람|주세요|주시|주십|알려|회신|요망|필요|검토|확인\s*(후|해|바)|까지|请|麻烦/i;
-    window._qaMailNoAsk = function (body, max) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim(); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(w); };
+    window._qaMailOwn = function (body) { return String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim(); };
+    // 제목 줄기 — 답장마다 뒤쪽 '> 꼬리' 를 바꾸는 사람이 있어 앞쪽만 본다. 'A>B>C' 처럼 앞 토막이 짧으면 12자가 될 때까지 이어 붙인다(회사 이름 하나로 묶이지 않게)
+    window._qaSubjBase = function (s) {
+        var x = String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), p; do { p = x; x = x.replace(/^(\[[^\]]{1,12}\]\s*)?(re(\s*\[\d+\])?|fw|fwd|답장|회신|전달|回复|答复|转发)\s*[:：]\s*/i, ''); } while (x !== p);
+        var P9 = x.split('>').map(function (y) { return y.trim(); }).filter(function (y) { return y && !/^kortek\s*\d+/.test(y); }), o = ''; for (var i = 0; i < P9.length; i++) { o += (o ? '>' : '') + P9[i]; if (o.length >= 12) break; } return o;
+    };
+    window._qaMailNoAsk = function (body, max) { var w = window._qaMailOwn(body); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(w); };
     window._qaCommitmentsTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
         var got = await sourcesFor(q);
@@ -1380,18 +1386,18 @@
                 var dk = dir + '|' + String(mrA.date || '') + '|' + String(mrA.subject || '') + '|' + name.replace(/\s+/g, ''), od = mrA.date ? dupK[dk] : null;
                 if (od) { if (od.src !== src) od.more = (od.more || 0) + 1; if (src.open && !od.src.open) { od.src = src; od.g = i; } continue; }
                 if (shut) { shut9[dir]++; dupK[dk] = { src: src, g: i }; continue; }
-                if (dir === 'owe' && (window._qaMailNoAsk(mrA.body2000) || /(별도의?\s*)?(추가\s*)?(조치|요청)\s*(사항)?[^.]{0,16}(없음|없으며|없습니다)|단순\s*(인사|감사)/.test(String(mc.todo || '')))) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
+                if (dir === 'owe' && (window._qaMailNoAsk(mrA.body2000) || /(별도의?\s*)?(추가\s*)?(조치|요청)\s*(사항)?[^.]{0,16}(없음|없으며|없습니다)|단순\s*(인사|감사)/.test(String(mc.todo || '')))) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + (window._qaMailOwn(mrA.body2000) ? ' — 원문 "' + cell(window._qaMailOwn(mrA.body2000)).slice(0, 50) + '"' : '') + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 out[dir].push(dupK[dk] = { inner: inner, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || e, fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
         });
         // 📨 [2026-12-27 실측] 이미 온 것(샘플 3개 발송 완료)도 '못 받은 것' 이라 했다 → 요청 뒤 같은 스레드·같은 품번으로 온 상대 회사 메일(또는 도착·발송·완료 소식)을 붙인다
         var FREE = /naver|daum|hanmail|nate|gmail|korea\.com|outlook|hotmail|163\.com|qq\.com/, MB = new Map(), nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|답장|전달)\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, adr = function (t) { return (String(t || '').match(/[\w.+-]+@[\w.-]+/g) || []).map(function (x) { return x.toLowerCase(); }); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; };
-        var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); };
+        var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, bs: window._qaSubjBase(m.subject), to: adr(m.to), c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); };
         ['wait', 'owe'].forEach(function (key) { out[key].forEach(function (x) {
             var row = x.src.gd[x.g], m = row && row._mailRaw; if (!m || !m.date) return; var t = tm(m.date), su = nz(m.subject), me = adr(m.sender)[0] || '', who = key === 'wait' ? adr(m.to) : null, txt0 = String(row[x.src.ci.content] || '').replace(/\[출처\][\s\S]*/, ''), cs = txt0.match(/(?:^|[^\d])(1\d{5})(?!\d)/g) || []; cs = cs.map(function (c) { return c.replace(/\D/g, ''); });
-            var L9 = mailsIn(x.src).filter(function (o) {
-                if (o.t <= t || o.se === me) return false; var same = (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
+            var bs0 = window._qaSubjBase(m.subject), L9 = mailsIn(x.src).filter(function (o) {
+                if (o.t <= t || o.se === me) return false; var same = (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0) || (bs0 && o.bs === bs0 && me && (key === 'wait' || o.to.indexOf(me) >= 0)), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
                 if (key === 'owe') return same && addrSide(o.se) === true;
                 var party = who.some(function (a) { return a === o.se || (!FREE.test(a) && addrSide(a) !== true && a.split('@')[1] === o.se.split('@')[1]); });
                 return party || (/(도착|입고|수령)\S*\s*(완료|했|하였|함|됨|되었|예정|할\s*예정)/.test(o.core) && !/요청|요망|부탁/.test(o.core));
