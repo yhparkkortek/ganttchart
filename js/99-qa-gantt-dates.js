@@ -1278,7 +1278,9 @@
         var x = String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), p; do { p = x; x = x.replace(/^(\[[^\]]{1,12}\]\s*)?(re(\s*\[\d+\])?|fw|fwd|답장|회신|전달|回复|答复|转发)\s*[:：]\s*/i, ''); } while (x !== p);
         var P9 = x.split('>').map(function (y) { return y.trim(); }).filter(function (y) { return y && !/^kortek\s*\d+/.test(y); }), o = ''; for (var i = 0; i < P9.length; i++) { o += (o ? '>' : '') + P9[i]; if (o.length >= 12) break; } return o;
     };
-    window._qaMailNoAsk = function (body, max) { var w = window._qaMailOwn(body); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(w); };
+    // '참조 바랍니다' · '요청하신 자료 송부' · 'please find' 는 부탁이 아니라 인사말이다
+    window._qaMailAskText = function (body) { return window._qaMailOwn(body).replace(/(참조|참고)\s*(만\s*)?(하여|하시어|하셔서|하시고|해)?\s*(주시기|주세요|주십시오|부탁|바랍|바람|요망|하시기|되시기)\S*(\s*(바랍|부탁)\S*)?/g, ' ').replace(/(요청|문의|부탁)\s*(하신|주신|드린|드렸던|하셨던)/g, ' ').replace(/please\s+(find|see|note|be advised)/ig, ' '); };
+    window._qaMailNoAsk = function (body, max) { var w = window._qaMailOwn(body); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(window._qaMailAskText(body)); };
     window._qaCommitmentsTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
         var got = await sourcesFor(q);
