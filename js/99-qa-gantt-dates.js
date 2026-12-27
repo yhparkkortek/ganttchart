@@ -2195,6 +2195,13 @@
                         text = T('ℹ️ 이 기간에 간트에서 **완료**로 닫은 업무는 0건이라, 그 기간에 있었던 업무(메일에서 들어온 일 포함)를 대신 보여 드립니다.\n\n', 'ℹ️ No tasks closed as Done in this period — showing tasks active in it (including mail-derived).\n\n') + alt;
                 } catch (e2) { /* 원래 답 그대로 */ }
             }
+            // 🙋 [2026-12-28 실측] "○○○ 이번 주 업무" 에 간트 0건이라고만 했다 — 그 사람이 메일로 부탁받고 아직 답하지 않은 일은 7건 있었다 → 같이 보여 준다
+            if (parsed && !msParsed && !parsed.fresh && window._qaPersonPend && /간트에 해당하는 업무가 없습니다/.test(String(text || ''))) {
+                try {
+                    var pn9 = (window._dailyRoster ? window._dailyRoster() : []).filter(function (r9) { return r9 && String(r9.name || '').length >= 3 && q.indexOf(r9.name) >= 0; }).map(function (r9) { return r9.name; });
+                    if (pn9.length === 1) { window._qaPolishDepth = (window._qaPolishDepth || 0) + 1; var pd9 = ''; try { pd9 = await window._qaPersonPend(pn9[0] + '한테 남은 일'); } finally { window._qaPolishDepth--; } if (/없는 것\*\* [1-9]/.test(String(pd9 || ''))) text = pd9.replace(/\n\n_\(앱에 적힌[^\n]*\)_\s*$/, '') + '\n\n---\n간트에 그 기간으로 잡힌 업무는 0건입니다. 위는 메일에서 찾은 남은 일입니다.\n\n_(앱에 적힌 것 그대로 — AI 호출 0회)_'; }
+                } catch (e9) { /* 덧붙임이라 실패해도 원래 답 */ }
+            }
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
             input.value = '';
             H.push({ role: 'user', text: q });
