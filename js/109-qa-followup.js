@@ -5509,6 +5509,22 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         L.sort(function (a, b) { return b.o.t - a.o.t; }); if (!L.length) return '🔖 **' + ns[0] + ' — ' + mo + '월 생산 수량** 이 적힌 메일을 최근 120일에서 찾지 못했습니다. 생산 말(생산·제작·양산·투입·발주)과 ' + mo + '월, 수량이 한 문장에 같이 적힌 것만 봤습니다.' + T0;
         return '🔖 **' + ns[0] + ' — ' + mo + '월 생산 수량이 적힌 메일** ' + L.length + '건 (최근 것부터)\n\n' + L.slice(0, 6).map(function (x) { return '- ' + md(x.o.t) + (x.o.i >= 0 ? ' #G' + x.o.i : '') + ' **' + x.n.slice(0, 4).join(' · ') + '** — ' + x.o.w + '\n  - ' + cut(x.h, 240) + (x.o.b && x.h !== x.o.b ? '\n  - ⚠️ 문제로 적힌 것: ' + cut(x.o.b, 160) : ''); }).join('\n') + '\n\n메일마다 뜻이 다른 수량(계획·발주·재작업 등)이라 더하지 않았습니다. 확정 수량은 영업이나 생산 계획에서 확인해 주세요.' + T0;
     };
+    // 🧳 [2026-12-27 실측] "1월 첫째 주에 자리 비우는 사람" 에 그룹웨어 달력만 보고 없다고 했다(메일에 두 사람 출장이 적혀 있었다) → 메일에 적힌 '날짜~날짜 출장·연차' 를 사람마다
+    window._qaAwayList9 = async function (q) {
+        var g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!g) return null; var n = new Date(), W = null, m = /(\d{1,2})\s*월\s*(첫|둘|셋|넷|다섯|\d)\s*(?:번)?째?\s*주/.exec(q), m2 = /(\d{1,2})\s*월/.exec(q);
+        if (m || m2) { var mo = +(m || m2)[1], y = n.getFullYear() + (mo < n.getMonth() + 1 - 2 ? 1 : 0), d1 = new Date(y, mo - 1, 1); if (m) { var k = { '첫': 1, '둘': 2, '셋': 3, '넷': 4, '다섯': 5 }[m[2]] || +m[2], mon = new Date(y, mo - 1, 1 + (8 - (d1.getDay() || 7)) % 7); W = k === 1 ? [+d1, +mon + 6 * DAY] : [+mon + 7 * (k - 1) * DAY, +mon + (7 * (k - 1) + 6) * DAY]; } else W = [+d1, +new Date(y, mo, 0)]; }
+        else { var w0 = week(q); if (!w0) return null; W = [w0[0], w0[1]]; }
+        var re = /(?:(20\d\d)\s*[년.\/]\s*)?(\d{1,2})\s*[월.\/]\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,4}\))?\s*(?:부터|~|-|–)\s*(?:(?:20\d\d\s*[년.\/]\s*)?(\d{1,2})\s*[월.\/]\s*)?(\d{1,2})\s*일?/g, wr = /출장|연차|휴가|부재/, P = {};
+        sumMails(g, t00() - 75 * DAY, t00() + DAY).forEach(function (o) {
+            [o.c, o.b, o.d, String((o.m || {}).body2000 || '')].join('\n').split(/\n|(?<=[다요음함임])[.]\s+/).forEach(function (z) {
+                if (z.length > 400 || !wr.test(z) || !/\d\s*(일|~|-|–|부터)/.test(z)) return; var x; re.lastIndex = 0;
+                while ((x = re.exec(z))) { var near = z.slice(Math.max(0, x.index - 14), x.index + x[0].length + 34), kd = (near.slice(near.indexOf(x[0]) + x[0].length).match(wr) || z.match(wr))[0], bd = new Date(o.t), yy = bd.getFullYear() + (+x[2] < bd.getMonth() + 1 - 2 ? 1 : 0), a = +new Date(yy, x[2] - 1, +x[3]), b = +new Date(yy, (x[4] ? +x[4] : +x[2]) - 1, +x[5]); if (!(b >= a) || b - a > 45 * DAY || a > W[1] || b < W[0]) continue;
+                    var nm = namesIn(z), who = nm.length === 1 ? nm[0] : nm.length ? '' : /발신자|요청자|제가|저는|담당자/.test(z) || z.length < 60 ? (namesIn(o.w)[0] || '') : ''; if (!who) continue; var key = who + '|' + kd.replace('휴가', '연차'); (P[key] = P[key] || []).push({ a: a, b: b, t: o.t, n: o.n, z: z.trim(), i: o.i }); }
+            });
+        });
+        var K = Object.keys(P).sort(function (a, b) { return P[a][0].a - P[b][0].a; }), rng = md(W[0]) + '~' + md(W[1]);
+        return '🔖 **' + rng + ' 에 자리를 비운다고 메일에 적힌 사람** ' + K.length + '건' + (K.length ? '\n\n' + K.map(function (k) { var L = P[k].sort(function (a, b) { return b.t - a.t; }), z = L[0], O = L.map(function (x) { return md(x.a) + '~' + md(x.b); }).filter(function (x, i, a) { return a.indexOf(x) === i; }); return '- **' + k.split('|')[0] + '** ' + k.split('|')[1] + ' ' + O[0] + ' — ' + md(z.t) + ' 메일' + (z.i >= 0 ? ' #G' + z.i : '') + (O.length > 1 ? ' (앞선 메일에는 ' + O.slice(1, 3).join(', ') + ' — 바뀐 것 같습니다)' : '') + '\n  - ' + cut(z.z.replace(/^\[[^\]]+\]\s*/, ''), 150); }).join('\n') : '') + '\n\n최근 75일 메일에 기간과 출장·연차·부재가 같이 적힌 것만 모았습니다. 메일에 안 적은 휴가나 하루짜리는 빠져 있으니, 그룹웨어 달력이나 본인에게도 확인해 주세요.' + T0;
+    };
     // 🚚 [2026-12-27 실측] "TPR 샘플 어디로 몇 대씩 보냈어" 에 'LNW LV' 를 라트비아라 하고 합계를 못 냈다 → 착지마다 수량이 적힌 메일의 구성 그대로
     window.QA_DEST = window.QA_DEST || { usa: '미국', '미국': '미국', uk: '영국', '영국': '영국', spain: '스페인', '스페인': '스페인', africa: '아프리카', '아프리카': '아프리카', australia: '호주', '호주': '호주', mexico: '멕시코', '멕시코': '멕시코', germany: '독일', '독일': '독일' };
     window._qaDestQty9 = async function (q) {
@@ -7775,6 +7791,8 @@ window._qaRecurAns = async function (q) {
         if (s.length < 50 && (s.toUpperCase().match(/(TPR|MVD|TVD|BTN|PTD|UPPER|LOWER|TOPPER)(?![A-Z])/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; }).length >= (window._qaIsProjWord && window._qaIsProjWord(s) ? 3 : 2) && /차이|뭐가\s*달라|다른\s*점|어떻게\s*달라|뭐가\s*다르/.test(s) && !/재료비|M\.?C(?![A-Z])|판가|가격|단가|원가|bom|부품|자재|일정|메일|코드|도면|몇|얼마/i.test(s)) return { direct: '_qaModelsDiff9' };
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /\d{1,2}\s*월/.test(s) && /몇\s*(대|개|세트|ea)|수량|얼마나/i.test(s) && /만들|생산|제작|양산/.test(s) && !/샘플|시제품|메일|써\s*줘|#G/.test(s)) return { direct: '_qaMonthMake9' };
         if (s.length < 50 && window._qaIsProjWord && window._qaIsProjWord(s) && /어디(로|에)/.test(s) && /몇\s*(대|개|세트)/.test(s) && /보냈|보내|나갔|나가|출하|발송/.test(s) && !/써\s*줘|초안|#G/.test(s)) return { direct: '_qaDestQty9' };
+        if (s.length < 45 && /(자리\S*\s*(를\s*)?비|부재|출장|휴가|연차)/.test(s) && /누구|누가|사람/.test(s) && /\d{1,2}\s*월/.test(s) && !/노트|써\s*줘|초안|신청|#G/.test(s)) return { direct: '_qaAwayList9' };
+        if (s.length < 45 && /담당/.test(s) && /비어|빈\s/.test(s) && /프로젝트/.test(s) && /펌웨어|회로|기구|F\/?W|H\/?W|TSP|LCM|모듈|금형|PM|피엠|영업/i.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(s)) && !/써\s*줘|메일|업무|이슈/.test(s)) return { direct: '_qaNoMember' };
         if (s.length < 50 && /UL/i.test(s) && /(파일|file)\s*(번호|넘버|no\b|number)|E\s*번호/i.test(s) && !/써\s*줘|초안/.test(s)) return { direct: '_qaUlFileNo9' };
         if (s.length < 45 && /라벨/.test(s) && /정격|소비\s*전력|입력\s*전압/.test(s) && !/써\s*줘|초안|메일|#G/.test(s)) return { direct: '_qaLabelRating9' };
         if (s.length < 50 && /노트/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /막힌|막힘/.test(s) && !/아직|안\s*풀|남은|누구|팀|써\s*줘/.test(s)) return { direct: '_qaMyDaily' };
