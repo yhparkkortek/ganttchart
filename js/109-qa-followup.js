@@ -5492,7 +5492,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return '⏳ **고객 답을 기다리는 ' + (mine ? '내 ' : '') + '프로젝트 ' + K.length + '개** (' + (mine ? '내가 PM 인 ' : '진행 중 ') + P.length + '개 중 · 답 없는 요청 ' + n + '건)' + (K.length ? '\n\n' + K.map(function (k, i) { var L = G[k].sort(function (a, b) { return a.t - b.t; }); return (i + 1) + '. **' + k + '** — ' + L.length + '건, 가장 오래된 것 ' + Math.round((t00() - L[0].t) / DAY) + '일째\n' + L.slice(0, 3).map(function (x) { return '   - ' + md(x.t) + ' ' + (x.idx >= 0 ? '#G' + x.idx + ' ' : '') + cut(x.name, 46) + ' → ' + cut(x.who, 40); }).join('\n') + (L.length > 3 ? '\n   - 외 ' + (L.length - 3) + '건' : ''); }).join('\n') : '') + '\n\n최근 ' + window.WORK_MEMORY.days + '일 메일에서 우리가 고객사 주소로 부탁한 ' + seen + '건을 보고, 같은 제목으로 고객 답이 안 보이는 것만 셌습니다. 전화로 받은 답이나 앱에 안 들어온 메일은 알 수 없고, 고객 답 말고 다른 일도 남아 있을 수 있습니다.' + T0;
     };
     // ⚡ [2026-12-27 실측] "퇴근 전에 끝낼 짧은 일" 에 담당 없는 남의 업무를 골랐다 → 나에게 온 요청 중 답·확인·전달만 하면 되는 것
-    window.QA_QUICK = window.QA_QUICK || { yes: /회신|답변|확인|공유|전달|송부|승인|알려|결재/, no: /제작|시험|테스트|설계|분석|개선|작성|검증|수정|재작업|조립|측정|방안|대책|협의/, days: 21, show: 5 };
+    window.QA_QUICK = window.QA_QUICK || { yes: /회신|답변|확인|공유|전달|송부|승인|알려|결재/, no: /제작|시험|테스트|설계|분석|원인|개선|작성|검증|수정|재작업|조립|측정|방안|대책|협의/, days: 21, show: 5 };
     window._qaQuickToday = async function (q) {
         if (!window._workReqCollect) return null; var C = await window._workReqCollect('mine'), Q = window.QA_QUICK, A = []; ['cust', 'sup', 'dept'].forEach(function (k) { C[k].in.forEach(function (x) { if (!x.done && x.t > t00() - Q.days * DAY) A.push({ x: x, k: k }); }); });
         var L = A.filter(function (a) { var s = a.x.name + ' ' + a.x.ask; return Q.yes.test(s) && !Q.no.test(s); }).sort(function (a, b) { return (a.k === 'cust' ? 0 : 1) - (b.k === 'cust' ? 0 : 1) || b.x.t - a.x.t; });
@@ -7178,7 +7178,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/edid|체크\s*섬|checksum/i.test(q) && !/써\s*줘|넣어|바꿔|불러/.test(q)) return { direct: '_qaResAns' };
         if (/중점\s*(관리)?\s*(프로젝트)?\s*(목록|뭐|어디|몇|보여|알려)|(내|제)\s*중점/.test(q) && !/추가|빼|넣어|등록/.test(q)) return { direct: '_qaFocusAns' };
         if (/이슈\s*카드/.test(q) && /(담당자|사람|만든\s*사람|팀원)\s*별|누가\s*몇|몇\s*개씩/.test(q) && !/만들|등록/.test(q)) return { direct: '_qaCardsOf' };
-        if (/((^|\s)(내가|나|제가)\s*(pm|피엠|담당|맡은)|(pm|피엠)\s*(이|은|가)?\s*나(인|야|이고)?|내\s*프로젝트\s*(목록|중|전부|뭐|어디|몇))/i.test(q) && !/업무|일정|마감|지연|메일|막힌|이슈|jira|지라|결재|노트|단계|마일스톤|써\s*줘|완료율|진척|제일|가장|비교|순위/i.test(q)) return { direct: '_qaPersonProj' };
+        if (/((^|\s)(내가|나|제가)\s*(pm|피엠|담당|맡은)|(pm|피엠)\s*(이|은|가)?\s*나(인|야|이고)?|내\s*프로젝트\s*(목록|중|전부|뭐|어디|몇))/i.test(q) && !/기다리|회신|대기|업무|일정|마감|지연|메일|막힌|이슈|jira|지라|결재|노트|단계|마일스톤|써\s*줘|완료율|진척|제일|가장|비교|순위/i.test(q)) return { direct: '_qaPersonProj' };
         // [2026-12-22 실측 916] "지난주 내가 쓴 일일 노트 요약" 이 AI 로 갔다 → 내 일일 노트(같은 질문의 '보여줘' 와 같은 길)
         if (/(내가\s*(쓴|적은)|(^|\s)(내|제|나의)\s).{0,8}(일일\s*)?(노트|보고)/.test(q) && /요약|정리|보여|뭐|알려/.test(q) && !/써\s*줘|만들|초안|팀|ppt/i.test(q) && typeof window._qaMyDaily === 'function') return { direct: '_qaMyDaily', q: q.replace(/요약해?\s*(줘)?|정리해?\s*(줘)?/, '보여줘') };
         // [2026-12-22 실측 916] "내 이슈 카드 중 결정 기다리는 거" 가 AI 로 갔다

@@ -23,6 +23,7 @@
         sdk: 'https://esm.sh/@anthropic-ai/sdk',
         // 🧭 [2026-12-22 실측] Claude 를 골라도 "비교표 만들고 추천해줘"·"원인 후보와 다음 시험 계획 제안해줘" 가 js/109 바로 답하기(사실 목록, AI 0회)에
         //    먼저 잡혀 묻지 않은 목록만 나왔다 → Claude 사용자의 **판단을 묻는 질문**은 바로 답하기를 건너뛰고 에이전트로. 단순 조회는 그대로 코드가.
+        synthNot: /(짧은|금방|후딱|간단한)\S*\s*[^.]{0,12}(일|업무|거)/,   // '짧은 일 추천' 은 받은 요청에서 코드가 고른다(js/109 _qaQuickToday)
         synth: /제안|추천|비교\s*표|계획\s*(세워|짜)|전략|원인\s*(후보|추정)|어떻게\s*(해야|하면\s*좋|대응해야)|대책\s*(을|좀)?\s*(세워|제안)|우선\s*순위\s*(정해|매겨)|먼저\s*해야|분석해\s*줘|판단해|검토하면\s*좋|의견\s*(줘|있어)|시나리오|리스크\s*(분석|평가)|정리해서\s*.{0,12}(만들|써|보내)/
     };
 
@@ -322,7 +323,7 @@
         if (window._qaWebQ(s)) return 'web';
         return '';
     };
-    window._qaClaudeAgentSynth = function (q) { return window._qaClaudeAgentOn() && (window.QA_CLAUDE_AGENT.synth.test(String(q || '')) || !!window._qaHardQ(q)); };
+    window._qaClaudeAgentSynth = function (q) { var A9 = window.QA_CLAUDE_AGENT; if (A9.synthNot && A9.synthNot.test(String(q || '')) && String(q).length < 60) return false; return window._qaClaudeAgentOn() && (A9.synth.test(String(q || '')) || !!window._qaHardQ(q)); };
     function wrapResolve() {
         var f = window._qaFollowupResolve;
         if (typeof f !== 'function' || f._claudeSynth) return;
