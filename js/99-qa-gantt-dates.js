@@ -298,7 +298,7 @@
     window._qaLaterNews = function (gd, ci, open) {
         var nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
         var build = function () { A = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; return { i: i, r: r, t: tm(m.date), s: nz(m.subject), k: m.key, rf: [].concat(m.refs || []) }; }).filter(function (o) { return o && o.t; }); };
-        var FIX = /원안|원래\s*계획|계획대로|재개|해결|정상화|이상\s*없|문제\s*없/, NOT = /미해결|(해결|재개)\S*\s*(요청|필요|안\s|못|위해|방안|전까지|이슈는)|판단\s*시|경우|되면/;
+        var FIX = /원안대로|원래\s*계획대로|계획대로|재개|해결(?!책)|정상화|닫힘\s*처리|fixed/i, NOT = /미해결|근본|(해결|재개)\S*\s*(요청|필요|안\s|못|위해|방안|전까지|이슈는)|판단\s*시|경우|되면/;
         return function (row) {
             var m = row && row._mailRaw; if (!m || !m.date) return ''; if (!A) build(); var t = tm(m.date), s = nz(m.subject); if (!t) return '';
             var L = A.filter(function (o) { return o.t > t && o.r !== row && ((m.key && o.rf.indexOf(m.key) >= 0) || (s.length > 14 && o.s.length > 14 && (o.s.indexOf(s) === 0 || s.indexOf(o.s) === 0))); }).sort(function (a, b) { return b.t - a.t; }); if (!L.length) return '';
