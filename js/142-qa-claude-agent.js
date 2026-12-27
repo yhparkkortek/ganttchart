@@ -351,7 +351,7 @@
     window.QA_DEEP = window.QA_DEEP || {
         re: /상황|현황|어떻게\s*(되|돼|됐|된)|어때|어떤\s*상태|왜|원인|이유|위험|리스크|문제|이슈|괜찮|걱정|급한|급해|브리핑|히스토리|경과|준비|막힌|막혀|불만|대책|해결|정리해|요약해|설명해|신경|챙겨야|줘야\s*할|해야\s*할/,
         not: /몇\s*(통|건|개|대|명)|목록|리스트만|이메일|전화|연락처|코드\s*(뭐|알)|재고|단가|얼마|초안|써\s*줘|보내\s*줘|열어\s*줘|등록|알람/,
-        maxProjects: 2, maxFamily: 8, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 6000, effort: 'medium'
+        maxProjects: 2, maxFamily: 8, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 10000, effort: 'medium'
     };
     window._qaDeepQ = function (q) {
         var D = window.QA_DEEP, s = String(q || '');
@@ -368,16 +368,17 @@
         var stemAll = SS.map(function (x) { return String((x.file || '') + ' ' + (x.label || '')); }).join(' ').toLowerCase(), wordsOf = function (stem) {
             return (String(q).match(/[A-Za-z][A-Za-z0-9\-]{1,}|[가-힣]{2,}/g) || []).map(function (w) { return w.toLowerCase().replace(/(에서|으로|이랑|은|는|이|가|을|를|의|도)$/, ''); })
                 .filter(function (w) { return w.length >= 2 && stem.indexOf(w) < 0 && !D.re.test(w) && !/^(지금|요즘|최근|이번|지난|다음|프로젝트|업무|알려|보여|있어|있나|뭐야|제일|가장|우리|고객|어떻게|어떤|되고|돼가|됐|없을|사용자|적은)/.test(w); }); };
-        var words = wordsOf(stemAll);
+        var words = wordsOf(stemAll), names0 = function (L) { return L.map(function (x) { return String(x.file || x.label || '').replace(/\.json$/i, ''); }).join(', '); };
         // "COSMIC 사출 패임" 처럼 이름 하나에 프로젝트가 여럿이면, 물은 말이 많이 나온 프로젝트만 고른다(못 고르면 묶음을 안 만든다)
         if (SS.length > D.maxProjects) {
-            if (!words.length) return '';
-            SS.forEach(function (x) { x._dh = 0; x.gd.forEach(function (r) { if (!Array.isArray(r)) return; var t = (String(r._origT4 || r._origT3 || r._origT2 || r._origT1 || '') + ' ' + (x.ci.content >= 0 ? r[x.ci.content] || '' : '')).toLowerCase(); if (words.every(function (w) { return t.indexOf(w) >= 0; })) x._dh++; }); });
+            // "ZITRO 고객이 요즘 제일 불만인 게" 처럼 고객만 말했으면 최근 메일이 많은 프로젝트를 읽는다(읽은 곳을 자료 맨 위에 적는다)
+            if (!words.length) SS.forEach(function (x) { x._dh = x.gd.filter(function (r) { return r && r._mailRaw && now - +new Date(String(r._mailRaw.date || '').replace(' ', 'T')) < 30 * day; }).length; });
+            else SS.forEach(function (x) { x._dh = 0; x.gd.forEach(function (r) { if (!Array.isArray(r)) return; var t = (String(r._origT4 || r._origT3 || r._origT2 || r._origT1 || '') + ' ' + (x.ci.content >= 0 ? r[x.ci.content] || '' : '')).toLowerCase(); if (words.every(function (w) { return t.indexOf(w) >= 0; })) x._dh++; }); });
             SS = SS.filter(function (x) { return x._dh > 0; }).sort(function (a, b) { return b._dh - a._dh; }); if (!SS.length) return '';
-            if (SS.length > 1 && SS[0]._dh >= SS[1]._dh * 3) SS = SS.slice(0, 1);
+            if (words.length && SS.length > 1 && SS[0]._dh >= SS[1]._dh * 3) SS = SS.slice(0, 1);
             SS = SS.slice(0, D.maxProjects);
         }
-        var out = ['오늘: ' + today + '(' + '일월화수목금토'[d0.getDay()] + ')'], names = SS.map(function (x) { return String(x.file || x.label || '').replace(/\.json$/i, ''); });
+        var out = [(men.entries.length > SS.length ? '(이름이 맞는 프로젝트 ' + men.entries.length + '개 중 ' + names0(SS) + ' 만 읽은 자료다 — 답에 그렇게 밝혀라)\n' : '') + '오늘: ' + today + '(' + '일월화수목금토'[d0.getDay()] + ')'], names = SS.map(function (x) { return String(x.file || x.label || '').replace(/\.json$/i, ''); });
         for (var i = 0; i < SS.length; i++) {
             var S = SS[i], c = S.ci, m = S.meta || {}, L = [], M = [];
             out.push('\n■ 프로젝트 ' + names[i] + ' — 고객 ' + one(m.고객사, 40) + ' · PM ' + one(m.프로젝트담당자, 30) + (m.인치 ? ' · ' + m.인치 + '"' : ''));
@@ -426,7 +427,12 @@
     };
     window._qaDeepGround = function (sum, src) {
         var F = window._qaDeepFacts(src), A = String(sum || '').split('\n'), f = A.findIndex(function (l) { return l.trim(); }), n = 0;
-        if (f < 0 || !window._qaDeepLineOk(A[f], F)) return { text: '', cut: A.length };
+        if (f < 0) return { text: '', cut: A.length };
+        // 결론 줄만 걸렸으면 맞는 내용이 넉넉히(3줄 이상) 남을 때 그것만 살린다
+        if (!window._qaDeepLineOk(A[f], F)) {
+            if (A.slice(f + 1).filter(function (l) { return /^\s*([-•]|\d+[.)])/.test(l) && window._qaDeepLineOk(l.replace(/^\s*\d+[.)]\s*/, ''), F); }).length < 3) return { text: '', cut: A.length };
+            A[f] = '**앱 자료로 확인되는 것만 정리했습니다.**'; n = 1;
+        }
         var B = A.filter(function (l) { if (!l.trim() || window._qaDeepLineOk(l.replace(/^\s*\d+[.)]\s*/, ''), F)) return true; n++; return false; });
         // 아래 내용이 다 빠진 소제목은 같이 뺀다
         B = B.filter(function (l, k) { if (!/^\s*(\*\*[^*]+\*\*:?|#+\s.*)\s*$/.test(l) || k === B.findIndex(function (x) { return x.trim(); })) return true; for (var z = k + 1; z < B.length; z++) if (B[z].trim()) return !/^\s*(\*\*[^*]+\*\*:?|#+\s.*)\s*$/.test(B[z]); return false; });
