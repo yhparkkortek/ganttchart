@@ -162,7 +162,9 @@
         var pq = window._qaNarrowQ ? await window._qaNarrowQ(q) : q;   // 프로젝트는 사람 원래 질문이 더 좁으면 그걸로(js/40)
         // [2026-12-27 실측] "환율 때문에 재료비 오른 프로젝트 있어" — 여러 프로젝트를 묻는데 열린 것만 찾았다
         var u9 = window._qaUserAsked, ua = u9 && u9.q && Date.now() - u9.at < 120000 ? String(u9.q) : '', many = /(어느|어떤|무슨)\s*프로젝트|프로젝트\S{0,2}\s*(있어|있나|있니|있는지|뭐|어디|몇)/;
-        if (many.test(ua || q) && !(window._qaProjMentioned && await window._qaProjMentioned(ua || q))) pq = '모든 프로젝트 ' + q;
+        // [2026-12-28 실측] "고객 승인 받기 전에 먼저 만든 거 있어" 처럼 프로젝트 없이 '…거 있어' 를 물으면 열린 것 하나만 찾았다 → 모든 진행 중 프로젝트(이 프로젝트라고 했거나 앞 답을 가리키면 그대로)
+        var any9 = /(거|것|일|건|곳|데|제품|부품|업체|사람)\s*(이|가|은|는|들)?\s*(뭐\s*)?(있어|있나|있니|있는지|있을까|있음)|뭐\s*(뭐\s*)?있/, here9 = /(이|우리|지금|현재|열린)\s*프로젝트|#G|^\s*(그|이|저)(거|것|건|중)?\s|여기/;
+        if ((many.test(ua || q) || (any9.test(ua) && !here9.test(ua))) && !(window._qaProjMentioned && (await window._qaProjMentioned(ua || q) || (ua && await window._qaProjMentioned(q))))) pq = '모든 프로젝트 ' + q;
         var got = sf ? await sf(pq) : { srcs: [], note: '' };
         var srcs = got.srcs || [];
         var terms = termsOf(String((args && args.keyword) || '').trim() || q, srcs);
