@@ -459,6 +459,8 @@
         var P = window.QA_POLISH;
         // 앞에서 질문을 바꿔 부르기도 한다("어디가 더 급해" → "일정 비교") — 사용자가 적은 말도 같이 넘긴다
         var ua = window._qaUserAsked, u0 = ua && Date.now() - ua.at < 120000 ? ua.q : '';
+        // 번호로 고른 뒤엔 안쪽 표시('히스토리 ▸고르기1')가 질문으로 온다 — 표시를 AI 에 그대로 주면 번호를 다른 표에서 찾는다
+        if (/▸고르기/.test(q)) { q = '[앱 자료] 에 정리된 그 이슈(맨 앞 제목)를 원인부터 지금 상태, 다음에 할 일까지 정리해 줘'; u0 = ''; }
         var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
         if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
             try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep) return deep; }

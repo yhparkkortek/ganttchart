@@ -220,3 +220,21 @@ README 의 "피드백으로 재학습" 은 **코드가 없다**(정적 모델 + 
 **결론**: 들여온 것은 **거버 이름 표(tracespace, MIT — 데이터만)** 와 **앞/뒤 보기(iBOM — 생각만)**. 렌더러·파서 라이브러리는 들이지 않았다 —
 tracespace 는 작가가 손을 놓았고 실제로 돌려 볼 수 없었으며, altium-toolkit 은 라이선스를 사람이 정해야 한다.
 검증 `node tests/pcb-viewer.test.js` 56/56(이름 규칙 17종 — 표를 끄면 실패하는 것까지 확인) · `tests/pcb-viewer.html` 45/45 · bom-placement 214/214 · other-project 37/37.
+
+## 🎓 AI 문답 학습 도구 조사 (2026-12-27)
+
+사용자 요청 "학습을 위한 좋은 오픈 소스". 별·라이선스·최근 갱신은 그날 GitHub/npm 에서 직접 확인. 기준은 이 앱 제약(번들러 없음·팀원 PC 에 서버를 새로 안 깖·프롬프트는 사람 승인 뒤 적용).
+
+| 도구 | 별·라이선스 | 무엇 | 판단 |
+|---|---|---|---|
+| [promptfoo](https://github.com/promptfoo/promptfoo) | 28.9k · MIT(2026-03 OpenAI 가 인수, 저장소는 MIT) | 질문·정답 표를 두고 프롬프트·모델을 바꿀 때마다 자동 채점 | 🟢 **1순위** — 개발 PC 에서만 쓰면 되고 앱에 넣을 게 없다. 깊은 답(js/142)의 프롬프트를 바꿀 때 전후 비교. 실제 자료가 든 시험 파일은 저장소 밖에 |
+| [ace-agent/ace](https://github.com/ace-agent/ace) | 1.5k · Apache-2.0 (ICLR 2026) | 실패에서 교훈 한 줄을 뽑아 '작전 노트'에 더하기·빼기 | 🟢 생각만 — 우리 이슈 기록(Phase 10) → 교훈 후보 → 사람 승인 → 프롬프트 지침 한 줄. 코드는 안 들임(더하기만 하고 합치기는 약하다는 외부 리뷰) |
+| [gepa](https://github.com/gepa-ai/gepa) · [DSPy](https://github.com/stanfordnlp/dspy) | 8.0k · 39.7k, MIT | 틀린 예를 읽고 프롬프트를 스스로 고침 | 🟡 나중 — 채점할 정답 묶음(위 promptfoo)이 먼저 있어야 한다. 파이썬 |
+| [semantic-router](https://github.com/aurelio-labs/semantic-router) | 4.1k · MIT | 예시 질문과의 유사도로 길 고르기 | 🟢 생각만 들여옴 → `tools/qa-gap-finder.js`(아래). 파이썬 전용이라 코드는 못 씀 |
+| [MiniSearch](https://github.com/lucaong/minisearch) | 6.3k · MIT · UMD 있음 | 브라우저 글 찾기(BM25) | 🟡 앱 자료 찾기(js/108)를 바꿀 만하지만 지금 병목이 아니다 |
+| [transformers.js](https://github.com/huggingface/transformers.js) + e5-small | 16.5k · Apache-2.0 | 뜻으로 찾기(임베딩) | 🟡 보류 — 모델 118MB(8비트), 한국어 소형판도 38~150MB |
+| [model2vec](https://github.com/MinishLab/model2vec) 다국어판 | 2.3k · MIT | 가벼운 임베딩 | ❌ 다국어 모델이 512MB |
+| [Langfuse](https://github.com/langfuse/langfuse)·[Phoenix](https://github.com/Arize-ai/phoenix) | 39k · 12.8k | 호출 기록·평가 서버 | ❌ 서버를 따로 돌려야 하고 사내 메일이 그 서버에 쌓인다 |
+| [mem0](https://github.com/mem0ai/mem0) | 71k · Apache-2.0 | 대화에서 사실을 기억 | ❌ 저장은 하지만 교정에서 배우지는 않는다. 우리는 이미 `WorkMemory` 가 있다 |
+
+**실측 — 유사도로 길을 정해도 되나**: 쌓인 질문 3,042개(이름·숫자는 가림, 글자 2~3개 묶음 TF-IDF)에서 가장 비슷한 질문이 같은 답 함수로 가는 비율은 유사도 0.6↑ 68% · 0.7↑ 75% · **0.8↑ 80%**. 다섯에 하나가 틀리므로 **자동 판정엔 못 쓴다**. 대신 "비슷한 말은 바로 답하는데 이것만 AI 로 가는" 질문을 뽑는 데는 잘 듣는다(그날 11건 확인).

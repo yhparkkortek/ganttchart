@@ -140,6 +140,24 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok((await w._qaShort('q')) === SH && preq.length === 0, '짧은 답은 그대로(호출 0)');
     store.ai_provider = 'gemini'; preq.length = 0; ok((await w._qaX('q')) === LONG && preq.length === 0, '무료 제공사면 요약 안 함');
     store.ai_provider = 'claude'; store.gantt_qa_polish_off = '1'; ok((await w._qaX('q')) === LONG, '끄기 스위치');
+    // ⑪ 프로젝트 근거 묶음으로 깊은 답 — 가짜는 SDK 와 앱 자료 읽기 경계
+    delete store.gantt_qa_polish_off;
+    const F = w._qaDeepFacts('메일 2026-12-23 09:39 회의 / 마감 10/16 / 270EA / #G24 GABJQ-4 / 0.5mm');
+    ok(w._qaDeepLineOk('- 12/23 회의, 10월 16일 마감, 270EA (#G24, GABJQ-4) 0.5mm', F), '날짜 모양이 달라도 근거로 인정');
+    ok(!w._qaDeepLineOk('- 12/24 회의', F) && !w._qaDeepLineOk('- 280EA', F) && !w._qaDeepLineOk('- #G25', F) && !w._qaDeepLineOk('- GABJQ-5', F), '없는 날짜·수량·번호는 거름');
+    const gd = w._qaDeepGround('**결론 270EA**\n**지금 상태**\n- 12/24 거짓\n**다음에 할 일**\n1. 회의', '270EA 12/23'); ok(gd.cut === 1 && !/지금 상태/.test(gd.text) && /다음에 할 일/.test(gd.text), '거짓 줄과 빈 소제목만 뺌');
+    ok(w._qaIsAsking('어느 프로젝트를 물으시는 건가요?** 번호로 답해 주세요') && !w._qaIsAsking('막힌 일 3건'), '되묻는 답 알아보기');
+    ok(w._qaDeepQ('KGI 75 지금 상황 어때') && !w._qaDeepQ('KGI 이번 달 메일 몇 통') && !w._qaDeepQ('OBSIDIAN 멤버 이메일'), '깊은 답을 쓸 질문만');
+    const mkRow = (nm, lv, ct, st) => { const r = [1, '', '2026-12-01', '2026-12-30', '', st || '진행', nm, ct || '']; r._level = lv; r._origT1 = nm; return r; };
+    const CI = { start: 2, plan: 3, status: 5, wbs: 6, content: 7 };
+    w._mailContentParse = c => ({ isMail: /\[핵심내용\]/.test(c), from: 'A', to: 'B', core: (/\[핵심내용\]([^\[]*)/.exec(c) || [])[1] || '', todo: '', issue: '' });
+    w._qaProjMentioned = async () => ({ entries: [1, 2, 3].map(n => ({ file_name: 'COSMIC_C' + n + '.json' })) });
+    w._qaSourcesFor = async () => ({ srcs: [1, 2, 3].map(n => ({ file: 'COSMIC_C' + n + '.json', label: 'C' + n, ci: CI, meta: { 프로젝트담당자: 'PM' + n }, gd: [mkRow('일 ' + n, 1, n === 2 ? '[핵심내용]사출 패임 원인은 도면' : '[핵심내용]다른 일')] })) });
+    const pk = await w._qaDeepPack('COSMIC 사출 패임 어떻게 되고 있어'); ok(/프로젝트 COSMIC_C2 /.test(pk) && !/프로젝트 COSMIC_C1 /.test(pk) && /원인은 도면/.test(pk), '이름이 여럿이면 물은 말이 있는 프로젝트만');
+    ok((await w._qaDeepPack('COSMIC 상황 어때')) === '', '고를 말도 최근 메일도 없으면 묶음을 안 만듦');
+    ok(/^\*\*앱 자료로/.test(w._qaDeepGround('**99일 늦음**\n- 270EA\n- 12/23 회의\n- 확인', '270EA 12/23').text) && w._qaDeepGround('**99일 늦음**\n- 12/29', '270EA').text === '', '결론만 걸리면 나머지를 살리고, 남는 게 없으면 버림');
+    preq.length = 0; sumText = '**원인은 도면이다**\n- 270EA 거짓'; w._qaUserAsked = null; w._qaDX = async () => LONG; w._qaFollowupResolve = q => ({ direct: '_qaDX' }); delete w._qaFollowupResolve._claudeSynth; vm.runInContext(src142, w); w._qaFollowupResolve('q');
+    out = await w._qaDX('COSMIC 사출 패임 원인이 뭐야'); ok(/^🧠 \*\*원인은 도면/.test(out) && !/270EA/.test(out) && /1줄은 뺐/.test(out) && preq.length === 1, '깊은 답: 근거 없는 줄은 빼고 코드 답은 아래에');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();
