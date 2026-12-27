@@ -241,6 +241,28 @@
     //    기간을 한 번에 받게 한다 — 날짜 계산·나누어 부르기는 코드가(백엔드는 하루씩만 안다).
     var ASSET_RANGE_MAX_DAYS = 14;
     // 🚪 [2026-12-14 실측] "내일 오전 회의실 빈 곳 있어?" — 예약 24건만 늘어놓고 빈 방은 셈하지 않았다. 자원(회의실)의 방 목록 − 그 시간과 겹치는 예약 = 빈 방(읽기만, AI 0회)
+    // 전자결재 문서 한 장 읽기 — 그룹웨어 화면을 옮기지 않는다(그려진 HTML 만 받는다)
+    window._qaApprDocSafe = async function (args) {
+        var B = (typeof BACKEND !== 'undefined' ? BACKEND : 'http://127.0.0.1:5000'), num = String((args && args.docNum) || '').trim(), id = String((args && args.docId) || '').trim(), hit = null;
+        if (!id) {
+            if (!num) throw new Error('docNum 또는 docId 가 필요합니다.');
+            var l = await (await fetch(B + '/gw/approval/doclist?box=all&searchtype=docNum&limit=5&keyword=' + encodeURIComponent(num))).json();
+            if (l && l.ok === false) throw new Error(l.message || '문서함을 읽지 못했습니다.');
+            hit = ((l && l.docs) || []).filter(function (x) { return String(x.docNum || '').toUpperCase() === num.toUpperCase(); })[0];
+            if (!hit) throw new Error('문서번호 ' + num + ' 를 볼 수 있는 문서함에서 찾지 못했습니다.');
+            id = String(hit.id);
+        }
+        var j = await (await fetch(B + '/gw/approval/body-html?docId=' + encodeURIComponent(id))).json();
+        if (!j || !j.ok || !j.html) throw new Error((j && j.message) || '문서 내용을 받지 못했습니다.');
+        var D = new DOMParser().parseFromString(j.html, 'text/html'), tx = function (e) { return String(e.textContent || '').replace(/\s+/g, ' ').trim(); };
+        D.querySelectorAll('style,script,[style*="display:none"],[style*="display: none"]').forEach(function (x) { x.remove(); });
+        var sign = [].slice.call(D.querySelectorAll('.sign_member')).map(tx).filter(Boolean);
+        D.querySelectorAll('.sign_type1_inline,.sign_member_wrap').forEach(function (x) { x.remove(); });
+        var rows = [].slice.call(D.querySelectorAll('tr')).filter(function (t) { return !t.querySelector('tr'); }).map(function (t) { return [].slice.call(t.children).map(tx).filter(Boolean).join(' | '); }).filter(Boolean);
+        D.querySelectorAll('table').forEach(function (x) { x.remove(); });
+        var rest = tx(D.body), body = rows.join('\n') + (rest ? '\n' + rest : ''), full = body.length;
+        return { meta: { formName: j.formName, title: j.title, docNum: j.docNum || num, drafterName: j.drafterName, status: hit ? hit.status : '' }, subject: j.title, draftedAt: String(j.draftedAt || '').slice(0, 16), sign: sign.join(' → '), attachments: hit && hit.attachCount ? hit.attachCount + '개(내용은 못 읽음)' : '', body: body.slice(0, 7000) + (full > 7000 ? '\n…(뒤 ' + (full - 7000) + '자는 줄임)' : '') };
+    };
     window._qaFreeRooms = async function (args) {
         var q = String((args && args.q) || ''), now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         if (/모레/.test(q)) d.setDate(d.getDate() + 2); else if (/내일/.test(q)) d.setDate(d.getDate() + 1);
@@ -1905,7 +1927,7 @@
                 + '⚠️ (2026-10-27 실사용 제보) 이전 검색 결과 행에 `docNum` 없이 `id:12345`만 보였다면 '
                 + '그 문서는 **문서번호가 아직 없는 문서**(임시저장 등)다 — 그 숫자를 docNum에 넣으면 '
                 + '"어느 문서함에서도 찾지 못했습니다"로 반드시 실패한다. 그 숫자는 **docId**에 넣어라.',
-            path: '/gw/approval/read', pick: null,
+            local: '_qaApprDocSafe', pick: null,   // [2026-12-28] /gw/approval/read 는 사람이 보던 그룹웨어 탭을 그 문서로 옮긴다 → 화면을 안 옮기는 body-html 로 읽는다
             params: [
                 { name: 'docNum', type: 'text', max: 30, desc: '문서번호 (예: RD3-2610-050). 검색 결과에 docNum이 비어 있으면 여기 쓰지 말 것' },
                 { name: 'docId', type: 'text', max: 20, desc: '문서 id — docNum이 없을 때 쓴다(검색 결과의 id:숫자 값을 그대로)' }
