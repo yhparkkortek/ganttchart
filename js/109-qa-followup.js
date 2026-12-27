@@ -1868,6 +1868,7 @@
         var w = async function () {
             var inp = document.getElementById('gantt-qa-input');
             var q = inp ? inp.value.trim() : '';
+            window._qaUserAsked = q ? { q: q, at: Date.now() } : null;   // [2026-12-27] 여기서 바로 답하면 안쪽 입구를 안 지나 앞 질문이 AI 자료에 섞였다
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
             if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q)) && !(window._qaHardQ && window._qaHardQ(q))) {   /* 🧩 붙여 넣은 긴 글·답장 써 달라는 말은 코드 답을 건너뛰고 AI 로(js/142 _qaHardQ) */
@@ -4387,9 +4388,10 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window._qaNextMsAns = function (q) { return toolTxt9('qa_next_milestone', q, '🏁', '프로젝트 개요 마일스톤·간트 그대로'); };
     window._qaBomHave = function (q) { return toolTxt9('qa_project_bom', q, '🔩', '앱에 저장된 BOM 그대로'); };
     window._qaBomFindAns = async function (q) {
-        var a = await toolTxt9('qa_project_bom', q, '🔩', '앱에 저장된 BOM 그대로');
+        var qc = String(q).replace(/(업체|제조사|메이커|공급사|벤더|maker|vendor)\S*/ig, ' ').replace(/(누구|어디|뭐|무엇|어느)\s*(거|꺼)?\s*(야|지|예요|인가요|인지|냐|니)?\s*[?？]?\s*$/, ' ').replace(/\s+/g, ' ').trim();   // [2026-12-27] '터치 업체 누구' 를 통째로 부품 이름으로 찾았다
+        var a = await toolTxt9('qa_project_bom', qc.length > 3 ? qc : q, '🔩', '앱에 저장된 BOM 그대로');
         // [2026-12-22 실측 924] "COSMIC 듀얼 탑퍼 사출 업체 어디야" — 저장된 BOM 이 없으면 거기서 끝났다 → 그 낱말 메일도 같이(업체 이름은 메일에 자주 적힌다)
-        if (a && /저장된 BOM 이 없다/.test(a) && typeof window._qaProjAsk === 'function') { var m = null; try { m = await window._qaProjAsk(String(q).trim() + ' 관련 메일 보여줘'); } catch (e) { m = null; } if (m) { var vn9 = []; if (Date.now() - (window._qaVendorAsk9 || 0) < 120000 || /업체|제조사|공급사|메이커|벤더|vendor|maker/i.test(q)) { var rx9 = /([가-힣A-Za-z][가-힣A-Za-z0-9&.\-]{1,15})\s*\((?:업체|제조사|공급사|협력사)\)|(?:업체|제조사|공급사|협력사)\s*\(([^)]{2,20})\)|(?:업체|제조사|공급사|협력사)\s*(?:인|은|는)?\s*([A-Z][A-Za-z0-9&]{2,15}|[가-힣]{2,8}(?:전자|산업|테크|정밀|화학|케미칼))/g, x9; while ((x9 = rx9.exec(m))) { var nm9 = (x9[1] || x9[2] || x9[3] || '').trim(); if (nm9 && vn9.indexOf(nm9) < 0 && !/^(관련|해당|기존|신규|코텍|kortek)$/i.test(nm9)) vn9.push(nm9); } } return a.replace(/\n\n_\([^\n]*\)_\s*$/, '') + (vn9.length ? '\n\n**메일에 나온 업체 이름**: ' + vn9.slice(0, 6).join(' · ') + ' (메일 글에서 그대로 집은 것)' : '') + '\n\n**대신 그 낱말이 든 메일**\n\n' + m; } }   /* [2026-12-23 실측 941] 'Topper 사출 업체' — BOM 이 없을 때 메일의 '무예(업체)' 같은 이름을 먼저 */
+        if (a && (/저장된 BOM 이 없다/.test(a) || (/든 부품이 없다/.test(a) && /업체|제조사|공급사|메이커|벤더|vendor|maker/i.test(q))) && typeof window._qaProjAsk === 'function') { var m = null; try { m = await window._qaProjAsk(String(q).trim() + ' 관련 메일 보여줘'); } catch (e) { m = null; } if (m) { var vn9 = []; if (Date.now() - (window._qaVendorAsk9 || 0) < 120000 || /업체|제조사|공급사|메이커|벤더|vendor|maker/i.test(q)) { var rx9 = /([가-힣A-Za-z][가-힣A-Za-z0-9&.\-]{1,15})\s*\((?:업체|제조사|공급사|협력사)\)|(?:업체|제조사|공급사|협력사)\s*\(([^)]{2,20})\)|(?:업체|제조사|공급사|협력사)\s*(?:인|은|는)?\s*([A-Z][A-Za-z0-9&]{2,15}|[가-힣]{2,8}(?:전자|산업|테크|정밀|화학|케미칼))/g, x9; while ((x9 = rx9.exec(m))) { var nm9 = (x9[1] || x9[2] || x9[3] || '').trim(); if (nm9 && vn9.indexOf(nm9) < 0 && !/^(관련|해당|기존|신규|코텍|kortek)$/i.test(nm9)) vn9.push(nm9); } } return a.replace(/\n\n_\([^\n]*\)_\s*$/, '') + (vn9.length ? '\n\n**메일에 나온 업체 이름**: ' + vn9.slice(0, 6).join(' · ') + ' (메일 글에서 그대로 집은 것)' : '') + '\n\n**대신 그 낱말이 든 메일**\n\n' + m; } }   /* [2026-12-23 실측 941] 'Topper 사출 업체' — BOM 이 없을 때 메일의 '무예(업체)' 같은 이름을 먼저 */
         return a;
     };
     // 🔔 [2026-12-22 실측 914] "내가 오늘 받은 JIRA 알림 몇 개야" 가 AI 로 갔다 — 그룹웨어 받은 메일함에서 [JIRA 알림] 메일만 세고 이슈별로 묶는다(읽기만, 메일 안 엶)
