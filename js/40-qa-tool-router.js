@@ -1319,6 +1319,7 @@
             var sales = (u === active ? td.mcSalesPriceDetail : ((td.mcSalesPriceDetailByUnit || {})[u] || (u === '' ? td.mcSalesPriceDetail : null))) || {};
             var sp = sales[rev] || {};
             var o = { model: u || '(기본)', revision: rev, revisions: window._mcRevList ? window._mcRevList(revs, { onlyWithMoney: true }).join(',') : rev, rows: rows.length, currency: 'USD' };
+            var rn9 = function (k) { return parseInt(String(k).replace(/\D/g, ''), 10) || 0; }; o.emptyNewer = Object.keys(revs).filter(function (k) { return /^R\d+$/i.test(k) && rn9(k) > rn9(rev); }).sort(function (a, b) { return rn9(a) - rn9(b); }).join(', ');
             F.forEach(function (f) { if (tot[f]) o[f] = Math.round(tot[f] * 100) / 100; if (num(sp[f])) o['sales_' + f] = num(sp[f]); });
             // 📈 [2026-12-07 사용자 요청 "판가 확인·mc 비율"] 재료비율 = M.C ÷ 영업판가 ×100 — M.C 엑셀 출력(js/04k)의 '재료비율' 줄과 같은 식
             F.forEach(function (f) { var s = num(sp[f]); if (s > 0 && tot[f]) o['ratio_' + f] = (tot[f] / s * 100).toFixed(1) + '%'; });
@@ -1375,7 +1376,7 @@
         var L = ['프로젝트 ' + mcSrc.label + (mcSrc.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)')];
         if (mcSrc.note) L.push(mcSrc.note);
         out.forEach(function (o) {
-            L.push('■ 모델 ' + o.model + ' — ' + o.revision + '(금액 있는 리비전 ' + o.revisions + ', USD)');
+            L.push('■ 모델 ' + o.model + ' — ' + o.revision + '(금액 있는 리비전 ' + o.revisions + ', USD)' + (o.emptyNewer ? ' ⚠️ 더 새 리비전 ' + o.emptyNewer + ' 도 만들어져 있지만 금액이 비어 있습니다 — 최신을 물으면 이 말을 꼭 같이 적을 것' : ''));
             L.push('  M.C 합계: Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost) + ' / 개발비(NRE) MP ' + money(o.mpNre));
             L.push('  영업판가: Proto B ' + money(o.sales_protoBCost) + ' · Proto A ' + money(o.sales_protoCost) + ' · MP ' + money(o.sales_mpCost)
                    + ((o.sales_protoBCost || o.sales_protoCost || o.sales_mpCost) ? '' : ' (M.C Table 의 영업판가 줄이 비어 있다)'));
