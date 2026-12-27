@@ -256,7 +256,7 @@
         if (!j || !j.ok || !j.html) throw new Error((j && j.message) || '문서 내용을 받지 못했습니다.');
         var D = new DOMParser().parseFromString(j.html, 'text/html'), tx = function (e) { return String(e.textContent || '').replace(/\s+/g, ' ').trim(); };
         D.querySelectorAll('style,script,[style*="display:none"],[style*="display: none"]').forEach(function (x) { x.remove(); });
-        var sign = [].slice.call(D.querySelectorAll('.sign_member')).map(tx).filter(Boolean);
+        var sign = [].slice.call(D.querySelectorAll('.sign_member')).map(tx).filter(Boolean).map(function (x) { return /20\d\d\/\d\d\/\d\d/.test(x) ? x : x + ' (아직 도장 없음)'; });
         D.querySelectorAll('.sign_type1_inline,.sign_member_wrap').forEach(function (x) { x.remove(); });
         var rows = [].slice.call(D.querySelectorAll('tr')).filter(function (t) { return !t.querySelector('tr'); }).map(function (t) { return [].slice.call(t.children).map(tx).filter(Boolean).join(' | '); }).filter(Boolean);
         D.querySelectorAll('table').forEach(function (x) { x.remove(); });
@@ -3052,7 +3052,8 @@
     function rowsToText(r, limit) {
         var rows = r.rows;
         if (!Array.isArray(rows)) {
-            try { return JSON.stringify(rows).slice(0, 3000); } catch (e) { return String(rows).slice(0, 3000); }
+            var cap = r.id === 'gw_approval_read' ? 9000 : 3000;   // 결재 본문 표는 3,000자에서 끊기면 뒤 표(재고·검증)가 안 보인다
+            try { return JSON.stringify(rows).slice(0, cap); } catch (e) { return String(rows).slice(0, cap); }
         }
         return rows.slice(0, limit || 60).map(function (x, i) {
             var parts = [];

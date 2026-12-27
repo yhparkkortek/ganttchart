@@ -1702,7 +1702,7 @@
             var isNext = !next && !done && ((pt && pt >= today) || (at && at > today));
             if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '', noPlan: !p };
             var stx = done ? T('✅ 완료', 'Done') + (pt && at > pt ? T(' (계획보다 ', ' (') + dDays(at - pt) + T('일 늦게)', 'd late)') : '')
-                    : (pt && pt < today) ? T('⚠️ 지연 ', 'Late ') + dDays(today - pt) + T('일', 'd') + (at ? T(' (실적 예정 ', ' (forecast ') + a + ')' : '')
+                    : (pt && pt < today) ? T('⚠️ 계획일 ', 'Plan date passed ') + dDays(today - pt) + T('일 지남', 'd ago') + (!at ? T(' · 실적 안 적힘(끝났는지 모름)', ' · no actual date') : '') + (at ? T(' (실적 예정 ', ' (forecast ') + a + ')' : '')
                     : isNext ? T('▶ 다음 (D-', 'Next (D-') + dDays((pt || at) - today) + ')'
                     : (pt || at) ? T('예정', 'Planned') : T('날짜 없음', 'No date');
             // [2026-12-14 실측] SHUFFLER 3.0 ES End 실적 칸 예정일이 계획보다 252일 뒤인데 '예정' 으로만 보였다
