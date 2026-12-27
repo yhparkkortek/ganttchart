@@ -4361,7 +4361,7 @@
                 var its = (doc.items || []).filter(inPj);
                 // 하루 통글(`aiDone`·`issue`)은 프로젝트를 가를 수 없어 프로젝트가 열려 있으면 안 싣는다
                 var body = (!openPj && String(doc.aiDone || '').trim()) ||
-                    its.map(function (it) { return '• ' + it.name + (it.note ? ' — ' + it.note : '') + (it.issue ? ' (막힘: ' + it.issue + ')' : ''); }).join('\n');
+                    its.map(function (it) { return '• ' + it.name + (it.note ? ' — ' + (it.fromMail && !/완료/.test(String(it.status || '')) ? '(메일에서 받은 할 일, 했는지는 모름) ' : '') + it.note : '') + (it.issue ? ' (막힘: ' + it.issue + ')' : ''); }).join('\n');
                 var iss = openPj ? '' : doc.issue;
                 if (!body && !iss) continue;
                 out.push('[' + files[f].ymd + ' ' + (doc.name || files[f].key) + ']\n' + body +

@@ -393,7 +393,7 @@
         var d = await window.dailyLoad(date, key);
         var items = ((d && d.items) || []).map(function (x) {
             return { name: x.name || '', project: x.project || '', cat: x.cat || '',
-                     note: x.note || '', next: x.next || '', issue: x.issue || '' };
+                     note: x.note || '', next: x.next || '', issue: x.issue || '', fromMail: !!x.fromMail, status: x.status || '', noteKind: x.fromMail && x.note && !/완료/.test(String(x.status || '')) ? '메일에서 받은 할 일(직접 했다는 뜻이 아님)' : '' };
         });
         var res = { date: date, account: key, written: !!(d && (items.length || (d.files || []).length)),
                  dayType: (d && d.dayType) || '', files: d ? (d.files || []).length : 0, count: items.length, items: items };
@@ -655,7 +655,7 @@
             var its = (d.items || []).slice(0, 6).map(function (it) {
                 var bits = [it.name || '(제목 없음)'];
                 if (it.project) bits.push('[' + it.project + ']');
-                if (it.note) bits.push('한 일: ' + one(it.note, 90));
+                if (it.note) bits.push((it.fromMail && !/완료/.test(String(it.status || '')) ? '메일에서 받은 할 일(했는지는 모름): ' : '한 일: ') + one(it.note, 90));
                 if (it.next) bits.push('할 일: ' + one(it.next, 70));
                 if (it.issue) bits.push('막힌 일: ' + one(it.issue, 70));
                 return '   - ' + bits.join(' · ');
@@ -735,7 +735,7 @@
                 if (!by[k]) { by[k] = []; names[k] = (doc.name || doc.key) + ' (명단 밖)'; }
                 (doc.items || []).forEach(function (it) {
                     by[k].push({ d: ds.slice(5) + '(' + DOWK[d.getDay()] + ')', name: it.name || '', project: it.project || '', cat: it.cat || '',
-                                 note: it.note || '', next: it.next || '', issue: it.issue || '' });
+                                 note: it.note || '', next: it.next || '', issue: it.issue || '', got: !!it.fromMail && !/완료/.test(String(it.status || '')) });
                 });
                 if (!(doc.items || []).length && (doc.dayType || doc.aiDone)) by[k].push({ d: ds.slice(5) + '(' + DOWK[d.getDay()] + ')', name: '(' + (doc.dayType || '보고') + ')', note: doc.aiDone || '', next: doc.next || '', issue: doc.issue || '' });
             });
@@ -748,7 +748,7 @@
             L.push('', '■ ' + names[k] + ' — 보고 ' + Object.keys(wroteDays).length + '일 · 항목 ' + rows.length + '개');
             rows.slice(0, 25).forEach(function (r) {
                 L.push('  - ' + r.d + ' ' + cut(r.name, 40) + (r.project ? ' [' + cut(r.project, 24) + ']' : '') + (r.cat ? ' {' + r.cat + '}' : '')
-                       + (r.note ? ' | 한 일: ' + cut(r.note, 110) : '') + (r.next ? ' | 할 일: ' + cut(r.next, 80) : '') + (r.issue ? ' | 막힌 일: ' + cut(r.issue, 80) : ''));
+                       + (r.note ? (r.got ? ' | 메일에서 받은 할 일(했는지는 모름): ' : ' | 한 일: ') + cut(r.note, r.got ? 70 : 110) : '') + (r.next ? ' | 할 일: ' + cut(r.next, 80) : '') + (r.issue ? ' | 막힌 일: ' + cut(r.issue, 80) : ''));
             });
             if (rows.length > 25) L.push('  … 외 ' + (rows.length - 25) + '개');
         });
