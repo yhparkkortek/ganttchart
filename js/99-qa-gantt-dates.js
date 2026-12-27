@@ -1523,7 +1523,7 @@
                     var mIs = String(row[ci.content] || '').match(/\[문제점\]\s*([^\n\[]+)/);
                     // [2026-12-14 실측] "조익현 이번 주 막힌 일" 이 21일치 30건 — 기간을 물었으면 그 기간에 걸친 [문제점] 업무만
                     var inWin = r ? ((s || e) <= hi && (e || s) >= lo) : ((s || e) >= today - (P.issueDays || 21) * 86400000);
-                    if (mIs && (s || e) && inWin) { hit = true; issueWhy = mIs[1].trim().slice(0, 140); }
+                    if (mIs && (s || e) && inWin && !/^\s*(없음|-)/.test(mIs[1]) && !(row._mailRaw && window._qaLaterNews && /^✔/.test((src._later9 = src._later9 || window._qaLaterNews(gd, ci, src.open))(row)))) { hit = true;   /* 뒤에 풀렸다는 소식이 온 것은 막힌 일이 아니다 */ issueWhy = mIs[1].trim().slice(0, 140); }
                 }
             } else if (parsed.kind.id === 'late') {
                 hit = window._ganttIsOverdue ? window._ganttIsOverdue(row, ci, today) : (e && e < today && !done);
@@ -1863,8 +1863,10 @@
                 L.push('', '[' + g.ko + '] ' + rows.length + T('건', ''));
                 rows.slice(0, 15).forEach(function (x) {
                     var stLabel = window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status;
-                    L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (시작 ' + ymd(x.start) + ' · 마감 ' + ymd(x.end)
-                           + (stLabel ? ' · ' + cell(stLabel) : '') + (x.who ? ' · ' + cell(x.who) : '') + ')');
+                    var rw = (src.gd || [])[x.g] || {}, ml = window._ganttRowIsMail && window._ganttRowIsMail(rw, src.ci || {}), nw = ml && window._qaLaterNews ? (src._later9 = src._later9 || window._qaLaterNews(src.gd, src.ci, src.open))(rw) : '';
+                    // [2026-12-28 실측] 12/23 에 닫힌 휘도 저하 메일을 '마감 12/24 지남' 이라며 첫째로 꼽았다 — 메일 줄은 받은 날만 적고 뒤 소식을 붙인다
+                    L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + (ml ? '메일 받은 날 ' + ymd(x.start) + ', 기한 아님' : '시작 ' + ymd(x.start) + ' · 마감 ' + ymd(x.end))
+                           + (stLabel ? ' · ' + cell(stLabel) : '') + (x.who ? ' · ' + cell(x.who) : '') + ')' + (nw ? ' ▶ ' + cell(nw).slice(0, 220) : ''));
                 });
                 if (rows.length > 15) L.push(T('- … 외 ' + (rows.length - 15) + '건', '- … ' + (rows.length - 15) + ' more'));
             });
