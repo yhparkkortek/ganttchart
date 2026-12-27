@@ -293,7 +293,7 @@
         if (arr.length > max) out.push('  … 외 ' + (arr.length - max) + '건');
         return out;
     }
-    // 📨 [2026-12-27 실측] ZITRO "제일 골치 아픈 것" 에 12/15 '배송 중단' 을 꼽았는데 다음 날 원안대로 진행하기로 풀렸다 — 막힌 일의 75%(41/55)에 뒤 메일이 있다
+    // 📨 [2026-12-27 실측] '제일 골치 아픈 것' 에 이미 풀린 일을 꼽았다 — 막힌 일로 적힌 메일의 75%에 뒤 메일이 있다
     //    → 같은 메일 줄기에서 뒤에 온 소식을 붙인다. 풀렸다는 말이 든 것이 있으면 그것과 가장 최근 것 둘 다
     window._qaLaterNews = function (gd, ci, open) {
         var nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
@@ -1864,7 +1864,7 @@
                 rows.slice(0, 15).forEach(function (x) {
                     var stLabel = window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status;
                     var rw = (src.gd || [])[x.g] || {}, ml = window._ganttRowIsMail && window._ganttRowIsMail(rw, src.ci || {}), nw = ml && window._qaLaterNews ? (src._later9 = src._later9 || window._qaLaterNews(src.gd, src.ci, src.open))(rw) : '';
-                    // [2026-12-28 실측] 12/23 에 닫힌 휘도 저하 메일을 '마감 12/24 지남' 이라며 첫째로 꼽았다 — 메일 줄은 받은 날만 적고 뒤 소식을 붙인다
+                    // [2026-12-28 실측] 이미 닫힌 일의 메일을 '마감 지남' 이라며 첫째로 꼽았다 — 메일 줄은 받은 날만 적고 뒤 소식을 붙인다
                     L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + (ml ? '메일 받은 날 ' + ymd(x.start) + ', 기한 아님' : '시작 ' + ymd(x.start) + ' · 마감 ' + ymd(x.end))
                            + (stLabel ? ' · ' + cell(stLabel) : '') + (x.who ? ' · ' + cell(x.who) : '') + ')' + (nw ? ' ▶ ' + cell(nw).slice(0, 220) : ''));
                 });

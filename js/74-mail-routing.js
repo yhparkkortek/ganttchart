@@ -143,6 +143,8 @@
     function isGeneric(k) { try { return !!(window._tpIsGenericKeyword && window._tpIsGenericKeyword(k)); } catch (e) { return false; } }
     // 모델명 낱말 조각에서 식별자로 삼지 않는 범용어(소문자·정규화). 데이터 — 늘려도 코드는 그대로.
     window.MAIL_ROUTING_STOPWORDS = window.MAIL_ROUTING_STOPWORDS || [
+        // [2026-12-28 실측] 프로젝트 이름의 흔한 영어 낱말이 고유 이름으로 걸려 다른 고객 메일이 들어왔다
+        'content', 'contents', 'developer', 'developers',
         'display', 'displays', 'series', 'model', 'project', 'board', 'panel', 'module', 'monitor', 'sample', 'system',
         'glass', 'touch', 'curved', 'flat', 'upright', 'topper', 'wheel', 'back', 'box', 'with', 'and', 'the', 'type',
         '모니터', '디스플레이', '프로젝트', '모델', '패널', '샘플', '시제품',
