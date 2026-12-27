@@ -5712,6 +5712,14 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return; var D = (([m.sender, m.to, m.cc].join(' ').toLowerCase()).match(/@[\w.-]+/g) || []).filter(function (d) { return d.indexOf('kortek') < 0; }).join(' '), h = TK.filter(function (t) { return D.indexOf(t) >= 0; }), k = nz(m.subject); if (!h.length) return; if (h.some(function (t) { return own.indexOf(t) >= 0; })) OK[k] = 1; else F[k] = h[0].toUpperCase(); });
         if (!Object.keys(OK).length) return {};   /* 고객 주소가 프로젝트 이름과 다른 곳은 판단하지 않는다 */ Object.keys(OK).forEach(function (k) { delete F[k]; }); return F;
     }
+    // 다른 고객의 메일 묶음을 이 프로젝트 일로 말하는 답 앞에 한 줄 — 답에 그 메일 제목이 나올 때만
+    window._qaForeignNote = async function (q, txt) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return txt; var g = await window._qaSourcesFor('모든 프로젝트 업무'), nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); };
+        var TK = custToks9(g), T9 = String(txt || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), H = [];
+        ((g && g.srcs) || []).forEach(function (s) { if (!s.ci || ns.indexOf(bare(s.file)) < 0) return; var F = foreign9(s, nz, TK), S9 = {}; (s.gd || []).forEach(function (r) { var m = r && r._mailRaw, k = m && nz(m.subject); if (k && F[k] && !S9[k]) S9[k] = String(m.subject).replace(/^((re|fw|fwd)\s*[:：]\s*)+/ig, ''); }); Object.keys(S9).forEach(function (k) { var a = k.replace(/[^0-9a-z가-힣]/g, ''); if (a.length >= 10 && T9.indexOf(a.slice(0, 24)) >= 0) H.push({ t: S9[k], c: F[k], p: bare(s.file) }); }); });
+        if (!H.length) return txt;
+        return '⚠️ **다른 고객 메일이 섞여 있습니다** — ' + H.slice(0, 3).map(function (h) { return '"' + cut(h.t, 60) + '" 은 주고받은 주소가 ' + h.c + ' 쪽'; }).join(', ') + '이라 ' + H[0].p + ' 일이 아닐 수 있습니다(메일이 이 프로젝트에 잘못 들어간 것으로 보입니다).\n\n' + txt;
+    };
     async function openIss9(ns, days) {
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, G = [], fx = 0, PN = {}, TK9 = custToks9(g);
         // 제품 코드가 적힌 멈춤은 그 제품 프로젝트 것이다(형제 셋에 든 같은 메일을 세 번 세지 않게)
@@ -6716,7 +6724,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/(샘플|시료|proto|프로토)/i.test(q) && /(반응|피드백|평가|뭐라고\s*(했|해)|어땠|의견)/.test(q) && q.length < 50 && !/#G|써\s*줘|JIRA|지라/i.test(q)) return '_qaSampleFb';
             if (projIn(q) && /(jira|지라|이슈)/i.test(q) && /누가\s*(제일|가장)?\s*(많이)?\s*(들고|맡|갖고|가지고)|담당자\s*별|사람\s*별/.test(q) && q.length < 50 && !/#G|써\s*줘|[A-Z]{3,}-\d/.test(q)) return '_qaJiraWhoP';
             if (projIn(q) && /(단계|마일스톤)/.test(q) && /(계획보다|제일\s*많이|가장\s*많이)\s*.{0,6}(밀린|늦은|늦어진|지연된)/.test(q) && q.length < 50 && !/#G|써\s*줘|왜/.test(q)) return '_qaStageSlip';
-            if ((projIn(q) || custIn(q)) && /(몇\s*(번|건|차례|대)|얼마나)\s*(보냈|출하|선적|발송|납품)|(보낸|출하한|선적한|납품한)\s*(거|것|이력|내역|횟수)/.test(q) && q.length < 50 && !/#G|써\s*줘|샘플|메일|고객이/.test(q)) return '_qaShipCount9';
+            if ((projIn(q) || custIn(q)) && /(몇\s*(번|건|차례|대)|얼마나)\s*(보냈|출하|선적|발송|납품)|(보낸|출하한|선적한|납품한)\s*(거|것|이력|내역|횟수)/.test(q) && q.length < 50 && !/#G|써\s*줘|샘플|메일|고객이|안\s*(보낸|보냈)|못\s*(보낸|보냈)|기로\s*(한|했)/.test(q)) return '_qaShipCount9';
             if (/회의록|미팅\s*(내용|결과)|회의\s*내용/.test(q) && /(내가|내|나의?)\s*(할\s*일|해야|챙길)/.test(q) && q.length < 50 && !/#G|써\s*줘/.test(q)) return '_qaMyMinTodo';
             if (/(오늘|내일|모레|[월화수목금토일]요일|(?<![\d\/])\d{1,2}\s*[\/월]\s*\d{1,2}\s*일?)\s*(내|나의?|제)?\s*(일정|스케줄)\s*(뭐|있|알려|정리)?/.test(q) && q.length < 30 && !projIn(q) && !namesIn(q).length && !/회의만|#G|써\s*줘|팀|등록|잡아|다음\s*주\s*(일정|스케줄|전체)/.test(q)) return '_qaMyDay';
             if ((projIn(q) || custIn(q) || /고객/.test(q)) && /클레임|claim|컴플레인|불량\s*(들어온|접수|이력|건)/i.test(q) && q.length < 50 && !/#G|써\s*줘/.test(q)) return '_qaClaims';

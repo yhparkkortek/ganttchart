@@ -1268,6 +1268,11 @@
         staleDays: 60,        // 기한이 이만큼 지난 것은 표에서 빼고 개수만(7월 건이 맨 위를 덮었다)
         maxRows: 30
     };
+    // [2026-12-28 실측] 원문은 감사 인사 한 줄인데 메일 분석이 '회신 필요' 를 만들어 넣어, 고객이 이미 답한 것을 우리가 줘야 할 것이라 했다
+    //    → 새로 쓴 부분(인용·서명 앞)이 짧고 부탁하는 말이 하나도 없으면 요청이 아니다. 본문이 비면 판단하지 않는다.
+    var MAIL_CUT_RE = /\n?\s*(?:From:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b/i;
+    var MAIL_ASK_RE = /[?？]|\b(please|pls|kindly|could|can you|would you|need|require|request|let me know|let us know|send|provide|confirm if|advise|share|update|when|what|which|asap|must|should|want|check|review|attached|link)\b|부탁|요청|바랍|바람|주세요|주시|주십|알려|회신|요망|필요|검토|확인\s*(후|해|바)|까지|请|麻烦/i;
+    window._qaMailNoAsk = function (body) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim(); return w.length > 0 && w.length < 160 && !MAIL_ASK_RE.test(w); };
     window._qaCommitmentsTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
         var got = await sourcesFor(q);
@@ -1329,7 +1334,7 @@
         var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
         var rngD = perT ? rangeOf(perT.id, new Date()) : null;
         var K = window.GANTT_STATUS_KIND || {}, kindOf = function (st) { return K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo'; };
-        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] }, custSkip = 0, dupK = {};
+        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] }, custSkip = 0, dupK = {}, noAsk9 = [], shut9 = { wait: 0, owe: 0 };
         (got.srcs || []).forEach(function (src) {
             var gd = src.gd || [], ci = src.ci || {};
             if (!(ci.content >= 0) || !window._mailContentParse) return;
@@ -1338,7 +1343,7 @@
                 var nx = gd[i + 1];
                 if (nx && typeof nx._level === 'number' && typeof row._level === 'number' && nx._level > row._level) continue;
                 var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
-                if (kindOf(st) === 'done') continue;
+                var shut = kindOf(st) === 'done';   // 말없이 빼지 않고 건수를 적는다
                 var mc = window._mailContentParse(row[ci.content]);
                 if (!mc || !mc.isMail || !mc.from || !mc.to) continue;
                 var name = rowName(row, ci), txt = name + ' ' + (mc.todo || '') + ' ' + (mc.core || '');
@@ -1374,6 +1379,8 @@
                 // 같은 메일이 여러 프로젝트에 들어 있으면 한 건(AMUSNET 셋에 29건으로 셌다)
                 var dk = dir + '|' + String(mrA.date || '') + '|' + String(mrA.subject || '') + '|' + name.replace(/\s+/g, ''), od = mrA.date ? dupK[dk] : null;
                 if (od) { if (od.src !== src) od.more = (od.more || 0) + 1; if (src.open && !od.src.open) { od.src = src; od.g = i; } continue; }
+                if (shut) { shut9[dir]++; dupK[dk] = { src: src, g: i }; continue; }
+                if (dir === 'owe' && window._qaMailNoAsk(mrA.body2000)) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 out[dir].push(dupK[dk] = { inner: inner, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || e, fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
@@ -1416,6 +1423,8 @@
         };
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
+        if (noAsk9.length) L.push('', T('ℹ️ 원문이 감사 인사·통보뿐이고 부탁하는 말이 없어 줘야 할 것에서 뺀 것 ' + noAsk9.length + '건: ', 'ℹ️ no request in the original mail: ') + noAsk9.slice(0, 5).join(' · '));
+        if ((wantW && shut9.wait) || (wantO && shut9.owe)) L.push(T('ℹ️ 간트에서 한 일로 닫아 뺀 것 ' + ((wantW ? shut9.wait : 0) + (wantO ? shut9.owe : 0)) + '건', 'ℹ️ closed items omitted'));
         L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다. "그 뒤 소식" 이 있는 것은 못 받았다·답이 없다고 하지 말고 무슨 소식이 왔는지 한 줄로 따로 적어라(다 끝났는지는 소식 글로만 판단). 못 받은 것·답 없는 것으로 세는 것은 소식이 "없음" 인 것만이다. 기한이 "안 적힘" 인 것은 기한이 지났다고 하지 마라 — 답이 왔는지 모르는 것이다.', '[note] keep counts and dates as given.'));
         // [2026-12-27 실측] AI 가 '회신·자료' 라고 넘기면 그 글자가 든 업무만 남아 0건이라 했다 → 그 말이 든 것이 없으면 전체를 보여 주고 그렇다고 적는다
         if (topics.length && !(out.wait.length + out.owe.length)) { var A9 = await window._qaCommitmentsTool({ q: q, _allTopics: true }); if (A9 && A9.count) { A9.summary = 'ℹ️ "' + topics.join(', ') + '" 이라는 말이 든 것은 없어 전체를 보여 줍니다.\n' + A9.summary; return A9; } }
