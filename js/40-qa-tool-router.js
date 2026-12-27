@@ -249,7 +249,13 @@
             var l = await (await fetch(B + '/gw/approval/doclist?box=all&searchtype=docNum&limit=5&keyword=' + encodeURIComponent(num))).json();
             if (l && l.ok === false) throw new Error(l.message || '문서함을 읽지 못했습니다.');
             hit = ((l && l.docs) || []).filter(function (x) { return String(x.docNum || '').toUpperCase() === num.toUpperCase(); })[0];
-            if (!hit) throw new Error('문서번호 ' + num + ' 를 볼 수 있는 문서함에서 찾지 못했습니다.');
+            if (!hit) {   // 내 문서함에 없으면 통합검색으로 한 번 더(읽기만) — 검색 결과엔 강조 태그가 섞여 온다
+                var pl = function (v) { return String(v || '').replace(/<[^>]*>/g, '').trim(); }, s2 = null;
+                try { s2 = await (await fetch(B + '/gw/approval/search?onlyApprovalForm=0&keyword=' + encodeURIComponent(num))).json(); } catch (e) { s2 = null; }
+                var h2 = ((s2 && s2.items) || []).filter(function (x) { return pl(x.docNum).toUpperCase() === num.toUpperCase(); })[0];
+                if (h2) hit = { id: h2.id, docNum: pl(h2.docNum), status: /COMPLETE/i.test(h2.status) ? '완료' : /PROGRESS|ING/i.test(h2.status) ? '진행중' : pl(h2.status) };
+            }
+            if (!hit) throw new Error('문서번호 ' + num + ' 를 내 문서함과 통합검색에서 찾지 못했습니다.');
             id = String(hit.id);
         }
         var j = await (await fetch(B + '/gw/approval/body-html?docId=' + encodeURIComponent(id))).json();
