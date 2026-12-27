@@ -402,7 +402,7 @@
         }
         var out = [(men.entries.length > SS.length ? '(이름이 맞는 프로젝트 ' + men.entries.length + '개 중 ' + names0(SS) + ' 만 읽은 자료다 — 답에 그렇게 밝혀라)\n' : '') + '오늘: ' + today + '(' + '일월화수목금토'[d0.getDay()] + ')'], names = SS.map(function (x) { return String(x.file || x.label || '').replace(/\.json$/i, ''); });
         for (var i = 0; i < SS.length; i++) {
-            var S = SS[i], c = S.ci, m = S.meta || {}, L = [], M = [];
+            var S = SS[i], c = S.ci, m = S.meta || {}, L = [], M = [], later9 = window._qaLaterNews ? window._qaLaterNews(S.gd, c, S.open) : function () { return ''; };
             out.push('\n■ 프로젝트 ' + names[i] + ' — 고객 ' + one(m.고객사, 40) + ' · PM ' + one(m.프로젝트담당자, 30) + (m.인치 ? ' · ' + m.인치 + '"' : ''));
             // 단계는 이미 있는 답 함수의 글을 빌린다(두 벌 금지)
             for (var fi = 0; fi < 2; fi++) { var fn = window[['_qaStageNow', '_qaNextStage'][fi]]; if (typeof fn === 'function') { try { window._qaPolishDepth = (window._qaPolishDepth || 0) + 1; var t = await fn(names[i]); if (t) out.push(one(String(t).replace(/_\([\s\S]*$/, ''), 900)); } catch (e) { } finally { window._qaPolishDepth--; } } }
@@ -411,19 +411,19 @@
                 var nx = S.gd[ri + 1]; if (nx && typeof nx._level === 'number' && nx._level > r._level) return;
                 var nm = one([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (x) { return x && String(x).trim(); })[0] || r[c.wbs], 80).replace(/\s*＊AI📧\s*$/, '');
                 var ct = c.content >= 0 ? String(r[c.content] || '') : '', P = window._mailContentParse(ct), st = c.status >= 0 ? String(r[c.status] || '') : '';
-                var o = { nm: nm, st: { '진행': '할 일', '완료': '한 일', '지연': '막힌 일', '보류': '막힌 일', '대기': '결정·요청' }[st] || st, s: String(r[c.start] || '').slice(0, 10), e: String(r[c.plan] || '').slice(0, 10), P: P, n: S.open ? '#G' + ri : '' };
+                var o = { nm: nm, st: { '진행': '할 일', '완료': '한 일', '지연': '막힌 일', '보류': '막힌 일', '대기': '결정·요청' }[st] || st, s: String(r[c.start] || '').slice(0, 10), e: String(r[c.plan] || '').slice(0, 10), P: P, n: S.open ? '#G' + ri : '', r: r };
                 if (P.isMail) { o.at = String((r._mailRaw && r._mailRaw.date) || r[c.start] || '').slice(0, 16); o.sj = r._mailRaw && r._mailRaw.subject || ''; o.hit = words.filter(function (w) { return (nm + ' ' + ct).toLowerCase().indexOf(w) >= 0; }).length; M.push(o); } else L.push(o);
             });
             var line = function (o) { return '- ' + [o.nm, o.st, o.s + (o.e && o.e !== o.s ? '~' + o.e : '')].filter(Boolean).join(' · '); };
             var stuck = L.concat(M).filter(function (o) { return o.st === '막힌 일' || o.st === '결정·요청'; }).slice(-D.tasks);
-            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return (o.P.isMail ? '- ' + [o.nm, o.st, '메일 ' + o.at.slice(0, 10) + (o.P.from ? ' ' + one(o.P.from, 20) + '→' + one(o.P.to, 20) : '')].join(' · ') + (o.P.core ? ' — ' + one(o.P.core, 160) : '') : line(o)) + (o.P.issue ? ' — 문제: ' + one(o.P.issue, 160) : ''); }).join('\n'));
+            if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return (o.P.isMail ? '- ' + [o.nm, o.st, '메일 ' + o.at.slice(0, 10) + (o.P.from ? ' ' + one(o.P.from, 20) + '→' + one(o.P.to, 20) : '')].join(' · ') + (o.P.core ? ' — ' + one(o.P.core, 160) : '') : line(o)) + (o.P.issue ? ' — 문제: ' + one(o.P.issue, 160) : '') + (o.P.isMail && later9(o.r) ? ' ▶ ' + one(later9(o.r), 260) : ''); }).join('\n'));
             var due = L.filter(function (o) { var t = +new Date(o.e || o.s); return o.st !== '한 일' && t >= now - 14 * day && t <= now + D.dueDays * day; }).sort(function (a, b) { return a.e < b.e ? -1 : 1; }).slice(0, D.tasks);
             if (due.length) out.push('[계획 업무 — 최근 2주 지난 것과 앞으로 ' + D.dueDays + '일]\n' + due.map(line).join('\n'));
             M.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
             var pick = M.filter(function (o) { return o.hit; }).sort(function (a, b) { return b.hit - a.hit || (a.at < b.at ? 1 : -1); }).slice(0, D.topicMails);
             M.forEach(function (o) { if (pick.length < D.mails / SS.length && pick.indexOf(o) < 0 && now - +new Date(o.at.replace(' ', 'T')) < D.mailDays * day) pick.push(o); });
             pick.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
-            if (pick.length) out.push('[메일 업무 — 최신순. 앞의 날짜는 메일 받은 날이지 기한이 아니다. 기한은 글에 "…까지" 라고 적힌 것만 쓰고, 품명이 비슷해도 수량이 다른 요청은 서로 다른 일로 적어라]\n' + pick.map(function (o) { return '- ' + o.at + ' ' + o.nm + (o.P.from ? ' (' + one(o.P.from, 20) + '→' + one(o.P.to, 20) + ')' : '') + ' [' + o.st + ']: ' + one(o.P.core, 300) + (o.P.todo ? ' / 할 일: ' + one(o.P.todo, 160) : '') + (o.P.issue ? ' / 문제: ' + one(o.P.issue, 140) : ''); }).join('\n'));
+            if (pick.length) out.push('[메일 업무 — 최신순. ▶ 뒤는 같은 메일 줄기에서 나중에 온 소식이니, 그것으로 풀렸으면 지금 문제로 꼽지 마라. 앞의 날짜는 메일 받은 날이지 기한이 아니다. 기한은 글에 "…까지" 라고 적힌 것만 쓰고, 품명이 비슷해도 수량이 다른 요청은 서로 다른 일로 적어라]\n' + pick.map(function (o) { return '- ' + o.at + ' ' + o.nm + (o.P.from ? ' (' + one(o.P.from, 20) + '→' + one(o.P.to, 20) + ')' : '') + ' [' + o.st + ']: ' + one(o.P.core, 300) + (o.P.todo ? ' / 할 일: ' + one(o.P.todo, 160) : '') + (o.P.issue ? ' / 문제: ' + one(o.P.issue, 140) + (later9(o.r) ? ' ▶ ' + one(later9(o.r), 260) : '') : ''); }).join('\n'));
         }
         return out.join('\n').slice(0, D.maxChars);
     };

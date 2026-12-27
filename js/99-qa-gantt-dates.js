@@ -293,6 +293,20 @@
         if (arr.length > max) out.push('  … 외 ' + (arr.length - max) + '건');
         return out;
     }
+    // 📨 [2026-12-27 실측] ZITRO "제일 골치 아픈 것" 에 12/15 '배송 중단' 을 꼽았는데 다음 날 원안대로 진행하기로 풀렸다 — 막힌 일의 75%(41/55)에 뒤 메일이 있다
+    //    → 같은 메일 줄기에서 뒤에 온 소식을 붙인다. 풀렸다는 말이 든 것이 있으면 그것과 가장 최근 것 둘 다
+    window._qaLaterNews = function (gd, ci, open) {
+        var nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
+        var build = function () { A = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; return { i: i, r: r, t: tm(m.date), s: nz(m.subject), k: m.key, rf: [].concat(m.refs || []) }; }).filter(function (o) { return o && o.t; }); };
+        var FIX = /원안|원래\s*계획|계획대로|재개|해결|완료|정상화|이상\s*없|문제\s*없/, NOT = /미해결|미완료|(해결|완료|재개)\S*\s*(요청|필요|안\s|못|위해|방안|전까지)/;
+        return function (row) {
+            var m = row && row._mailRaw; if (!m || !m.date) return ''; if (!A) build(); var t = tm(m.date), s = nz(m.subject); if (!t) return '';
+            var L = A.filter(function (o) { return o.t > t && o.r !== row && ((m.key && o.rf.indexOf(m.key) >= 0) || (s.length > 14 && o.s.length > 14 && (o.s.indexOf(s) === 0 || s.indexOf(o.s) === 0))); }).sort(function (a, b) { return b.t - a.t; }); if (!L.length) return '';
+            var tx = function (o) { var c = window._mailContentParse(o.r[ci.content]) || {}; return String(c.core || '').replace(/\s+/g, ' ').trim(); }, sh = function (o) { var d = new Date(o.t); return (d.getMonth() + 1) + '/' + d.getDate() + (open ? ' #G' + o.i : '') + ' ' + tx(o).slice(0, 100); };
+            var fx = L.filter(function (o) { var x = tx(o); return FIX.test(x) && !NOT.test(x); })[0];
+            return '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
+        };
+    };
     window._qaProjectHealthTool = async function (args) {
         // [2026-12-07 사용자 요청 "열려 있지 않은 프로젝트도 물어보면 답해줘"] q 에 프로젝트 이름이 있으면 그 파일을 읽기만 한다
         var got = await sourcesFor(String((args && args.q) || ''));
@@ -302,6 +316,7 @@
         var today = day0(new Date()).getTime(), DAY = 86400000;
         var hl = healthLeaves(src), leaves = hl.leaves, cnt = hl.cnt;
         var line = function (x, extra) { return '- #G' + x.g + ' ' + cell(x.name).slice(0, 60) + ' (' + ymd(x.s) + '~' + ymd(x.e) + (x.who ? ' · ' + cell(x.who) : '') + (extra ? ' · ' + extra : '') + ')'; };
+        var later9 = window._qaLaterNews(gd, ci, src.open), news9 = function (x) { var n = later9(x.row); return n ? ' ▶ ' + n : ''; };
         var sect = function (title, arr, fmt) {
             if (!arr.length) return [title + ': 없음'];
             var out = [title + ' ' + arr.length + '건:'];
@@ -368,13 +383,14 @@
                + ' (메일에서 들어온 행 ' + leaves.filter(function (x) { return x.mail; }).length + '건 포함)');
         try { var ms = await window._qaNextMilestoneTool({ q: src.open ? '' : String((args && args.q) || '') }); var nm = /다음 마일스톤: ([^\n]+)/.exec(ms.summary || ''); if (nm) L.push('■ 다음 마일스톤: ' + nm[1].replace(/\*\*/g, '')); } catch (e6) { /* 마일스톤 없음 */ }
         L.push('');
-        L = L.concat(sect('■ 막힌 일', blocked));
+        L = L.concat(sect('■ 막힌 일', blocked, function (x) { return line(x) + news9(x); }));
         L = L.concat(sect('■ 결정·요청 대기', decision));
         L = L.concat(sect('■ 지연(마감 지남, 메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남'); }));
         L = L.concat(sect('■ ' + H.soonDays + '일 안 마감', soon.sort(function (a, b) { return a.e - b.e; })));
         L.push('');
         L.push('■ 놓치기 쉬운 것');
-        L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 문제점(아직 안 닫힘)', problems, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80); }));
+        L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 문제점(아직 안 닫힘)', problems, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80) + news9(p.x); }));
+        L.push('[답할 때] ▶ 뒤는 같은 메일 줄기에서 나중에 온 소식이다. 그 소식으로 이미 풀렸으면 지금 막힌 문제로 꼽지 말고, 풀렸다고 적어라.');
         L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 할 일(아직 안 닫힘)', recentMail, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80); }));
         L = L.concat(sect('  · 날짜 없는 업무', noDate));
         L = L.concat(sect('  · 담당(구분) 없는 업무', noOwner));

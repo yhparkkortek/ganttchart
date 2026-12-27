@@ -36,7 +36,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             if (!m || m.role !== 'ai' || m.pending || m.error || m.viz || m.tgResult) continue;   // 그림 말풍선·텔레그램 안내는 답이 아니다
             var t = String(m.text || '');
             if (/^\s*(📄|📱|📂|⏳(?! \*\*))/u.test(t)) continue;   // '⏳ 조회 중…' 은 진행 안내, '⏳ **양산까지**' 는 답
-            return { m: m, i: i, text: t };
+            return { m: m, i: i, text: t.replace(/^ℹ️ 지금 JIRA 를 읽지 못했습니다\.[^\n]*\n+/, '') };   // [2026-12-27 실측] 이 안내 줄 때문에 '🗂 고르기' 답을 못 알아봐 "4" 가 엉뚱한 길로 갔다
         }
         return null;
     }
@@ -6272,9 +6272,9 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
     // 🧭 "○○ 다음에 뭐 하면 돼" — 다음 단계 + 막힌 일 + 최근 할 일
     window._qaNextFor = async function (q) {
-        var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length || ns.length > 3) return null; var L = await mailsOf('next', ns, 21, function (o) { return o.st !== '완료' && (o.d || o.b) && !/참고\s*(요망|바람)|추가\s*조치\s*사항\s*없음/.test(o.d); });
+        var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length || ns.length > 3) return null; var L = await mailsOf('next', ns, 21, function (o) { return o.st !== '완료' && (o.d || o.b) && !/참고\s*(요망|바람)|추가\s*조치\s*사항\s*없음/.test(o.d); }), g9 = await window._qaSourcesFor('모든 프로젝트 업무'), LN = {}; ((g9 && g9.srcs) || []).forEach(function (s) { if (ns.indexOf(bare(s.file)) >= 0) LN[bare(s.file)] = { s: s, f: window._qaLaterNews(s.gd, s.ci, s.open) }; }); var nw9 = function (n, r) { var x = LN[n], w = x && x.s.gd.filter(function (y) { return y && y._mailRaw && String(y._mailRaw.subject || '') === r.sj && pName(y) === r.n; })[0]; return w ? x.f(w) : ''; };
         return ns.map(function (n) { var v = d.V.filter(function (x) { return x.name === n; })[0] || {}, t = t00(), N = (v.ms || []).filter(function (m) { return (m.end || m.at) >= t; }).sort(function (a, b) { return (a.end || a.at) - (b.end || b.at); }).slice(0, 2), R = L.filter(function (r) { return r.ps.indexOf(n) >= 0; }), BL = R.filter(function (r) { return r.b; }), D = R.filter(function (r) { return r.d && !r.b; });
-            return '🧭 **' + n + ' — 다음에 할 일**' + (N.length ? '\n- 다음 단계: ' + N.map(function (m) { var x = m.end || m.at; return '**' + m.name + '** ' + md(x) + ' (' + Math.round((x - t) / DAY) + '일 남음)'; }).join(' → ') : '\n- 간트에 앞으로 남은 단계 날짜가 없습니다') + (BL.length ? '\n\n**먼저 풀어야 할 것** ' + BL.length + '건\n' + BL.slice(0, 4).map(function (r) { return mline(r, '막힌 것: ' + r.b); }).join('\n') : '') + (D.length ? '\n\n**최근 3주 메일에 적힌 할 일** ' + D.length + '건\n' + D.slice(0, 7).map(function (r) { return mline(r, r.d); }).join('\n') : '\n\n최근 3주 메일에 적힌 할 일은 없습니다.'); }).join('\n\n---\n\n') + T0;
+            return '🧭 **' + n + ' — 다음에 할 일**' + (N.length ? '\n- 다음 단계: ' + N.map(function (m) { var x = m.end || m.at; return '**' + m.name + '** ' + md(x) + ' (' + Math.round((x - t) / DAY) + '일 남음)'; }).join(' → ') : '\n- 간트에 앞으로 남은 단계 날짜가 없습니다') + (BL.length ? '\n\n**먼저 풀어야 할 것** ' + BL.length + '건\n' + BL.slice(0, 4).map(function (r) { var z = nw9(n, r); return mline(r, '막힌 것: ' + r.b) + (z ? '\n  - ' + cut(z, 240) : ''); }).join('\n') : '') + (D.length ? '\n\n**최근 3주 메일에 적힌 할 일** ' + D.length + '건\n' + D.slice(0, 7).map(function (r) { return mline(r, r.d); }).join('\n') : '\n\n최근 3주 메일에 적힌 할 일은 없습니다.'); }).join('\n\n---\n\n') + T0;
     };
     // 😠 고객 불만·재촉 메일 — 회사 밖에서 온 것만
     window._qaAngry = async function (q) {
@@ -8037,6 +8037,12 @@ window._qaRecurAns = async function (q) {
         if (s.length < 50 && window._qaIsProjWord && window._qaIsProjWord(s) && /(줄인|줄이|단축|늘린)\S*\s*(거|것|건)/.test(s) && /어땠|어떻게|어때|결과|됐|측정값/.test(s) && !/써\s*줘|초안|#G|재료비|원가|단가|비용|인원/.test(s)) return { direct: '_qaHist5W', q: s.replace(/(줄인|줄이\S*)\s*(거|것|건)/, '단축').replace(/늘린\s*(거|것|건)/, '연장').replace(/측정값|결과|어땠\S*|어때\S*|[?？]/g, ' ').replace(/\s+/g, ' ').trim() + ' 어떻게 됐어' };
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /고객(사)?\S*\s*(의\s*)?(요청|요구|제안|말|때문)/.test(s) && /(사양|스펙|spec)/i.test(s) && /바뀐|바뀌|변경|바꾼|달라진/.test(s) && !/왜|안\s|못|써\s*줘|초안|#G|언제|누가/.test(s)) return { direct: '_qaSpecChanged9' };
         if (s.length < 45 && /(일|업무)\S*\s*(제일|가장)?\s*(몰린|몰려|몰리)/.test(s) && /누구|누가|사람/.test(s) && !/\d\s*월|다음|#G|이슈|지라|jira/i.test(s)) return { direct: '_qaTopWorker' };
+        // 🔗 [2026-12-27 실측] "ZITRO 제일 골치 아픈 게 뭐야" → "그거 원인이 뭐래" 가 무엇인지 모른다고 했다 — 앞에서 가장·제일 을 물었으면 앞 답의 첫 줄을 가리킨다
+        if (s.length < 30 && /^(그거|그건|이거|그\s*(문제|이슈|건))(은|는|이|가)?\s*(원인|이유|왜|어떻게\s*(됐|돼|되)|해결|풀렸)/.test(s) && window._qaLastAnswer && window._qaRowsOf) {
+            var la9 = window._qaLastAnswer(), HH9 = window._ganttQaHistory || [], pq9 = ''; if (la9) for (var h9 = la9.i - 1; h9 >= 0; h9--) if (HH9[h9] && HH9[h9].role === 'user') { pq9 = String(HH9[h9].text || ''); break; }
+            if (la9 && /가장|제일|최고|1\s*순위/.test(pq9)) { var r9 = window._qaRowsOf(la9).rows[0], nm9 = r9 && !r9.cells ? r9.text.replace(/#G\d+/g, '').split(/\s*[(:—]/)[0].trim() : '', IX9 = (window._projectIndexCache || {}).data, tx9 = pq9 + '\n' + la9.text.slice(0, 1500), PN9 = (Array.isArray(IX9) ? IX9 : (IX9 && IX9.projects) || []).map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }).filter(function (n, i, a) { var t = n.split('_').slice(1).join('_').replace(/_[\d.]+$/, ''); return a.indexOf(n) === i && t.length > 3 && (tx9.indexOf(n) >= 0 || tx9.indexOf(t) >= 0); });
+                if (nm9.length > 3 && PN9.length === 1) return { direct: '_qaProjAsk', q: PN9[0] + ' ' + nm9 + ' ' + (/원인|이유|왜/.test(s) ? '원인이 뭐야' : '어떻게 됐어') }; }
+        }
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /승인원/.test(s) && /(안|못)\s*(받|온|왔|들어|보내|준)/.test(s) && !/왜|써\s*줘|초안|#G|\d{6}|라벨|고객/.test(s)) return { direct: '_qaApvNotYet9' };
         if (s.length < 60 && /[A-Za-z]{3,}/.test(s) && /(사람|고객|쪽|측)\S*\s*(이|가|에서)?\s*직접\s*(보낸|온|쓴)|직접\s*(보낸|온)\s*메일/.test(s) && /메일|요청/.test(s) && !/써\s*줘|초안|답장|#G/.test(s)) return { direct: '_qaCustDirect9' };
         if (s.length < 45 && /(내가|제가)/.test(s) && /(해\s*주기로|하기로|준다고|보내기로|약속)/.test(s) && /지난|지났|늦|넘긴|못\s*지킨/.test(s) && !/고객|써\s*줘|초안|#G|\bLNW\b|메일\s*써/.test(s)) return { direct: '_qaMyPast9' };
