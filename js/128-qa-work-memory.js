@@ -131,6 +131,7 @@
     function alive() { return F && Date.now() - F.at < P.ttlMin * 60000; }
     var STOP = function () { return chip('그만두기', '⏰ 그만', 'cancel'); };
 
+    function pjWait(q) { return /프로젝트/.test(q) && /고객/.test(q) && /기다리|대기/.test(q); }
     function partyIn(q) { return /공급\s*(사|업체|처)|협력\s*(사|업체)|업체|벤더|supplier|vendor/i.test(q) ? 'sup' : /타\s*부서|[가-힣]{2,5}팀(이|은|에서|가)\s*(우리|나|답)?\S*\s*기다|다른\s*(부서|팀)|유관\s*부서|사내\s*(부서|다른)/.test(q) ? 'dept' : /고객(사|들|님)?|거래선|customer/i.test(q) ? 'cust' : ''; }
     function dirIn(q) { return /(기다리|기다린|기다려)/.test(q) ? (/(이|가|은|는|에서)\s*(우리|나|내|답)?\S*\s*기다/.test(q) && !/우리가|내가/.test(q) ? 'in' : 'out') : /요청\s*받|문의\s*받|부탁\s*받|(에서|가|이|한테서)\s*(나한테|우리한테|내게)?\s*(온|요청한|요청|문의한|부탁한)|받은\s*(요청|업무|일)|온\s*요청/.test(q) ? 'in' : /(에|에게|한테|께)\s*(내가|우리가)?\s*(요청|문의|부탁)|요청\s*(한|했던|해\s*둔|보낸)|보낸\s*요청|부탁\s*(한|했던)|문의\s*(한|했던)/.test(q) ? 'out' : ''; }
 
@@ -258,6 +259,7 @@
         }
         if (F && !alive()) drop();
         var pz = partyIn(q), dr2 = dirIn(q), team = /우리\s*팀|팀\s*전체|팀원/.test(q), bad = /밤\s*사이|간밤|퇴근|승인\S*\s*(을|를|이)?\s*기다|써\s*줘|초안|보내\s*줘|메일\s*작성|#G\d|[A-Z]{3,}-\d|jira|지라|몇\s*시|구매\s*오더/i.test(q), W = extraOf(q);
+        if (pjWait(q)) bad = true;      // "고객 답만 기다리는 프로젝트" 는 프로젝트별 집계(js/109 _qaCustPending)
         if (/[A-Za-z]{3,}/.test(q) && !/업무/.test(q)) bad = true;      // "KGI 고객이 요청한 거" 는 프로젝트 질문(js/109)
         if (!bad && q.length <= 50 && ((pz && dr2 && /업무|일|거|것|목록|현황|요청|보여|정리|기다/.test(q)))) {
             var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, narrow(C[pz][dr2], W), all, C.scope, dr2 === 'in' && !W.length ? C[pz].skip : 0, W) + (dr2 === 'in' && C[pz].cc ? '\n\n' + (team ? '우리 팀이' : '내가') + ' **참조(CC)로만** 받은 ' + KIND[pz] + ' 요청 메일 ' + C[pz].cc + '건은 세지 않았습니다.' + (team ? '' : ' 팀 전체로 보려면 "' + KIND[pz].split('·')[0] + '에서 우리 팀이 요청받은 업무" 라고 물어보세요.') : '')); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
@@ -278,7 +280,7 @@
         if (!ok && soft) return false; if (ok) ask(user); else say(user, '잘 알아듣지 못했습니다. 칩에서 골라 주시거나 다시 적어 주세요.'); return true;
     }
     /** js/109 가 나중에 더 바깥을 감싸므로, 내 질문이면 거기서 먼저 넘겨받는다 */
-    window._workMemMine = function (q) { q = String(q || '').trim(); return /^⏰/.test(q) || !!(q.length <= 50 && partyIn(q) && dirIn(q) && !/밤\s*사이|간밤|퇴근|승인\S*\s*(을|를|이)?\s*기다|써\s*줘|초안|#G|[A-Z]{3,}-\d/.test(q) && !(/[A-Za-z]{3,}/.test(q) && !/업무/.test(q))); };
+    window._workMemMine = function (q) { q = String(q || '').trim(); return /^⏰/.test(q) || !!(q.length <= 50 && partyIn(q) && dirIn(q) && !pjWait(q) && !/밤\s*사이|간밤|퇴근|승인\S*\s*(을|를|이)?\s*기다|써\s*줘|초안|#G|[A-Z]{3,}-\d/.test(q) && !(/[A-Za-z]{3,}/.test(q) && !/업무/.test(q))); };
     window._workMemState = function () { return { F: F, LIST: LIST }; };
 
     (function wrap() {
