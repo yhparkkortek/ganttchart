@@ -517,7 +517,7 @@
         var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
         return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !/적는\s*칸이\s*없/.test(t.slice(0, R.headChars)) /* 앱에 칸 자체가 없으면 다시 찾아도 없다 — 상관없는 메일만 늘어놓았다 */ && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
     };
-    window._qaNoAnswer = function (s) { var l = String(s || '').replace(/^🧠\s*/, '').split('\n').filter(function (x) { return x.trim(); })[0] || ''; return /자료(에|에는|에선|로는|만으로는)?\s*[^.]{0,40}(없다|없습니다|없음|알\s*수\s*없|답할\s*수\s*없|확인할\s*수\s*없|나오지\s*않)/.test(l); };
+    /* 이름을 js/109 의 "답 없는 메일" 함수와 겹치게 지어 그 답을 덮고 있었다(2026-12-28) */ window._qaSaysNoData = function (s) { var l = String(s || '').replace(/^🧠\s*/, '').split('\n').filter(function (x) { return x.trim(); })[0] || ''; return /자료(에|에는|에선|로는|만으로는)?\s*[^.]{0,40}(없다|없습니다|없음|알\s*수\s*없|답할\s*수\s*없|확인할\s*수\s*없|나오지\s*않)/.test(l); };
     window._qaRetryByAgent = async function (q, t) {
         var ua = window._qaUserAsked, q0 = ua && Date.now() - ua.at < 120000 ? ua.q : q;
         try {
@@ -559,7 +559,7 @@
         var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
         if (NEWBIE_RE.test(u0 || q)) qAll += NEWBIE_NOTE;
         if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
-            try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep && window._qaNoAnswer(deep) && window._qaPolishOn()) { var rd = await window._qaRetryByAgent(q, txt); if (rd) return rd; } if (deep) return deep; }
+            try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep && window._qaSaysNoData(deep) && window._qaPolishOn()) { var rd = await window._qaRetryByAgent(q, txt); if (rd) return rd; } if (deep) return deep; }
             catch (e4) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e4 && e4.message || e4).slice(0, 160) }); } catch (e5) { } }
         }
         if (!window._qaPolishOn()) return txt;   // 짧은 요약은 Claude 를 고른 사람만(무료 한도를 아낀다)
@@ -577,7 +577,7 @@
             if (!sum || r.stop_reason === 'refusal') return txt;
             if (r.stop_reason === 'max_tokens') { sum = sum.split('\n').slice(0, -1).join('\n').trim(); if (sum.length < 40) return txt; }   // [2026-12-27 실측] 한도에서 잘려 문장 중간에 끊긴 줄이 보였다 → 끝나지 않은 마지막 줄은 버린다
             // 정리하던 AI 가 "이 자료엔 답이 없다" 고 하면 코드가 엉뚱한 자료를 고른 것이다 → 에이전트가 이어받아 찾는다
-            if (window._qaNoAnswer(sum) && !window._qaRetrying) { var rt = await window._qaRetryByAgent(q, txt); if (rt) return rt; }
+            if (window._qaSaysNoData(sum) && !window._qaRetrying) { var rt = await window._qaRetryByAgent(q, txt); if (rt) return rt; }
             if (!window._qaPolishGrounded(sum, window._qaTodayLine() + txt + '\n' + qAll)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
             window._qaPolishLast = { q: q, usage: r.usage, at: Date.now() };
             return '🧠 ' + sum + '\n\n---\n' + txt + '\n\n_🧠 맨 위 요약은 ' + model + ' 가 아래 앱 자료로만 썼습니다_';

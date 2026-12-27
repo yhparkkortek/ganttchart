@@ -296,7 +296,7 @@
     // 📨 [2026-12-27 실측] '제일 골치 아픈 것' 에 이미 풀린 일을 꼽았다 — 막힌 일로 적힌 메일의 75%에 뒤 메일이 있다
     //    → 같은 메일 줄기에서 뒤에 온 소식을 붙인다. 풀렸다는 말이 든 것이 있으면 그것과 가장 최근 것 둘 다
     window._qaLaterNews = function (gd, ci, open) {
-        var nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
+        var nz = function (t) { return String(t || '').normalize('NFC').replace(/^((tr\u1ea3 l\u1eddi|re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
         var build = function () { A = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; return { i: i, r: r, t: tm(m.date), s: nz(m.subject), k: m.key, rf: [].concat(m.refs || []) }; }).filter(function (o) { return o && o.t; }); };
         var FIX = /원안대로|원래\s*계획대로|계획대로|재개|해결(?!책)|정상화|닫힘\s*처리|fixed/i, NOT = /미해결|근본|(해결|재개)\S*\s*(요청|필요|안\s|못|위해|방안|전까지|이슈는)|판단\s*시|경우|되면/;
         return function (row) {
@@ -1275,7 +1275,7 @@
     window._qaMailOwn = function (body) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim().split(/[-=*_]{10,}|Confidentiality Statement|이\s*메시지\s*및\s*첨부/i)[0], m = /(배상|드림|올림)(?=[\s.,]|$)/.exec(w.slice(40)); return (m ? w.slice(0, 40 + m.index) : w).trim(); };
     // 제목 줄기 — 답장마다 뒤쪽 '> 꼬리' 를 바꾸는 사람이 있어 앞쪽만 본다. 'A>B>C' 처럼 앞 토막이 짧으면 12자가 될 때까지 이어 붙인다(회사 이름 하나로 묶이지 않게)
     window._qaSubjBase = function (s) {
-        var x = String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), p; do { p = x; x = x.replace(/^(\[[^\]]{1,12}\]\s*)?(re(\s*\[\d+\])?|fw|fwd|답장|회신|전달|回复|答复|转发)\s*[:：]\s*/i, ''); } while (x !== p);
+        var x = String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(), p; do { p = x; x = x.replace(/^(\[[^\]]{1,12}\]\s*)?(re(\s*\[\d+\])?|tr\u1ea3 l\u1eddi|fw|fwd|답장|회신|전달|回复|答复|转发)\s*[:：]\s*/i, ''); } while (x !== p);
         var P9 = x.split('>').map(function (y) { return y.trim(); }).filter(function (y) { return y && !/^kortek\s*\d+/.test(y); }), o = ''; for (var i = 0; i < P9.length; i++) { o += (o ? '>' : '') + P9[i]; if (o.length >= 12) break; } return o;
     };
     // '참조 바랍니다' · '요청하신 자료 송부' · 'please find' 는 부탁이 아니라 인사말이다
@@ -1394,7 +1394,7 @@
             }
         });
         // 📨 [2026-12-27 실측] 이미 온 것(샘플 3개 발송 완료)도 '못 받은 것' 이라 했다 → 요청 뒤 같은 스레드·같은 품번으로 온 상대 회사 메일(또는 도착·발송·완료 소식)을 붙인다
-        var FREE = /naver|daum|hanmail|nate|gmail|korea\.com|outlook|hotmail|163\.com|qq\.com/, MB = new Map(), nz = function (t) { return String(t || '').replace(/^((re|fw|fwd|回复|답장|전달)\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, adr = function (t) { return (String(t || '').match(/[\w.+-]+@[\w.-]+/g) || []).map(function (x) { return x.toLowerCase(); }); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; };
+        var FREE = /naver|daum|hanmail|nate|gmail|korea\.com|outlook|hotmail|163\.com|qq\.com/, MB = new Map(), nz = function (t) { return String(t || '').normalize('NFC').replace(/^((tr\u1ea3 l\u1eddi|re|fw|fwd|回复|답장|전달)\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, adr = function (t) { return (String(t || '').match(/[\w.+-]+@[\w.-]+/g) || []).map(function (x) { return x.toLowerCase(); }); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; };
         var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, bs: window._qaSubjBase(m.subject), to: adr(m.to), c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); };
         ['wait', 'owe'].forEach(function (key) { out[key].forEach(function (x) {
             var row = x.src.gd[x.g], m = row && row._mailRaw; if (!m || !m.date) return; var t = tm(m.date), su = nz(m.subject), me = adr(m.sender)[0] || '', who = key === 'wait' ? adr(m.to) : null, txt0 = String(row[x.src.ci.content] || '').replace(/\[출처\][\s\S]*/, ''), cs = txt0.match(/(?:^|[^\d])(1\d{5})(?!\d)/g) || []; cs = cs.map(function (c) { return c.replace(/\D/g, ''); });
