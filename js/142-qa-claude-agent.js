@@ -516,6 +516,8 @@
         } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
     };
     window._qaPolishText = async function (q, txt) {
+        // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
+        if (/^🔖/.test(String(txt || ''))) return txt;
         if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt) || window._qaIsAsking(txt)) return txt;
         var P = window.QA_POLISH;
         // 앞에서 질문을 바꿔 부르기도 한다("어디가 더 급해" → "일정 비교") — 사용자가 적은 말도 같이 넘긴다
