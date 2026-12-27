@@ -261,7 +261,7 @@
         var rows = [].slice.call(D.querySelectorAll('tr')).filter(function (t) { return !t.querySelector('tr'); }).map(function (t) { return [].slice.call(t.children).map(tx).filter(Boolean).join(' | '); }).filter(Boolean);
         D.querySelectorAll('table').forEach(function (x) { x.remove(); });
         var rest = tx(D.body), body = rows.join('\n') + (rest ? '\n' + rest : ''), full = body.length;
-        return { meta: { formName: j.formName, title: j.title, docNum: j.docNum || num, drafterName: j.drafterName, status: hit ? hit.status : '' }, subject: j.title, draftedAt: String(j.draftedAt || '').slice(0, 16), sign: sign.join(' → '), attachments: hit && hit.attachCount ? hit.attachCount + '개(내용은 못 읽음)' : '', body: body.slice(0, 7000) + (full > 7000 ? '\n…(뒤 ' + (full - 7000) + '자는 줄임)' : '') };
+        return { meta: { formName: j.formName, title: j.title, docNum: j.docNum || num, drafterName: j.drafterName, status: hit ? hit.status : '', now: hit ? String(hit.currentUsers || '').trim() : '' }, subject: j.title, draftedAt: String(j.draftedAt || '').slice(0, 16), sign: sign.join(' → '), attachments: hit && hit.attachCount ? hit.attachCount + '개(내용은 못 읽음)' : '', body: body.slice(0, 7000) + (full > 7000 ? '\n…(뒤 ' + (full - 7000) + '자는 줄임)' : '') };
     };
     window._qaFreeRooms = async function (args) {
         var q = String((args && args.q) || ''), now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
