@@ -354,7 +354,7 @@
     //   Claude 를 고른 사람만 — 코드가 모은 답을 Haiku 에 넘겨 첫 줄에 답·근거 몇 줄을 쓰게 하고, 코드 답은 그 아래 그대로 붙인다.
     //   도구 목록 없이 결과만 넘겨 싸다(질문당 1~2원). 요약에 원문에 없는 숫자·번호(#G·이슈 키·6자리 코드·날짜)가 있으면 요약을 버린다(코드 검사).
     //   실패·짧은 답(이미 간결)·끄기 스위치면 코드 답만. 끄기: gantt_qa_polish_off=1, 수치는 QA_POLISH(데이터)
-    window.QA_POLISH = window.QA_POLISH || { minChars: 260, maxInput: 12000, maxTokens: 900, effort: 'low' };
+    window.QA_POLISH = window.QA_POLISH || { minChars: 260, maxInput: 12000, maxTokens: 1800, effort: 'low' };
     window._qaPolishOn = function () {
         try { return window._qaClaudeAgentOn() === 'claude' && localStorage.getItem('gantt_qa_polish_off') !== '1'; } catch (e) { return false; }
     };
@@ -543,6 +543,7 @@
                 messages: [{ role: 'user', content: window._qaTodayLine() + '[질문]\n' + qAll + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
             var sum = (r && r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
             if (!sum || r.stop_reason === 'refusal') return txt;
+            if (r.stop_reason === 'max_tokens') { sum = sum.split('\n').slice(0, -1).join('\n').trim(); if (sum.length < 40) return txt; }   // [2026-12-27 실측] 한도에서 잘려 문장 중간에 끊긴 줄이 보였다 → 끝나지 않은 마지막 줄은 버린다
             // 정리하던 AI 가 "이 자료엔 답이 없다" 고 하면 코드가 엉뚱한 자료를 고른 것이다 → 에이전트가 이어받아 찾는다
             if (window._qaNoAnswer(sum) && !window._qaRetrying) { var rt = await window._qaRetryByAgent(q, txt); if (rt) return rt; }
             if (!window._qaPolishGrounded(sum, window._qaTodayLine() + txt + '\n' + qAll)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
