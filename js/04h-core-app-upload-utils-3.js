@@ -9430,7 +9430,8 @@ ${docsJson}`;
         //          (`project_fact_scan`·`project_list_search`).
         if (window._qaToolLoop && !window._questionMentionsSapIntent(question)
                 && !(_qaRoute && _qaRoute.cls === 'sap')
-                && !(_qaRoute && _qaRoute.cls === 'general')) {
+                // [2026-12-27 실측] "작년이랑 비교해서 올해 뭐가 달라졌어" 가 '일반' 으로 갈려 앱을 안 보고 인터넷 순위를 답했다 → Claude 를 고른 사람은 에이전트가 앱·웹을 골라 본다(사람이 '추론' 을 고른 것은 그대로)
+                && !(_qaRoute && _qaRoute.cls === 'general' && !(window._qaClaudeAgentOn && window._qaClaudeAgentOn() === 'claude' && !_qaRoute.forced))) {
             const _pendIdx = window._ganttQaHistory.length - 1;
             const _setStep = function (txt) {
                 if (window._ganttQaOpToken !== _sendOpToken) return;   // 취소됐으면 건드리지 않는다

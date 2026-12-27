@@ -501,11 +501,12 @@
         var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
         return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
     };
+    window._qaNoAnswer = function (s) { var l = String(s || '').replace(/^🧠\s*/, '').split('\n').filter(function (x) { return x.trim(); })[0] || ''; return /자료(에|에는|에선|로는|만으로는)?\s*[^.]{0,40}(없다|없습니다|없음|알\s*수\s*없|답할\s*수\s*없|확인할\s*수\s*없|나오지\s*않)/.test(l); };
     window._qaRetryByAgent = async function (q, t) {
         var ua = window._qaUserAsked, q0 = ua && Date.now() - ua.at < 120000 ? ua.q : q;
         try {
             var H = (window._ganttQaHistory || []).filter(function (m) { return m && !m.pending; }), ev = '';
-            if (window._qaDeepQ(q0)) { try { ev = await window._qaDeepPack(q0); } catch (e0) { ev = ''; } }
+            if (String(q0 || '').length < 300) { try { ev = await window._qaDeepPack(q0); } catch (e0) { ev = ''; } }
             var r = await Promise.race([window._qaAgentLoop(q0, { provider: 'claude', priorHistory: H, evidence: '[먼저 찾아본 곳의 결과 — 여기엔 없었다. 다른 곳(메일·앱 자료·부품 라이브러리·다른 프로젝트)을 찾아라]\n' + t.slice(0, 1200) + (ev ? '\n\n' + ev : '') }), new Promise(function (ok) { setTimeout(function () { ok(null); }, window.QA_RETRY.timeoutSec * 1000); })]);
             return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + t : '';
         } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
@@ -519,7 +520,7 @@
         if (/▸고르기/.test(q)) { q = '[앱 자료] 에 정리된 그 이슈(맨 앞 제목)를 원인부터 지금 상태, 다음에 할 일까지 정리해 줘'; u0 = ''; }
         var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
         if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
-            try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep) return deep; }
+            try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep && window._qaNoAnswer(deep) && window._qaPolishOn()) { var rd = await window._qaRetryByAgent(q, txt); if (rd) return rd; } if (deep) return deep; }
             catch (e4) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e4 && e4.message || e4).slice(0, 160) }); } catch (e5) { } }
         }
         if (!window._qaPolishOn()) return txt;   // 짧은 요약은 Claude 를 고른 사람만(무료 한도를 아낀다)
@@ -534,6 +535,8 @@
                 messages: [{ role: 'user', content: '[질문]\n' + qAll + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
             var sum = (r && r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
             if (!sum || r.stop_reason === 'refusal') return txt;
+            // 정리하던 AI 가 "이 자료엔 답이 없다" 고 하면 코드가 엉뚱한 자료를 고른 것이다 → 에이전트가 이어받아 찾는다
+            if (window._qaNoAnswer(sum) && !window._qaRetrying) { var rt = await window._qaRetryByAgent(q, txt); if (rt) return rt; }
             if (!window._qaPolishGrounded(sum, txt + '\n' + qAll)) { try { if (window._issueLog) window._issueLog('qa-polish-ungrounded', { q: String(q).slice(0, 80) }); } catch (e2) { } return txt; }
             window._qaPolishLast = { q: q, usage: r.usage, at: Date.now() };
             return '🧠 ' + sum + '\n\n---\n' + txt + '\n\n_🧠 맨 위 요약은 ' + model + ' 가 아래 앱 자료로만 썼습니다_';
@@ -608,7 +611,7 @@
                 // 빠진 게 분명한 실행 요청은 예전처럼 먼저 되묻는다(AI 0회)
                 var vg = window._qaVagueGuide ? window._qaVagueGuide(question) : '';
                 if (vg) return { reply: vg, calls: [] };
-                var ev = ''; if (window._qaDeepQ(question)) { try { ev = await window._qaDeepPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
+                var ev = ''; if (window._qaDeepQ(question) || (String(question || '').length < 300 && !window._qaWebQ(question))) { try { ev = await window._qaDeepPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
                 try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }
                 catch (e) {
                     console.warn('[Claude 에이전트] 예전 길로:', e && e.message);
