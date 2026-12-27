@@ -185,7 +185,7 @@
         var C = window.QA_CLAUDE_AGENT, onStep = opts.onStep || function () {};
         var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
-        if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라]\n' + opts.evidence;
+        if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
@@ -351,7 +351,7 @@
     window.QA_DEEP = window.QA_DEEP || {
         re: /상황|현황|어떻게\s*(되|돼|됐|된)|어때|어떤\s*상태|왜|원인|이유|위험|리스크|문제|이슈|괜찮|걱정|급한|급해|브리핑|히스토리|경과|준비|막힌|막혀|불만|대책|해결|정리해|요약해|설명해|신경|챙겨야|줘야\s*할|해야\s*할/,
         not: /몇\s*(통|건|개|대|명)|목록|리스트만|이메일|전화|연락처|코드\s*(뭐|알)|재고|단가|얼마|초안|써\s*줘|보내\s*줘|열어\s*줘|등록|알람/,
-        maxProjects: 2, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 6000, effort: 'medium'
+        maxProjects: 2, maxFamily: 8, mailDays: 60, mails: 36, topicMails: 14, tasks: 12, dueDays: 21, maxChars: 26000, maxTokens: 6000, effort: 'medium'
     };
     window._qaDeepQ = function (q) {
         var D = window.QA_DEEP, s = String(q || '');
@@ -361,14 +361,23 @@
     // 그 질문의 프로젝트 근거 묶음(글). 프로젝트를 안 말했거나 너무 많으면 빈 글
     window._qaDeepPack = async function (q) {
         var D = window.QA_DEEP; if (!window._qaProjMentioned || !window._qaSourcesFor || !window._mailContentParse) return '';
-        var men = await window._qaProjMentioned(q); if (!men || !men.entries || !men.entries.length || men.entries.length > D.maxProjects) return '';
-        var g = await window._qaSourcesFor(q), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }).slice(0, D.maxProjects); if (!SS.length) return '';
+        var men = await window._qaProjMentioned(q); if (!men || !men.entries || !men.entries.length || men.entries.length > D.maxFamily) return '';
+        var g = await window._qaSourcesFor(q), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }); if (!SS.length) return '';
         var day = 864e5, p2 = function (n) { return (n < 10 ? '0' : '') + n; }, d0 = new Date(), today = d0.getFullYear() + '-' + p2(d0.getMonth() + 1) + '-' + p2(d0.getDate()), now = Date.now();
         var one = function (v, n) { v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return v.length > n ? v.slice(0, n) + '…' : v; };
+        var stemAll = SS.map(function (x) { return String((x.file || '') + ' ' + (x.label || '')); }).join(' ').toLowerCase(), wordsOf = function (stem) {
+            return (String(q).match(/[A-Za-z][A-Za-z0-9\-]{1,}|[가-힣]{2,}/g) || []).map(function (w) { return w.toLowerCase().replace(/(에서|으로|이랑|은|는|이|가|을|를|의|도)$/, ''); })
+                .filter(function (w) { return w.length >= 2 && stem.indexOf(w) < 0 && !D.re.test(w) && !/^(지금|요즘|최근|이번|지난|다음|프로젝트|업무|알려|보여|있어|있나|뭐야|제일|가장|우리|고객|어떻게|어떤|되고|돼가|됐|없을|사용자|적은)/.test(w); }); };
+        var words = wordsOf(stemAll);
+        // "COSMIC 사출 패임" 처럼 이름 하나에 프로젝트가 여럿이면, 물은 말이 많이 나온 프로젝트만 고른다(못 고르면 묶음을 안 만든다)
+        if (SS.length > D.maxProjects) {
+            if (!words.length) return '';
+            SS.forEach(function (x) { x._dh = 0; x.gd.forEach(function (r) { if (!Array.isArray(r)) return; var t = (String(r._origT4 || r._origT3 || r._origT2 || r._origT1 || '') + ' ' + (x.ci.content >= 0 ? r[x.ci.content] || '' : '')).toLowerCase(); if (words.every(function (w) { return t.indexOf(w) >= 0; })) x._dh++; }); });
+            SS = SS.filter(function (x) { return x._dh > 0; }).sort(function (a, b) { return b._dh - a._dh; }); if (!SS.length) return '';
+            if (SS.length > 1 && SS[0]._dh >= SS[1]._dh * 3) SS = SS.slice(0, 1);
+            SS = SS.slice(0, D.maxProjects);
+        }
         var out = ['오늘: ' + today + '(' + '일월화수목금토'[d0.getDay()] + ')'], names = SS.map(function (x) { return String(x.file || x.label || '').replace(/\.json$/i, ''); });
-        var stem = names.join(' ').toLowerCase();
-        var words = (String(q).match(/[A-Za-z][A-Za-z0-9\-]{1,}|[가-힣]{2,}/g) || []).map(function (w) { return w.toLowerCase().replace(/(에서|으로|이랑|은|는|이|가|을|를|의|도)$/, ''); })
-            .filter(function (w) { return w.length >= 2 && stem.indexOf(w) < 0 && !D.re.test(w) && !/^(지금|요즘|최근|이번|지난|다음|프로젝트|업무|알려|보여|있어|뭐야|제일|가장|우리|고객)/.test(w); });
         for (var i = 0; i < SS.length; i++) {
             var S = SS[i], c = S.ci, m = S.meta || {}, L = [], M = [];
             out.push('\n■ 프로젝트 ' + names[i] + ' — 고객 ' + one(m.고객사, 40) + ' · PM ' + one(m.프로젝트담당자, 30) + (m.인치 ? ' · ' + m.인치 + '"' : ''));
@@ -395,11 +404,32 @@
         }
         return out.join('\n').slice(0, D.maxChars);
     };
+    // 되묻는 답(번호로 고르기·어느 프로젝트인지)에는 AI 를 끼우지 않는다 — 고를 것이 묻힌다
+    window._qaIsAsking = function (t) { return /번호로\s*(답해|골라|말해)|선택해\s*주세요|골라\s*주세요|어느\s*(프로젝트|것|쪽)[^\n]{0,20}(인가요|할까요|건가요|정리할까요)/.test(String(t || '').slice(0, 1500)); };
     // 근거 없는 줄만 뺀다 — 첫 줄(결론)이 걸리면 통째로 버린다. 반환 { text, cut }
+    //    [2026-12-27 실측] '12/23' 과 '2026-12-23', 앱 자료의 날짜에서 센 '4일 지남·D-60' 을 근거 없다고 보고 맞는 줄 8개를 버렸다 → 날짜는 월-일로 맞추고 날수는 오늘과의 차이로 확인
+    window._qaDeepFacts = function (src) {
+        var S = String(src || '').replace(/(\d),(?=\d{3})/g, '$1'), F = { s: S, md: {}, n: {}, gap: {} }, y = new Date().getFullYear(), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+        var add = function (yy, m, d) { m = +m; d = +d; if (m < 1 || m > 12 || d < 1 || d > 31) return; F.md[m + '-' + d] = 1; (yy ? [+yy < 100 ? 2000 + +yy : +yy] : [y - 1, y, y + 1]).forEach(function (Y) { var g = Math.round((new Date(Y, m - 1, d) - t0) / 864e5); if (Math.abs(g) < 1200) { F.gap[Math.abs(g)] = 1; } }); };
+        S.replace(/(\d{4}|\d{2})[-.](\d{1,2})[-.](\d{1,2})(?!\d)/g, function (a, yy, m, d) { add(yy, m, d); return a; });
+        S.replace(/(^|[^\d\/.])(\d{1,2})\/(\d{1,2})(?![\d\/])/g, function (a, b, m, d) { add('', m, d); return a; }); S.replace(/(\d{1,2})월\s*(\d{1,2})일/g, function (a, m, d) { add('', m, d); return a; });
+        (S.match(/\d+(?:\.\d+)?/g) || []).forEach(function (n) { F.n[n] = 1; F.n[String(parseFloat(n))] = 1; });
+        return F;
+    };
+    window._qaDeepLineOk = function (line, F) {
+        var t = String(line || '').replace(/(\d),(?=\d{3})/g, '$1'), ok = true, md = function (a, m, d) { if (!F.md[+m + '-' + +d]) ok = false; return ' '; };
+        t = t.replace(/#G\d+|\b[A-Z]{2,}[A-Z0-9]*-\d+\b/g, function (k) { if (F.s.indexOf(k) < 0) ok = false; return ' '; });
+        t = t.replace(/\d{4}[-.](\d{1,2})[-.](\d{1,2})(?!\d)/g, md).replace(/(\d{1,2})월\s*(\d{1,2})일/g, md).replace(/(^|[^\d\/.])(\d{1,2})\/(\d{1,2})(?![\d\/])/g, function (a, b, m, d) { return md(a, m, d); });
+        t = t.replace(/D-(\d+)|(\d+)\s*일\s*(?=째|지|전|남|넘|늦|뒤|경과|이상|동안)/g, function (a, x, z) { var n = x || z; if (!F.n[n] && !F.gap[+n] && +n > 9) ok = false; return ' '; });
+        (t.match(/\d+(?:\.\d+)?/g) || []).forEach(function (n) { if (n.length > 1 && !F.n[n] && !F.n[String(parseFloat(n))]) ok = false; });
+        return ok;
+    };
     window._qaDeepGround = function (sum, src) {
-        var A = String(sum || '').split('\n'), f = A.findIndex(function (l) { return l.trim(); }), n = 0;
-        if (f < 0 || !window._qaPolishGrounded(A[f], src)) return { text: '', cut: A.length };
-        var B = A.filter(function (l) { if (!l.trim() || window._qaPolishGrounded(l.replace(/^\s*\d+[.)]\s*/, ''), src)) return true; n++; return false; });
+        var F = window._qaDeepFacts(src), A = String(sum || '').split('\n'), f = A.findIndex(function (l) { return l.trim(); }), n = 0;
+        if (f < 0 || !window._qaDeepLineOk(A[f], F)) return { text: '', cut: A.length };
+        var B = A.filter(function (l) { if (!l.trim() || window._qaDeepLineOk(l.replace(/^\s*\d+[.)]\s*/, ''), F)) return true; n++; return false; });
+        // 아래 내용이 다 빠진 소제목은 같이 뺀다
+        B = B.filter(function (l, k) { if (!/^\s*(\*\*[^*]+\*\*:?|#+\s.*)\s*$/.test(l) || k === B.findIndex(function (x) { return x.trim(); })) return true; for (var z = k + 1; z < B.length; z++) if (B[z].trim()) return !/^\s*(\*\*[^*]+\*\*:?|#+\s.*)\s*$/.test(B[z]); return false; });
         return { text: B.join('\n').replace(/\n{3,}/g, '\n\n').trim(), cut: n };
     };
     var DEEP_SYS = '너는 코텍(KORTEK, 산업용 디스플레이 제조사)의 노련한 프로젝트 매니저다. 바쁜 팀장·PM 이 읽고 바로 움직일 수 있게 [질문]에 답한다.\n'
@@ -419,10 +449,10 @@
         return G.text ? '🧠 ' + G.text + '\n\n---\n' + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
     };
     window._qaPolishText = async function (q, txt) {
-        if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt)) return txt;
+        if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt) || window._qaIsAsking(txt)) return txt;
         var P = window.QA_POLISH;
         // 앞에서 질문을 바꿔 부르기도 한다("어디가 더 급해" → "일정 비교") — 사용자가 적은 말도 같이 넘긴다
-        var H0 = window._ganttQaHistory || [], u0 = ''; for (var hi = H0.length - 1; hi >= 0 && hi > H0.length - 5; hi--) if (H0[hi] && H0[hi].role === 'user') { u0 = String(H0[hi].text || '').trim(); break; }
+        var ua = window._qaUserAsked, u0 = ua && Date.now() - ua.at < 120000 ? ua.q : '';
         var qAll = u0 && u0 !== String(q).trim() ? q + '\n(사용자가 적은 말: ' + u0.slice(0, 300) + ')' : q;
         if (window._qaDeepQ(q) || (u0 && window._qaDeepQ(u0))) {
             try { var pack = await window._qaDeepPack(q), deep = pack ? await window._qaDeepAnswer(qAll, txt, pack) : ''; if (deep) return deep; }
@@ -476,6 +506,31 @@
             };
             Object.keys(orig).forEach(function (k) { w[k] = orig[k]; }); w._hardQ = 1; window.sendGanttQaMessage = w;
         }, 3000);
+    })();
+
+    // 🔬 [2026-12-27 실측] "COSMIC 사출 패임 어떻게 되고 있어" 처럼 js/109 밖의 코드 블록이 목록으로 답하면 AI 가 끼지 않았다 →
+    //    입구 맨 바깥에서, 새로 붙은 답이 코드 답이고 프로젝트 상태·원인을 묻는 말이었으면 그 위에 깊은 답을 붙인다. 되묻기·초안·이미 AI 인 답은 그대로.
+    (function installDeep() {
+        if (typeof window.sendGanttQaMessage !== 'function' || !window.sendGanttQaMessage._hardQ || !window._renderGanttQaMessages) { setTimeout(installDeep, 1500); return; }
+        if (window.sendGanttQaMessage._deepQ) return;
+        var orig = window.sendGanttQaMessage;
+        var w = async function () {
+            var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '', H = window._ganttQaHistory || [], last = H[H.length - 1], ret;
+            window._qaUserAsked = q ? { q: q, at: Date.now() } : null;   // 안에서 질문이 바뀌어도 사용자가 적은 말을 알 수 있게
+            ret = await orig.apply(this, arguments);
+            try {
+                if (!q || !window._qaPolishOn() || !window._qaDeepQ(q) || window._ganttQaSending) return ret;
+                H = window._ganttQaHistory || []; var from = last ? H.indexOf(last) + 1 : 0; if (last && !from) return ret;
+                var N = H.slice(from).filter(function (m) { return m && m.role === 'ai' && !m.pending; }), all = N.map(function (m) { return String(m.tgText || m.text || ''); }).join('\n');
+                if (!N.length || all.length < 120 || /🧠|✍️|쓰기확정/.test(all) || N.some(function (m) { return m.buttons || m.confirm; }) || window._qaIsAsking(all) || window._qaPendingWrite) return ret;
+                var wait = { role: 'ai', text: '🧠 최근 메일과 일정을 읽고 정리하는 중…', pending: true }; H.splice(H.indexOf(N[0]), 0, wait); window._ganttQaSending = true; window._renderGanttQaMessages();
+                var ans = '';
+                try { var pack = await window._qaDeepPack(q); if (pack || all.length > 600) ans = await window._qaDeepAnswer(q, all, pack || ''); }
+                finally { window._ganttQaSending = false; var k = H.indexOf(wait); if (ans) { wait.text = ans.split('\n\n---\n')[0] + '\n\n_🧠 아래 자료와 프로젝트의 최근 메일·일정을 읽고 AI 가 썼습니다_'; wait.pending = false; } else if (k >= 0) H.splice(k, 1); window._renderGanttQaMessages(); }
+            } catch (e) { try { if (window._issueLog) window._issueLog('qa-deep-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } }
+            return ret;
+        };
+        Object.keys(orig).forEach(function (k) { w[k] = orig[k]; }); w._deepQ = 1; window.sendGanttQaMessage = w;
     })();
 
     // 예전 도구 루프를 감싼다 — Claude 를 고른 사람만 에이전트, 실패하면 예전 길
