@@ -1270,7 +1270,7 @@
     };
     // [2026-12-28 실측] 원문은 감사 인사 한 줄인데 메일 분석이 '회신 필요' 를 만들어 넣어, 고객이 이미 답한 것을 우리가 줘야 할 것이라 했다
     //    → 새로 쓴 부분(인용·서명 앞)이 짧고 부탁하는 말이 하나도 없으면 요청이 아니다. 본문이 비면 판단하지 않는다.
-    var MAIL_CUT_RE = /\n?\s*(?:From:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b/i;
+    var MAIL_CUT_RE = /\n?\s*(?:From:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
     var MAIL_ASK_RE = /[?？]|\b(please|pls|kindly|could|can you|would you|need|require|request|let me know|let us know|send|provide|confirm if|advise|share|update|when|what|which|asap|must|should|want|check|review|attached|link)\b|부탁|요청|바랍|바람|주세요|주시|주십|알려|회신|요망|필요|검토|확인\s*(후|해|바)|까지|请|麻烦/i;
     window._qaMailNoAsk = function (body) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim(); return w.length > 0 && w.length < 160 && !MAIL_ASK_RE.test(w); };
     window._qaCommitmentsTool = async function (args) {
@@ -1380,7 +1380,7 @@
                 var dk = dir + '|' + String(mrA.date || '') + '|' + String(mrA.subject || '') + '|' + name.replace(/\s+/g, ''), od = mrA.date ? dupK[dk] : null;
                 if (od) { if (od.src !== src) od.more = (od.more || 0) + 1; if (src.open && !od.src.open) { od.src = src; od.g = i; } continue; }
                 if (shut) { shut9[dir]++; dupK[dk] = { src: src, g: i }; continue; }
-                if (dir === 'owe' && window._qaMailNoAsk(mrA.body2000)) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
+                if (dir === 'owe' && (window._qaMailNoAsk(mrA.body2000) || /(별도의?\s*)?(추가\s*)?(조치|요청)\s*(사항)?[^.]{0,16}(없음|없으며|없습니다)|단순\s*(인사|감사)/.test(String(mc.todo || '')))) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 out[dir].push(dupK[dk] = { inner: inner, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || e, fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
