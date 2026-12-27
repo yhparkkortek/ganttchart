@@ -3437,9 +3437,13 @@
         return '🐢 **내가 답하기까지 오래 걸린 메일** — 최근 90일에 짝지어진 ' + R.length + '건, 가운데 값 ' + (mid < 1 ? '같은 날' : Math.round(mid) + '일') + '\n\n| 걸린 날 | 받은 메일 | 보낸 사람 | 내 답 | 프로젝트 |\n|---|---|---|---|---|\n' + R.slice(0, 10).map(function (x) { return '| ' + [x.d < 1 ? '같은 날' : Math.round(x.d) + '일', md(x.a.t) + ' ' + cut(x.a.n, 34), cut(x.a.se.replace(/<.*$/, '').trim(), 22), md(x.b.t), cut(x.a.ps[0], 28)].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n같은 제목에서 남의 메일 뒤 내가 처음 보낸 메일까지 쟀습니다. 주말이 들어 있고, 답이 필요 없던 메일도 섞일 수 있습니다.' + T0;
     };
     // ⏭ 그 프로젝트의 다음 단계 — 간트의 단계 날짜
+    // 📅 [2026-12-27 실측] "다음 단계까지 근무일로 며칠" 에 AI 가 설 연휴 날짜를 지어냈다 → 앱 휴일표로 코드가 센다
+    function wdLeft9(to) { var x = new Date(t00()), n = 0; x.setDate(x.getDate() + 1); while (+x < to - DAY / 2 && n < 2000) { if (x.getDay() % 6 && !(window.isHoliday && window.isHoliday(ymd(+x + 36e5)))) n++; x.setDate(x.getDate() + 1); } return n; }
+    window._qaSpecGapsAns = async function (q) { var r = await window._qaRunTool('qa_spec_gaps', { q: String(q).replace(/사양서/, '고객 사양') }); return r && r.ok && r.data && r.data.summary ? r.data.summary : null; };
     window._qaNextStage = async function (q) {
+        var wd9 = /근무일|영업일|평일/.test(q);
         var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var V = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0; }).slice(0, 8); if (V.length) STG9 = { p: V[0].name, at: Date.now() };
-        return '⏭ **다음 단계**\n\n| 프로젝트 | 지금 단계 | 다음 단계 | 시작 | 남은 날 | PM |\n|---|---|---|---|---|---|\n' + V.map(function (v) { var M = (v.ms || []).slice().sort(function (a, b) { return a.at - b.at; }), c = M.filter(function (m) { return m.at <= t00() && m.end >= t00(); }), n = M.filter(function (m) { return m.at > t00(); })[0]; return '| ' + [v.name, c.length ? c.slice(-2).map(function (m) { return m.name + ' (~' + md(m.end + 36e5) + ')'; }).join(', ') : '-', n ? n.name : '남은 단계 없음', n ? ymd(n.at + 36e5) : '-', n ? 'D-' + Math.round((n.at - t00()) / DAY) : '-', v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n간트에 적힌 단계 날짜입니다.' + T0;
+        return '⏭ **다음 단계**\n\n| 프로젝트 | 지금 단계 | 다음 단계 | 시작 | 남은 날 |' + (wd9 ? ' 근무일 |' : '') + ' PM |\n|---|---|---|---|---|---|' + (wd9 ? '---|' : '') + '\n' + V.map(function (v) { var M = (v.ms || []).slice().sort(function (a, b) { return a.at - b.at; }), c = M.filter(function (m) { return m.at <= t00() && m.end >= t00(); }), n = M.filter(function (m) { return m.at > t00(); })[0]; return '| ' + [v.name, c.length ? c.slice(-2).map(function (m) { return m.name + ' (~' + md(m.end + 36e5) + ')'; }).join(', ') : '-', n ? n.name : '남은 단계 없음', n ? ymd(n.at + 36e5) : '-', n ? 'D-' + Math.round((n.at - t00()) / DAY) : '-'].concat(wd9 ? [n ? wdLeft9(n.at) + '일' : '-'] : []).concat([v.pm || '-']).map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n간트에 적힌 단계 날짜입니다.' + (wd9 ? ' 근무일은 내일부터 시작 전날까지, 주말과 앱에 등록된 휴일을 빼고 셌습니다.' : '') + T0;
     };
     // 🪐 그 프로젝트에 최근 등록된 JIRA 이슈 N개
     window._qaProjLatest = async function (q) {
@@ -7706,6 +7710,8 @@ window._qaRecurAns = async function (q) {
     var w = function (q) {
         var s = String(q || '').trim();
         if (s.length < 60 && /(중에|중|랑|이랑|와|과|하고|vs)/i.test(s) && /(어디|어느|뭐|누가|어떤)\S*\s*\S{0,6}\s*더\s*(막|심각|급|문제|밀)/.test(s) && !/#G|메일|일정|써\s*줘/.test(s) && (s.match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).length >= 2) return { direct: '_qaBlockCompare' };
+        if (s.length < 50 && /노트/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /막힌|막힘/.test(s) && !/아직|안\s*풀|남은|누구|팀|써\s*줘/.test(s)) return { direct: '_qaMyDaily' };
+        if (s.length < 50 && /사양서/.test(s) && /(안\s*채운|빈|비어|빠진|누락|안\s*적힌)/.test(s) && /칸|항목|값|곳/.test(s) && !/모델\s*명세|부품|패널|보드|터치|어느\s*프로젝트|써\s*줘/.test(s)) return { direct: '_qaSpecGapsAns' };
         if (s.length < 25 && /^(그거|그건|그\s*일|그\s*업무|이거)\s*(은|는)?\s*(지금\s*)?(누가|누구|담당)/.test(s)) {
             var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string'; }).pop(), t = a ? a.text.split(/\n💡|\n---/)[0] : '', m = /["“「]([^"”」\n]{6,80})["”」]|^\s*(?:[-•]|\d+\.)\s*\*\*([^*\n]{6,80})\*\*/m.exec(t), j = t.search(/\b[A-Z]{4,}-\d+\b/);
             if (m && (j < 0 || m.index < j)) { var i = gRow(String(m[1] || m[2]).replace(/^#G\d+\s*/, '')); if (i > 0) return { q: '#G' + i + ' 담당자가 누구야' }; }
