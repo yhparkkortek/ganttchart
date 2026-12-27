@@ -1360,7 +1360,7 @@
                 if (o.t <= t || o.se === me) return false; var same = (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
                 if (key === 'owe') return same && addrSide(o.se) === true;
                 var party = who.some(function (a) { return a === o.se || (!FREE.test(a) && addrSide(a) !== true && a.split('@')[1] === o.se.split('@')[1]); });
-                return party || (/도착|입고|수령|발송|송부|완료/.test(o.core) && !/요청/.test(o.core));
+                return party || (/(도착|입고|수령)\S*\s*(완료|했|하였|함|됨|되었|예정|할\s*예정)/.test(o.core) && !/요청|요망|부탁/.test(o.core));
             }).sort(function (a, b) { return b.t - a.t; });
             if (L9.length) x.news = ymd(L9[0].t) + ' ' + L9[0].sn + (x.src.open ? ' #G' + L9[0].i : '') + ': ' + L9[0].core.replace(/\s+/g, ' ').trim().slice(0, 90);
         }); });
