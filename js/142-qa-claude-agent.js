@@ -157,7 +157,7 @@
         model: function () { return window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5'; },
         hasKey: function () { var c = (window.AI_PROVIDERS || {}).claude; return !!(c && localStorage.getItem(c.keyName)); },
         init: async function (system, tools, question, model) {
-            return { cl: await client(), model: model, system: system, tools: tools, low: /계획 기간은 /.test(String(question || '')) /* 재료를 앱이 다 읽어 준 일 — 오래 생각하다 글자 한도에 걸려 9번에서 끊겼다(2026-12-29 실측) */, messages: [{ role: 'user', content: String(question || '') }] };
+            return { cl: await client(), model: model, system: system, tools: tools, low: /계획 기간은 |\[재료는 여기까지 다 읽었다/.test(String(question || '')) /* 재료를 앱이 다 읽어 준 일 — 오래 생각하다 글자 한도에 걸려 9번에서 끊겼다(2026-12-29 실측) */, messages: [{ role: 'user', content: String(question || '') }] };
         },
         call: async function (st, last) {
             var C = window.QA_CLAUDE_AGENT;
