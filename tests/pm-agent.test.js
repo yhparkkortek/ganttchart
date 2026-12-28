@@ -242,6 +242,10 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const S = [{ t: at(31), sj: '견본 가', mine: 1 }, { t: at(200), sj: '견본 나', mine: 1 }, { t: at(30), sj: 'Delivery failure' }, { t: at(30), sj: 'Delivery failure' }, { t: at(120), sj: 'Delivery failure' }, { t: at(60 * 24 * 9), sj: 'Delivery failure' }], B = I.bounces(S, n0);
   ok('반송은 바로 앞에 보낸 메일과 짝짓고, 겹친 알림은 한 번, 지난 것은 뺀다', B.length === 2 && B[0].Y.length === 1 && B[0].Y[0].sj === '견본 가' && B[1].Y.length === 0);
   ok('같은 때 보낸 것이 둘이면 둘 다', I.bounces([...S, { t: at(32), sj: '견본 다', mine: 1 }], n0)[0].Y.length === 2); }
+{   // "올리겠다" 던 결재가 이미 올라갔나(글·이름·번호는 지어낸 것)
+  const t0 = +new Date(2026, 11, 10, 9), x = { t: t0, w: '김하나', sj: '견본 전달' }, v = { s: '기판(777123) 변경 건은 차주 중 ECO 상신하도록 하겠습니다' }, d = (o) => Object.assign({ t: t0 + 6 * 864e5, w: '김하나', sj: '[ECO-1] 기판 수정', b: '대상 777123 버전 변경' }, o);
+  ok('같은 사람이 그 뒤 같은 번호로 올린 결재가 있으면 지킨 약속', !!I.filed(x, v, [d()]) && !!I.filed(x, v, [d({ b: '', sj: '777123 수정' })]));
+  ok('다른 사람·앞서 올린 것·다른 번호·결재 이야기가 아닌 약속은 아니다', !I.filed(x, v, [d({ w: '이두리' })]) && !I.filed(x, v, [d({ t: t0 - 5 * 864e5 })]) && !I.filed(x, v, [d({ b: '1777123' })]) && !I.filed(x, { s: '777123 은 차주에 보내겠습니다' }, [d()]) && !I.filed(x, { s: '차주 중 ECO 상신하겠습니다' }, [d()])); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
