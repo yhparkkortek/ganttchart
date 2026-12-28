@@ -902,6 +902,7 @@
         Object.keys(orig).forEach(function (k) { w[k] = orig[k]; }); w._deepQ = 1; window.sendGanttQaMessage = w;
     })();
 
+    window._qaPartNotice9 = function (q) { q = String(q || ''); return q.length < 200 && /단종|EOL|대체|교체|변경|품질|불량/i.test(q) && /메일|안내|공지|알려야|통보/.test(q) && /(?=[A-Z0-9\-.]*\d)(?=[A-Z0-9\-.]*[A-Z])[A-Z0-9][A-Z0-9\-.]{6,}/.test(q); };
     // 예전 도구 루프를 감싼다 — Claude 를 고른 사람만 에이전트, 실패하면 예전 길
     (function install() {
         if (typeof window._qaToolLoop !== 'function') { setTimeout(install, 1500); return; }
@@ -915,6 +916,8 @@
                 var nb9 = null; if (window._qaNewbieIs(question) && /설명|소개|알려|정리|요약|말해/.test(question) && String(question).length < 200) { try { nb9 = await window._qaNewbiePack(question); } catch (e8) { nb9 = null; } }
                 if (nb9) { try { return await window._qaAgentLoop(nb9.q, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: nb9.ev })); } catch (e9) { console.warn('[신입 설명] 보통 길로:', e9 && e9.message); } }
                 var ev = ''; if (window._qaDeepQ(question) || (String(question || '').length < 300 && !window._qaWebQ(question))) { try { ev = await window._qaDeepPack(question) || await window._qaTeamPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
+                // 🧩 [2026-12-28 실측] 단종 안내 메일이 27인치 패널을 열려 있던 32인치 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
+                try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 여기 적힌 프로젝트로 하고, 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
                 try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }
                 catch (e) {
                     console.warn('[Claude 에이전트] 예전 길로:', e && e.message);

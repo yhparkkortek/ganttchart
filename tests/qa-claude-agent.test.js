@@ -171,6 +171,10 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(w.QA_DEEP.re.test('KGI 75 LED 대체 결정 누가 해줘야 해') && w.QA_DEEP.re.test('고객 클레임으로 번질 만한 거 있어'), '누가 해줘야·클레임은 깊은 답');
     // ⑭ 정리·깊은 답 AI 에 오늘 날짜를 준다
     ok(/^\[오늘\] \d{4}-\d{2}-\d{2}\([일월화수목금토]\)/.test(w._qaTodayLine()) && (src142.match(/window\._qaTodayLine\(\) \+/g) || []).length >= 5, '오늘 날짜를 요약·깊은 답·검사에 넣음');
+    // ⑮ 부품 번호가 든 안내 메일 부탁이면 쓰는 프로젝트를 먼저 준다
+    ok(w._qaPartNotice9('AB270QUM-N50 단종 건으로 고객한테 보낼 안내 메일 써줘') && !w._qaPartNotice9('샘플 안내 메일 써줘') && !w._qaPartNotice9('AB270QUM-N50 가격 얼마야'), '단종 안내 메일은 쓰는 프로젝트부터');
+    w._qaPartUse9 = async function () { return '쓰는곳-표시'; }; reqs.length = 0; try { await w._qaToolLoop('AB270QUM-N50 단종 건으로 고객한테 보낼 안내 메일 써줘', {}); } catch (e) { }
+    ok(reqs[0] && /쓰는곳-표시/.test(JSON.stringify(reqs[0].system)), '그 프로젝트가 AI 에게 넘어감');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();
