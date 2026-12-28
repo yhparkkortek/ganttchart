@@ -203,6 +203,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('받은 분이 답한 남의 메일은 내 답장에서 뺀다', th(x, [x, y]) === y);
   ok('받은 분이 아직 답하지 않았거나 다른 분이 답했으면 둔다', !th(x, [x]) && !th(x, [x, mk({ t: 2, se: 'park@c.co', to: '' })]) && !th(x, [mk({ t: 0, se: 'lee@b.com', to: '' }), x]));
   ok('나에게 왔거나 나를 불러 부탁했으면 둔다', [{ to: 'lee@b.com, hong@a.co' }, { to: '홍길동/책임, lee@b.com' }, { to: 'lee@b.com', b: '홍길동 책임님, 도면 확인 부탁드립니다.' }].every((o) => { const z = mk(Object.assign({ se: 'kim@a.co' }, o)); return !th(z, [z, y]); }));
+  ok('번호의 글을 보여 달라는 말', ['1번 자세히 보여줘', '1번 자세히', '1번 내용 보여줘', '1번 메일 내용 좀 보여줘', '1번 다시 보여줘', '1번은 어떤 내용이야?', '1번 뭐야?', '첫 번째 거 자세히 보여줘'].every((q) => /^1번 보여줘$/.test(W._pmAgent._in.norm9(q).trim())) && ['1번 원문 보여줘', '1번 고쳐줘: 좀 더 자세히', '1번 좀 고쳐줘', '1번 건너뛰어', '1번 다시 써줘', '1번 자세히 써줘'].every((q) => !/^1번 보여줘$/.test(W._pmAgent._in.norm9(q).trim())));
   ok('답할 메일을 처리해 달라는 말', ['답할 메일 처리해줘', '내가 답해야 할 메일 처리해줘', '회신해야 하는 메일 초안 써줘', '답장할 메일 전부 답장 써줘', '오늘 답할 메일들 좀 처리해줘'].every((q) => A.mail.test(q)) && !['답해야 할 메일 뭐 있어', '답할 메일 보여줘', '답해야 할 메일 있어?', '3번 메일 답장 써줘', '고객한테 답할 메일 써줘'].some((q) => A.mail.test(q)));
 }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
