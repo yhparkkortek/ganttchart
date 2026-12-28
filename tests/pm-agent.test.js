@@ -163,4 +163,6 @@ ok('멈춘 결재·팀 취합 말', ['내가 올린 결재 어디서 멈췄어?'
 ok('기안 작성·남의 결재·다른 자료는 가로채지 않는다', !['내가 올린 결재 현황 기안 써줘', '결재할 문서 있어?', '결재 올려줘'].some((q) => A.apv.test(q)) && !['고객에게 부탁한 자료 누가 냈어?', '팀 일정 알려줘'].some((q) => A.team.test(q)));
 ok('미루는 말의 번호', I.manyLater('2번 3번은 내일 할게').join() === '2,3' && I.manyLater('1번 다음 주로 미뤄줘').join() === '1' && !I.manyLater('내일 2시 회의 잡아줘').length && !I.manyLater('2번 메일 내일까지 답장 써줘').length);
 ok('미룬 것은 그날 다시, 건너뛴 것은 이레 뒤', I.hid({ how: 'later', at: 1, until: 100 }, 50) && !I.hid({ how: 'later', at: 1, until: 100 }, 100) && I.hid({ how: 'asis', at: 1 }, 9e12) && !I.hid({ how: 'skip', at: 0 }, 9e12) && !I.hid(undefined, 1));
+ok('번호 뒤의 시키는 말', ['1번 그분한테 문의 메일 써줘', '1번 답장 써줘', '3번은 빼줘', '1번 그 사람한테 보내줘', '2번 고쳐줘: 더 짧게'].every((q) => I.VERB.test(q)) && !['1번이랑 같은 문제가 있었던 제품 찾아줘', '2번 담당자 누구야'].some((q) => I.VERB.test(q)));
+ok('목록을 안 띄웠으면 번호를 받지 않는다', g.owns('1번 답장 써줘') === false);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
