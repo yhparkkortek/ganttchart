@@ -17,7 +17,7 @@
     window.QA_CLAUDE_AGENT = window.QA_CLAUDE_AGENT || {
         maxTurns: 10,        // Claude 호출 횟수 상한(한 질문)
         maxCalls: 16,        // 도구 실행 횟수 상한(한 질문)
-        maxResultChars: 14000, // 도구 결과 하나를 Claude 에 되돌릴 때 글자 상한
+        maxResultChars: 14000, bigResults: { qa_week_review: 24000 }, // 도구 결과 하나를 Claude 에 되돌릴 때 글자 상한
         effort: 'medium',
         maxTokens: 16000,
         sdk: 'https://esm.sh/@anthropic-ai/sdk',
@@ -126,7 +126,7 @@
     function resultText(step) {
         var s = '';
         try { s = window._qaToolResultsText ? window._qaToolResultsText([step]) : JSON.stringify(step); } catch (e) { s = String(step && step.message || ''); }
-        var mx = window.QA_CLAUDE_AGENT.maxResultChars;
+        var C9 = window.QA_CLAUDE_AGENT, mx = (C9.bigResults || {})[step && step.id] || C9.maxResultChars;   // 월 단위 돌아보기는 길어 뒤쪽(막힌 일·다음 주)이 잘렸다
         return s.length > mx ? s.slice(0, mx) + '\n…(결과가 길어 ' + mx + '자에서 잘랐다)' : s;
     }
 

@@ -14,6 +14,7 @@
         teamWords: [/원가\s*추정|코드\s*생성\s*및/, /dummy\s*code/i, /ECO\s*일정\s*준수/i, /(수입|입고)\s*일정\s*(조정|협조)/, /^\s*\[공지\]/, /(마감|제출)\s*일정\s*(공유|안내)/, /정리\s*대상/, /권한\s*(승계|부여|신청)/],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
+        codeMin: 3, codeShare: 0.8,   // 번호 추천: 그 번호가 적힌 업무가 이만큼 있고 이 비율 넘게 한 프로젝트일 때만(대기 줄 60개로 재니 이 값에서 섞이는 것이 없었다)
         chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 40,   // 같은 파일에 쓰는 것은 한 묶음(40)으로 모인다(js/15b MS_HEADLESS_MAX_JOBS) — 4장씩 보내면 파일을 열 배 자주 다시 썼다
        
         // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
@@ -41,10 +42,33 @@
         var W = {}; words(subject).forEach(function (w) { W[w] = 1; });
         return cands.map(function (c) {
             var root = words(String(c.customer || '').split('>')[0]), own = words([c.model, String(c.customer || '').split('>').slice(1).join(' ')].join(' '));
-            var hit = own.filter(function (w, i) { return W[w] && root.indexOf(w) < 0 && own.indexOf(w) === i; });
+            var hit = own.filter(function (w, i) { return (W[w] || nearIn(w, W)) && root.indexOf(w) < 0 && own.indexOf(w) === i; });
             return { c: c, n: hit.length };
         }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; }).map(function (x) { return x.c; });
     }
+    /** 이름을 한 글자 빠뜨려 적은 제목(긴 이름만) — 앞 네 글자가 같고 한 글자만 모자라거나 남을 때 */
+    function nearIn(w, W) { if (w.length < 7 || /\d/.test(w)) return false; return Object.keys(W).some(function (x) { if (/\d/.test(x) || Math.abs(x.length - w.length) !== 1 || x.slice(0, 4) !== w.slice(0, 4)) return false; var L = x.length > w.length ? x : w, S = x.length > w.length ? w : x, i = 0; while (i < S.length && L[i] === S[i]) i++; return L.slice(i + 1) === S.slice(i); }); }
+    /** 📐 [2026-12-28] 이름이 같은 형제 제품은 제목에 적힌 크기로 가른다('이름 55"' 에 27·55 를 다 내밀었다). 크기가 맞는 곳이 없으면 그대로 */
+    function sized(subject, L) {
+        if (L.length < 2) return null; var I = [], m, re = /(\d{1,2}(?:\.\d)?)\s*(?:"|”|''|인치|[\- ]?inch\b)|(?:^|[^\d.])(\d{1,2}\.\d)(?![\d.])/gi; while ((m = re.exec(String(subject || '')))) I.push(parseFloat(m[1] || m[2])); if (!I.length) return null;
+        var H = L.filter(function (c) { var v = parseFloat(c.inch || (/(\d{1,2}(?:\.\d)?)\s*(?:"|”|'')/.exec(String(c.model || '')) || [])[1]); return v && I.some(function (x) { return Math.abs(x - v) < 0.6; }); }); return H.length && H.length < L.length ? H : null;
+    }
+    /** 🔢 제목의 6자리 번호가 한 프로젝트의 업무에만 몰려 있으면 추천 — 프로젝트 파일을 읽어 번호 → 곳을 한 번 만든다(10분). 저절로 배치하지 않는다 */
+    var _tc = null, CODE = /(?:^|[^\d.])(1[0-3]\d{4}|30\d{4}|50\d{4})(?!\d)/g;
+    function codes9(t) { var o = {}, m; CODE.lastIndex = 0; while ((m = CODE.exec(String(t || '')))) { o[m[1]] = 1; CODE.lastIndex = m.index + m[0].length; } return Object.keys(o); }
+    async function loadCodes() {
+        if (!window._qaSourcesFor || (_tc && Date.now() - _tc.t < 6e5)) return false; var had = !!_tc; _tc = { t: Date.now(), m: (_tc || {}).m || {} };
+        try { var S = ((await window._qaSourcesFor('모든 프로젝트 업무')) || {}).srcs || [], M = {}, t = Date.now();
+            for (var i = 0; i < S.length; i++) { var f = S[i].fid || (S[i].open ? window.currentDriveFileId : ''); if (!f) continue; (S[i].gd || []).forEach(function (r) { if (r) codes9(r.filter(function (v) { return typeof v === 'string'; }).join(' ') + ' ' + ((r._mailRaw || {}).subject || '')).forEach(function (c) { (M[c] = M[c] || {})[f] = (M[c][f] || 0) + 1; }); }); if (Date.now() - t > 40) { await new Promise(function (z) { setTimeout(z, 0); }); t = Date.now(); } }
+            _tc.m = M; return !had;
+        } catch (e) { return false; }
+    }
+    window._inboxCodeHome = function (subject, cands, M) {
+        M = M || (_tc || {}).m || {}; var out = {}; codes9(subject).forEach(function (c) {
+            var F = M[c] || {}, L = Object.keys(F).map(function (f) { return { c: (cands || []).filter(function (y) { return y.drive_file_id === f; })[0], n: F[f] }; }).filter(function (x) { return x.c && !isCatch(x.c); }).sort(function (a, b) { return b.n - a.n; }), of = L.reduce(function (a, x) { return a + x.n; }, 0);
+            if (L.length && L[0].n >= P.codeMin && L[0].n / of >= P.codeShare) { var id = L[0].c.drive_file_id; if (!out[id] || out[id].n < L[0].n) out[id] = { c: L[0].c, n: L[0].n, of: of, code: c }; }
+        }); return Object.keys(out).map(function (k) { return out[k]; }).sort(function (a, b) { return b.n - a.n; });
+    };
     /** ⏰ 글에 적힌 회신 기한 → 'MM/DD' 날짜(ms). '~12/21까지' · '기한 : ~ 12/29(수)' · '12월 24일까지' · '회신기한 12/21' */
     function dueOf(t, base) {
         var s = String(t || ''), m = /(?:기한|마감|회신\s*일정)[^\d\n]{0,8}(?:20)?(?:\d{2}[.\/년]\s*)?(\d{1,2})\s*[\/월]\s*(\d{1,2})/.exec(s) || /(?:^|[^\d일월주말요\s)~])\s*~\s*(\d{1,2})\s*[\/월]\s*(\d{1,2})(?!\d|\s*주)/.exec(s) ||   /* '1/4 ~ 1/13' 은 기간 */ /(\d{1,2})\s*[\/월]\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,3}\)|[월화수목금토일]요일)?\s*(?:\d{1,2}\s*시)?\s*까지/.exec(s);
@@ -166,6 +190,11 @@
                 var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
+            var hm = kind === 'out' ? [] : window._inboxCodeHome(s0, cands); if (hm.length === 1) {
+                var h0 = hm[0]; if (!why[h0.c.drive_file_id]) why[h0.c.drive_file_id] = T('제목의 번호 ' + h0.code + ' 이(가) 적힌 업무 ' + h0.of + '건 중 ' + h0.n + '건이 여기 있습니다', h0.n + ' of ' + h0.of + ' tasks with ' + h0.code + ' are here');
+                chips = [h0.c].concat(chips.filter(function (c) { return c.drive_file_id !== h0.c.drive_file_id; })).slice(0, P.chipMax); if (kind !== 'pick') { kind = 'pick'; real = []; }
+            }
+            var sz = kind === 'out' ? null : sized(s0, nm); if (sz && !hm.length) { chips = sz.slice(0, P.chipMax); if (sz.length === 1) { why[sz[0].drive_file_id] = T('제목의 제품 이름과 크기가 같습니다', 'Name and size in the subject match'); kind = 'pick'; real = []; } }
             if (kind !== 'out' && !nm.length && !Object.keys(why).length && P.teamWords.some(function (re) { return re.test(s0.replace(P.replyPrefix, '')); })) { kind = 'team'; real = []; }
             var st = stateOf(L), prev = kind === 'out' || !HR.length ? null : before(L, s0, cands, HR);
             if (prev && kind !== 'out' && prev.targets.every(isCatch)) kind = 'team';   // 전에 공통으로 정한 이야기
@@ -303,13 +332,14 @@
     function isAuto(it) { if (!_au || _au.c !== _cands || Date.now() - _au.t > 6e5) _au = { c: _cands, t: Date.now(), m: {} }; return _au.m[it.uid] === true; }
     /** 첫 화면을 먼저 보이고, 무거운 찾기(여러 제품이 적힌 카드 0.7초 · 스스로 배치할 카드 1초)는 조금씩 나눠서 한 뒤 **한 번만** 다시 그린다 */
     async function fillLater(items, L) {
-        if (_auBusy) return; var A = _au, J = window.mailRouteJudge ? items.filter(function (it) { return A && A.m[it.uid] === undefined; }) : []; if (!L.length && !J.length) return; _auBusy = true; var any = L.length > 0, t = Date.now();
+        if (_auBusy) return; var A = _au, J = window.mailRouteJudge ? items.filter(function (it) { return A && A.m[it.uid] === undefined; }) : []; if (!L.length && !J.length && _tc) return; _auBusy = true; var any = L.length > 0, t = Date.now();
         var rest = async function () { if (Date.now() - t > 40) { await new Promise(function (r) { setTimeout(r, 0); }); t = Date.now(); } };
         for (var i = 0; i < L.length; i++) { try { namedIn(L[i][0], L[i][1], L[i][2]); } catch (e) { if (_nm) _nm.m[L[i][0].uid] = []; } await rest(); }
         for (var k = 0; k < J.length; k++) {
             var m = J[k].mailRaw || {}; try { A.m[J[k].uid] = window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto'; } catch (e) { A.m[J[k].uid] = false; }
             any = any || A.m[J[k].uid]; await rest();
         }
+        if (await loadCodes()) any = true;
         _auBusy = false; if (any && !_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
     }
     function paint() {
