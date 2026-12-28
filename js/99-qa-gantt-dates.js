@@ -741,7 +741,8 @@
             + (W.length ? '\n\n**주요 자재** (프로젝트 개요의 부품)\n\n| 자재 | 왔다는 메일 | 맡은 분 |\n|---|---|---|\n' + W.map(function (w) { var c = (/\d{6}/.exec(w[0]) || [])[0]; return '| ' + w[0] + ' | ' + (c && String(came || '').indexOf(c) >= 0 ? '있음' : '못 찾음 — SAP 재고 확인') + ' | ' + w[1] + ' |'; }).join('\n') : '');
     };
     window._qaNotUs9 = async function (meta) {
-        var own = String((meta || {}).메일키워드 || '').toLowerCase().split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }), mine = (String((meta || {}).고객사 || '') + ' ' + own.join(' ')).toLowerCase(), oth = {};
+        var own = String((meta || {}).메일키워드 || '').toLowerCase().split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }); own = own.concat(own.map(function (x) { return (/^[a-z]{2,}-\d+(?=[\s"”']|$)/.exec(x) || [''])[0]; }).filter(function (x, k, l) { return x && own.indexOf(x) < 0 && l.indexOf(x) === k; }));   // 'SL-1 32"' 로 적어 두면 회의록의 'SL-1' 과 안 맞았다(2026-12-29 실측)
+        var mine = (String((meta || {}).고객사 || '') + ' ' + own.join(' ')).toLowerCase(), oth = {};
         try { var X = (await window._msLoadProjectIndex()) || []; (X.projects || X).forEach(function (p) { String(p.customer || '').split('>')[0].toLowerCase().split(/[^a-z]+/).forEach(function (w) { if (w.length >= 4 && !/^(kortek|mediatek|realtek|scaler|game)$/.test(w) && mine.indexOf(w) < 0) oth[w] = 1; }); }); } catch (e) { oth = {}; }
         return { own: own, oth: Object.keys(oth) };
     };
