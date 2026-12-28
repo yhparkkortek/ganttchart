@@ -295,6 +295,16 @@
     }
     // 📨 [2026-12-27 실측] '제일 골치 아픈 것' 에 이미 풀린 일을 꼽았다 — 막힌 일로 적힌 메일의 75%에 뒤 메일이 있다
     //    → 같은 메일 줄기에서 뒤에 온 소식을 붙인다. 풀렸다는 말이 든 것이 있으면 그것과 가장 최근 것 둘 다
+    // 🗓 [2026-12-28 실측] 지난주 메일의 "이번 주 생산 불가" 를 오늘의 이번 주로 읽었다 → 메일 글의 이번 주·내일 옆에 받은 날로 센 날짜를 적는다(낱말마다 처음 한 번)
+    window._qaRelDates = function (tx, t) {
+        var d0 = new Date(t); if (isNaN(+d0)) return String(tx || ''); d0.setHours(0, 0, 0, 0);
+        var at = function (n) { return new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + n); }, md = function (d) { return (d.getMonth() + 1) + '/' + d.getDate(); }, mon = -((d0.getDay() + 6) % 7), wk = function (k) { return md(at(mon + 7 * k)) + '~' + md(at(mon + 7 * k + 6)); };
+        [[/이번\s*주(?!말|\s*\()|금주(?!\s*\()/, function () { return wk(0); }], [/다음\s*주(?!말|\s*\()|차주(?!\s*\()|내주(?=\s|에|까|부|중)/, function () { return wk(1); }], [/지난\s*주(?!말|\s*\()/, function () { return wk(-1); }],
+         [/내일(?!\s*\()|명일(?!\s*\()/, function () { return md(at(1)); }], [/(?:^|(?<=[\s(,.]))(?:오늘|금일)(?!\s*\()/, function () { return md(d0); }],
+         [/이번\s*달(?!\s*\()|금월(?!\s*\()/, function () { return (d0.getMonth() + 1) + '월'; }], [/다음\s*달(?!\s*\()|익월(?!\s*\()/, function () { return ((d0.getMonth() + 1) % 12 + 1) + '월'; }]
+        ].forEach(function (x) { tx = String(tx || '').replace(x[0], function (a) { return a + '(' + x[1]() + ')'; }); });
+        return tx;
+    };
     window._qaLaterNews = function (gd, ci, open) {
         var nz = function (t) { return String(t || '').normalize('NFC').replace(/^((tr\u1ea3 l\u1eddi|re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*\d*\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; }, A = null;
         var build = function () { A = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; return { i: i, r: r, t: tm(m.date), s: nz(m.subject), k: m.key, rf: [].concat(m.refs || []) }; }).filter(function (o) { return o && o.t; }); };
@@ -302,9 +312,16 @@
         return function (row) {
             var m = row && row._mailRaw; if (!m || !m.date) return ''; if (!A) build(); var t = tm(m.date), s = nz(m.subject); if (!t) return '';
             var L = A.filter(function (o) { return o.t > t && o.r !== row && ((m.key && o.rf.indexOf(m.key) >= 0) || (s.length > 14 && o.s.length > 14 && (o.s.indexOf(s) === 0 || s.indexOf(o.s) === 0))); }).sort(function (a, b) { return b.t - a.t; }); if (!L.length) return '';
-            var tx = function (o) { var c = window._mailContentParse(o.r[ci.content]) || {}; return String(c.core || '').replace(/\s+/g, ' ').trim(); }, sh = function (o) { var d = new Date(o.t); return (d.getMonth() + 1) + '/' + d.getDate() + (open ? ' #G' + o.i : '') + ' ' + tx(o).slice(0, 100); };
+            var tx = function (o) { var c = window._mailContentParse(o.r[ci.content]) || {}; return window._qaRelDates(String(c.core || '').replace(/\s+/g, ' ').trim(), o.t); }, sh = function (o) { var d = new Date(o.t); return (d.getMonth() + 1) + '/' + d.getDate() + (open ? ' #G' + o.i : '') + ' ' + tx(o).slice(0, 100); };
             var fx = L.filter(function (o) { var x = tx(o); return FIX.test(x) && !NOT.test(x); })[0];
-            return (fx ? '✔ ' : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
+            // 풀렸다는 말은 없어도 물건을 구했다는 소식이면 그것도 — 최근 한 통만 보이면 재고를 찾은 일이 아직 부족으로 읽힌다(2026-12-28 실측)
+            if (!fx) {
+                var cd9 = tx({ r: row, t: t }).match(/\b\d{6}\b/g) || [], sc9 = function (o) { var x = tx(o); return cd9.filter(function (c, i) { return cd9.indexOf(c) === i && x.indexOf(c) >= 0; }).length; };
+                fx = L.filter(function (o) { var x = tx(o); return /(재고|창고)[^.]{0,40}(반입|확보|사용\s*가능|계정대체)|입고\s*완료|확보\s*(완료|됨|했)|도착\s*(완료|함|했|하였)/.test(x) && !/재고[^.]{0,12}(부족|없)|재고[^.]{0,20}(확인\s*요청|여부)/.test(x); }).sort(function (p, q) { return sc9(q) - sc9(p) || q.t - p.t; })[0];
+                fx = fx && Object.assign({ got: 1 }, fx);
+            }
+            if (fx && fx.got && fx.i === L[0].i) fx = null;
+            return (fx && !fx.got ? '✔ ' : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
         };
     };
     window._qaProjectHealthTool = async function (args) {
@@ -1880,8 +1897,13 @@
                     seen[k] = 1; return true;
                 });
                 if (!rows.length) return;
-                total += rows.length; cnt9.push(g.ko + ' ' + rows.length); if (g.id === 'late') rows.forEach(function (x) { names9[cell(x.name).slice(0, 30)] = 1; });
-                L.push('', '[' + g.ko + '] ' + rows.length + T('건', ''));
+                total += rows.length; 
+                // [2026-12-28 실측] 간트에는 할 일인데 글에 문제가 적혔을 뿐인 줄까지 "막힌 일" 이라 말했다 → 건수와 이름을 나눈다
+                var soft9 = g.id === 'blocked' ? rows.filter(function (x) { return / — ⚠️ /.test(String(x.name)); }) : [], hard9 = rows.length - soft9.length;
+                if (soft9.length) rows = rows.filter(function (x) { return soft9.indexOf(x) < 0; }).concat(soft9);
+                var gk9 = soft9.length ? (hard9 ? g.ko + ' ' + hard9 + ' · ' : '') + '글에 문제가 적힌 할 일 ' + soft9.length : g.ko + ' ' + rows.length;
+                cnt9.push(gk9); if (g.id === 'late') rows.forEach(function (x) { names9[cell(x.name).slice(0, 30)] = 1; });
+                L.push('', soft9.length ? '[' + gk9 + '건] ⚠️ 가 붙은 줄은 간트 상태가 막힌 일이 아니다 — "막힌 일" 이라 부르지 말고 문제가 적힌 할 일이라고 하라' : '[' + g.ko + '] ' + rows.length + T('건', ''));
                 rows.slice(0, cap9).forEach(function (x) {
                     var stLabel = window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status;
                     var rw = (src.gd || [])[x.g] || {}, ml = window._ganttRowIsMail && window._ganttRowIsMail(rw, src.ci || {}), nw = ml && window._qaLaterNews ? (src._later9 = src._later9 || window._qaLaterNews(src.gd, src.ci, src.open))(rw) : '';
