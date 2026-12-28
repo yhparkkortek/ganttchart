@@ -588,6 +588,14 @@
         var p = String(m[1] || '').replace(/(님|의)$/, ''); if (p && !/^(우리|저희|내|제|우리팀|저희팀)$/.test(p) && (/(팀|실|부|센터|본부|사)$/.test(p) || (window._addrFindByName && window._addrFindByName(p)) || /[A-Za-z@]/.test(p))) return '';
         return m[2] === '팀장' || m[2] === '상사' ? 'leader' : 'boss';
     };
+    /** "○○팀 팀장님께" → 그 부서의 팀장 한 명. 부서 칸은 "가팀,나팀" 처럼 묶여 있기도 하다. undefined = 부서를 안 댔다, null = 댔는데 한 명으로 안 정해진다 */
+    window._qaBossOf9 = function (q) {
+        var u = window._qaUserAsked, t = String(u && Date.now() - u.at < 3e5 && u.q ? u.q : q || '').split(' — ')[0], m = /([A-Za-z가-힣0-9]+(?:팀|실|부|센터|본부))\s*(?:의\s*)?(팀장|실장|부장|센터장|본부장|파트장)(님)?\s*(께|한테|에게)/.exec(t); if (!m) return undefined;
+        var A = []; try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } if (!A.length) A = (window.tabData && window.tabData.addressBook) || [];
+        var nz = function (x) { return String(x || '').replace(/\s+/g, ''); }, L = A.filter(function (p) { return p && p.name && p.email && p.name !== p.dept && String(p.dept || '').split(/[,\/]/).some(function (d) { return nz(d) === nz(m[1]); }) && String(p.title || '').split(/[\s\/,·]+/).indexOf(m[2]) >= 0; });
+        return L.length === 1 ? { name: L[0].name, email: L[0].email, dept: m[1] } : null;
+    };
+    window._qaAskBoss9 = function () { return '✉️ 받는 분을 앱이 정하지 못했습니다(주소록에서 한 분으로 정해지지 않음). 누구에게 보낼지 이름으로 알려 주세요 — 예: "○○○ 팀장님께 보고할 메일 써줘". 사내 현황이 다른 분께 가지 않도록 초안을 만들지 않았습니다.'; };
     /** 고객에게 보내 달라는 말인가 — 사람이 방금 친 말이 있으면 그것만 본다 */
     window._qaToCustomer9 = function (q) {
         var u = window._qaUserAsked, t = u && Date.now() - u.at < 3e5 && u.q ? String(u.q) : String(q || '');
@@ -610,8 +618,8 @@
                 .filter(function (x) { return x && x.toLowerCase() !== meE.toLowerCase(); }).join(', ');
         }
         if (tool.id === 'gw_mail_send' && context) {
-            var bs9 = window._qaToBoss9(String(context.question || ''));
-            if (bs9) { var ld9 = bs9 === 'leader' ? window._qaMyLeader9() : null; if (ld9) { v.args.to = ld9.email; (context._resolved = context._resolved || {})[ld9.email.toLowerCase()] = 1; } else if (!/@/.test(String((window._qaUserAsked || {}).q || ''))) return { ok: false, tool: tool, message: '✉️ 받는 분을 앱이 정하지 못했습니다(주소록에서 한 분으로 정해지지 않음). 누구에게 보낼지 이름으로 알려 주세요 — 예: "○○○ 팀장님께 보고할 메일 써줘". 사내 현황이 다른 분께 가지 않도록 초안을 만들지 않았습니다.' }; }
+            var bs9 = window._qaToBoss9(String(context.question || '')), bo9 = window._qaBossOf9(String(context.question || ''));
+            if (bs9 || bo9 !== undefined) { var ld9 = bo9 !== undefined ? bo9 : bs9 === 'leader' ? window._qaMyLeader9() : null; if (ld9) { v.args.to = ld9.email; (context._resolved = context._resolved || {})[ld9.email.toLowerCase()] = 1; } else if (!/@/.test(String((window._qaUserAsked || {}).q || ''))) return { ok: false, tool: tool, message: window._qaAskBoss9() }; }
         }
         // 👥 [2026-12-14 실측] "그 이슈 담당자한테 확인 메일 초안" 의 참조에 메일 스레드 사람 13명이 통째로 들어갔다 —
         //    참조·전체 답장·모두에게를 말하지 않았으면 참조를 비운다(새로 쓰는 확인 메일은 그 사람에게만)
