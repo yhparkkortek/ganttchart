@@ -582,6 +582,13 @@
     window._qaComposePreview = composePreview;
     var _okAddr = { at: 0, m: {} };
     window._qaDropRowNo9 = function (t) { return String(t).replace(/(#G\d+)(?:\s*[·,\/~]\s*#?G?\d{3,4}(?![\d\/.%A-Za-z가-힣]))+/g, '$1').replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
+    /** ✍️ 영문 서명의 내 이름 — AI 가 철자를 지어냈다(2026-12-29 실측). 내가 보낸 메일의 짧은 줄에 되풀이된 'AB.Name' 모양을 쓴다. 다섯 번이 안 되면 손대지 않는다 */
+    window._qaMyEnSign9 = function (gd) {
+        var id = String(window._appUserKey || window._nasAccount || '').toLowerCase(), C = {}; if (!id) return '';
+        (gd || window.globalData || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || String(m.sender || '').toLowerCase().indexOf(id + '@') < 0) return; var S = {}; String(m.body2000 || '').split('\n').forEach(function (l) { l = l.trim(); if (l.length > 40) return; var h = /(?:^|[\s(\/|])([A-Z]{1,3}\.\s?[A-Z][a-z]{1,12})(?=$|[\s)\/|,])/.exec(l); if (h) S[h[1]] = 1; }); Object.keys(S).forEach(function (k) { C[k] = (C[k] || 0) + 1; }); });
+        var K = Object.keys(C).sort(function (a, b) { return C[b] - C[a]; }); return K[0] && C[K[0]] >= 5 && !(K[1] && C[K[1]] * 2 > C[K[0]]) ? K[0] : '';
+    };
+    window._qaFixEnSign9 = function (b, gd) { return String(b || '').replace(/((?:regards|sincerely|thank you|thanks)[,.]?\s*\n+\s*)([A-Z][A-Za-z-]+(?:\s[A-Z][A-Za-z-]+){1,2})(?=\s*(?:\n|$))/i, function (a, h, nm) { var me = /kortek/i.test(nm) ? '' : window._qaMyEnSign9(gd); return me ? h + me : a; }); };
     /** 나가는 글 정리 — 서명 칸에 붙은 메모("… 메일 참조", 다른 사람 아이디)와 대괄호 안 긴 메모를 뺀다(10건 중 3건, 2026-12-28 실측) */
     window._qaCleanMail9 = function (body, name) {
         var t = String(body || '').replace(/\[[^\]\n]{15,}\]/g, function (z) { if (!/메일|참조|기재|확인\s*후|대신/.test(z)) return z; var hd = z.slice(1, -1).split(/\s*[—:：,(\/]|\s-\s/)[0].trim(); return hd.length > 1 && hd.length <= 14 && !/메일|참조|대신/.test(hd) ? '[' + hd + ']' : '[ ]'; }), L = t.split('\n'), i = -1;
@@ -644,6 +651,7 @@
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
         var v = validateWriteArgs(tool, rawArgs);
+        if (tool.id === 'gw_mail_send' && rawArgs && rawArgs.body && /regards|sincerely|thank/i.test(rawArgs.body)) { var fx9 = window._qaFixEnSign9(rawArgs.body); if (fx9 !== rawArgs.body) { rawArgs = Object.assign({}, rawArgs, { body: fx9 }); v = validateWriteArgs(tool, rawArgs); } }
         // 받는 사람을 아직 모르는 메일 — 글을 버리고 오류만 보이지 않는다. 발송 확인은 걸지 않는다
         if (tool.id === 'gw_mail_send' && rawArgs && /^[\s,]*(\[[^\]@]*\][\s,]*)+$/.test(String(rawArgs.to || ''))) { rawArgs = Object.assign({}, rawArgs, { to: '' }); v = validateWriteArgs(tool, rawArgs); }
         // 업체·고객에게 보내 달라 했는데 받는 사람이 모두 사내면 발송 초안으로 걸지 않는다 — "발송" 한 마디로 엉뚱한 분께 나간다(2026-12-29 실측)
