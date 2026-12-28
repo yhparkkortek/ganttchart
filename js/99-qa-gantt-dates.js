@@ -379,19 +379,22 @@
             var relOf = function (id) { return (window._storageRelOfId && id) ? (window._storageRelOfId(id) || id) : id; };
             var curRel = relOf(curId);
             if (cands.length && window.mailRouteJudge && curId) {
-                leaves.forEach(function (x) {
+                // ⚡ [2026-12-29 실측] 메일마다 판정기를 불러 화면이 3초 멈췄다 → 앞 판정을 다시 쓰고(후보가 그대로일 때 10분) 25ms 마다 화면에 차례를 넘긴다
+                var csig = cands.length + '|' + cands.map(function (c) { return (c.drive_file_id || '') + (c.updated_at || ''); }).join(','), JC = window._qaJudgeC9 = window._qaJudgeC9 || new WeakMap(), jt = Date.now();
+                for (var li = 0; li < leaves.length; li++) { if (Date.now() - jt > 25) { await new Promise(function (ok) { setTimeout(ok, 0); }); jt = Date.now(); } (function (x) {
                     if (!x.mail) return;
                     var mr = x.row._mailRaw || {};
                     var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(x.row[ci.content]) : {};
                     var subj = mr.subject || (c && c.source) || '';
                     if (!subj) return;
                     judged++;
-                    var j = window.mailRouteJudge({ subject: subj, sender: mr.sender || '', body: mr.body2000 || '', refs: mr.refs || [] }, cands, null);
+                    var jc = JC.get(x.row), jk = csig + '|' + subj, j;
+                    if (jc && jc.k === jk && Date.now() - jc.at < 6e5) j = jc.j; else { j = window.mailRouteJudge({ subject: subj, sender: mr.sender || '', body: mr.body2000 || '', refs: mr.refs || [] }, cands, null); JC.set(x.row, { k: jk, at: Date.now(), j: j }); }
                     if (!j || j.decision !== 'auto' || !j.target || !H.strongBases[j.basis]) return;
                     var tid = j.target.drive_file_id || '';
                     var same = tid === curId || relOf(tid) === curRel || (j.extra || []).some(function (e) { return e && (e.drive_file_id === curId || relOf(e.drive_file_id) === curRel); });
                     if (!same) foreign.push({ x: x, to: String(j.target.file_name || '').replace(/\.json$/i, ''), why: j.reason || j.basis, subj: subj });
-                });
+                })(leaves[li]); }
             }
         } catch (err) { foreign = null; }
         // 🧹 배열 — 간트 정리 엔진(js/04e)의 진단을 그대로(적용은 사람이 🧹 창에서)

@@ -187,6 +187,8 @@
         // [2026-12-28 실측] "고객 승인 받기 전에 먼저 만든 거 있어" 처럼 프로젝트 없이 '…거 있어' 를 물으면 열린 것 하나만 찾았다 → 모든 진행 중 프로젝트(이 프로젝트라고 했거나 앞 답을 가리키면 그대로)
         var any9 = /(거|것|일|건|곳|데|제품|부품|업체|사람)\s*(이|가|은|는|들)?\s*(뭐\s*)?(있어|있나|있니|있는지|있을까|있음)|뭐\s*(뭐\s*)?있/, here9 = /(이|우리|지금|현재|열린)\s*프로젝트|#G|^\s*(그|이|저)(거|것|건|중)?\s|여기/;
         var men9 = !!(window._qaProjMentioned && (await window._qaProjMentioned(ua || q) || (ua && await window._qaProjMentioned(q))));
+        // [2026-12-29 실측] 여러 프로젝트를 훑은 답 뒤에 '그거 …' 로 이으면 열린 프로젝트만 찾아 '못 찾았다' 고 했다
+        var wd9 = window._qaWide9; if (wd9 && Date.now() - wd9 < 120000 && !(args && args._all)) args = Object.assign({}, args, { _all: 1 });
         if (args && args._all) pq = '모든 프로젝트 ' + q; else if ((many.test(ua || q) || ((any9.test(ua) || (window._qaTeamQ && window._qaTeamQ(ua))) && !here9.test(ua))) && !(window._qaProjMentioned && (await window._qaProjMentioned(ua || q) || (ua && await window._qaProjMentioned(q))))) pq = '모든 프로젝트 ' + q;
         var got = sf ? await sf(pq) : { srcs: [], note: '' };
         var srcs = got.srcs || [];
