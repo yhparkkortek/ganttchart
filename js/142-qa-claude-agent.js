@@ -258,7 +258,7 @@
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
-                g = await window._qaReportMiss9(question, g); g = window._qaFeeFix9(g, question + ' ' + JSON.stringify(steps).slice(0, 2e5) + ' ' + (window._qaFeeNote9 ? window._qaFeeNote9() : ''));
+                g = await window._qaReportMiss9(question, g); if (window._qaInNames9) g = window._qaOursFix9(g, window._qaInNames9()); g = window._qaFeeFix9(g, question + ' ' + JSON.stringify(steps).slice(0, 2e5) + ' ' + (window._qaFeeNote9 ? window._qaFeeNote9() : ''));
                 g = await window._qaGFix9(window._qaNameFix9(window._qaReportNoRow9(question, g)));
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
@@ -374,6 +374,16 @@
         await Promise.all(Q.slice(0, 8).map(async function (g) { var b = gd[+g.slice(2)]._mailRaw; if (!b || !window._mbFullBody) return; try { var f = await Promise.race([window._mbFullBody(b), new Promise(function (z) { setTimeout(z, 5000); })]); f = String((f && typeof f === 'object' ? f.text || f.body : f) || ''); if (f.length > String(b.body2000 || '').length) F[g] = f; } catch (e) { } }));
         var out = L.map(function (l) { return one(l, 1); }).join('\n');
         return n ? out + '\n\n_품번이 맞지 않는 행 번호 ' + n + '개는 뺐습니다._' : t;
+    };
+    /** 명단을 줘도 우리 직원을 "고객(영문 이름)" 이라고 적었다(2026-12-29 실측, 두 번) → 답에서 바로잡는다. 한글이 든 줄만 — 영어 초안의 이름은 그대로 */
+    window._qaOursFix9 = function (t, names) {
+        var N = String(names || '').split(' · ').map(function (x) { var i = x.indexOf(' = '); return i > 0 ? [x.slice(0, i), x.slice(i + 3)] : null; }).filter(Boolean); if (!N.length) return t;
+        return String(t || '').split('\n').map(function (l) {
+            if (!/[가-힣]/.test(l)) return l;
+            N.forEach(function (n) { if (l.indexOf(n[0]) < 0) return; var e = n[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                l = l.replace(new RegExp('고객\\s*(사|측|쪽)?\\s*\\(\\s*' + e + '\\s*\\)', 'g'), '고객$1').replace(new RegExp('(고객|LNW|거래선)(사|측|쪽)?(의)?\\s+' + e, 'g'), n[1] + '(사내)');
+                if (l.indexOf(n[1]) < 0) l = l.replace(new RegExp('(^|[^A-Za-z"“])' + e + '(?![A-Za-z"”])'), '$1' + n[1] + '(' + n[0] + ')'); });
+            return l; }).join('\n');
     };
     /** 비용이 "나지 않게 해 달라" 는 글뿐인데 이어지는 답에서 "쌓이고 있다" 로 바뀌었다(2026-12-29 실측, 두 번) — 자료에 났다는 글이 없으면 말을 되돌린다 */
     window._qaFeeFix9 = function (t, src) {

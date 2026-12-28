@@ -55,6 +55,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(reqs[0].betas && reqs[0].fallbacks === 'default', 'Sonnet 은 fallbacks');
     ok(['이번 달 계획 세워줘', '이번 주 계획 세워줘', '다음 주 업무 계획 짜줘'].every(q => w.QA_CLAUDE_AGENT.synthRule.test(q)) && !w.QA_CLAUDE_AGENT.synthRule.test('이번 주 계획 보여줘'), '계획을 세워 달라는 말은 규칙이 먼저 받는다');
     ok(w._qaPlanTidy9('1. [받을 것 · 기한 지남] 화분\n2. [문제] 과 흙\n3. [카드 · 막힘 25일째] 씨앗 [이름]') === '1. 화분\n2. 흙\n3. 씨앗 [이름]', '계획에 새는 꼬리표를 뗀다');
+    { const O = t => w._qaOursFix9(t, 'Red Clay = 구름 · Blue Sky = 바람'); ok(O('고객(Red Clay)께 보낸다') === '고객께 보낸다' && O('Red Clay 가 화분을 보냈다') === '구름(Red Clay) 가 화분을 보냈다' && O('Dear Red Clay,') === 'Dear Red Clay,' && O('구름 책임(Red Clay)') === '구름 책임(Red Clay)' && O('Green Leaf 님') === 'Green Leaf 님', '우리 직원을 고객이라고 적지 않는다'); }
     { const F = w._qaFeeFix9, src = '화분 보관료 발생을 막기 위해 옮겨 달라'; ok(F('보관료가 쌓이고 있어 급하다', src) === '보관료가 나올 수 있어 급하다' && F('보관료 발생 중', src) === '보관료 발생 우려' && F('보관료가 쌓이고 있어 급하다', src + ' 보관료가 청구됨') === '보관료가 쌓이고 있어 급하다' && F('보관료가 쌓이고 있다', '흙 이야기') === '보관료가 쌓이고 있다', '나지 않은 비용을 났다고 쓰지 않는다'); }
     // ①-2 재료를 다 준 계획: Haiku 만 생각을 끄고, 글자 한도에 걸리면 한 번만 다시
     { const pm = w._aiProviderPreferredModel, end = t => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: {} }), run = async (m, q, f) => { reqs.length = 0; w._aiProviderPreferredModel = () => m; w._qaClaudeAgentClient = fakeClient(f); return w._qaToolLoop(q, {}); };
