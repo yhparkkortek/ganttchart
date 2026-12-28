@@ -112,14 +112,16 @@
 
     // 받은·보낸 편지함 30일치. 한 번에 500통이 상한이라 닷새씩 나눠 읽는다(5분 기억). 못 간 날짜는 from 으로 알린다
     var BXC = null;
-    // 📚 한 프로젝트의 메일을 편지함·보관함까지 합쳐서(다른 파일도 쓴다). 편지함 메일은 프로젝트가 안 적혀 있어 같은 제목 고리로 잇는다 — 그 고리가 여러 프로젝트에 걸리면 many, 넷이 넘으면 뺀다
-    // [{ t, sj, from, who, to, cc, body, mine, src:'app'|'card'|'box', part(앞부분만), by:'own'|'guess'|'thread', many, m }] 새 것부터
+    // 📚 한 프로젝트의 메일을 편지함·보관함까지 합쳐서(다른 파일도 쓴다). 편지함 메일은 프로젝트가 안 적혀 있어 같은 제목 고리로 잇는다 — 그 고리가 여러 프로젝트에 걸리면 many, 셋이 넘으면 뺀다. 제목이 조금 달라도 이슈 번호가 같으면 잇는다(by:'issue')
+    // [{ t, sj, from, who, to, cc, body, mine, src:'app'|'card'|'box', part(앞부분만), by:'own'|'guess'|'thread'|'issue', many, m }] 새 것부터
     function mailsIn(T, file, from) {
-        var L = []; Object.keys(T || {}).forEach(function (k) {
+        var L = [], IS = {}, no = function (x) { var m = /\(([A-Z][A-Z0-9]{2,9}-\d{1,5})\)|\[([A-Z][A-Z0-9]{2,9}-\d{1,5})\]/.exec(x.sj); return m ? m[1] || m[2] : ''; };
+        Object.keys(T || {}).forEach(function (k) { T[k].forEach(function (x) { var c = x.ps.length && no(x); if (c) x.ps.forEach(function (p) { (IS[c] = IS[c] || {})[p] = 1; }); }); });
+        Object.keys(T || {}).forEach(function (k) {
             var U = {}; T[k].forEach(function (x) { x.ps.forEach(function (p) { U[p] = 1; }); }); var n = Object.keys(U).length;
             T[k].forEach(function (x) {
-                if (from && x.t < from) return; var by = x.ps.length ? (x.ps.indexOf(file) >= 0 ? 'own' : '') : x.guess ? (x.guess === file ? 'guess' : '') : k !== '-' && U[file] && n <= 4 ? 'thread' : ''; if (!by) return;
-                L.push({ t: x.t, sj: x.sj, from: x.se, who: x.w, to: x.to, cc: x.cc, body: x.b, mine: !!x.mine, src: x.part ? 'box' : x.card ? 'card' : 'app', part: x.part ? 1 : 0, by: by, many: by === 'own' ? x.ps.length : by === 'thread' ? n : 1, m: x.m || null });
+                if ((from && x.t < from) || /postmaster|mailer-?daemon/i.test(x.se) || /^delivery (failure|status)|^undeliver/i.test(x.sj)) return; var c = x.ps.length ? '' : no(x), by = x.ps.length ? (x.ps.indexOf(file) >= 0 ? 'own' : '') : x.guess ? (x.guess === file ? 'guess' : '') : k !== '-' && U[file] && n <= 3 ? 'thread' : c && IS[c] && IS[c][file] ? 'issue' : ''; if (!by) return;
+                L.push({ t: x.t, sj: x.sj, from: x.se, who: x.w, to: x.to, cc: x.cc, body: x.b, mine: !!x.mine, src: x.part ? 'box' : x.card ? 'card' : 'app', part: x.part ? 1 : 0, by: by, many: by === 'own' ? x.ps.length : by === 'thread' ? n : by === 'issue' ? Object.keys(IS[c]).length : 1, m: x.m || null });
             });
         });
         return L.sort(function (a, b) { return b.t - a.t; });
