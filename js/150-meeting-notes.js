@@ -5,7 +5,7 @@
 //   누구 편인지는 이름표를 코드에 두지 않고 그 메일의 보낸 사람·받는 사람 주소에서 읽는다. 보내지 않는다 — 읽기만.
 (function (root) {
     var P = root.MEET_NOTES = root.MEET_NOTES || {
-        minLen: 1500, minTimes: 3, overlap: 0.35, lookDays: 100, itemMax: 12, newMax: 14, evMax: 3,
+        minLen: 1500, minTimes: 3, overlap: 0.35, lookDays: 100, gap: [5, 16], itemMax: 12, newMax: 14, evMax: 3,
         own: /@([\w.-]*kortek[\w.-]*)/i, ownWords: ['kortek', 'ktk'],
         done: /\b(completed?|closed|cancell?ed|no longer|not necessary|delivered)\b|\b(units?|po|quote|tooling)\b[^.]{0,20}\breceived\b/i,
         act: /\b((?<!due )(?<!up )(?<!prior )to (?!be\b|the\b|tooling|have\b)[a-z][a-z-]{2,}|will|needs? to|able to|is (?:checking|working|preparing|requesting)|(?:are|is) still|still (?:waiting|awaiting|working)|(?:is )?waiting|going to|working on|targeting)\b/i,
@@ -19,7 +19,12 @@
     function own(b) {
         b = String(b || '').replace(/\r\n(?=\s*[a-z(])/g, ' ').replace(/\r/g, '');
         var f = /^\s*(?:-{2,}[^\n]*\n)?\s*From\s*:[\s\S]*?\nSubject\s*:[^\n]*\n/i.exec(b); if (f) b = b.slice(f[0].length);
-        return b.split(/-{2,}\s*Original Message|\n\s*From\s*:|\n_{10,}/i)[0];
+        return b.split(/-{2,}\s*Original Message|\n\s*(?:From|发件人|寄件者|Từ|보낸\s*사람)\s*[:：]|\n_{10,}|\nOn [^\n]{8,90}wrote:/i)[0];
+    }
+    /** 며칠 간격으로 되풀이되나 — 오가는 답장 줄기(하루에도 몇 통)는 회의 노트가 아니다 */
+    function regular(T) {
+        var D = T.map(function (t) { return Math.floor(t / DAY); }).sort(function (a, b) { return a - b; }).filter(function (d, i, a) { return !i || d - a[i - 1] > 1; }), g = D.slice(1).map(function (d, i) { return d - D[i]; }).sort(function (a, b) { return a - b; });
+        if (D.length < P.minTimes) return false; var md = g[Math.floor(g.length / 2)]; return md >= P.gap[0] && md <= P.gap[1];
     }
     /** 한 줄에 붙어 버린 글을 가른다: 줄바꿈 · " -다음 말" · 문장 끝 · "...unitsProto" 처럼 붙은 자리 */
     function lines(t) {
@@ -76,11 +81,11 @@
         return Object.keys(G).map(function (k) {
             var L = G[k].sort(function (a, b) { return a.t - b.t; }), U = [];
             L.forEach(function (m) { var p = U[U.length - 1]; if (p && (p.z.slice(0, 400) === m.z.slice(0, 400) || p.z === m.z)) { return; } U.push(m); });      // 같은 노트의 전달본
-            if (U.length < P.minTimes) return null; var a = U[U.length - 1], b = U[U.length - 2], I = items(a.txt), n = 0, h = 0; I.forEach(function (it) { it.parts.forEach(function (p) { n++; if (b.z.indexOf(nz(p)) >= 0) h++; }); });
+            if (U.length < P.minTimes || !regular(U.map(function (x) { return x.t; }))) return null; var a = U[U.length - 1], b = U[U.length - 2], I = items(a.txt), n = 0, h = 0; I.forEach(function (it) { it.parts.forEach(function (p) { n++; if (b.z.indexOf(nz(p)) >= 0) h++; }); });
             return n && h / n >= P.overlap ? { key: k, sj: a.sj, L: U.reverse() } : null;
         }).filter(Boolean).sort(function (a, b) { return b.L[0].t - a.L[0].t; });
     }
-    var API = { items: items, people: people, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
+    var API = { items: items, regular: regular, people: people, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
 
@@ -99,7 +104,7 @@
     /** 되풀이될 만한 제목(바깥에서 온 것 3통 이상)만 전문을 읽는다 */
     async function load(M) {
         var G = {}; M.forEach(function (m) { if (m.body.length < P.minLen) return; var k = series(m.sj); if (k.length >= 6) (G[k] = G[k] || []).push(m); });
-        var L = []; Object.keys(G).forEach(function (k) { if (G[k].length >= P.minTimes && G[k].some(function (m) { return !P.own.test(m.sender); })) L = L.concat(G[k].sort(function (a, b) { return b.t - a.t; }).slice(0, 14)); });
+        var L = []; Object.keys(G).forEach(function (k) { if (regular(G[k].map(function (m) { return m.t; })) && G[k].some(function (m) { return !P.own.test(m.sender); })) L = L.concat(G[k].sort(function (a, b) { return b.t - a.t; }).slice(0, 14)); });
         for (var i = 0; i < L.length; i += 8) await Promise.all(L.slice(i, i + 8).map(async function (m) { try { var b = (await root._mbFullBody(m.raw)).body; if (b && b.length > m.body.length) m.body = b; } catch (e) { /* 앞부분만 */ } }));
         return findSeries(L);
     }

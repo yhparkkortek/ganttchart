@@ -15,4 +15,6 @@ const S = M.findSeries([mk('2026-12-03', n1), mk('2026-12-10', n2), mk('2026-12-
 T(S.length === 1 && S[0].L.length === 3 && S[0].L[0].txt.indexOf('12/17') > 0, '같은 노트의 전달본은 한 번만, 최근 먼저: ' + (S[0] && S[0].L.length));
 T(!M.findSeries([1, 2, 3].map(i => ({ t: i * 864e5, sj: 'Weekly other', body: ('Topic ' + i + ' is completely different ' + 'abcdefghij'[i] + ' words here number ' + i * 77 + '. ').repeat(60) }))).length, '글이 안 겹치면 이어 쓰는 노트가 아님');
 T(new Date(M.dates('by 1/18', t('2026-12-17'))[0]).getFullYear() === 2027, '해를 넘긴 날짜');
+T(!M.regular([1, 2, 3, 9, 10, 11].map(x => x * 864e5 * 1.0)) && M.regular([0, 7, 7.2, 14, 28, 35].map(x => x * 864e5)), '매일 오가는 줄기는 아니고 주마다 오는 것만');
+T(M.own('본문\n发件人: x\n옛글').trim() === '본문', '다른 나라 말 인용도 자름');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
