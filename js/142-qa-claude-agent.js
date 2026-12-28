@@ -446,8 +446,10 @@
         repeatQ: /반복|되풀이|자주|또\s*나|계속\s*나|많이\s*나|공통|비슷한\s*(문제|불량)|교훈|배운|패턴|일하는\s*방식|바꾼다면/, stageQ: /일정|양산|단계|먼저|우선|위험|리스크|준비|바쁘|몰리|겹치/,
         days: 75, partDays: 130, perProject: 7, mails: 85, parts: 14, maxChars: 24000
     };
+    // 프로젝트를 안 적고 우리 일 전체를 묻는 말인가 — 앱 자료 찾기(js/108)도 같은 판정을 쓴다
+    window._qaTeamQ = function (q) { var T = window.QA_TEAM_PACK, s = String(q || ''); return s.length >= 8 && s.length <= 300 && (T.re.test(s) || T.wide.test(s)) && !T.not.test(s) && !T.here.test(s); };
     window._qaTeamPack = async function (q) {
-        var T = window.QA_TEAM_PACK, s = String(q || ''); if (!window._qaSourcesFor || !window._mailContentParse || s.length < 8 || s.length > 300 || !(T.re.test(s) || T.wide.test(s)) || T.not.test(s) || T.here.test(s)) return '';
+        var T = window.QA_TEAM_PACK, s = String(q || ''); if (!window._qaSourcesFor || !window._mailContentParse || !window._qaTeamQ(s)) return '';
         if (window._qaProjMentioned) { var men = await window._qaProjMentioned(s); if (men && men.entries && men.entries.length) return ''; }
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }); if (SS.length < 2) return '';
         var day = 864e5, t0 = new Date(); t0.setHours(0, 0, 0, 0); var now = +t0 + day, y = t0.getFullYear(), mo = t0.getMonth(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -507,7 +509,7 @@
         SHOW.sort(function (a, b) { return b.t - a.t; });
         out[0] = out[0].replace('{n}', SHOW.length);
         out.push('[메일 — 최신순. 날짜는 메일 받은 날이지 기한이 아니다. ▶ 는 같은 줄기의 뒤 소식이니 그것으로 풀렸으면 지금 문제로 꼽지 마라]\n' + SHOW.map(function (o) { return o.x; }).join('\n'));
-        return out.join('\n\n').slice(0, T.maxChars);
+        return out.join('\n\n').slice(0, T.maxChars) + '\n\n[답하는 법] 첫 줄에 결론을 단정해서 쓴다. "어떤 건을 말씀하시는지"·"번호로 알려 주세요" 처럼 되묻는 것으로 답을 대신하지 마라 — 위에서 찾은 것이 답이다. 도구를 쓰지 않았으면 "나머지 프로젝트는 보지 못했다" 고 쓰지 마라(위 자료가 전부를 본 것이다).';
     };
     // 되묻는 답(번호로 고르기·어느 프로젝트인지)에는 AI 를 끼우지 않는다 — 고를 것이 묻힌다
     window._qaIsAsking = function (t) { return /번호로\s*(답해|골라|말해)|선택해\s*주세요|골라\s*주세요|어느\s*(프로젝트|것|쪽)[^\n]{0,20}(인가요|할까요|건가요|정리할까요)/.test(String(t || '').slice(0, 1500)); };
