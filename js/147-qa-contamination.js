@@ -16,6 +16,8 @@
         strongBases: ['identifier', 'common_identifier', 'name_size'],
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
         nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
+        ownMin: 5,
+        ownShare: 0.5,                      // 고객사 칸으로 알 수 없는 프로젝트에서 그 고객 주소가 이 비율 이상이면 제 고객
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
         keepKey: 'gantt_qa_contam_keep_v1', // [여기 맞음] 기억
         logKey: 'gantt_qa_contam_log_v1',   // 옮김·뺌 기록(되돌리기)
@@ -48,6 +50,20 @@
         var byFile = {}, byFid = {};
         cands.forEach(function (c) { byFile[bare(c.file_name)] = c; byFid[c.drive_file_id] = c; });
         var candOf = function (s) { return s.open ? byFid[String(window.currentDriveFileId || '')] || byFile[s.file] : (byFid[s.fid] || byFile[s.file]); };
+        var shares = {};
+        (srcs || []).forEach(function (s) {
+            var c = candOf(s); if (!c) return;
+            var n = 0, hit = {};
+            (s.gd || []).forEach(function (r) {
+                var m = r && r._mailRaw; if (!m || m.approval) return;
+                var d = ([m.sender, m.to, m.cc].join(' ').toLowerCase().match(/@[\w.-]+/g) || []).filter(function (x) { return x.indexOf('kortek') < 0; }).join(' ');
+                if (!d) return; n++;
+                Object.keys(tokens).forEach(function (t) { if (d.indexOf(t) >= 0) hit[t] = (hit[t] || 0) + 1; });
+            });
+            Object.keys(hit).forEach(function (t) { hit[t] /= n; });
+            if (n < C.ownMin) return;   // 몇 통 안 되면 비율이 뜻이 없다
+            shares[c.drive_file_id] = hit;
+        });
         var threads = {}, keys = {};     // 제목열쇠 → {fid: {메일열쇠:1}} · 메일열쇠 → {fid:1}
         (srcs || []).forEach(function (s) {
             var c = candOf(s); if (!c) return;
@@ -68,7 +84,7 @@
             if (e.s) humanHere['s:' + subjKey(e.s) + '|' + f] = 1;
         });
         var keep = {}; load(C.keepKey).forEach(function (x) { keep[x] = 1; });
-        return { cands: cands, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
+        return { cands: cands, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
     }
 
     function addressOf(ctx, mr, me) {
@@ -81,7 +97,19 @@
             if (doms.indexOf(t) < 0) return;
             if ((mine && (t.indexOf(mine) === 0 || mine.indexOf(t) === 0)) || self.indexOf(t) >= 0) own = true; else other.push(t);
         });
+        // 고객사 칸이 비었거나 그 낱말이 제 메일 주소에 한 번도 안 나오면(칸에 코드만 적음) 바깥 주소 가운데 많은 쪽이 그 고객이다
+        var sh = (ctx.shares || {})[me.drive_file_id] || {};
+        var seen = mine && Object.keys(sh).some(function (t) { return t.indexOf(mine) === 0 || mine.indexOf(t) === 0; });
+        if (!seen && other.some(function (t) { return sh[t] >= C.ownShare; })) { own = true; other = []; }
         return { own: own, other: other };
+    }
+
+    /** JIRA 알림 제목의 이슈 키가 딱 한 프로젝트에만 등록돼 있으면 그 프로젝트 */
+    function jiraOwner(subject, cands) {
+        var m = /jira/i.test(subject) && /\(([A-Z]{3,10})-\d+\)/.exec(subject);
+        if (!m) return null;
+        var k = m[1].toLowerCase(), o = cands.filter(function (c) { return (c.keywords || []).some(function (x) { return String(x).toLowerCase() === k; }); });
+        return o.length === 1 ? o[0] : null;
     }
 
     /** 제목에 c 의 제품 번호(관리번호·고객 PN)나 제품 이름이 통째로 있나 — other 도 같이 가진 말은 안 센다 */
@@ -143,6 +171,13 @@
         else if (to0 && !ad.own) level = 'doubt';
         else if (!ad.own && ad.other.length && !mm.meAny) level = 'doubt';
         else if (elseN >= C.threadMin && !hereN && !ad.own && !mm.meAny) level = 'doubt';
+        var jo = jiraOwner(String(mr.subject || ''), ctx.cands);
+        if (jo && jo.drive_file_id !== fid) {
+            to0 = jo; level = 'sure'; alsoBody = !!inSubject(own, me, jo);
+            why.unshift(T('JIRA 이슈 키가 ', 'JIRA issue belongs to ') + fileNameOf(jo) + T(' 에만 등록된 것', ''));
+        }
+        // 공통 건(회의록·roadmap 등)은 여러 프로젝트에 같이 두는 것이 정상 — 남의 고객 주소가 아니면 의심으로 띄우지 않는다
+        if (level === 'doubt' && !(ad.other.length && !ad.own) && window._mailRouteIsCommonSubject && window._mailRouteIsCommonSubject(mr.subject)) level = '';
         if (level === 'sure' && alsoBody) { level = 'doubt'; why.push(T('본문엔 이 프로젝트 것도 적혀 있음', 'this project is also mentioned in the body')); }
         if (!level) return null;
         var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);

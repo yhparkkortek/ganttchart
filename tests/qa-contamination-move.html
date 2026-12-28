@@ -89,6 +89,16 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         await press(card(/케이블 승인/), /모두 옮기기/); ok(there.length === 2 && snap() === 'head,r1,r2,r4,r8,r6,r7' && /1통은 남음|1통은 여기 남/.test(card(/케이블 승인/).textContent + window.__toasts.join()), '하나를 못 넣으면 그 메일은 남기고 몇 통인지 알림: ' + snap() + ' / ' + window.__toasts.join());
         mode = 'ok'; twin(); await ask(); await press(card(/케이블 승인/), /모두 빼기/); ok(!there.length && snap() === 'head,r1,r2,r4,r6,r7', '모두 빼기: ' + snap());
         twin(); await ask(); await press(card(/케이블 승인/), /모두 여기 맞음/); window._ganttQaHistory = []; await ask(); ok(!card(/케이블 승인/), '모두 여기 맞음이면 다시 안 나옴');
+        // 판정 — 지어낸 JIRA 키·고객사 칸 빈 프로젝트
+        reset(); B.keywords = ['500222', 'QQZAB'];
+        var look = async function (subj, sender) { var m = M(subj, 'kj'); if (sender) m.sender = sender; var r = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('건', m)], ci: colIdx }], null); return r.found[0]; };
+        var j = await look('[JIRA 알림] (QQZAB-3) 테이프 들뜸', 'jira@kortek.co.kr');
+        ok(j && j.level === 'sure' && j.toFid === 'fB', 'JIRA 키가 한 프로젝트 것이면 확실 · 그쪽으로: ' + (j && j.level));
+        A.keywords = ['500111', 'QQZAB']; j = await look('[JIRA 알림] (QQZAB-3) 테이프 들뜸', 'jira@kortek.co.kr'); ok(!j || j.level !== 'sure', '두 프로젝트에 같은 키면 확실로 안 올림'); A.keywords = ['500111']; B.keywords = ['500222'];
+        var cust = A.customer; A.customer = ''; var many = [1, 2, 3, 4, 5, 6].map(function (n) { return row('건' + n, M('샘플 일정 문의 ' + n, 'km' + n)); });
+        var mr = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: many, ci: colIdx }], null);
+        ok(!mr.found.length, '고객사 칸이 빈 프로젝트는 메일 대부분이 오는 고객을 남으로 안 봄: ' + mr.found.length); A.customer = cust;
+        j = await look('샘플 일정 문의'); ok(j && j.level === 'doubt', '고객사가 있으면 다른 고객 주소는 의심');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
