@@ -266,6 +266,7 @@
     window._qaWebSafeQuery = function (q) {
         var s = String(q || ''), ID8 = (window._projectIndexCache || {}).data, idx = Array.isArray(ID8) ? ID8 : (ID8 && ID8.projects) || [], N = {};
         var add = function (v) { String(v || '').replace(/\.json$/i, '').split(/[^A-Za-z가-힣]+/).forEach(function (w) { if (w.length >= 3 && !/^(MVD|TVD|TPR|BTN|UHD|FHD|QHD|LCD|LED|OLED|POLED|PANEL|DISPLAY|TOUCH|WHEEL|DUAL|UPRIGHT|PROFILE|BUTTON|SCALER|CONTENT|DEVELOPERS|DIGITAL|MEDIATEK|CONSOLE|PRIME|단종|대체|검토|변경)$/i.test(w)) N[w.toLowerCase()] = 1; }); };
+        if (!idx.length) return '';   // 이름 목록을 못 읽으면 무엇을 빼야 할지 모른다 — 밖으로 내보내지 않는다
         idx.forEach(function (p) { add(p.file_name); add(p.customer); add(p.assignee); (p.members || []).forEach(add); });
         ['kortek', '코텍'].forEach(function (w) { N[w] = 1; });
         s = s.replace(/[\w.+-]+@[\w.-]+/g, ' ').replace(/#G\d+/g, ' ').replace(/(^|[^A-Za-z0-9.\-])\d{6}(?![A-Za-z0-9.\-])/g, '$1 ').replace(/\b(GAB[A-Z]{2}|ECO\d{4}[A-Z]{2})-?\d*\b/g, ' ');
@@ -273,6 +274,7 @@
         return s.replace(/\s+/g, ' ').trim().slice(0, 200);
     };
     window._qaWebSearchTool = async function (args) {
+        try { if (window._msLoadProjectIndex) await window._msLoadProjectIndex(); } catch (e) { /* 못 읽으면 아래에서 막힌다 */ }
         var q0 = String((args || {}).q || ''), q = window._qaWebSafeQuery(q0);
         if (!q) return { summary: '회사 밖에 보낼 수 있는 검색어가 남지 않았다(고객·프로젝트 이름·사내 코드는 뺀다). 부품 품번이나 규격 번호로 다시 찾아라.' };
         if (!window._aiTavilySearch || !localStorage.getItem('tavily_api_key')) return { summary: '웹 검색 키가 없다 — 사용자에게 [AI 도구 → AI 분석 설정 → 실시간 웹검색(Tavily)] 에 키를 넣으면 찾아 줄 수 있다고 알려라.' };
