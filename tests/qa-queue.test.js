@@ -1,0 +1,16 @@
+// ⏳ 답을 만드는 중에 보낸 다음 말이 차례로 가는지 — node tests/qa-queue.test.js. 진짜 js/142 의 줄 세우기, 보내기와 입력칸만 가짜.
+const fs = require('fs'), path = require('path'), vm = require('vm');
+let n = 0, bad = 0; const T = (c, m) => { c ? n++ : bad++; console.log((c ? '✅ ' : '❌ ') + m); };
+const s = fs.readFileSync(path.join(__dirname, '..', 'js', '142-qa-claude-agent.js'), 'utf8'), inp = { value: '' }, w = { console, Promise, Date, document: { getElementById: () => inp }, localStorage: { getItem: () => null }, showToast: () => {} }; w.window = w; vm.createContext(w);
+const cut = a => { const i = s.indexOf(a); vm.runInContext(s.slice(i, s.indexOf('\n    };', i) + 7), w); }; cut('window._qaQueue9 = '); w._qaDropRowNo9 = t => t.replace(/#G\d+[ \t]*/g, ''); cut('window._qaReportNoRow9 = ');
+const sleep = ms => new Promise(r => setTimeout(r, ms)), log = []; let ev = { isTrusted: true };
+const orig = async () => { const q = inp.value; inp.value = ''; log.push('시작 ' + q); if (q === '안에서') { inp.value = '속'; await send(); } await sleep(20); log.push('끝 ' + q); };
+const send = w._qaQueue9(orig, () => ev, 0, () => true);
+(async () => {
+    inp.value = '하나'; const a = send(); inp.value = '둘'; const b = send(); T(inp.value === '', '기다리는 말은 입력칸에서 빠짐'); await a; await b; await sleep(60);
+    T(log.join() === '시작 하나,끝 하나,시작 둘,끝 둘', '앞 답이 끝난 뒤 차례로');
+    log.length = 0; ev = null; inp.value = '안에서'; await Promise.race([send(), sleep(300)]); T(log.join() === '시작 안에서,시작 속,끝 속,끝 안에서', '앱 안에서 다시 부르는 것은 기다리지 않는다');
+    ev = { isTrusted: true }; const o2 = w._qaQueue9(async () => { throw new Error('x'); }, () => ev); inp.value = 'a'; await o2().catch(() => {}); await sleep(5); inp.value = 'b'; let hit = 0; await o2().catch(() => { hit = 1; }); T(hit === 1, '앞 것이 실패해도 다음 말은 나간다');
+    T(w._qaReportNoRow9('팀장님께 보낼 주간 보고로 써줘', '- 견적 확인 (#G12, #G13)\n- 시험 #G14 완료\n\n💡 #G12 원문') === '- 견적 확인\n- 시험 완료\n\n💡 #G12 원문' && /#G12/.test(w._qaReportNoRow9('지난주 한 일 정리해줘', '#G12')), '보고 글에서 업무 번호를 뗀다');
+    console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
+})();
