@@ -15,7 +15,9 @@
         listMax: 8,                         // 카드에 보이는 줄
         // '의심' 순서 — 2026-12-28 원문 40건: 주소 5/5 · 제목+같은 제목 8/9 · 제목 11/14 · 같은 제목이 다른 곳에 있다는 것뿐 1~2/12
         doubtRank: { R: -0.5, A: 0, ST: 1, S: 2, B: 3, T: 4 },   // R = 배치 근거가 흔한 낱말(40건 가운데 확실 36·애매 3·틀림 1)
-        fold: ['T'],                        // 맞은 비율이 절반 아래 — 접어 둔다
+        fold: [],                           // 접어 두는 의심
+        // 2026-12-28 원문 대조(C-124·130·151): 다른 고객 주소 8/8 → 확실 · 같은 제목이 다른 곳에 있다는 것뿐 1~2/14 → 보이지 않음
+        promote: ['A'], hide: ['T'],
         strongBases: ['identifier', 'common_identifier', 'name_size'],
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
         nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
@@ -241,6 +243,8 @@
         var team = level === 'doubt' && C.teamWords.test(String(mr.subject || '')) && !inSubject(mr.subject, target || {}, me);
         if (team) { target = null; why.push(T('팀 공통 일로 보여 옮길 곳은 정하지 않음', 'team-wide mail — no destination suggested')); }
         var kind = dead ? 'R' : alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
+        if (level === 'doubt' && C.hide.indexOf(kind) >= 0) return null;
+        if (level === 'doubt' && !team && C.promote.indexOf(kind) >= 0) level = 'sure';
         return { level: level, kind: kind, to: target, cands: !team && !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
     }
 

@@ -134,16 +134,15 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         var cust = A.customer; A.customer = ''; var many = [1, 2, 3, 4, 5, 6].map(function (n) { return row('건' + n, M('샘플 일정 문의 ' + n, 'km' + n)); });
         var mr = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: many, ci: colIdx }], null);
         ok(!mr.found.length, '고객사 칸이 빈 프로젝트는 메일 대부분이 오는 고객을 남으로 안 봄: ' + mr.found.length); A.customer = cust;
-        j = await look('샘플 일정 문의'); ok(j && j.level === 'doubt', '고객사가 있으면 다른 고객 주소는 의심');
+        j = await look('샘플 일정 문의'); ok(j && j.level === 'sure', '고객사가 있으면 다른 고객 주소는 확실(원문 8/8)');
         // 옮길 곳을 모르면 후보만 — 같은 바깥 주소와 메일이 있는 그 고객의 프로젝트
         var q = M('일정 확인 부탁', 'kq'); var nb = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('건', q)], ci: colIdx }, { file: 'ZETA_BRAVOTWO_55', fid: 'fB', gd: [row('딴 건', M('다른 이야기', 'kr'))], ci: colIdx }], ['ACME_ALPHAONE_32']);
         var f0 = nb.found[0]; ok(f0 && !f0.toFid && f0.cands && f0.cands.join() === 'ZETA_BRAVOTWO_55', '옮길 곳 모름 → 후보만: ' + (f0 && f0.cands));
         window._ganttQaHistory = []; reset(); globalData.push(row('모름 건', M('일정 확인 부탁', 'kq'))); there.push({ key: 'kr', r: row('딴 건', M('다른 이야기', 'kr')) }); await ask(); var c9 = card(/일정 확인/); ok(c9 && /후보:? ZETA_BRAVOTWO_55/.test(c9.textContent) && !/옮기기/.test(c9.textContent), '카드에 후보를 적고 옮기기 단추는 없음');
-        // 약한 의심(같은 제목이 다른 곳에 있다는 것뿐)은 접고, 주소 근거가 위
+        // 같은 제목이 다른 곳에 있다는 것뿐인 것은 보이지 않음(원문 대조 거의 틀림)
         window._ganttQaHistory = []; reset(); var w = function (k) { var m = M('자재 수급 확인 부탁드립니다', k); m.sender = 'z@kortek.co.kr'; return m; };
         globalData.push(row('약한 건', w('kw0'))); there.push({ key: 'kw1', r: row('저쪽1', w('kw1')) }, { key: 'kw2', r: row('저쪽2', w('kw2')) }); await ask();
-        var det = [].filter.call(document.querySelectorAll('#chat details'), function (d) { return /근거가 약한/.test(d.firstChild.textContent); })[0]; ok(det && /근거가 약한 의심 1묶음/.test(det.textContent) && !det.open && det.querySelector('[data-contam]'), '같은 제목뿐인 의심은 접힘');
-        ok(!det.contains(card(/케이블/)), '확실한 것은 밖에');
+        ok(!card(/자재 수급/) && !!card(/케이블/), '같은 제목뿐인 것은 안 보임, 확실한 것은 보임');
         // 배치 근거가 흔한 낱말이었던 것과 그 뒤를 따라간 것
         var rm = window._mailRoutes, rs = window._mailRouteRootStale; reset();
         window._mailRoutes = function () { return [{ type: 'placed', how: 'auto', key: 'd1', fid: 'fA', subj: 't', s: '흔한 낱말 뿌리 줄기', routing: { basis: 'identifier' } }, { type: 'placed', how: 'auto', key: 'd2', fid: 'fA', subj: 't', routing: { basis: 'thread' } }, { type: 'placed', how: 'human', key: 'd3', fid: 'fA', subj: 'u', routing: { basis: 'identifier' } }]; };
