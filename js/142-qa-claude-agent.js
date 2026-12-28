@@ -237,7 +237,9 @@
         if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question) && window._qaAwayBook9 && !(window._qaAway9 && Date.now() - window._qaAway9.at < 18e5)) { try { await window._qaAwayBook9(false); } catch (e) { /* 알림만 못 함 */ } }
-        var st = await A.init(system, tools, question, model);
+        var who9 = function (t) { try { return window._qaWhoAll9 ? window._qaWhoAll9(t) : t; } catch (e) { return t; } }; if (/〔/.test(who9(question + '\n' + (opts.evidence || '')))) system = who9(system);
+        system += '\n\n[담당 읽기] 〔부탁받은 분 …〕 은 메일 원문에서 앱이 읽은 것이다. 담당은 이것을 먼저 쓴다. 보낸 분을 담당으로 적지 마라. HW·ME·PM·ETC·SAL 같은 글자는 업무 구분이지 사람이 아니니 담당으로 적지 마라. 〔 〕 기호는 답에 쓰지 마라.';
+        var st = await A.init(system, tools, who9(question), model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
         var stat = function (turn) { return { provider: A.label, model: model, turns: turn, calls: nCalls, ms: Date.now() - t0, usage: usage }; };
@@ -305,7 +307,7 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (window._qaDelivNote9 && window._qaDelivNote9(resultText(step)) ? '\n[이미 보낸 발주 — 완료일은 할 일 마감이 아니라 납품 예정일]\n' + window._qaDelivNote9(resultText(step)) : '') + (/인계|처음 맡는|계획 기간|이관|보고|할\s*일/.test(question) && window._qaThreadDone9 && window._qaThreadDone9(resultText(step), /보고/.test(question)) ? '\n' + window._qaThreadDone9(resultText(step), /보고/.test(question)) : '') + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + (window._qaLater9 && window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? '\n' + window._qaLater9(resultText(step)) : '') + window._qaCapNote9(step), ok: !!step.ok });
+                results.push({ use: u, text: who9(window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (window._qaDelivNote9 && window._qaDelivNote9(resultText(step)) ? '\n[이미 보낸 발주 — 완료일은 할 일 마감이 아니라 납품 예정일]\n' + window._qaDelivNote9(resultText(step)) : '') + (/인계|처음 맡는|계획 기간|이관|보고|할\s*일/.test(question) && window._qaThreadDone9 && window._qaThreadDone9(resultText(step), /보고/.test(question)) ? '\n' + window._qaThreadDone9(resultText(step), /보고/.test(question)) : '') + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + (window._qaLater9 && window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? '\n' + window._qaLater9(resultText(step)) : '') + window._qaCapNote9(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }

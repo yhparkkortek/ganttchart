@@ -9753,21 +9753,44 @@ window._qaRetest9 = function (text) {
 /** 📑 이 프로젝트의 최근 시험 의뢰서와 설계변경 결재 — 시험을 맡긴 것과 E.C.O 가 이미 올라간 것을 모르고 "재시험 결과 없음" 만 적었다(2026-12-29 실측). 읽기만, 못 읽으면 빈 글 */
 window._qaApprLines9 = async function (days) {
     var M = {}, put = function (d) { if (!d || !d.id || !/E\.?C\.?[OR]|신뢰성|시험|설계\s*변경/i.test(d.formName + ' ' + d.title)) return; var t = Date.parse(d.draftedAt || d.at) || 0; if (Date.now() - t < (days || 35) * 864e5) M[d.id] = { t: t, d: Object.assign({}, (M[d.id] || {}).d, d) }; };
-    var codes = {}; (JSON.stringify([(window.tabData || {}).projectModels || [], window.projectMeta || {}]).match(/(?:^|\D)(5\d{5})(?!\d)/g) || []).forEach(function (x) { codes[x.replace(/\D/g, '')] = 1; });
-    var jobs = [window._apvFindProjectDocs ? window._apvFindProjectDocs([]).then(function (r) { (r.docs || []).forEach(put); }) : null].concat(Object.keys(codes).slice(0, 3).map(function (c) { return window._qaRunTool('gw_approval_search', { keyword: c }).then(function (r) { (r.rows || (r.data || {}).docs || []).forEach(put); }); })).filter(Boolean).map(function (p) { return p.catch(function () { }); });
+    var pjw = [String((window.projectMeta || {}).고객사 || '').split('>').slice(1).join(' '), (window.projectMeta || {}).모델명].join(' ').toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || [], codes = {}; (JSON.stringify([(window.tabData || {}).projectModels || [], window.projectMeta || {}]).match(/(?:^|\D)(5\d{5})(?!\d)/g) || []).forEach(function (x) { codes[x.replace(/\D/g, '')] = 1; });
+    var jobs = [window._apvFindProjectDocs ? window._apvFindProjectDocs([]).then(function (r) { (r.docs || []).forEach(put); }) : null].concat(Object.keys(codes).slice(0, 3).map(function (c) { return window._qaRunTool('gw_approval_search', { keyword: c }).then(function (r) { (r.rows || (r.data || {}).docs || []).filter(function (d) { var z = String(d.title || '').toLowerCase(); return z.indexOf(c) >= 0 || pjw.some(function (w) { return z.indexOf(w) >= 0 || z.indexOf(w.replace(/\d+$/, '')) >= 0 && w.replace(/\d+$/, '').length > 4; }); }).forEach(put); }); })).filter(Boolean).map(function (p) { return p.catch(function () { }); });
     await Promise.race([Promise.all(jobs), new Promise(function (z) { setTimeout(z, 7000); })]);
     return Object.keys(M).map(function (k) { return M[k]; })
         .sort(function (a, b) { return b.t - a.t; }).slice(0, 10).map(function (o) { var d = o.d, w = new Date(o.t), st = d.status || d.apprStatus || ''; return '- ' + (w.getMonth() + 1) + '/' + w.getDate() + ' ' + d.formName + (d.docNum ? ' ' + d.docNum : '') + ' "' + String(d.title).replace(/\s+/g, ' ').slice(0, 90) + '" · 기안 ' + (d.drafterName || d.drafter || '') + ' · 결재 ' + st + (/진행/.test(st) && d.currentUsers ? '(지금 ' + String(d.currentUsers).trim() + ' 차례)' : ''); }).join('\n');
 };
 /** 👤 메일에서 이 일을 부탁받은 분 — 본문의 "○○○ 책임님" 부름말(그 문단의 일), 없으면 직접 하겠다고 한 보낸 분, 그마저 없으면 받는 사람이 한 분일 때 그분. "담당 확인" 으로 비던 줄에는 모두 원문에 사람이 있었다(2026-12-29 실측) */
 window._qaDoer9 = function (row) {
-    var m = row && row._mailRaw; if (!m || m.approval) return ''; var b = String((window._qaMailOwn && window._qaMailOwn(m.body2000)) || m.body2000 || '').replace(/\s+/g, ' '), RE = /([가-힣]{2,4})\s*(책임매니저|책임|선임|수석|매니저|팀장|파트장|부장|차장|과장|대리|이사|상무)\s*(님)?\s*(?=[!.,:：])(?!\s*입니다)/g, C = [], x;
-    while ((x = RE.exec(b)) && C.length < 4) { var nx = b.slice(RE.lastIndex); if (/^[^가-힣]{0,3}입니다/.test(nx) || C.some(function (c) { return c.n === x[1]; })) continue; C.push({ n: x[1], j: x[2], e: RE.lastIndex, i: x.index }); }
+    var m = row && row._mailRaw; if (!m || m.approval) return ''; var b = String((window._qaMailOwn && window._qaMailOwn(m.body2000)) || m.body2000 || '').replace(/\s+/g, ' '), C = [], x;
+    var A = []; try { A = (window.AddressBook && window.AddressBook.load()) || []; } catch (e) { A = []; } var bk = {}; A.forEach(function (p) { if (p && p.name && p.name !== p.dept) bk[String(p.name).replace(/\s+/g, '')] = 1; });
+    // 앞말(안녕하세요)이 이름에 바로 붙어 있으면 앞 글자를 떼어 주소록에 있는 이름으로. '님' 뒤에 부호가 없으면 주소록에 있는 이름일 때만 부름말로 본다
+    var fit = function (n) { for (var i = 0; n.length - i >= 2; i++) if (bk[n.slice(i)]) return n.slice(i); return ''; }, RE = /([가-힣]{2,12}?)\s*(책임매니저|책임|선임|수석|매니저|팀장|파트장|부장|차장|과장|대리|이사|상무|대표|사장)\s*(님)?(\s*[!.,:：&]|\s+(?=[가-힣A-Z0-9])|$)/g;
+    while ((x = RE.exec(b)) && C.length < 5) {
+        var nx = b.slice(RE.lastIndex), mark = /[!.,:：&]/.test(x[4]), raw = x[1], n = fit(raw) || (raw.length <= 3 && mark ? raw : ''); if (!n || /^[^가-힣]{0,3}입니다/.test(nx) || (!mark && !(x[3] && bk[n])) || C.some(function (c) { return c.n === n; })) continue;
+        if (!mark && /^(께서|께|이|가|의|은|는|과|와|및|에게|한테|으로|로|확인\s*(결과|내용)|요청|말씀|회신|메일)/.test(nx)) continue;
+        C.push({ n: n, j: x[2], e: RE.lastIndex, i: x.index + raw.length - n.length });
+    }
+    var said = function (i) { return b.slice(C[i].e, i + 1 < C.length ? C[i + 1].i : b.length).replace(/^[\s!.,:&]+/, '').replace(/^(및|과|와)\s*$/, '').trim(); };
     if (C.length === 1) return '부탁받은 분 ' + C[0].n + ' ' + C[0].j;
-    if (C.length) return '부탁받은 분은 일마다 다름: ' + C.map(function (c, i) { return c.n + ' ' + c.j + ' — "' + b.slice(c.e, i + 1 < C.length ? C[i + 1].i : b.length).replace(/^[\s!.,:]+/, '').slice(0, 70) + '"'; }).join(' / ');
-    var A = []; try { A = (window.AddressBook && window.AddressBook.load()) || []; } catch (e) { A = []; } var nm = function (v) { var e = ((/[\w.+-]+@[\w.-]+/.exec(String(v || '')) || [])[0] || '').toLowerCase(), h = e && A.filter(function (p) { return p && String(p.email || '').toLowerCase() === e && p.name && p.name !== p.dept; })[0]; return h ? h.name : ''; };
+    if (C.length) {   // 이름을 나란히 부른 것은 한 묶음 — 앞사람 글이 비면 뒷사람과 같은 부탁
+        var G = [], hold = []; C.forEach(function (c, i) { hold.push(c.n + ' ' + c.j); var t = said(i); if (t.length > 6 || i === C.length - 1) { G.push({ w: hold.join('·'), t: t.slice(0, 70) }); hold = []; } });
+        return G.length === 1 ? '부탁받은 분 ' + G[0].w : '부탁받은 분은 일마다 다름: ' + G.map(function (g) { return g.w + ' — "' + g.t + '"'; }).join(' / ');
+    }
+    var en = /^\W*(?:Hi|Hello|Dear|Good\s+(?:morning|afternoon|evening))\s*,?\s+((?!all\b|team\b|everyone|sir|both)[A-Z][a-zA-Z.\-]+(?:(?:\s*(?:,|&|and|\/)\s*|\s+)[A-Z][a-zA-Z.\-]+){0,3})\s*[,.!\-]/.exec(b); if (en) return '부탁받은 분 ' + en[1].replace(/\s+and\s+/g, ', ').trim();
+    var nm = function (v) { var e = ((/[\w.+-]+@[\w.-]+/.exec(String(v || '')) || [])[0] || '').toLowerCase(), h = e && A.filter(function (p) { return p && String(p.email || '').toLowerCase() === e && p.name && p.name !== p.dept; })[0]; return h ? h.name : ''; };
     if (/(진행|시험|확인|검토|송부|공유|발송|처리|대응)\s*하겠습니다/.test(b) && nm(m.sender)) return '직접 하겠다고 한 분 ' + nm(m.sender) + '(하겠다는 말이지 했다는 말이 아니다)';
-    var T = String(m.to || '').match(/[\w.+-]+@[\w.-]+/g) || []; if (T.length !== 1) return ''; var me = String(window._appUserKey || '').toLowerCase(); return me && T[0].toLowerCase().indexOf(me + '@') === 0 ? '나에게만 온 메일 — 내가 할 일' : nm(T[0]) ? '받는 분 ' + nm(T[0]) : '';
+    var T = String(m.to || '').match(/[\w.+-]+@[\w.-]+/g) || []; if (T.length !== 1) return ''; var me = String(window._appUserKey || '').toLowerCase();
+    if (me && T[0].toLowerCase().indexOf(me + '@') === 0) return /(부탁|바랍|바라며|요청|주세요|주십시오|주시기|회신|please|could you|need)/i.test(b) && !/^.{0,160}참고\s*(부탁|바랍|하시)/.test(b) ? '나에게만 온 메일 — 내가 할 일' : '나에게만 온 메일(알리는 글)';
+    var h0 = String(m.to).replace(/<[^>]*>/g, '').replace(/["']/g, '').replace(/[,;]\s*$/, '').split('/')[0].trim(), w0 = nm(T[0]) || (/@/.test(h0) ? '' : h0.slice(0, 24)); return w0 ? '받는 분 ' + w0 : '';
+};
+/** AI 에게 줄 글 전체에 — #G 가 처음 나오는 줄마다, 그 줄이 정말 열린 프로젝트의 그 메일 이야기일 때만(다른 프로젝트의 번호에 엉뚱한 이름을 붙이지 않게) */
+window._qaWhoAll9 = function (text) {
+    var gd = window.globalData || [], ci = window.colIdx || {}, seen = {}, n = 0, nz = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9가-힣]/g, ''); };
+    return String(text || '').split('\n').map(function (l) {
+        var G = l.match(/#G\d+/g); if (!G || n >= 40 || l.length > 1500 || /〔/.test(l)) return l; var i = +G[0].slice(2), r = gd[i]; if (!r || !r._mailRaw || seen[i] || G.length > 2) return l;
+        var z = nz(l), W = (String(r[ci.wbs] || '') + ' ' + String(r[ci.content] || '').slice(0, 300) + ' ' + r._mailRaw.subject).match(/[A-Za-z0-9]{4,}|[가-힣]{2,}/g) || [], hit = {}; W.forEach(function (w) { w = nz(w); if (w.length > 1 && z.indexOf(w) >= 0) hit[w] = 1; }); if (Object.keys(hit).length < 3) return l;
+        var w = window._qaDoer9(r); if (!w) return l; seen[i] = 1; n++; return l + ' 〔' + w.slice(0, 220) + '〕';
+    }).join('\n');
 };
 /** 줄마다 부탁받은 분을 붙이고, 앱에서 완료로 닫은 부탁은 뺀다 */
 window._qaWhoLines9 = function (text, gd, ci, drop) {
