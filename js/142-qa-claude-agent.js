@@ -267,7 +267,7 @@
                 var evA = {}; (String(opts.evidence || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).forEach(function (x) { evA[x.toLowerCase()] = 1; });
                 window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) };
                 var draft = window._qaMakeWriteDraft(w.name, w.input || {}, { steps: steps, question: question, _resolved: evA });
-                if (draft && draft.ok && draft.id === 'gw_mail_send' && window._qaToNote9) { try { var tn8 = await Promise.race([window._qaToNote9(draft.args.to, question), new Promise(function (z) { setTimeout(z, 4000); })]); if (tn8) draft.info = tn8; } catch (e8) { /* 알림만 못 함 */ } }
+                if (draft && draft.ok && draft.id === 'gw_mail_send' && window._qaToNote9) { try { var tn8 = await Promise.race([window._qaToNote9(draft.args.to, question, null, draft.args.subject), new Promise(function (z) { setTimeout(z, 4000); })]); if (tn8) draft.info = tn8; } catch (e8) { /* 알림만 못 함 */ } }
                 if (opts.compare) window._qaPendingWrite = keep;   // 비교에선 확인 대기로 남기지 않는다
                 return { draft: opts.compare ? null : draft, calls: calls, stat: stat(turn), reply: (r.text ? r.text + '\n\n' : '') + window._qaWriteDraftText(draft) };
             }
