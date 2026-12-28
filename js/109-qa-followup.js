@@ -5172,6 +5172,14 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var li = function (x, num) { return (num ? (++n) + '. ' : '- ') + '**' + (x.f ? md(x.f) + (x.f2 ? '~' + md(x.f2) : '') : x.so) + '** ' + (x.o.ps || [x.o.p])[0] + (x.o.i >= 0 ? ' #G' + x.o.i : '') + '\n  - ' + cut(x.s, 210) + '\n  - ' + x.o.w + ' ' + md(x.o.t) + ' 메일 "' + cut(x.o.sj || x.o.n, 60) + '"'; };
         return '🔖 🚚 **곧 고객에게 나갈 샘플** ' + O.length + '건 (메일에 적힌 앞으로의 날짜, 최근 45일)\n\n' + (O.length ? O.slice(0, 8).map(function (x) { return li(x, 1); }).join('\n') : '앞으로 나갈 날짜가 적힌 메일이 없습니다.') + (I.length ? '\n\n**📥 우리에게 들어오는 것** ' + I.length + '건 — 고객에게 알릴 출하일이 아닙니다\n' + I.slice(0, 6).map(function (x) { return li(x, 0); }).join('\n') : '') + '\n\n고객에게 날짜를 알리기 전에 그 메일 원문을 확인해 주세요. 구매팀·업체가 알린 날짜는 들어오는 것으로 봤습니다.\n\n💡 이어서: "1번 출하 준비 어디까지 됐어?" · "1번 고객한테 출하 안내 메일 써줘"' + T0;
     };
+    // ↔ [2026-12-28 실측] 회의 할 일을 '우리 쪽 / 고객 쪽' 으로 갈라 준 답 뒤 "우리 팀이 할 것만" 에 번호 줄만 AI 에게 넘겨 고객 쪽 사람을 우리 쪽이라 했다 → 머리글 그대로 코드가 고른다(번호는 앞 답의 것 그대로)
+    window._qaSidePart9 = function (txt, side) {
+        var A = String(txt || '').split('\n'), on = false, O = [], n = 0; for (var i = 1; i < A.length; i++) { var h = /^###\s+(.+)$/.exec(A[i]); if (h) { on = h[1].indexOf(side) === 0; if (on) O.push('', A[i]); continue; } if (/^(이름은|💡|_|---)/.test(A[i].trim())) break; if (on && A[i].trim()) { O.push(A[i]); if (/^\s*-\s/.test(A[i])) n++; } } return n ? { head: A[0], body: O.join('\n').trim(), n: n } : null;
+    };
+    window._qaSideOnly9 = async function (q) {
+        var side = /고객|상대/.test(q) ? '고객 쪽' : '우리 쪽', a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && /^### 우리 쪽/m.test(String(m.text || '')); }).pop(), z = a && window._qaSidePart9(a.text, side); if (!z) return null;
+        return '🔗 앞 답에서 **' + side + ' 할 일 ' + z.n + '건**만 골랐습니다.\n' + z.head.replace(/^👥\s*/, '') + '\n\n' + z.body + '\n\n💡 이어서: "이 내용으로 담당자들한테 알리는 메일 써줘"' + T0;
+    };
     // 🧺 [2026-12-28 실측] "○○ 자료 내가 맡은 항목 뭐야?" 에 간트 담당 칸만 보고 없다고 했다 → 그 자료를 부탁한 메일에서 '항목: 맡은 팀·사람' 줄을 읽고, 내가 팀에 부탁한 뒤 답한 사람·답 없는 팀원까지
     window._qaItemOwners9 = function (tx) {   // 붙여 쓴 글("…: 가팀나 항목: 나팀")도 읽는다
         var R = [], m, re = /([A-Za-z가-힣0-9&()~,\/ .\-·]+?)\s*[:：]\s*((?:(?:[가-힣]{2,6}\d?팀|[가-힣]{2,4}\s*(?:책임|선임|매니저|수석|팀장))(?:\s*[·,\/&]\s*)?)+)/g; tx = String(tx || '').replace(/[ \t]+/g, ' ');
@@ -9531,6 +9539,7 @@ window._qaRecurAns = async function (q) {
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
+        if (s.length < 40 && /(우리|고객|상대)\s*(팀|쪽|측)?\S*\s*[^?]{0,12}(만|할\s*(것|거|일))/.test(s) && !/메일|써\s*줘|회의|#G|기안|노트/.test(s) && /^### 우리 쪽/m.test(last()) && /^### 고객 쪽/m.test(last())) { pick = null; return { direct: '_qaSideOnly9' }; }
         if (!P && window._apvPending && window._apvVoiceKind && window._apvVoiceKind(s)) { pick = null; return { direct: '_qaApvVoice' }; }   // 기안 창이 열려 있으면 말한 칸에 넣는다(js/104)
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
             return { agent: 1, q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꾸고, 본문에서 앞 받는 사람에게만 맞는 말(예: "책임님 차례", "보내 주신 메일")은 앞사람을 이름으로 가리키는 말로 고쳐라(예: "○○ 책임님 차례"). 새 받는 사람에게 무엇을 부탁하는지 앞 글로 알 수 없으면 지어내지 말고 그 자리를 [ ] 로 비워 둬라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };

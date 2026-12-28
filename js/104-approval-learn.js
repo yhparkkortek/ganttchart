@@ -642,7 +642,8 @@
         if (!orig || orig._apvLearnWrapped) return;
         window.sendGanttQaMessage = async function () {
             var input = document.getElementById('gantt-qa-input');
-            var q = input ? input.value.trim() : '';
+            var q0 = input ? input.value.trim() : '', q = q0.replace(/\s*\((보내는|받는)\s*사람은[^)]*\)\s*$/, '');   // 메일 부탁 뒤에 붙인 내 이름을 '내 문서' 로 읽어 회의록 메일이 기안 양식 표로 샜다(2026-12-28 실측)
+            if (/메일/.test(q) && /(써|작성|보내|만들)/.test(q) && !/기안|상신/.test(q)) return orig.apply(this, arguments);
             var me = String(window.currentUserName || '').trim();
             var isMine = P.qaScope.test(q) && (P.qaMine.test(q) || (me.length >= 2 && q.indexOf(me) >= 0)) && /훑|보여|목록|현황|학습|배워|정리|알려/.test(q);
             var isAll = P.qaAll.test(q);
@@ -667,7 +668,8 @@
                 if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
                 input.value = '';
                 Hc.push({ role: 'user', text: q });
-                if (window.apvComposeFrom) window.apvComposeFrom(cand.docNum || '', cand.docNum ? {} : { docId: cand.id });
+                var bf8 = window._apvPending; if (window.apvComposeFrom) await window.apvComposeFrom(cand.docNum || '', cand.docNum ? {} : { docId: cand.id });
+                if (!window._apvPending || window._apvPending === bf8) { Hc.push({ role: 'ai', route: { cls: 'groupware', local: true }, text: '⚠️ 틀로 쓸 문서(' + (cand.docNum || cand.id) + ')를 읽지 못해 기안 창을 열지 못했습니다. 그룹웨어 로그인 상태를 확인한 뒤 다시 말해 주세요.' }); if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } return; }
                 var sc = stateOf(keyC);
                 Hc.push({ role: 'ai', route: { cls: 'groupware', local: true }, text: '📝 **' + keyC + '** ' + T('초안을 열었습니다 — 틀: ', 'draft opened — template: ') + (cand.docNum || ('id:' + cand.id)) + ' (' + where + ', ' + String(cand.draftedAt || '').slice(0, 10) + ')\n\n'
                     + (sc.hand + sc.learned ? T('앱 값으로 채우는 규칙 ' + (sc.hand + sc.learned) + '칸, 나머지는 지난 문서 값 그대로입니다.', (sc.hand + sc.learned) + ' fields from app data.')
@@ -779,29 +781,43 @@
 
     // 🗣 [2026-12-28 실측] 기안 창을 말로 열 수는 있는데 "시료수는 3대로 넣어줘" 에 '이 도구로는 넣을 수 없다' 고 했다
     //    → 창이 열려 있으면 말한 칸에 값을 넣는다(AI 0회). 칸이 하나로 안 정해지면 되묻고, 임시저장·상신은 사람이 누른다.
-    window.APV_VOICE = window.APV_VOICE || { verb: /(넣어|채워|채우|적어|입력|바꿔|고쳐|수정|변경|비워|지워|(으로|로)\s*해)\S*\s*(줘|주세요|줄래|줘요)?\s*[.!]?$/, clear: /(비워|지워)\S*\s*(줘|주세요)?\s*[.!]?$/,
+    window.APV_VOICE = window.APV_VOICE || { verb: /(넣어|채워|채우|적어|써|추가해?|입력|바꿔|고쳐|수정|변경|비워|지워|체크해?|표시해?|(으로|로)\s*해)\S*\s*(줘|주세요|줄래|줘요)?\s*[.!]?$/, clear: /(비워|지워)\S*\s*(줘|주세요)?\s*[.!]?$/,
+        add: /추가해?\S*\s*(줘|주세요)?\s*[.!]?$/, box: /[☐☑□■☒]/, rel: /(다음|이번|다다음|지난)\s*(주|달)|내일|모레|글피|오늘|[월화수목금토일]요일|\d+\s*(주|일|개월)\s*(간|동안|뒤|후)?$/,
         left: /(빈|비어|남은|남았|안\s*채운|못\s*채운|더\s*채울|뭐\s*(더\s*)?(넣|채우|적))/, read: /(읽어|보여|알려|뭐라고|어떻게)/ };
     var nzL = function (t) { return String(t || '').toLowerCase().replace(/[\s()\[\]·.,:*_\-\/]/g, ''); };
-    /** 말 → { set:[{i,label,v}], ask:[{key, labels}], miss:[key] }. rows = [{label, srcValue}] */
+    /** 말 → { set:[{i,label,v,add}], ask:[{key,labels}], miss:[key], odd:[label](일부만 지우라는 말), box:[label](체크 칸), date:[label](날짜로 못 바꿈) }. rows = [{label, srcValue}]
+     *  확실한 것만 넣는다 — 값 안에 다른 칸 이름이 나와도(따옴표·'~라고'·쉼표 없이 이어진 말) 그 칸을 건드리지 않는다 */
     window._apvVoiceParse = function (text, rows, now) {
-        var V = window.APV_VOICE, s = String(text || '').trim(), clear = V.clear.test(s), out = { set: [], ask: [], miss: [] };
+        var V = window.APV_VOICE, s = String(text || '').trim(), out = { set: [], ask: [], miss: [], odd: [], box: [], date: [] }, clear = V.clear.test(s), add = V.add.test(s), tick = /(체크|표시)해?\S*\s*(줘|주세요)?\s*[.!]?$/.test(s);
         s = s.replace(/^(기안|결재|문서)\S*\s*(에|에서)\s+/, '').replace(V.verb, '').trim();
-        var L = rows.map(function (r, i) { return { i: i, label: r.label, z: nzL(r.label) }; }).filter(function (x) { return x.z.length > 1; }).sort(function (a, b) { return b.z.length - a.z.length; }), hit = [], used = s;
-        L.forEach(function (x) {
-            var re = new RegExp('(^|[\\s,(])(' + x.z.split('').map(function (c) { return c.replace(/[^0-9a-z가-힣]/gi, '\\$&'); }).join('[\\s()\\[\\]·.,:*_\\-\\/]*') + ')(?=[\\s:=)\\]]|은|는|을|를|이\\s|가\\s|에|칸|$)', 'i'), m = re.exec(used); if (!m) return;
-            var at = m.index + m[1].length; hit.push({ x: x, at: at, end: at + m[2].length }); used = used.slice(0, at) + '\u0001'.repeat(m[2].length) + used.slice(at + m[2].length);
-        });
-        hit.sort(function (a, b) { return a.at - b.at; });
-        // 이름을 줄여 부른 칸("기간은 …") — 아직 안 맞은 앞부분에서, 그 말이 든 칸이 하나뿐일 때만
-        var head = s.slice(0, hit.length ? hit[0].at : s.length), segs = head.split(/[,，]\s*|\s+그리고\s+/).filter(function (z) { return z.trim(); });
-        var clean = function (v) { v = String(v).replace(/^\s*칸?\s*(에는|에|은|는|을|를|이(?=\s)|가(?=\s)|:|=)?\s*/, '').replace(/[\s,，]+$/, '').replace(/\s*(그리고|이고|하고)$/, '').replace(/[\s,，]+$/, ''); return v.replace(/\s*(이라고|라고)$/, '').replace(/(으로|로)$/, '').trim(); };
-        var put = function (i, v) { if (clear) v = ''; else if (!v) return; if (!out.set.some(function (z) { return z.i === i; })) out.set.push({ i: i, label: rows[i].label, v: window._apvVoiceDate(v, rows[i].srcValue, now) }); };
-        segs.forEach(function (g) {
-            var m = /^\s*(\S(?:.{0,18}?\S)?)\s*(?:은|는|을|를|칸에|칸은|에)\s+(.+)$/.exec(g) || (clear ? /^\s*(.{1,20}?)(?:은|는|을|를)?\s*()$/.exec(g) : null); if (!m) return; var k = nzL(m[1]); if (k.length < 2) return;
-            var C = L.filter(function (x) { return x.z.indexOf(k) >= 0 && !hit.some(function (h) { return h.x === x; }); });
-            if (C.length === 1) put(C[0].i, clean(m[2])); else if (C.length) out.ask.push({ key: m[1].trim(), labels: C.slice(0, 5).map(function (x) { return x.label; }) }); else out.miss.push(m[1].trim());
-        });
-        hit.forEach(function (h, n) { put(h.x.i, clean(s.slice(h.end, n + 1 < hit.length ? hit[n + 1].at : s.length))); });
+        var Q = []; s = s.replace(/["“']([^"”']+)["”']/g, function (z, t) { Q.push(t); return '\u0002' + (Q.length - 1) + '\u0003'; }); var back = function (t) { return String(t).replace(/\u0002(\d+)\u0003/g, function (z, n) { return Q[+n]; }); };
+        var L = []; rows.forEach(function (r, i) { var z = nzL(r.label), sh = nzL(String(r.label).replace(/\([^)]*\)/g, '')); if (z.length > 1) L.push({ i: i, label: r.label, z: z }); if (sh !== z && sh.length > 1) L.push({ i: i, label: r.label, z: sh, sh: 1 }); });
+        L = L.filter(function (x) { return !x.sh || !L.some(function (y) { return y.i !== x.i && y.z === x.z; }); }).sort(function (a, b) { return b.z.length - a.z.length; });
+        var P0 = '[\\s()\\[\\]·.,:*_\\-\\/]*', esc = function (c) { return c.replace(/[^0-9a-z가-힣]/gi, '\\$&'); };
+        // 말의 맨 앞에 온 칸 이름 — {x, rest(이름 뒤), p(조사)}
+        var headOf = function (t) { for (var k = 0; k < L.length; k++) { var m = new RegExp('^\\s*' + L[k].z.split('').map(esc).join(P0) + (L[k].sh ? '' : '\\)?') + '\\s*(칸)?\\s*(에는|에|은|는|을|를|이(?=\\s)|가(?=\\s)|:|=)?(?=\\s|$|\\u0002|(?<=[에은는을를:=]))', 'i').exec(t); if (m) return { x: L[k], rest: t.slice(m[0].length), p: m[2] || '' }; } return null; };
+        var clean = function (v) { v = back(String(v).replace(/^[\s,，]+|[\s,，]+$/g, '').replace(/\s*(그리고|이고|하고)$/, '').replace(/\s*(이라고|라고)$/, '')).trim(); return /^[가-힣]로$/.test(v) ? v : v.replace(/(으로|로)$/, '').trim(); };
+        var put = function (x, raw) {
+            var src = String(rows[x.i].srcValue || ''), v = clean(raw); if (out.set.some(function (z) { return z.i === x.i; })) return;
+            if (V.box.test(src) || (tick && !v)) { out.box.push(x.label); return; }
+            if (clear) { if (v) out.odd.push(x.label); else out.set.push({ i: x.i, label: x.label, v: '' }); return; } if (!v) return;
+            var d = window._apvVoiceDate(v, src, now); if (/\d{4}[-.\/]\s?\d{1,2}[-.\/]/.test(src) && !/\d{4}[-.\/]\s?\d{1,2}/.test(d) && V.rel.test(v)) { out.date.push(x.label); return; }
+            out.set.push({ i: x.i, label: x.label, v: d, add: add });
+        };
+        // 줄여 부른 칸("기간은 …") — 그 말이 든 칸이 하나뿐일 때만
+        var partOf = function (t) { var m = /^\s*(\S(?:.{0,18}?\S)?)\s*(?:은|는|을|를|칸에|칸은|에|:)\s+(\S.*)$/.exec(t); if (!m) return null; var k = nzL(m[1]), C = k.length < 2 ? [] : L.filter(function (x) { return !x.sh && x.z.indexOf(k) >= 0; }); return { key: m[1].trim(), C: C, rest: m[2] }; };
+        // 한 값으로 묶인 말("비고에 … 라고 적어줘")이면 뒤의 칸 이름도 값이다
+        var whole = /(이라고|라고)$/.test(s), cur = null, flush = function () { if (cur) put(cur.x, cur.v); cur = null; };
+        s.split(whole ? /\u0001/ : /([,，]\s*|\s+그리고\s+|(?:이고|하고)\s+)/).forEach(function (g, n) {
+            if (n % 2) { if (cur) cur.v += g; return; } if (!g.trim()) return; var h = headOf(g);
+            if (h && (!cur || h.rest.trim())) { flush(); cur = { x: h.x, v: h.rest }; return; }
+            var b = partOf(g); if (b && b.C.length === 1) { flush(); cur = { x: b.C[0], v: b.rest }; return; }
+            if (b && b.C.length > 1 && (!cur || /\S(은|는)\s/.test(g))) { flush(); out.ask.push({ key: b.key, labels: b.C.slice(0, 5).map(function (x) { return x.label; }) }); return; }
+            if (cur) { cur.v += g; return; } if (b) out.miss.push(b.key);
+            else { var t9 = L.filter(function (x) { return nzL(g).indexOf(x.z) >= 0; }); if (tick || V.box.test(String((rows[(t9[0] || {}).i] || {}).srcValue || ''))) t9.forEach(function (x) { if (out.box.indexOf(x.label) < 0) out.box.push(x.label); }); }
+        }); flush();
+        // "가랑 나 체크로" — 체크 칸 이름이 이어진 말
+        if (/체크|표시/.test(s + (tick ? '체크' : ''))) L.forEach(function (x) { if (!x.sh && nzL(s).indexOf(x.z) >= 0 && V.box.test(String(rows[x.i].srcValue || '')) && out.box.indexOf(x.label) < 0) out.box.push(x.label); });
         return out;
     };
     /** "1/11~1/29" 를 그 칸의 원본이 쓰던 날짜 모양으로(원본이 날짜가 아니면 말한 그대로) */
@@ -813,15 +829,18 @@
     window._apvVoiceKind = function (q) {
         var p = window._apvPending, V = window.APV_VOICE, s = String(q || '').trim(); if (!p || !(p.rows || []).length || s.length > 200 || /#G|메일|\?$/.test(s) && !V.left.test(s)) return ''; if (!document.getElementById('apv-v-0')) return '';
         if (V.left.test(s) && /칸|거|것|항목|뭐|기안/.test(s) && s.length < 40 && !/사양|문서|프로젝트|메일/.test(s)) return 'left'; if (/기안/.test(s) && V.read.test(s) && s.length < 30 && !/목록|올려|내가|찾아/.test(s)) return 'left';
-        if (!V.verb.test(s) || /메일|간트|노트|카드|보관함|업무|상태|일정에/.test(s)) return ''; var r = window._apvVoiceParse(s, p.rows); return r.set.length || r.ask.length ? 'fill' : '';
+        if (!V.verb.test(s) || /메일|간트|노트|카드|보관함|업무|상태|일정에/.test(s)) return ''; var r = window._apvVoiceParse(s, p.rows); return r.set.length || r.ask.length || r.odd.length || r.box.length || r.date.length ? 'fill' : '';
     };
     window._qaApvVoice = async function (q) {
-        var p = window._apvPending; if (!p) return null; var kind = window._apvVoiceKind(q), val = function (i) { var e = document.getElementById('apv-v-' + i); return e ? e.value : p.rows[i].value; }, cut = function (t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 59) + '…' : t; }, out = [], R = { set: [], ask: [], miss: [] };
+        var p = window._apvPending; if (!p) return null; var kind = window._apvVoiceKind(q), val = function (i) { var e = document.getElementById('apv-v-' + i); return e ? e.value : p.rows[i].value; }, cut = function (t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 59) + '…' : t; }, out = [], R = { set: [], ask: [], miss: [], odd: [], box: [], date: [] };
         if (kind === 'fill') {
             R = window._apvVoiceParse(q, p.rows); var did = [];
-            R.set.forEach(function (x) { var e = document.getElementById('apv-v-' + x.i); if (!e) return; var was = e.value; e.value = x.v; ['input', 'change'].forEach(function (t) { e.dispatchEvent(new Event(t, { bubbles: true })); }); did.push('- **' + x.label + '**: ' + (cut(was) || '(빈칸)') + ' → **' + (cut(x.v) || '(비움)') + '**'); });
+            R.set.forEach(function (x) { var e = document.getElementById('apv-v-' + x.i); if (!e) return; var was = e.value; if (x.add && was.trim()) x.v = was.replace(/\s+$/, '') + ', ' + x.v; e.value = x.v; ['input', 'change'].forEach(function (t) { e.dispatchEvent(new Event(t, { bubbles: true })); }); did.push('- **' + x.label + '**: ' + (cut(was) || '(빈칸)') + ' → **' + (cut(x.v) || '(비움)') + '**'); });
             if (did.length) out.push('📝 **' + p.form + '** 기안에 넣었습니다.\n' + did.join('\n'));
             R.ask.forEach(function (a) { out.push('"' + a.key + '" 이(가) 들어간 칸이 여럿입니다. 어느 칸인가요?\n' + a.labels.map(function (l, i) { return (i + 1) + '. ' + l; }).join('\n')); });
+            if (R.odd.length) out.push('⚠️ **' + R.odd.join(', ') + '** 칸은 그대로 두었습니다. 일부만 지우려면 고친 글 전체를 말해 주세요. 칸을 통째로 비우려면 "' + R.odd[0] + ' 비워줘" 라고 하시면 됩니다.');
+            if (R.box.length) out.push('☑️ **' + R.box.join(', ') + '** 은(는) 체크 칸이라 말로 넣지 않았습니다. 창에서 직접 표시해 주세요.');
+            if (R.date.length) out.push('📅 **' + R.date.join(', ') + '** 은(는) 날짜로 말해 주세요. 예: "1/11~1/29"');
             if (R.miss.length) out.push('⚠️ 이 기안에서 찾지 못한 칸: ' + R.miss.join(', '));
         }
         var left = p.rows.map(function (r, i) { return { r: r, v: String(val(i) || '').trim() }; }).filter(function (x) { return !x.v && !x.r.isSubject; });
