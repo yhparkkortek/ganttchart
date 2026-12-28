@@ -493,6 +493,21 @@
         return (src.gd || []).map(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (t < lo) return null; var c = String((window._mailContentParse(r[(src.ci || {}).content]) || {}).core || '').replace(/\s+/g, ' ').trim(); return (CT.test(c) ? CG.test(c) && !CN.test(c) : window.QA_BIG_DONE.test(c) && window._qaDoneNews9(c)) ? { ct: CT.test(c), t: t, c: c, n: cell(rowName(r, src.ci || {})) } : null; })
             .filter(Boolean).sort(function (a, b) { return b.t - a.t; }).filter(function (x) { var k = x.ct ? '인증' : x.n.slice(0, 14); if (seen[k]) return false; return seen[k] = 1; }).map(function (x) { var d = new Date(x.t); return { s: '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + window._qaCutSent9(x.c, 190), w: (x.c.slice(0, 160).match(/[A-Za-z][A-Za-z0-9.\-']{3,}|\d{6}|[가-힣]{3,}/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 14) }; });
     };
+    /** 🗓 한 달 마감 — 내가 PM 인 프로젝트마다 그 달에 끝난 것 / 마감이 지났는데 남은 것(코드가 센다). [2026-12-28 실측] AI 가 프로젝트마다 물어 조회 상한에 닿고, 받은 인증을 '남은 일' 이라 했다 */
+    window._qaMonthClose9 = async function (y, mo) {
+        var lo = +new Date(y, mo - 1, 1), hi = +new Date(y, mo, 1), me = String((window.getActiveUserName && window.getActiveUserName()) || ''), IX = {}, O = [], quiet = [];
+        ((await window._msLoadProjectIndex()) || []).forEach(function (e) { if (!e.completed) IX[String(e.file_name).replace(/\.json$/i, '')] = String(e.assignee || ''); });
+        var g = (await window._qaSourcesFor('모든 프로젝트 업무')).srcs || [];
+        g.forEach(function (src) {
+            var f = String(src.file || '').replace(/\.json$/i, ''); if (!me || (IX[f] || '').indexOf(me) < 0) return;
+            var L = healthLeaves(src).leaves, ln = window._qaLateNews9(src.gd, src.ci || {}), day = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, inM = L.filter(function (x) { return !x.mail && x.e >= lo && x.e < hi; });
+            var left = inM.filter(function (x) { return x.kind !== 'done'; }), seen = {}, done = inM.filter(function (x) { return x.kind === 'done'; }).map(function (x) { return '  · ' + day(x.e) + ' ' + cell(x.name).slice(0, 60); });
+            var news = (src.gd || []).map(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (t < lo || t >= hi) return null; var c = String((window._mailContentParse(r[(src.ci || {}).content]) || {}).core || '').replace(/\s+/g, ' ').trim(); return window._qaDoneNews9(c) ? { t: t, c: c, k: String(m.subject || '').replace(/^((re|fw|fwd)\s*[:：]\s*)+/i, '').slice(0, 16), b: window.QA_BIG_DONE.test(c) ? 1 : 0 } : null; }).filter(Boolean).sort(function (a, b) { return b.b - a.b || b.t - a.t; }).filter(function (x) { return seen[x.k] ? false : (seen[x.k] = 1); }).slice(0, 4);
+            if (!left.length && !done.length && !news.length) { quiet.push(f); return; }
+            O.push('■ ' + f + '\n 끝난 것(간트 ' + done.length + '건)' + (done.length ? '\n' + done.slice(0, 6).join('\n') : '') + (news.length ? '\n 끝났다고 적힌 메일\n' + news.map(function (x) { return '  · ' + day(x.t) + ' ' + window._qaCutSent9(x.c, 130); }).join('\n') : '') + '\n 마감이 지났는데 간트에 안 닫힌 것 ' + left.length + '건' + (left.length ? '\n' + left.slice(0, 8).map(function (x) { return '  · ' + day(x.e) + ' ' + cell(x.name).slice(0, 60) + (x.who ? ' · ' + cell(x.who).slice(0, 20) : '') + ln(x.name, x.e); }).join('\n') : ''));
+        });
+        return '[' + mo + '월 마감 정리 — 코드가 내가 PM 인 진행 중 프로젝트 ' + (O.length + quiet.length) + '개를 모두 읽었다]\n' + O.join('\n') + (quiet.length ? '\n그 달에 해당하는 것이 없는 프로젝트: ' + quiet.join(', ') : '');
+    };
     window._qaWeekReviewTool = async function (args) {
         var q = String((args && args.q) || '');
         var got = await sourcesFor(q);
