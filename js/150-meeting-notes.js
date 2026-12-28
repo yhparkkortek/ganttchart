@@ -273,7 +273,7 @@
         else if (r.news.length) h += '\n\n**이번에 새로 적힌 말**\n' + r.news.slice(0, P.newMax).map(function (x) { return '- ' + cut(x.x, 200) + (x.h ? ' — ' + cut(x.h, 40) : ''); }).join('\n');
         if (a1.length) h += '\n\n### 우리가 할 일 — 이번에 새로\n' + a1.map(function (o) { return row(o, N.indexOf(o)); }).join(''); if (a2.length) h += '\n\n### 우리가 할 일 — 지난 노트부터 그대로(이미 끝났으면 고객에게 지워 달라고 하세요)\n' + a2.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (a3.length) h += '\n\n### 적힌 날짜가 지난 것 — 끝났는지 확인하고, 끝났으면 지워 달라고 하세요\n' + a3.map(function (o) { return row(o, N.indexOf(o)); }).join('');
-        if (r.theirs.length) h += '\n\n### 고객이 할 차례(물어볼 것)\n' + r.theirs.slice(0, 8).map(function (o) { return '- ' + (o.isNew ? '**새로** ' : '') + (o.ctx && nz(o.ctx) !== nz(o.x) ? cut(o.ctx, 90) + ' → ' : '') + cut(o.x, 180) + (o.h ? ' — ' + cut(o.h, 40) : ''); }).join('\n');
+        if (r.theirs.length) h += '\n\n### 고객이 할 차례(물어볼 것)\n' + r.theirs.slice(0, 8).map(function (o) { return '- ' + (o.isNew ? '**새로** ' : '') + (o.ctx && nz(o.ctx) !== nz(o.x) ? cut(o.ctx, 90) + ' → ' : '') + cut(o.x, 180) + (o.past ? ' *(적힌 날짜 지남)*' : '') + (o.h ? ' — ' + cut(o.h, 40) : ''); }).join('\n');
         return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다. 회의 뒤에 "회의록 초안" 이라고 하면 적어 넣을 틀을 만듭니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (S.length > 1 ? '\n다른 노트: ' + S.slice(1, 4).map(function (x) { return '"' + cut(x.sj, 50) + '"'; }).join(' · ') : '');
     };
 })(typeof window !== 'undefined' ? window : globalThis);
