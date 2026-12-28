@@ -17,4 +17,5 @@ T(!R('받는 사람이 누구야?'), '묻는 말은 고치기가 아니다'); w.
 r = R('최근에 도착한 시험 성적서 통과했는지 알려줘'); T(r && r.direct === '_qaMailTopic9', '성적서는 45일 메일에서'); base = { direct: 'x' }; T(R('오늘 할 일').direct === 'x', '다른 답은 그대로');
 const d = { console, _qaKwSeqHit: () => true, APPROVAL_DOC_TYPES: [{ form: '의뢰서', kw: ['의뢰서'] }], localStorage: { getItem: () => null } }; d.window = d; vm.createContext(d); const s52 = src('52-approval-doctypes.js'), i = s52.indexOf('window._qaIsReplyAsk'); vm.runInContext(s52.slice(i, s52.indexOf('\n', i)), d);
 T(d._qaIsReplyAsk('"제작 의뢰서 상신 요청" 메일에 답장 써줘') && d._qaIsReplyAsk('2번에 회신 메일 작성해줘') && !d._qaIsReplyAsk('의뢰서 기안 작성해줘') && !d._qaIsReplyAsk('회신 온 메일 보여줘') && d._qaIsReplyAsk('메일 초안 고치기: … 지금 초안: {"body":"의뢰서 기안을 작성해 올렸습니다"}') && d._qaIsReplyAsk('1번 그분한테 문의 메일 써줘') && !d._qaIsReplyAsk('메일 보고 의뢰서 기안 작성해줘'), '답장 부탁과 기안 부탁을 가른다');
+base = null; T(['답 안 한 메일 마무리하자', '답장 못 한 거 있어?', '밀린 회신 정리해줘'].every(q => (R(q) || {}).direct === '_qaReplyDue') && !R('고객이 물어본 것 중 답 안 한 거') && !R('답 안 한 메일 몇 통') && !R('그 중에 답 안 한 거') && !R('답 안 한 거만'), '답 안 한 메일은 받는 사람을 보는 답으로');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);

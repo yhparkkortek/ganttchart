@@ -9407,6 +9407,8 @@ window._qaRecurAns = async function (q) {
         if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
         var r = o.apply(this, arguments);
         if (!r && x && x.dot && !/\d{1,2}\s*번/.test(s.slice(m[0].length))) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
+        // [2026-12-28 실측] "답 안 한 메일 마무리하자" 를 AI 가 고르니 9통 중 8통이 참조로만 받은 것이었다 → 받는 사람·동료의 답까지 보는 답으로
+        if (!r && !/^\s*\S{0,2}\d/.test(s) && s.length < 40 && /(답|답장|답변|회신)\s*(을|를)?\s*(안|못)\s*(한|했던|보낸)\s*(내\s*)?(메일|거|것)|(밀린|남은)\s*(답장|회신)/.test(s) && !/고객|거래선|업체|우리|팀|누가|몇|중에|만\s*$|만\s|[A-Za-z]{3,}|써\s*줘/.test(s) && !/^[가-힣]{2,4}\s*(책임|선임|매니저|수석|님|이|가)\s/.test(s)) return { direct: '_qaReplyDue' };
         // "2번 3번은 내일 할게" — 여러 줄을 한 번에 부르면 줄 글을 붙여 AI 에게 넘긴다(점 목록엔 번호가 안 보여 AI 도 못 센다)
         if (!r && s.length < 60) { var N9 = (s.match(/\d{1,2}(?=\s*번(?!\d))/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i; }), LL = N9.length > 1 ? N9.map(function (k) { return { k: k, x: window._qaNthLine9(last(), +k) }; }) : []; if (LL.length && LL.every(function (y) { return y.x; })) return { q: s + '\n(앞 답의 줄: ' + LL.map(function (y) { return y.k + ' = "' + y.x.t.slice(0, 160) + '"'; }).join(' / ') + ')' }; }
         return r;
