@@ -109,6 +109,12 @@
         var A = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.by === me) - (a.by === me) || (b.at > a.at ? 1 : -1); }), o = A[0]; if (!o) return null;
         var T0 = (cands || []).filter(function (c) { return o.f[c.drive_file_id]; }); return T0.length ? { at: o.at, mine: o.by === me, by: o.by, targets: T0 } : null;
     }
+    /** 카드 한 장에 분명히 적힌 프로젝트 — 그릴 때마다 다시 찾으면 0.7초라 후보 목록이 같은 동안 기억한다 */
+    var _nm = null;
+    function namedIn(it, m, cands) {
+        if (!_nm || _nm.c !== cands || _nm.f !== window.mailRouteNamedIn || Date.now() - _nm.t > 6e5) _nm = { c: cands, f: window.mailRouteNamedIn, t: Date.now(), m: {} };
+        return _nm.m[it.uid] = _nm.m[it.uid] || window.mailRouteNamedIn({ subject: subjOf(it), sender: m.sender || '', body: m.body2000 || '', refs: [] }, cands);
+    }
     function humanRoutes() { var bad = {}, E = (window._mailRoutes && window._mailRoutes()) || []; E.forEach(function (e) { if (e && (e.type === 'correct' || e.type === 'undo')) bad[(e.key || e.subj) + '|' + e.fid] = 1; }); return E.filter(function (e) { return e && e.type === 'placed' && e.how === 'human' && e.fid && !bad[(e.key || e.subj) + '|' + e.fid]; }); }
     /** 순수 함수 — 대기 카드들을 이야기로 묶고 까닭별로 나눈다 */
     window._inboxStories = function (items, cands) {
@@ -148,7 +154,7 @@
             // 여러 프로젝트가 적힌 메일 — 관리번호나 이름이 분명히 적힌 곳만(판정 후보에는 스쳐 간 말로 걸린 곳도 섞여 있다)
             var ask = kind === 'multi' && window.mailRouteNamedIn && (cands || []).length, sure = [], got = {};
             if (ask) {
-                L.forEach(function (it) { var m = it.mailRaw || {}; window.mailRouteNamedIn({ subject: subjOf(it), sender: m.sender || '', body: m.body2000 || '', refs: [] }, cands).forEach(function (c) { if (!isCatch(c) && !got[c.drive_file_id]) { got[c.drive_file_id] = 1; sure.push(c); } }); });
+                L.forEach(function (it) { var m = it.mailRaw || {}; namedIn(it, m, cands).forEach(function (c) { if (!isCatch(c) && !got[c.drive_file_id]) { got[c.drive_file_id] = 1; sure.push(c); } }); });
                 real = sure;   // 분명히 적힌 곳이 없으면 '모두' 단추도 없다
                 if (sure.length) chips = nm.concat(sure).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax);
             }
