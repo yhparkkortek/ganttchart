@@ -10,6 +10,7 @@ T(r.theirs.some(x => /waiting confirmation/.test(x.x)) && r.theirs.some(x => /ap
 T(!r.news.some(x => /Tooling PO|on track/.test(x.x)) && r.news.some(x => /freight/.test(x.x)), '새로 적힌 말만');
 const h = { sender: '"Omar Reyes" <omar@cust.example>', to: '"Lena Park" <lena@kortek.co.kr>, "Reyes, Omar" <omar@cust.example>', cc: '홍길동 <hong@kortek.co.kr>' }, pe = M.people(h);
 T(pe.us.indexOf('lena') >= 0 && pe.them.join() === 'omar', '주소로 우리 쪽·저쪽 이름: ' + JSON.stringify(pe));
+T(M.people(Object.assign({}, h, { cc: '"Omar Kim" <okim@kortek.co.kr>' })).us.indexOf('omar') < 0, '두 쪽에 다 있는 이름은 고객 쪽');
 const mk = (d, b, from) => ({ t: t(d), sj: (from ? 'FW: ' : '') + 'Weekly Cust Meet', body: (from || '') + b, sender: 'a@cust.example' }), n3 = n2.replace('12/10/2026', '12/17/2026') + '\nOmar to visit';
 const S = M.findSeries([mk('2026-12-03', n1), mk('2026-12-10', n2), mk('2026-12-10T05:00', n2, 'From: x <a@b.c>\nTo: y <c@d.e>\nSubject: Weekly Cust Meet\n'), mk('2026-12-17', n3)]);
 T(S.length === 1 && S[0].L.length === 3 && S[0].L[0].txt.indexOf('12/17') > 0, '같은 노트의 전달본은 한 번만, 최근 먼저: ' + (S[0] && S[0].L.length));

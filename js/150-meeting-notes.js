@@ -49,7 +49,7 @@
             var n = one(x.replace(/<.*/, '').replace(/["',]/g, function (c) { return c === ',' ? ',' : ''; })).replace(/^,\s*/, ''), f = n.indexOf(',') > 0 ? one(n.split(',')[1]) : n; f = (f.match(/^[A-Za-z]{3,}/) || [])[0];
             if (!f) return; var L = P.own.test(x) ? o.us : o.them; f = f.toLowerCase(); if (L.indexOf(f) < 0) L.push(f);
         });
-        o.them = o.them.filter(function (x) { return o.us.indexOf(x) < 0; }); return o;
+        o.us = o.us.filter(function (x) { return o.them.indexOf(x) < 0; }); return o;   // 두 쪽에 다 있는 이름은 고객 쪽 — 노트를 쓴 사람이 성 없이 부르는 것은 제 동료다
     }
     /** "12/21"·"Dec 24th" → 날짜. 해는 노트 날짜에서 */
     function dates(s, t) {
@@ -115,16 +115,16 @@
         return M.filter(function (m) { return m.t > s.L[0].t && series(m.sj) !== k; }).map(function (m) {
             var b = m.sj + ' ' + own(m.body).slice(0, 900), l = b.toLowerCase(), n = 0; Object.keys(W).forEach(function (w) { if (l.indexOf(w) >= 0) n += /^\d/.test(w) ? 3 : 1; }); pr.forEach(function (re) { if (re.test(b)) n += 2; }); if (cu && (l + m.f + m.sender + m.to).toLowerCase().indexOf(cu) >= 0) n += 2;
             return { m: m, n: n, x: one(b) };
-        }).filter(function (x) { return x.n >= 3; }).sort(function (a, b) { return b.n - a.n || b.m.t - a.m.t; }).slice(0, 24);
+        }).filter(function (x) { return x.n >= 3 && (!cu || (x.x + ' ' + x.m.f + ' ' + x.m.sender + ' ' + x.m.to + ' ' + x.m.cc).toLowerCase().indexOf(cu) >= 0); }).sort(function (a, b) { return b.n - a.n || b.m.t - a.m.t; }).slice(0, 24);
     }
     var nums = function (s) { return String(s || '').match(/\d[\d,.]*/g) || []; };
     /** 순수에 가까운 검사 — AI 글의 숫자가 근거에 다 있어야 통과 */
     function grounded(t, src) { var z = src.replace(/,/g, ''); return nums(t).every(function (n) { n = n.replace(/,/g, '').replace(/[.]$/, ''); return n.length < 2 || z.indexOf(n) >= 0; }); }
     async function answer(s, r, E) {
         var ours = r.ours.slice(0, P.itemMax), news = r.news.slice(0, 40);
-        var sys = '너는 카지노 디스플레이 개발 PM 의 비서다. 고객과의 주간 회의를 준비한다. JSON 만 적어라: {"items":[{"n":번호,"ko":"우리가 할 일 한국어 한 문장","say":"회의에서 할 영어 한두 문장","ref":[메일번호]}],"news":[{"ko":"이번 주에 새로 적힌 것 한국어 한 문장","ref":[새말번호]}]}\n규칙: say 는 [메일]에 그 일의 진행이 실제로 적혀 있을 때만 쓰고 그 메일 번호를 ref 에 적는다. 없으면 say 는 빈 글, ref 는 빈 배열. 짐작·약속·새 날짜 금지. news 는 중요한 것부터 최대 6개, 비슷한 것은 묶고, 반드시 새말 번호를 적는다. 제품 이름과 사람 이름은 원문 그대로.';
+        var sys = '너는 카지노 디스플레이 개발 PM 의 비서다. 고객과의 주간 회의를 준비한다. JSON 만 적어라: {"items":[{"n":번호,"ko":"우리가 할 일 한국어 한 문장","say":"회의에서 할 영어 한두 문장","ref":[메일번호]}],"news":[{"ko":"이번 주에 새로 적힌 것 한국어 한 문장","ref":[새말번호]}]}\n규칙: 짧게 쓴다. items 에는 모든 번호를 적는다. say 는 [메일]에 그 일의 진행이 실제로 적혀 있을 때만 쓰고 그 메일 번호를 ref 에 적는다. 없으면 say 는 빈 글, ref 는 빈 배열. 짐작·약속·새 날짜 금지. news 는 중요한 것부터 최대 6개, 비슷한 것은 묶고, 반드시 새말 번호를 적는다. 제품 이름과 사람 이름은 원문 그대로.';
         var tx = '[우리 할 일]\n' + ours.map(function (o, i) { return (i + 1) + '. (' + o.h + ') ' + (o.ctx ? o.ctx.slice(0, 120) + ' → ' : '') + o.x.slice(0, 300); }).join('\n') + '\n\n[새말]\n' + news.map(function (o, i) { return (i + 1) + '. (' + o.h + ') ' + o.x.slice(0, 260); }).join('\n') + '\n\n[메일 — 노트 뒤에 온 것]\n' + (E.map(function (e, i) { return (i + 1) + '. ' + md(e.m.t) + ' ' + nm(e.m.sender) + ': ' + e.x.slice(0, 420); }).join('\n') || '없음');
-        var out = await root._qaPlainAi9(sys, tx, 2500), j = JSON.parse((/\{[\s\S]*\}/.exec(out) || ['{}'])[0]), R = { items: {}, news: [] };
+        var out = await root._qaPlainAi9(sys, tx, 8000); if (!out) throw new Error('AI 답이 비었습니다'); var j = JSON.parse((/\{[\s\S]*\}/.exec(out) || ['{}'])[0]), R = { items: {}, news: [] };
         (j.items || []).forEach(function (x) { var o = ours[x.n - 1]; if (!o) return; var ref = (x.ref || []).filter(function (k) { return E[k - 1]; }), src = o.x + ' ' + o.ctx + ' ' + o.h + ' ' + ref.map(function (k) { return E[k - 1].x + ' ' + md(E[k - 1].m.t); }).join(' '); R.items[x.n - 1] = { ko: grounded(x.ko, src) ? one(x.ko) : '', say: ref.length && x.say && grounded(x.say, src) ? one(x.say) : '', ref: ref.map(function (k) { return E[k - 1].m; }) }; });
         (j.news || []).slice(0, 6).forEach(function (x) { var ref = (x.ref || []).filter(function (k) { return news[k - 1]; }); if (ref.length && x.ko && grounded(x.ko, ref.map(function (k) { return news[k - 1].x + ' ' + news[k - 1].h; }).join(' '))) R.news.push({ ko: one(x.ko), h: news[ref[0] - 1].h }); });
         return R;
@@ -136,12 +136,16 @@
         var s = S[0], c = s.L[0], p = s.L[1], r = compare(c.txt, p.txt, people(c), c.t), E = after(M, s, r.ours), ai = null, err = ''; LAST = { s: s, r: r, E: E };
         if (r.ours.length + r.news.length && root._qaPlainAi9) try { ai = await answer(s, r, E); } catch (e) { err = String(e && e.message || e).slice(0, 80); } LAST.ai = ai;
         var t0 = new Date(); t0 = +new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()); var due = function (o) { if (!o.due) return ''; var d = Math.round((o.due - t0) / DAY); return ' · 기한 ' + md(o.due) + (d < 0 ? ' (**' + -d + '일 지남**)' : d === 0 ? ' (**오늘**)' : ' (' + d + '일 남음)'); };
-        var row = function (o, i) { var a = ai && ai.items[i]; return '\n\n**' + (i + 1) + '. ' + cut((a && a.ko) || o.x, 170) + '**' + due(o) + '\n- 원문' + (o.isNew ? '(이번에 새로)' : '') + ': ' + cut(o.x, 260) + (o.h ? ' — ' + cut(o.h, 50) : '') + (a && a.say ? '\n- 회의에서 할 말: *' + cut(a.say, 320) + '*\n- 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') : '\n- 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요'); };
+        var row = function (o, i) {
+            var a = ai && ai.items[i] || {}, t = '\n' + (i + 1) + '. **' + cut(a.ko || o.x, 170) + '**' + due(o) + (o.h ? ' — ' + cut(o.h.replace(/\(.*/, ''), 40) : '');
+            if (a.ko) t += '\n   - 원문: ' + cut(o.x, 220);
+            return t + (a.say ? '\n   - 회의에서 할 말: *' + cut(a.say, 320) + '*\n   - 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') : o.isNew ? '\n   - 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요' : '');
+        };
         var N = r.ours.slice(0, P.itemMax), a1 = N.filter(function (o) { return o.isNew; }), a2 = N.filter(function (o) { return !o.isNew; });
         var h = '🔖 🗓 **고객 주간 회의 준비** — ' + md(c.t) + ' 노트를 ' + md(p.t) + ' 노트와 견줬습니다. 이번에 새로 적힌 말 ' + r.news.length + '줄 · 우리 할 일 ' + r.ours.length + '건 · 고객 차례 ' + r.theirs.length + '건\n"' + cut(c.sj, 80) + '" (' + nm(c.sender) + ')';
         if (ai && ai.news.length) h += '\n\n**이번에 달라진 것**\n' + ai.news.map(function (x) { return '- ' + x.ko + (x.h ? ' — ' + cut(x.h, 40) : ''); }).join('\n');
         else if (r.news.length) h += '\n\n**이번에 새로 적힌 말**\n' + r.news.slice(0, P.newMax).map(function (x) { return '- ' + cut(x.x, 200) + (x.h ? ' — ' + cut(x.h, 40) : ''); }).join('\n');
-        if (a1.length) h += '\n\n### 우리가 할 일 — 이번에 새로' + a1.map(function (o) { return row(o, N.indexOf(o)); }).join(''); if (a2.length) h += '\n\n### 우리가 할 일 — 지난 노트부터 그대로' + a2.map(function (o) { return row(o, N.indexOf(o)); }).join('');
+        if (a1.length) h += '\n\n### 우리가 할 일 — 이번에 새로\n' + a1.map(function (o) { return row(o, N.indexOf(o)); }).join(''); if (a2.length) h += '\n\n### 우리가 할 일 — 지난 노트부터 그대로(이미 끝났으면 고객에게 지워 달라고 하세요)\n' + a2.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (r.theirs.length) h += '\n\n### 고객이 할 차례(물어볼 것)\n' + r.theirs.slice(0, 8).map(function (o) { return '- ' + (o.isNew ? '**새로** ' : '') + cut(o.x, 180) + (o.h ? ' — ' + cut(o.h, 40) : ''); }).join('\n');
         return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (S.length > 1 ? '\n다른 노트: ' + S.slice(1, 4).map(function (x) { return '"' + cut(x.sj, 50) + '"'; }).join(' · ') : '');
     };
