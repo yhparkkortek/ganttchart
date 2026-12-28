@@ -59,14 +59,18 @@
     function mem() { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || '{}')[me()] || {}); } catch (e) { return blank(); } }
     function keep(d) { try { var a = JSON.parse(localStorage.getItem(LS) || '{}'); a[me()] = d; localStorage.setItem(LS, JSON.stringify(a)); } catch (e) { /* 저장 공간이 없으면 이번 화면에서만 */ } }
     var _pulled = false;
+    // 두 PC 의 기록을 합친다 — 한쪽만 남기면 다른 PC 에서 건너뛴 것이 다시 나온다. 같은 건은 더 최근 기록이 남는다
+    function merge(L, N) {
+        var c = {}, s = Object.assign({}, L.seen), h = {};
+        Object.keys(N.seen).forEach(function (k) { if (!s[k] || (N.seen[k].at || 0) >= (s[k].at || 0)) s[k] = N.seen[k]; });
+        Object.keys(Object.assign({}, L.cnt, N.cnt)).forEach(function (k) { var a = L.cnt[k] || {}, z = N.cnt[k] || {}; c[k] = {}; ['asis', 'edited', 'skip'].forEach(function (n) { c[k][n] = Math.max(a[n] || 0, z[n] || 0); }); });
+        return { seen: s, cnt: c, style: N.style.concat(L.style).sort(function (x, y) { return (x.at || 0) - (y.at || 0); }).filter(function (o) { return !h[o.t] && (h[o.t] = 1); }).slice(-P.styleMax), at: Math.max(L.at || 0, N.at || 0) };
+    }
     async function pull() {
         if (_pulled || !me() || !window.nasAppFile) return;
         try {
             var r = await window.nasAppFile.get(P.folder + '/' + me() + '.json', { json: true }); _pulled = true;
-            if (r) {   // 두 PC 의 기록을 합친다 — 늦은 쪽만 남기면 다른 PC 에서 건너뛴 것이 다시 나온다
-                var L = mem(), N = Object.assign(blank(), r), c = {}; Object.keys(Object.assign({}, L.cnt, N.cnt)).forEach(function (k) { var a = L.cnt[k] || {}, z = N.cnt[k] || {}; c[k] = { asis: Math.max(a.asis || 0, z.asis || 0), edited: Math.max(a.edited || 0, z.edited || 0), skip: Math.max(a.skip || 0, z.skip || 0) }; });
-                var h = {}; keep({ seen: Object.assign({}, L.seen, N.seen), cnt: c, style: N.style.concat(L.style).filter(function (s) { return !h[s.t] && (h[s.t] = 1); }).slice(-P.styleMax), at: Math.max(L.at || 0, N.at || 0) });
-            }
+            if (r) keep(merge(mem(), Object.assign(blank(), r)));
         } catch (e) { /* 못 읽으면 이 PC 것으로 — 이때는 올리지 않는다 */ }
     }
     async function edit(fn) {
@@ -499,7 +503,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
+    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, merge: merge, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();

@@ -46,4 +46,6 @@ ok('내 줄 위의 머리글', g._in.headFor('구분 │ 비용\n' + now.join(' 
 const cl = g._in.cool;
 ok('늘 건너뛰는 종류는 뒤로', cl({ nudge: { asis: 0, edited: 1, skip: 5 } }, 'nudge') > 0);
 ok('몇 번 안 겪었거나 자주 쓰면 그대로', cl({ nudge: { asis: 0, edited: 0, skip: 3 } }, 'nudge') === 0 && cl({ nudge: { asis: 3, edited: 1, skip: 4 } }, 'nudge') === 0 && cl({}, 'nudge') === 0);
+const mg = g._in.merge({ seen: { a: { at: 9, how: 'asis' }, b: { at: 1, how: 'skip' } }, cnt: { reply: { asis: 2, edited: 0, skip: 1 } }, style: [{ t: '짧게', at: 5 }], at: 9 }, { seen: { a: { at: 3, how: 'skip' }, c: { at: 4, how: 'skip' } }, cnt: { reply: { asis: 1, edited: 3, skip: 1 } }, style: [{ t: '짧게', at: 2 }, { t: '존댓말로', at: 3 }], at: 4 });
+ok('두 PC 기록 합치기 — 양쪽 다 남고 같은 건은 최근 것', mg.seen.a.how === 'asis' && !!mg.seen.b && !!mg.seen.c && mg.cnt.reply.asis === 2 && mg.cnt.reply.edited === 3 && mg.style.length === 2 && mg.at === 9);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
