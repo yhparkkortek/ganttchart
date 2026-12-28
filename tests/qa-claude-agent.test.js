@@ -196,6 +196,13 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     { const P = '99' + '0001', Q = '99' + '0011', Q2 = '99' + '0014', M = '99' + '0013', gd = [Object.assign(['화분 ' + P], { _mailRaw: { body2000: '화분' } }), ['흙 ' + M], ['씨앗'], Object.assign(['거름'], { _mailRaw: { body2000: 'ㄱ'.repeat(1950) } })], F = x => w._qaGFix9(x, gd); gd.push(Object.assign(['모래'], { _mailRaw: { bodyRef: 1, body2000: 'ㄱ', full: 'ㄱㄱ 다른 말' } }), Object.assign(['자갈'], { _mailRaw: { bodyRef: 1, body2000: 'ㄱ', full: 'ㄱㄱ ' + Q } })); w._mbFullBody = async b => b.full || '';
       { const a = await F('- ' + Q + ' 승인원 (#G0)'), b = await F('- ' + Q + ' (#G4)'); ok(!/#G/.test(a) && /1개는 뺐/.test(a) && !/#G/.test(b), '품번이 없는 행 번호는 뗀다(잘린 메일은 전문을 읽고)'); }
       for (const x of ['- ' + Q + ' (#G5)', '- ' + P + ' 승인원 (#G0)', '- ' + Q + '~' + Q2 + ' 승인원 (#G1)', '- 화분 (#G2)', '- ' + Q + ' (#G3)', '- ' + P + ' 뒤 씨앗 (#G0, #G2)', '- 261229 씨앗 (#G2)', '- ' + Q + ' 자재, 일정 줄 (#G2)', '- $' + '150' + ',000 씨앗 (#G2)']) ok((await F(x)) === x, '그대로 둔다: ' + x); }
+    { const o = w._qaIsReplyAsk, C = w.QA_INBOX9; w._qaIsReplyAsk = q => /답장|회신/.test(q); w.QA_INBOX9 = { auto: /^(admin|no-?reply)@|antispam|\[시간연차/i, ad: /신간/ };
+      const M = [{ from: '관리자 <admin@example.com>', subject: '안내' }, { from: 'antispamnoreply', subject: '리포트' }, { from: 'postmaster', subject: 'Delivery failure' }, { from: '홍길동', subject: '화분 문의' }, { from: '흙 (JIRA)', subject: '[JIRA 알림] 물' }];
+      const st = () => ({ ok: true, id: 'gw_mail', count: 5, rows: M.slice(), data: { mails: M.slice(), count: 5 } });
+      const a = w._qaReplyList9('회신 초안 만들어줘', st()), b = w._qaReplyList9('메일 보여줘', st());
+      ok(a.rows.length === 3 && a.data.mails.length === 3 && a.count === 3 && /Delivery/.test(a.rows[0].subject), '답장할 목록에서 자동 알림을 뺀다(못 간 메일 알림·JIRA 는 남긴다)'); ok(b.rows.length === 5, '그냥 목록이면 그대로');
+      const D = '초안입니다\n안녕하십니까', P = s => w._qaPreviewOnly9('두 번째 거 답장 써줘', D, s, '');
+      ok(/^⚠️/.test(P([{ ok: true, id: 'gw_mail', count: 3 }])) && P([{ ok: true, id: 'gw_mail', count: 3 }, { ok: true, id: 'qa_mail_context', count: 1 }]) === D && P([]) === D, '미리보기만 읽고 쓴 답장이면 맨 앞에 알린다'); w._qaIsReplyAsk = o; w.QA_INBOX9 = C; }
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

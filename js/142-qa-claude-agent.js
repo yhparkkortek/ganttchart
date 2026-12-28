@@ -258,7 +258,7 @@
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
-                g = await window._qaReportMiss9(question, g); if (window._qaInNames9) g = window._qaOursFix9(g, window._qaInNames9()); g = window._qaFeeFix9(g, question + ' ' + JSON.stringify(steps).slice(0, 2e5) + ' ' + (window._qaFeeNote9 ? window._qaFeeNote9() : ''));
+                g = window._qaPreviewOnly9(question, await window._qaReportMiss9(question, g), steps, opts.evidence); if (window._qaInNames9) g = window._qaOursFix9(g, window._qaInNames9()); g = window._qaFeeFix9(g, question + ' ' + JSON.stringify(steps).slice(0, 2e5) + ' ' + (window._qaFeeNote9 ? window._qaFeeNote9() : ''));
                 g = await window._qaGFix9(window._qaNameFix9(window._qaReportNoRow9(question, g)));
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
@@ -295,6 +295,7 @@
                         onStep('🔍 ' + window._t(tool.title + ' 조회 중...', 'Running ' + tool.id + '...'));
                         // 🔗 [2026-12-28 자동 신호] 게시판 번호를 1/1 로 지어내 403 — 예전 길(js/40)의 '지어낸 번호 막기' 가 여기엔 없었다
                         try { step = (window._qaFromArgCheck && window._qaFromArgCheck(tool, u.input || {}, steps, question)) || await window._qaRunTool(u.name, u.input || {}); } catch (e) { step = { ok: false, id: u.name, args: u.input || {}, message: String(e && e.message || e) }; }
+                        step = window._qaReplyList9(question, step);
                         nCalls++;
                         var c = { id: step.id, args: step.args || {}, ok: step.ok, count: step.count, message: step.message || '' };
                         if (step.ok && (window.QA_ROW_CHIPS || {})[step.id] && Array.isArray(step.rows) && step.rows.length) c.rows = step.rows;
@@ -393,6 +394,22 @@
     };
     /** 재료의 꼬리표와 혼잣말이 계획에 그대로 새어 나왔다(2026-12-29 실측) */
     window._qaPlanTidy9 = function (t) { return String(t || '').replace(/\[(막힌 일|결정·요청|결정됨|받을 것|줄 것|문제|요청|카드)[^\]\n]{0,40}\]\s*((과|와)\s+)?/g, '').replace(/^[^\n]*(직접[^\n]{0,20}(세우는|만드는)\s*것이\s*아니라|제공된\s*자료로\s*작성)[^\n]*\n+/m, ''); };
+    /** 📮 답장할 메일을 고르는 목록에 연차 안내·스팸 리포트가 1·2번으로 나왔다(2026-12-29 실측) → 답장 부탁이면 자동 알림·광고를 뺀다. 내 메일이 못 간 알림(Delivery failure)은 남긴다 */
+    window._qaReplyList9 = function (q, step) {
+        var C = window.QA_INBOX9; if (!C || !step || !step.ok || step.id !== 'gw_mail' || !(window._qaIsReplyAsk && window._qaIsReplyAsk(q))) return step;
+        var n = 0, keep = function (m) { var h = String((m && (m.fromEmail || m.from || m.sender)) || ''), sj = String((m && m.subject) || ''), bot = !/delivery\s*(failure|status)|undeliver/i.test(sj) && !/JIRA/i.test(sj) && (C.auto.test(h) || C.auto.test((/[\w.+\-]+@[\w.\-]+/.exec(h) || [''])[0]) || C.auto.test(sj) || C.ad.test(sj)); if (bot) n++; return !bot; };
+        if (Array.isArray(step.rows)) step.rows = step.rows.filter(keep); n = 0;
+        if (step.data && Array.isArray(step.data.mails)) { step.data = Object.assign({}, step.data, { mails: step.data.mails.filter(keep) }); if (n && typeof step.data.count === 'number') step.data.count = step.data.mails.length; }
+        if (Array.isArray(step.rows) && typeof step.count === 'number') step.count = step.rows.length;
+        return step;
+    };
+    /** 📄 편지함 미리보기(200자쯤)만 읽고 쓴 답장은 이미 온 답을 다시 물었다 → 원문을 못 읽었다고 맨 앞에 적는다 */
+    window._qaPreviewOnly9 = function (q, t, steps, ev) {
+        if (!(window._qaIsReplyAsk && window._qaIsReplyAsk(q)) || !/초안|안녕하십니까|안녕하세요|^\s*(Hi|Dear|Hello)\b/im.test(String(t || ''))) return t;
+        var ok = function (id) { return (steps || []).some(function (s) { return s && s.ok && s.id === id && s.count !== 0; }); };
+        if (!ok('gw_mail') || ok('qa_mail_context') || /전문|원문/.test(String(ev || ''))) return t;
+        return '⚠️ 이 메일은 편지함 미리보기(앞 200자쯤)만 읽고 썼습니다. 이미 온 답을 다시 묻는 글일 수 있으니, 보내기 전에 원문을 확인하세요.\n\n' + t;
+    };
     window._qaReportMiss9 = async function (q, t) {
         // 🤐 고객에게 알린 글이 없는 불량을 '알릴 것' 에 적었다(2026-12-29 실측, 두 번) → 코드가 '알릴지 정할 것' 으로 옮긴다
         if (/고객 한 곳과의 회의다/.test(q) && window._qaCustTalk9) { try { var LL = String(t || '').split('\n'), sec = '', mv = [], kp = []; for (var li = 0; li < LL.length; li++) { var ll = LL[li]; if (/알릴지/.test(ll) && /^\s*(\*\*|#|\(?\d)/.test(ll)) sec = 'ask'; else if (/알릴\s*것/.test(ll) && /^\s*(\*\*|#|\(?\d)/.test(ll)) sec = 'tell'; else if (/^\s*(\*\*[^-]|#)/.test(ll)) sec = ''; var sy = sec === 'tell' && /^\s*- /.test(ll) ? (window.QA_SYMPTOM9 || []).filter(function (k) { return k[1].test(ll); })[0] : null; if (sy && !(await window._qaCustTalk9(120, 2, sy[1]))) mv.push(ll); else kp.push(ll); } if (mv.length) { t = kp.join('\n'); var ip = t.search(/\n[^\n]*말하지\s*말\s*것/); if (ip < 0) ip = t.search(/\n+(?:_🧠|💡)/); if (ip < 0) ip = t.length; t = t.slice(0, ip) + '\n**고객에게 알린 글을 못 찾은 불량** (앱이 옮김 — 알릴지는 영업과 정하세요)\n' + mv.join('\n') + '\n' + t.slice(ip); } } catch (e) { /* 옮기기는 덧붙임 */ } }
