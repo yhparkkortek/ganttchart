@@ -22,5 +22,7 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
     w._qaStuck9 = async () => [{ n: '물주기', s: '- [카드] 물주기' }]; w._qaBigDone9 = async () => [{ s: '- 1/2 화분틀 ECO 발행', w: ['화분틀', '발행', '붉은색', '777001'] }, { s: '- 1/3 흙갈이 성적서', w: ['흙갈이', '성적서'] }];
     const r2 = await w._qaReportMiss9('월간 보고 준비해줘', '흙갈이 성적서 받음, 물주기 이야기'); T(/끝난 일[\s\S]*화분틀/.test(r2) && !/1\/3/.test(r2) && /\[카드\] 물주기/.test(r2), '빠진 큰 일은 붙이고, 짧은 카드 제목은 늘 붙임');
     T(w._qaReportNoRow9('월간 보고 준비해줘', '- 흙 #G11 · : 바꿈\n- 씨앗: #G12.\n- 끝 → #G13.') === '- 흙: 바꿈\n- 씨앗.\n- 끝.', '번호 뗀 자리 정리: ' + JSON.stringify(w._qaReportNoRow9('월간 보고 준비해줘', '- 흙 #G11 · : 바꿈\n- 씨앗: #G12.\n- 끝 → #G13.')));
+    cut('window._qaAskedBy9 = '); w.colIdx = { content: 0 }; w._mailContentParse = c => c; w.getActiveUserName = () => '하늘빛'; const rw = (d, f, t) => { const r = [{ from: f, todo: t }]; r._mailRaw = { date: d }; return r; }, R9 = [rw('2026-06-11 10:00', '바람들', '나무꽃: 흙 확인'), rw('2026-06-12 10:00', '하늘빛', '나무꽃: 씨앗')];
+    T(w._qaAskedBy9('6/11', '나무꽃', R9) === '바람들' && w._qaAskedBy9('6/12', '나무꽃', R9) === '' && w._qaAskedBy9('6/11', '구름', R9) === '', '남이 부탁한 일인지');
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();

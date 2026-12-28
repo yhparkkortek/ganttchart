@@ -314,8 +314,16 @@
         var ca9 = /[^\n.]*(root cause|fundamental cause|근본\s*원인|원인은|our (design|drawing|mold|process|assembly) )[^\n.]*/i.exec(t.split(/\n---\n/)[0]); if (ca9 && !/\[[^\]]*\]\s*$/.test(ca9[0])) o += '\n\n⚠️ 초안에 원인 설명이 있습니다: "' + ca9[0].replace(/^[\s\-*]+/, '').slice(0, 120) + '" — 사내에서만 오간 이야기면 상대에게 알려도 되는지 먼저 확인해 주세요.';
         // 부탁한 지 며칠 안 된 재촉 — 답의 82%가 근무일 3일 안에 왔다(js/146)
         var lq9 = window._qaLoopQuestion; if (lq9 && Date.now() - lq9.at < 18e4 && /재촉|독촉/.test(lq9.q)) { var wd9 = window._qaWorkDays9(t); if (wd9 && wd9.n < 3) o += '\n\nℹ️ 부탁한 날(' + wd9.d + ')부터 근무일로 ' + wd9.n + '일밖에 안 지났습니다. 아직 이르면 며칠 뒤에 보내셔도 됩니다.'; }
+        // 남이 부탁한 일을 재촉하면서 내가 부탁한 것처럼 쓰면 알린다 — 그 날 그 사람에게 간 메일의 보낸 사람을 본다
+        if (lq9 && Date.now() - lq9.at < 18e4 && /재촉|독촉/.test(lq9.q)) { var ph9 = /[^\n.]{0,20}(요청|부탁|말씀)\s*드(린|렸)/.exec(t), nq9 = /([가-힣]{2,4}?)\s*(책임|선임|매니저|수석|팀장|차장|과장|부장|대리)?(님)?\s*(한테|에게|께)/.exec(lq9.q), dq9 = window._qaWorkDays9(t), se9 = ph9 && nq9 && dq9 ? window._qaAskedBy9(dq9.d, nq9[1]) : ''; if (se9) o += '\n\n⚠️ 이 일을 부탁한 사람은 ' + se9 + ' 님입니다. "' + ph9[0].trim() + '" 은 내가 부탁한 것처럼 읽히니 고쳐 주세요.'; }
         if (M && M.notTo && Date.now() - M.at < 18e4) { o += '\n\nℹ️ 이 메일의 받는 사람은 ' + (M.to || '다른 분') + ' 입니다. ' + (M.cc ? '참조로 받으신 메일이라' : '받는 사람·참조에 이름이 없어') + ' 직접 답할 메일이 아닐 수 있습니다.'; window._qaReplyMeta9 = null; }
         return o;
+    };
+    /** 그 날(M/D) nm 이 할 일로 적힌 메일을 보낸 사람 — 하나로 정해지고 내가 아니면 이름, 아니면 '' */
+    window._qaAskedBy9 = function (md, nm, rows) {
+        var me = String((window.getActiveUserName && window.getActiveUserName()) || ''), S = {}, ci = typeof colIdx === 'undefined' ? {} : colIdx;
+        (rows || window.globalData || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return; var d = new Date(String(m.date || '').replace(' ', 'T')); if (d.getMonth() + 1 + '/' + d.getDate() !== md) return; var c = window._mailContentParse(r[ci.content]) || {}; if (String((c.todo || '') + ' ' + (c.to || '')).indexOf(nm) < 0) return; var n = (/[가-힣]{2,4}/.exec(String(c.from || '')) || [])[0]; if (n && n !== nm) S[n] = 1; });
+        var K = Object.keys(S); return K.length === 1 && K[0] !== me ? K[0] : '';
     };
     /** 글에 적힌 지난 날짜 가운데 가장 늦은 날부터 오늘까지의 근무일 수 */
     window._qaWorkDays9 = function (t, now) {

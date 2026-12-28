@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28f';
+    var RULE_V = '2026-12-28fg';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -1086,6 +1086,13 @@
                 return out({ decision: 'auto', target: cands[namedSibs[0]], extra: namedSibs.slice(1).map(function (i) { return cands[i]; }), candidates: members, basis: 'family_named',
                     reason: T('가족 확정(' + fam.label + ') · 메일에 적힌 모델 ' + namedSibs.length + '곳 모두에', 'family ' + fam.label + ' · all ' + namedSibs.length + ' models named in the mail'), family: famId });
             }
+            // 🔡 [2026-12-28 실측] 자동 배치 100건 중 5건이 틀린 까닭 — 제목에 "12F"·"12 C"·"C-Curved" 처럼 형제를 가르는 짧은 말이 있는데 3자라 식별자에서 빠져 형제 모두에 들어갔다
+            //    → 가족이 확정된 뒤에만, 제목에서만 본다. 적힌 형제가 일부면 그 형제에만(여럿이면 그 여럿), 전부거나 없으면 아래 그대로
+            var shortSibs = namedSibs.length ? [] : window._mailRouteShortSibs(mail.subject, members).map(function (k) { return fam.members[k]; });
+            if (shortSibs.length && shortSibs.length < fam.members.length && !otherCustomer) {
+                return out({ decision: 'auto', target: cands[shortSibs[0]], extra: shortSibs.slice(1).map(function (i) { return cands[i]; }), candidates: members, basis: 'family_named',
+                    reason: T('가족 확정(' + fam.label + ') · 제목에 적힌 형제 ' + shortSibs.length + '곳에', 'family ' + fam.label + ' · ' + shortSibs.length + ' sibling(s) named in the subject'), family: famId });
+            }
             if (fam.primary != null) {
                 return out({ decision: 'auto', target: cands[fam.primary], candidates: members, basis: 'family_primary',
                     reason: T('가족 확정(' + fam.label + ') · 모델 단서 없음 → 가족 대표로', 'family ' + fam.label + ' confirmed, no model cue → family primary'), family: famId });
@@ -1293,6 +1300,20 @@
     /** 🌱 [2026-12-28 실측] 배치 기록의 뿌리가 **지금 규칙으로도** 맞는 근거인가 — 흔한 낱말('content'·'development')로 잘못 들어간 한 통이
      *  뿌리가 되어 같은 제목 20여 통이 "이미 거기 있다" 로 따라갔다. 낱말을 규칙에서 빼도 기록은 남으므로, 기록에 적힌 근거 낱말이
      *  지금 그 프로젝트의 식별자가 아니면 표로 세지 않는다. 사람이 배치한 것·사람에게 배운 단서·근거를 모르는 옛 기록은 그대로. */
+    /** 제목에 적힌 짧은 형제 이름(숫자 2자리 + 글자 1자, '55 F'·'F-Curved' 꼴 포함) → 형제 번호들. 그 형제만 가진 키워드일 때만 */
+    window._mailRouteShortSibs = function (subject, members) {
+        var s = String(subject || ''), K = members.map(function (c) { var o = {}; (c.keywords || []).concat([c.model || '']).forEach(function (k) { var m = /(?:^|\s)(\d{2})\s?([A-Za-z])$/.exec(String(k).trim()); if (m) o[m[1] + m[2].toUpperCase()] = 1; }); return o; });
+        var hit = members.map(function (c, i) { return i; }).filter(function (i) {
+            return Object.keys(K[i]).some(function (k) {
+                if (K.some(function (o, j) { return j !== i && o[k]; })) return false; var n = k.slice(0, 2), a = k.slice(2);
+                return new RegExp('(^|[^0-9A-Za-z])' + n + '[0\\s]?' + a + '(?![A-Za-z])', 'i').test(s) || new RegExp('(^|[^0-9A-Za-z])' + a + '[\\s-]?(curved?|type)(?![A-Za-z])', 'i').test(s);
+            });
+        });
+        // 다른 형제가 짧은 말로 적힌 줄에 'Flat' 처럼 이름으로 적힌 형제도 함께('Flat, J Curved, C Curved 3종') — 이 말만으로는 가르지 않는다(flat cable)
+        var W = members.map(function (c) { return (c.keywords || []).filter(function (k) { return /^[A-Za-z]{4,}$/.test(k); }).map(function (k) { return k.toLowerCase(); }); });
+        if (hit.length) members.forEach(function (c, i) { if (hit.indexOf(i) < 0 && W[i].some(function (k) { return !W.some(function (o, j) { return j !== i && o.indexOf(k) >= 0; }) && new RegExp('(^|[^A-Za-z])' + k + '(?![A-Za-z])(?!\\s*cable)', 'i').test(s); })) hit.push(i); });
+        return hit.sort();
+    };
     function rootStale(e, cands) {
         if (e.how === 'human' || !e.routing) return false;
         var m = /식별자 일치[^:]*:\s*([^()]+)$/.exec(String(e.routing.reason || '')); if (!m) return false;
