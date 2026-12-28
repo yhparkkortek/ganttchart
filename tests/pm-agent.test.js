@@ -258,6 +258,11 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('인사 물음표·사과·참고하라는 말은 부탁이 아니다', I.askS('안녕하세요? 잘 지내셨지요. Please accept our apologies. 각자 담당 제품 참고바랍니다.').length === 0);
   ok('소수점·주소에서 문장을 끊지 않는다', I.askS('두께 3.5mm 로 바꿔 주세요. 고맙습니다.')[0] === '두께 3.5mm 로 바꿔 주세요.');
   ok('다른 답에 줄 내 할 일 한 줄', /^- \[/.test(l) && /시험 일정 회신 요청/.test(l) && /기다리는 분 김하나/.test(l) && /부탁한 날 12\/23/.test(l) && !/\n/.test(l)); }
+{ const d = (n) => +new Date(2026, 11, n, 7), q = { t: d(14), sj: 'Re: 111222 PBA 회로자재 멀티 등록 문의' }, z = (sj, n) => ({ t: d(n || 23), sj, w: '김하나' });
+  ok('제목을 바꾼 완료 알림으로 끝난 부탁', !!I.closedBy(q, [z('[등록 및 수정완료][ECO1]111222 PBA 회로자재 멀티 등록')]));
+  ok('번호가 다르거나, 먼저 왔거나, 완료 예정이면 끝난 것이 아니다', !I.closedBy(q, [z('[수정완료]333444 PBA 회로자재 멀티 등록'), z('[수정완료]111222 PBA 회로자재 멀티', 10), z('111222 PBA 회로자재 변경 완료 예정'), z('[수정완료]111222 도면')]));
+  const e = [23, 24, 25, 28, 29].map((n, i) => ({ t: d(n), sj: '[현황] 요청', to: i ? 'me@a' : 'you@a' })), r = I.nth(e[4], e.concat({ t: +new Date(2026, 10, 23), sj: '[현황] 요청', to: 'me@a' }));
+  ok('되풀이 요청은 나에게 온 것만, 끊긴 지난달은 빼고 센다', r.n === 4 && r.t0 === d(24)); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
