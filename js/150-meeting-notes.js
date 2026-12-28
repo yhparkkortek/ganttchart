@@ -257,10 +257,26 @@
         Object.keys(orig).forEach(function (k) { root.sendGanttQaMessage[k] = orig[k]; });
         root.sendGanttQaMessage._meetWrapped = true;
     })(40);
+    // 앞 답이 알려 준 다른 노트를 이름으로 부른 것 — 프로젝트 이름이 든 말은 다른 답으로 새므로 여기서 먼저 잡는다
+    var SERIES = [];
+    (function wrapRoute(tries) {
+        if (typeof document === 'undefined') return;
+        var o = root._qaFollowupResolve;
+        if (typeof o !== 'function') { if (tries > 0) setTimeout(function () { wrapRoute(tries - 1); }, 500); return; }
+        if (o._meetRoute) return;
+        root._qaFollowupResolve = function (q) {
+            var t = String(q || '').trim();
+            if (SERIES.length && t.length < 45 && /(주간|고객|정기|위클리|weekly).{0,12}(회의|미팅|콜|meeting).{0,8}준비/i.test(t) && pick(SERIES, t) !== SERIES[0]) return { direct: '_meetAns' };
+            return o.apply(this, arguments);
+        };
+        Object.keys(o).forEach(function (k) { root._qaFollowupResolve[k] = o[k]; });
+        root._qaFollowupResolve._meetRoute = true;
+    })(40);
     var LAST = null; root._meetLast = function () { return LAST; };
     /** "주간 회의 준비해줘" */
     root._meetAns = async function (q) {
         var M = await gather(), S = await load(M); if (!S.length) return '🗓 최근 ' + P.lookDays + '일 메일에서 매주 이어 쓰는 회의 노트를 찾지 못했습니다(같은 제목으로 ' + P.minTimes + '번 넘게 오고, 글이 앞 노트와 겹치는 메일).';
+        SERIES = S;
         var s = pick(S, q), c = s.L[0], p = s.L[1], who = people(c);
         addRoster(who, roster(M), c.txt);
         var others = S.filter(function (x) { return x !== s; }).slice(0, 3).map(function (x) { return '"' + cut(x.sj.replace(/^((re|fw|fwd)\s*:\s*)+/i, ''), 50) + '"'; });
