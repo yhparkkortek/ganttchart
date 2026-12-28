@@ -232,7 +232,7 @@
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
-                if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) g += window._qaSentClaim9(g);
+                if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g += window._qaSentClaim9(g); }
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
@@ -243,6 +243,7 @@
                 var keep = window._qaPendingWrite;
                 // 앱이 먼저 준 자료(답할 메일 원문 등)에 있는 주소도 조회로 본 주소다 — 안 넘기면 진짜 주소를 지어냈다고 막는다(2026-12-28 실측)
                 var evA = {}; (String(opts.evidence || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).forEach(function (x) { evA[x.toLowerCase()] = 1; });
+                window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) };
                 var draft = window._qaMakeWriteDraft(w.name, w.input || {}, { steps: steps, question: question, _resolved: evA });
                 if (opts.compare) window._qaPendingWrite = keep;   // 비교에선 확인 대기로 남기지 않는다
                 return { draft: opts.compare ? null : draft, calls: calls, stat: stat(turn), reply: (r.text ? r.text + '\n\n' : '') + window._qaWriteDraftText(draft) };
@@ -281,8 +282,17 @@
         throw new Error('턴 상한');
     };
     // ✉️ [2026-12-28 실측] 고객 회신 초안에 "그 자료는 이미 공유했습니다" 라고 적었는데 사내 영업에게만 보낸 메일이었다. 문의 초안엔 자료에 없는 사정("시료 준비에 영향")을 지어 넣었다
-    window.QA_MAIL_WRITE_RULE = window.QA_MAIL_WRITE_RULE || '[메일 초안 규칙]\n- 오늘보다 지난 날짜는 예정(expected·예상)으로 쓰지 마라. 자료가 그 전까지뿐이면 "[실제 결과 확인]" 으로 비워 두고, 다음 공유·회신 기한도 오늘 뒤 날짜로만 쓴다.\n- 고객·업체에 보내는 글에는 사내 사정(생산 차질 수량, 사내 담당자 사이의 이야기, 원가, 다른 고객 물량)을 넣지 말고, 상대에게 필요한 일정과 영향만 쓴다. 알려도 되는지 애매하면 초안 밖에 적어 사람에게 묻는다.\n- 글 안에 #G 번호를 쓰지 마라. 받는 사람은 뜻을 모른다 — 업무 이름으로 적는다.\n- "이미 보냈다·공유했다·전달했다(already sent/shared)" 는 받는 사람이나 참조 칸에 **그 상대의 주소가 있는** 메일을 자료에서 봤을 때만 쓴다. 사내끼리 보낸 것은 상대에게 간 것이 아니다. 모르면 "[보냈는지 확인]" 으로 비워 둔다.\n- 자료에 없는 까닭·사정·영향·약속을 지어 넣지 마라. 급한 이유를 모르면 이유 없이 부탁만 적는다.\n- 뒤에 온 메일이 앞의 부탁을 취소하거나 바꿨으면 뒤의 것을 따른다.\n- 날짜·수량·값을 모르면 [ ] 로 비운다.\n- 주소가 자료나 주소록에서 한 사람으로 확인되면 글로만 보여 주지 말고 gw_mail_send 로 발송 초안을 만든다(보내는 것은 사람이 누른다). 둘 이상이면 번호로 고르게 한다.\n- 초안 글 안에 너의 메모(누구 대신·주소 바꿈·확인용)를 적지 마라. 메모는 초안 밖에.\n- 서명은 보내는 사람 이름으로 쓴다(표에 적힌 "직접"·"담당" 같은 말은 이름이 아니다). 그 메일을 보낸 사람의 소속이 원문 서명에 있으면 그 사람이 담당일 수 있으니 받는 사람 후보로 먼저 본다.';
-    window._qaSentClaim9 = function (t) { var m = /[^\n.]*(이미|앞서|지난번에)\s*[^\n.]{0,30}(공유|전달|송부|발송|보내)\s*(드렸|했|드린|한\s*바|렸)[^\n.]*|[^\n.]*\b(already|previously)\s+(been\s+)?(shared|sent|provided|forwarded)\b[^\n.]*/i.exec(String(t || '')); return m ? '\n\n⚠️ 초안에 이미 보냈다는 말이 있습니다: "' + m[0].trim().slice(0, 120) + '" — 그 메일의 받는 사람에 상대가 들어 있었는지 꼭 확인해 주세요.' : ''; };
+    window.QA_MAIL_WRITE_RULE = window.QA_MAIL_WRITE_RULE || '[메일 초안 규칙]\n- 오늘보다 지난 날짜는 예정(expected·예상)으로 쓰지 마라. 자료가 그 전까지뿐이면 "[실제 결과 확인]" 으로 비워 두고, 다음 공유·회신 기한도 오늘 뒤 날짜로만 쓴다.\n- 고객·업체에 보내는 글에는 사내 사정(생산 차질 수량, 사내 담당자 사이의 이야기, 원가, 다른 고객 물량)을 넣지 말고, 상대에게 필요한 일정과 영향만 쓴다. 알려도 되는지 애매하면 초안 밖에 적어 사람에게 묻는다.\n- 글 안에 #G 번호를 쓰지 마라. 받는 사람은 뜻을 모른다 — 업무 이름으로 적는다.\n- "이미 보냈다·공유했다·전달했다(already sent/shared)" 는 받는 사람이나 참조 칸에 **그 상대의 주소가 있는** 메일을 자료에서 봤을 때만 쓴다. 사내끼리 보낸 것은 상대에게 간 것이 아니다. 모르면 "[보냈는지 확인]" 으로 비워 둔다.\n- 자료에 없는 까닭·사정·영향·약속을 지어 넣지 마라. 급한 이유를 모르면 이유 없이 부탁만 적는다.\n- 뒤에 온 메일이 앞의 부탁을 취소하거나 바꿨으면 뒤의 것을 따른다.\n- 날짜·수량·값을 모르면 [ ] 로 비운다.\n- 주소가 자료나 주소록에서 한 사람으로 확인되면 글로만 보여 주지 말고 gw_mail_send 로 발송 초안을 만든다(보내는 것은 사람이 누른다). 둘 이상이면 번호로 고르게 한다.\n- 초안 글 안에 너의 메모(누구 대신·주소 바꿈·확인용)를 적지 마라. 메모는 초안 밖에.\n- 약속·동의·철회·승인과 "준비 중·검토 중·진행 중" 은 자료에 그렇게 적혀 있을 때만 쓴다. 상대의 직함을 보내는 사람 직함으로 쓰지 마라.\n- 서명은 보내는 사람 이름으로 쓴다(표에 적힌 "직접"·"담당" 같은 말은 이름이 아니다). 그 메일을 보낸 사람의 소속이 원문 서명에 있으면 그 사람이 담당일 수 있으니 받는 사람 후보로 먼저 본다.';
+    window._qaSentOnly9 = function (t) { var m = /[^\n.]*(이미|앞서|지난번에)\s*[^\n.]{0,30}(공유|전달|송부|발송|보내)\s*(드렸|했|드린|한\s*바|렸)[^\n.]*|[^\n.]*\b(already|previously)\s+(been\s+)?(shared|sent|provided|forwarded)\b[^\n.]*/i.exec(String(t || '')); return m ? '\n\n⚠️ 초안에 이미 보냈다는 말이 있습니다: "' + m[0].trim().slice(0, 120) + '" — 그 메일의 받는 사람에 상대가 들어 있었는지 꼭 확인해 주세요.' : ''; };
+    /** 📏 [2026-12-28 실측] 초안에 근거 없는 "철회합니다·동의합니다·준비 중입니다" 가 들어가고, 내가 받는 사람이 아닌 메일(10건 모두)인데 아무 말이 없었다 → 코드가 원문·조회 결과와 맞춰 초안 밖에 알린다 */
+    window.QA_MAIL_CLAIMS = window.QA_MAIL_CLAIMS || [[/철회|withdraw/i, '철회'], [/동의(합|하|드)|\bagree\b|\baccept\b/i, '동의'], [/준비\s*(중|하고\s*있)|\bpreparing\b/i, '준비 중'], [/진행\s*(중|하고\s*있)|in progress|under way/i, '진행 중'], [/검토\s*(중|하고\s*있)|\breviewing\b/i, '검토 중'], [/승인(했|하였|되었|완료)|\bapproved\b/i, '승인']];
+    window._qaSentClaim9 = function (t) {
+        var o = window._qaSentOnly9(t), E = window._qaDraftEv9, M = window._qaReplyMeta9, A = []; t = String(t || '');
+        if (E && Date.now() - E.at < 6e4) window.QA_MAIL_CLAIMS.forEach(function (c) { if (c[0].test(t) && !c[0].test(E.t)) { var s = t.split(/(?<=[.!?。])\s+|\n+/).filter(function (x) { return c[0].test(x); })[0]; if (s) A.push('"' + s.trim().slice(0, 110) + '"'); } });
+        if (A.length) o += '\n\n⚠️ 찾아본 자료에 근거가 없는 말입니다. 맞는지 보고 아니면 고쳐 주세요: ' + A.slice(0, 3).join(' / ');
+        if (M && M.notTo && Date.now() - M.at < 18e4) { o += '\n\nℹ️ 이 메일의 받는 사람은 ' + (M.to || '다른 분') + ' 입니다. ' + (M.cc ? '참조로 받으신 메일이라' : '받는 사람·참조에 이름이 없어') + ' 직접 답할 메일이 아닐 수 있습니다.'; window._qaReplyMeta9 = null; }
+        return o;
+    };
     /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
     window._qaRowAfter9 = async function (q) {
         var m = /#G(\d+)/.exec(String(q || '')), row = m && (window.globalData || [])[+m[1]], mr = row && row._mailRaw; if (!mr || !mr.subject || !window._qaBoxLater9 || !window._qaBoxAfter8) return '';
