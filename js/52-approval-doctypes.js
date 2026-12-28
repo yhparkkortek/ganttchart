@@ -450,7 +450,8 @@
         } catch (e) {
             return { ok: false, form: name, message: String(e && e.message || e) };
         }
-        return { ok: true, form: name, docNum: latest.docNum, subject: latest.subject, sameProject: !!latest.sameProject, candidates: latest.candidates || 0,
+        var same9 = ''; try { same9 = await Promise.race([window._apvSameNote9(name, String(opts.material || '')), new Promise(function (z) { setTimeout(z, 5000); })]) || ''; } catch (e9) { same9 = ''; }
+        return { ok: true, note: same9, form: name, docNum: latest.docNum, subject: latest.subject, sameProject: !!latest.sameProject, candidates: latest.candidates || 0,
                  mapped: !!(window.APPROVAL_FIELD_SOURCES || {})[name] };
     };
 

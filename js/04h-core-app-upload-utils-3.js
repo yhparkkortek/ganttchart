@@ -6836,6 +6836,7 @@ ${docsJson}`;
                                         'Template: ' + _apvR.docNum)
                             + (_apvR.sameProject === false && !_apvR.fromProject ? _nl2 + window._t('ℹ️ 이 프로젝트로 쓴 같은 양식 문서가 최근 결재 100건에 없어 **다른 프로젝트 문서**를 틀로 썼습니다 — 칸 값은 열린 프로젝트(' + ((window.projectMeta || {}).프로젝트명 || '') + ')에서 채우고, 틀에서 온 값(체크·본문)은 미리보기에서 꼭 확인하세요.', 'Template is from another project — check carried-over values.')
                                : (_apvR.sameProject || _apvR.fromProject) ? _nl2 + window._t('ℹ️ 이 프로젝트로 쓴 같은 양식 문서를 틀로 썼습니다.', 'Template is from this project.') : '')
+                            + (_apvR.note ? _nl2 + _nl2 + _apvR.note : '')
                             + _nl2 + (_apvR.mapped
                                 ? window._t('확인 화면을 열었습니다 — 칸마다 값이 어디서 왔는지 보고 [이대로 임시저장]을 눌러주세요.',
                                             'Review screen opened — check each field and press [이대로 임시저장].')
