@@ -48,7 +48,7 @@
           ask: '일정을 등록하려면 **날짜·시간·제목**을 알려 주세요. 예: "12/14 11:30 PM 업무 회의 일정 등록해줘"' }
     ];
     window._qaVagueGuide = function (q) {
-        var s = String(q || '').trim();
+        var s = String(q || '').trim(); if (s.length > 160 || /\n\[/.test(s)) s = s.split(' — ')[0].slice(0, 160);   // 앱이 붙인 재료의 글자(메일 제목의 '근무계획')에 걸려 신청서를 물었다(2026-12-29 실측) → 사람이 한 말만 본다
         var g = (window.QA_VAGUE_GUIDE || []).filter(function (x) { return x.re.test(s) && !(x.has && x.has.test(s)); })[0];
         return g ? g.ask : '';
     };
