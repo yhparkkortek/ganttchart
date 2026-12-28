@@ -13,7 +13,7 @@
         ask: /(섞인|섞여|오염|잘못\s*(들어|온|배치|분류)|다른\s*프로젝트).{0,12}(메일|업무)|(메일|업무).{0,8}(오염|잘못\s*(들어|온|배치|분류))/,
         allAsk: /전체|모든|다\s*찾|프로젝트\s*별/,
         listMax: 8,                         // 카드에 보이는 줄
-        strongBases: ['identifier', 'common_identifier'],
+        strongBases: ['identifier', 'common_identifier', 'name_size'],
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
         nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
@@ -102,7 +102,7 @@
         var fid = me.drive_file_id, mk = mkey(mr), sk = subjKey(mr.subject);
         if (ctx.keep[mk + '|' + fid] || ctx.keep['s:' + sk + '|' + fid]) return null;
         if (ctx.humanHere[mk + '|' + fid] || ctx.humanHere['s:' + sk + '|' + fid]) return null;
-        var mail = { subject: String(mr.subject || ''), sender: String(mr.sender || ''), body: '', refs: mr.refs || [] };
+        var mail = { subject: String(mr.subject || ''), sender: String(mr.sender || ''), body: '', refs: [], noThread: true };
         var mm = ctx.memo[fid + '|' + mail.subject + '|' + mail.sender];
         if (mm === undefined) {
             var j = judge(mail, ctx.cands), to = [], here = false;

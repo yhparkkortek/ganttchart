@@ -589,7 +589,7 @@
             return _rj;
         }
         if (P.subjectFirst !== false && mail && mail.subject) {
-            var js = judgeCore({ subject: mail.subject, body: '', sender: mail.sender, refs: [] }, cands, null, true);
+            var js = judgeCore({ subject: mail.subject, body: '', sender: mail.sender, refs: [], noThread: mail.noThread }, cands, null, true);
             if (js.decision === 'auto' && SUBJECT_FIRST_BASES[js.basis]) {
                 js.basis = 'subject_' + js.basis;
                 js.reason = T('제목: ', 'subject: ') + js.reason;
@@ -1042,7 +1042,7 @@
                         + (gF && !gF.ok ? T(' · AI 선택(' + (cands[aiIdx].model || '') + ')은 본문 근거가 없어 따르지 않음', ' · AI pick ignored: no grounding in the mail') : ''), family: famId });
         }
         // ④ 스레드(팀 공용 기록) — 같은 제목이 이미 확정돼 간 곳
-        var th = threadTarget(mail, cands);
+        var th = mail && mail.noThread ? null : threadTarget(mail, cands);   // noThread = 섞인 메일 찾기(js/147) — 잘못 들어간 묶음이 서로를 근거로 감싸지 않게
         if (th) {
             return out({ decision: 'auto', target: th.cand, candidates: [th.cand], basis: 'thread',
                 reason: T('같은 제목 스레드가 이미 이 프로젝트로 배분됨(' + th.n + '건)', 'same-subject thread already routed here (' + th.n + ')'), family: famOfIdx(cands.indexOf(th.cand)) });
