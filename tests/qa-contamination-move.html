@@ -155,6 +155,9 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         await press(card(/일정 확인/), /되돌리기/); ok(snap() === was && !IB.length, '되돌리면 표 제자리 · 대기 카드 삭제');
         await ask(); await press(card(/일정 확인/), /보관함으로/); IB[0].status = '배치됨'; await press(card(/일정 확인/), /되돌리기/); ok(IB.length === 1, '보관함에서 이미 정한 카드는 둠');
         window._ganttQaHistory = []; reset(); await ask(); ok(!/보관함으로/.test(card(/케이블/).textContent), '확실하고 옮길 곳이 있으면 보관함 단추 없음');
+        // 팀 공통 일 제목 어휘(의심이면 옮길 곳을 대지 않는다)
+        var TW = window.QA_CONTAM.teamWords;
+        ok(['월간 정리대상 송부', '9월 마감자료 미 전달', 'calendar 9~10월 파일', '과제 실적 업데이트', '주간업무보고', '양산 제품 List 요청'].every(function (x) { return TW.test(x); }) && ['케이블 승인 요청', '패널 수급 확인', 'FA 샘플 출고 문의'].every(function (x) { return !TW.test(x); }), '팀 공통 어휘: 걸릴 것만 걸림');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;

@@ -23,6 +23,8 @@
         candMax: 3,                         // 옮길 곳을 모를 때 보이는 후보 수
         ownShare: 0.5,                      // 고객사 칸으로 알 수 없는 프로젝트에서 그 고객 주소가 이 비율 이상이면 제 고객
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
+        // 팀 공통 일(월간 정리·마감자료·달력·실적 갱신 …) — 의심이면 한 제품으로 보내라고 하지 않는다(보관함으로만). 제품 여러 곳에 퍼져 있다는 것은 단서가 아니다(한 제품 메일도 그렇다)
+        teamWords: /월간|주간\s*(업무|보고|회의)|마감\s*자료|과제\s*(실적|현황)|경영\s*계획|정리\s*대상|업데이트\s*요청|calendar|달력|회의록|weekly|roadmap|list\s*(요청|정리)|리스트\s*(요청|정리)/i,
         keepKey: 'gantt_qa_contam_keep_v1', // [여기 맞음] 기억
         logKey: 'gantt_qa_contam_log_v1',   // 옮김·뺌 기록(되돌리기)
         keepMax: 800, logMax: 100, cacheMs: 300000
@@ -232,8 +234,10 @@
         var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
         if (target && ctx.catchAll(target)) target = null;
         var bySubject = !!to0, byThread = elseN >= C.threadMin && !hereN;
+        var team = level === 'doubt' && C.teamWords.test(String(mr.subject || '')) && !inSubject(mr.subject, target || {}, me);
+        if (team) { target = null; why.push(T('팀 공통 일로 보여 옮길 곳은 정하지 않음', 'team-wide mail — no destination suggested')); }
         var kind = dead ? 'R' : alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
-        return { level: level, kind: kind, to: target, cands: !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
+        return { level: level, kind: kind, to: target, cands: !team && !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
     }
 
     var order = function (f) { return f.level === 'sure' ? -1 : C.doubtRank[f.kind] === undefined ? 9 : C.doubtRank[f.kind]; };
