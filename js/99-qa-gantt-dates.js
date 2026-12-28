@@ -321,6 +321,12 @@
                 fx = fx && Object.assign({ got: 1 }, fx);
             }
             if (fx && fx.got && fx.i === L[0].i) fx = null;
+            // 💬 [2026-12-28 실측] 다음 날 답이 왔는데 "회신이 아직 없다" 고 했다 → 부탁·문의한 메일이면 받는 사람이 처음 보낸 답을 붙인다
+            var ml9 = function (h) { return (String(h || '').toLowerCase().match(/[\w.\-+]+@[\w.\-]+/g) || []); }, an = null;
+            if (!fx && /요청|문의|부탁|확인\s*바|회신\s*바|please|could you/i.test(tx({ r: row, t: t }) + ' ' + String((window._mailContentParse(row[ci.content]) || {}).todo || ''))) {
+                var to9 = ml9(m.to), me9 = ml9(m.sender)[0]; an = L.slice().reverse().filter(function (o) { var s9 = ml9(o.r._mailRaw.sender)[0]; return s9 && s9 !== me9 && to9.indexOf(s9) >= 0; })[0] || null;
+            }
+            if (an) return '💬 답 옴 ' + sh(an) + (L[0].i !== an.i ? ' · 최근 ' + sh(L[0]) : '');
             return (fx ? (fx.got ? '📦 ' : '✔ ') : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
         };
     };
@@ -1414,16 +1420,19 @@
         });
         // 📨 [2026-12-27 실측] 이미 온 것(샘플 3개 발송 완료)도 '못 받은 것' 이라 했다 → 요청 뒤 같은 스레드·같은 품번으로 온 상대 회사 메일(또는 도착·발송·완료 소식)을 붙인다
         var FREE = /naver|daum|hanmail|nate|gmail|korea\.com|outlook|hotmail|163\.com|qq\.com/, MB = new Map(), nz = function (t) { return String(t || '').normalize('NFC').replace(/^((tr\u1ea3 l\u1eddi|re|fw|fwd|回复|답장|전달)\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, adr = function (t) { return (String(t || '').match(/[\w.+-]+@[\w.-]+/g) || []).map(function (x) { return x.toLowerCase(); }); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; };
-        var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, bs: window._qaSubjBase(m.subject), to: adr(m.to), c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); };
+        var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { src: src, i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, bs: window._qaSubjBase(m.subject), to: adr(m.to), c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); }, all9 = null;
+        var pool9 = function (src, key) { if (key !== 'owe' || (got.srcs || []).length < 2) return mailsIn(src); return all9 = all9 || [].concat.apply([], got.srcs.map(mailsIn)); };   // 우리가 보낸 답은 다른 프로젝트에 들어 있기도 하다
         ['wait', 'owe'].forEach(function (key) { out[key].forEach(function (x) {
             var row = x.src.gd[x.g], m = row && row._mailRaw; if (!m || !m.date) return; var t = tm(m.date), su = nz(m.subject), me = adr(m.sender)[0] || '', who = key === 'wait' ? adr(m.to) : null, txt0 = String(row[x.src.ci.content] || '').replace(/\[출처\][\s\S]*/, ''), cs = txt0.match(/(?:^|[^\d])(1\d{5})(?!\d)/g) || []; cs = cs.map(function (c) { return c.replace(/\D/g, ''); });
-            var bs0 = window._qaSubjBase(m.subject), L9 = mailsIn(x.src).filter(function (o) {
-                if (o.t <= t || o.se === me) return false; var same = (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0) || (bs0 && o.bs === bs0 && me && (key === 'wait' || o.to.indexOf(me) >= 0)), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
+            var bs0 = window._qaSubjBase(m.subject), L9 = pool9(x.src, key).filter(function (o) {
+                if (o.t <= t || o.se === me) return false; // [2026-12-28 실측] 답장할 때마다 제목 뒤의 번호를 바꿔("○○ > 6" → "○○ > 7") 이미 답한 것을 답 안 했다고 했다 → 물은 사람에게 우리가 뒤에 보낸, 제목 앞말이 같은 메일도 답으로 본다
+                var ld = function (z) { z = String(z || '').split(/[>(\[\/]/)[0]; return z.length >= 3 ? z : ''; }, lead9 = key === 'owe' && me && o.t - t < 45 * 864e5 && o.to.indexOf(me) >= 0 && ld(su) && ld(su) === ld(o.su);
+                var same = lead9 || (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0) || (bs0 && o.bs === bs0 && me && (key === 'wait' || o.to.indexOf(me) >= 0)), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
                 if (key === 'owe') return same && addrSide(o.se) === true;
                 var party = who.some(function (a) { return a === o.se || (!FREE.test(a) && addrSide(a) !== true && a.split('@')[1] === o.se.split('@')[1]); });
                 return party || (/(도착|입고|수령)\S*\s*(완료|했|하였|함|됨|되었|예정|할\s*예정)/.test(o.core) && !/요청|요망|부탁/.test(o.core));
             }).sort(function (a, b) { return b.t - a.t; });
-            if (L9.length) x.news = ymd(L9[0].t) + ' ' + L9[0].sn + (x.src.open ? ' #G' + L9[0].i : '') + ': ' + L9[0].core.replace(/\s+/g, ' ').trim().slice(0, 90);
+            if (L9.length) x.news = ymd(L9[0].t) + ' ' + L9[0].sn + (x.src.open && L9[0].src === x.src ? ' #G' + L9[0].i : '') + ': ' + L9[0].core.replace(/\s+/g, ' ').trim().slice(0, 90);
         }); });
         if (args && args._raw) return { out: out, name: srcName };
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
