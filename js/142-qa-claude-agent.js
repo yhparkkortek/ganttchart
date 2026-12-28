@@ -405,7 +405,7 @@
     };
     /** 📄 편지함 미리보기(200자쯤)만 읽고 쓴 답장은 이미 온 답을 다시 물었다 → 원문을 못 읽었다고 맨 앞에 적는다 */
     window._qaPreviewOnly9 = function (q, t, steps, ev) {
-        if (!(window._qaIsReplyAsk && window._qaIsReplyAsk(q)) || !/초안|안녕하십니까|안녕하세요|^\s*(Hi|Dear|Hello)\b/im.test(String(t || ''))) return t;
+        if (!(window._qaIsReplyAsk && window._qaIsReplyAsk(q)) || !/안녕하십니까|안녕하세요|^\s*(Hi|Dear|Hello)\b|(감사합니다|드립니다|regards)\s*[.,]?\s*$/im.test(String(t || '')) || /번호로\s*골라|골라\s*주/.test(String(t || ''))) return t;   // 고르라고 묻는 답에는 붙이지 않는다
         var ok = function (id) { return (steps || []).some(function (s) { return s && s.ok && s.id === id && s.count !== 0; }); };
         if (!ok('gw_mail') || ok('qa_mail_context') || /전문|원문/.test(String(ev || ''))) return t;
         return '⚠️ 이 메일은 편지함 미리보기(앞 200자쯤)만 읽고 썼습니다. 이미 온 답을 다시 묻는 글일 수 있으니, 보내기 전에 원문을 확인하세요.\n\n' + t;
