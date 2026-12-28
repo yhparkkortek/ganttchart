@@ -257,7 +257,7 @@
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
-                g = await window._qaReportMiss9(question, g);
+                g = await window._qaReportMiss9(question, g); g = window._qaFeeFix9(g, question + ' ' + JSON.stringify(steps).slice(0, 2e5) + ' ' + (window._qaFeeNote9 ? window._qaFeeNote9() : ''));
                 g = await window._qaGFix9(window._qaNameFix9(window._qaReportNoRow9(question, g)));
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
@@ -373,6 +373,12 @@
         await Promise.all(Q.slice(0, 8).map(async function (g) { var b = gd[+g.slice(2)]._mailRaw; if (!b || !window._mbFullBody) return; try { var f = await Promise.race([window._mbFullBody(b), new Promise(function (z) { setTimeout(z, 5000); })]); f = String((f && typeof f === 'object' ? f.text || f.body : f) || ''); if (f.length > String(b.body2000 || '').length) F[g] = f; } catch (e) { } }));
         var out = L.map(function (l) { return one(l, 1); }).join('\n');
         return n ? out + '\n\n_품번이 맞지 않는 행 번호 ' + n + '개는 뺐습니다._' : t;
+    };
+    /** 비용이 "나지 않게 해 달라" 는 글뿐인데 이어지는 답에서 "쌓이고 있다" 로 바뀌었다(2026-12-29 실측, 두 번) — 자료에 났다는 글이 없으면 말을 되돌린다 */
+    window._qaFeeFix9 = function (t, src) {
+        var F = '(보관료|보관\\s*비용|체화료|storage\\s*fee|demurrage)', ON = new RegExp(F + '(가|는|이)?\\s*(이미\\s*|계속\\s*)?(쌓이고\\s*있|발생\\s*중|발생하고\\s*있|나오고\\s*있|나가고\\s*있|청구되고\\s*있)', 'i'), P = new RegExp(F + '[^.\\n]{0,30}(막기|방지|피하기|우려|avoid|prevent)', 'i');
+        src = String(src || ''); if (!P.test(src) || new RegExp(F + '[^.\\n]{0,20}(청구됨|청구되었|부과됨|부과되었|발생했|발생함|charged)', 'i').test(src)) return t;
+        return String(t || '').replace(new RegExp(ON.source + '(어서|어|습니다|음|다|으니|는)?', 'gi'), function (m, f, a, b, c, e) { return f + (/중$/.test(c) ? ' 발생 우려' : '가 나올 수 있' + (e || '')); });
     };
     /** 재료의 꼬리표와 혼잣말이 계획에 그대로 새어 나왔다(2026-12-29 실측) */
     window._qaPlanTidy9 = function (t) { return String(t || '').replace(/\[(막힌 일|결정·요청|결정됨|받을 것|줄 것|문제|요청|카드)[^\]\n]{0,40}\]\s*((과|와)\s+)?/g, '').replace(/^[^\n]*(직접[^\n]{0,20}(세우는|만드는)\s*것이\s*아니라|제공된\s*자료로\s*작성)[^\n]*\n+/m, ''); };

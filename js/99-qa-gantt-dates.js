@@ -578,6 +578,7 @@
     };
     /** "비용이 나지 않게 해 달라" 를 "나고 있다" 로 옮겨 적었다(2026-12-29 실측) → 그 글 바로 옆에 적어 준다 */
     var NOTYET9 = function (t) { return String(t || '').replace(/((발생|부과|청구)(을|를)?\s*(막기|방지하기|피하기)\s*위해)/g, '$1(아직 났다는 글은 없다)'); };
+    window._qaFeeNote9 = function () { return LD9 && Date.now() - LD9.at < 18e5 ? String(LD9.x || '') : ''; };
     var LD9 = null; window._qaLead9 = async function () {
         if (LD9 && Date.now() - LD9.at < 3e5) return LD9.x;
         var me = String((window.getActiveUserName && window.getActiveUserName()) || ''), id = String(window._appUserKey || window._nasAccount || '').toLowerCase(), MY = {}, A = [], B = [], N = [], old = 0, day = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, base = function (f) { return String(f || '').replace(/\.json$/i, ''); }; if (!me) return '';
