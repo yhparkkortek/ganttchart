@@ -534,10 +534,15 @@
         return out.length ? '[같은 줄기에서 이미 보냈다·반영했다고 쓴 메일 — 그 앞의 부탁은 끝난 일이니 할 일로 적지 마라]\n' + out.slice(0, 14).join('\n') : '';
     };
     // 👤 메일에서 온 업무의 담당은 간트 담당 칸(분야)보다 그 메일의 받는 사람과 할 일에 적힌 이름이 맞다 — 칸만 보고 네 건을 "담당 확인 필요" 로 넘겼다(2026-12-28 실측)
+    /** 이름마다 회사 밖 사람인지·영문 이름이면 한글 이름을 붙인다(주소록에 정확히 있을 때만) */
+    window._qaWhoTag9 = function (s) {
+        var A = []; try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } if (A.length < 20) return s;
+        return String(s || '').split(/\s*,\s*/).map(function (n) { var x = n.replace(/\(.*?\)/g, '').replace(/\s*(책임매니저|책임|선임|매니저|수석|팀장|님|외)\s*$/g, '').trim(), k = x.toLowerCase(); if (/^[가-힣]{2,4}$/.test(x)) return A.some(function (p) { return p && p.name === x; }) ? n : n + '(회사 밖)'; if (/^[A-Za-z][A-Za-z .'-]+$/.test(x)) { var h = A.filter(function (p) { return p && String(p.nameEn || '').trim().toLowerCase() === k; }); return h.length === 1 ? n + '(=' + h[0].name + ')' : n; } return n; }).join(', ');
+    };
     window._qaRowWho9 = function (text) {
         var src = openSrc(), gd = src.gd || [], ci = src.ci || {}, G = {}, out = []; text = String(text || ''); (text.match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; });
-        Object.keys(G).slice(0, 40).forEach(function (i) { var r = gd[i], m = r && r._mailRaw; if (!m || m.approval) return; var c = String(r[ci.content] || ''), h = /\[([^\]\n]*?)\s*→\s*([^\]\n]+)\]/.exec(c), td = (/\[To\s*do\]([^\n]*)/i.exec(c) || [])[1] || ''; var sd9 = window._qaSelfDo9(m); if (!h && !td && !sd9) return; var d = new Date(Date.parse(String(m.date || '').replace(' ', 'T'))); out.push('- #G' + i + ' ' + (isNaN(d) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + (h ? h[1].trim() + ' → ' + h[2].trim() : '') + ' "' + cell(m.subject).slice(0, 50) + '"' + (td ? ' 할 일: ' + window._qaCutSent9(td.trim(), 140) : '') + (sd9 ? ' ▷ 보낸 사람' + (h ? '(' + h[1].trim() + ')' : '') + '이 하겠다고 쓴 것: ' + sd9 : '')); });
-        return out.length ? '[업무마다 그 메일의 보낸 사람 → 받는 사람과 할 일 — 담당은 간트 담당 칸보다 이것으로 정한다. 할 일에 이름이 있으면 그 사람이다. ▷ 에 적힌 것은 보낸 사람의 일이니 받는 사람에게 넘기지 마라. 이름도 ▷ 도 없으면 받는 사람. 닫힘 알림은 끝난 일이다]\n' + out.join('\n') : '';
+        Object.keys(G).slice(0, 40).forEach(function (i) { var r = gd[i], m = r && r._mailRaw; if (!m || m.approval) return; var c = String(r[ci.content] || ''), h = /\[([^\]\n]*?)\s*→\s*([^\]\n]+)\]/.exec(c), td = (/\[To\s*do\]([^\n]*)/i.exec(c) || [])[1] || ''; var sd9 = window._qaSelfDo9(m); if (!h && !td && !sd9) return; var d = new Date(Date.parse(String(m.date || '').replace(' ', 'T'))); out.push('- #G' + i + ' ' + (isNaN(d) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + (h ? window._qaWhoTag9(h[1].trim()) + ' → ' + window._qaWhoTag9(h[2].trim()) : '') + ' "' + cell(m.subject).slice(0, 50) + '"' + (td ? ' 할 일: ' + window._qaCutSent9(td.trim(), 140) : '') + (sd9 ? ' ▷ 보낸 사람' + (h ? '(' + h[1].trim() + ')' : '') + '이 하겠다고 쓴 것: ' + sd9 : '')); });
+        return out.length ? '[업무마다 그 메일의 보낸 사람 → 받는 사람과 할 일 — 담당은 간트 담당 칸보다 이것으로 정한다. 할 일에 이름이 있으면 그 사람이다. ▷ 에 적힌 것은 보낸 사람의 일이니 받는 사람에게 넘기지 마라. 이름도 ▷ 도 없으면 받는 사람. (회사 밖) 이면 보낸 사람이 그 사람에게 물어볼 일이다. 영문 이름 옆 (=한글) 은 같은 사람이니 한글 이름으로 적어라. 닫힘 알림은 끝난 일이다]\n' + out.join('\n') : '';
     };
     // 🧯 부품 단종 연락 — AI 가 다른 제품의 보드와 수급이 불안한 보드를 첫 후보로 권했다(2026-12-28 실측) → 지금 쓰는 부품과, 대체·순위·수급을 적은 문장을 날짜와 함께 코드가 준다(AI 0회)
     window.QA_ALT_WORDS = window.QA_ALT_WORDS || /단종|\bEOL\b|\bLTB\b|last\s*(time\s*)?buy|대체\s*(품|재|부품|자재|모델|검토)?|[1-3]\s*순위|수급|second\s*source|\bALT\s*\d?\b|alternat/i;
