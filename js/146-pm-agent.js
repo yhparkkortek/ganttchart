@@ -435,12 +435,13 @@
     function awayOf(M) {
         var O = {};
         (M || []).filter(function (x) { return !x.mine && P.awayRe.test(x.b || ''); }).sort(function (a, b) { return a.t - b.t; }).forEach(function (x) {
-            var e = emails(x.se)[0]; if (!e) return; var me = nmOf(x.w || x.se), F = [], y0 = new Date(x.t).getFullYear();
+            var e = emails(x.se)[0]; if (!e || /(담당자|[가-힣]{2,4}\s*님)\S*\s*(께서|이|가)\s[^.\n]{0,25}(출장|연차|휴가|부재)/.test(x.b)) return; var me = nmOf(x.w || x.se), F = [], y0 = new Date(x.t).getFullYear();
             String(x.b).split(/[.!?。]?\n+|[.!?。]\s+(?=\D)/).forEach(function (s) {
                 s = s.replace(/\s+/g, ' ').replace(/(?:20)?2\d\s*[.\/년]\s*(?=\d{1,2}\s*[.\/월]\s*\d{1,2})/g, ''); if (!P.awayRe.test(s) || /일괄|팀원|전원/.test(s)) return;
-                var H = s.match(/[가-힣]{2,4}(?=\s*(?:책임|매니저|팀장|차장|부장|과장|대리|선임|수석))/g) || []; if (H.some(function (n) { return n !== me; }) && !/제가|저는|본인/.test(s)) return;
+                var other = function (z) { return (z.match(/[가-힣]{2,4}(?=\s*(?:책임|매니저|팀장|차장|부장|과장|대리|선임|수석))/g) || []).some(function (n) { return n !== me; }) && !/제가|저는|본인/.test(s); };   // 기간 앞에 적힌 이름만 — 뒤의 이름은 '대신 문의할 분' 이다
                 var R = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,4}\))?\s*(?:[월화수목금토일]요일)?\s*(?:~|∼|–|-|부터)\s*(?:(\d{1,2})\s*[\/.월]\s*)?(\d{1,2})/g, m;
                 while ((m = R.exec(s))) {
+                    if (other(s.slice(0, m.index))) continue;
                     var a = new Date(y0, +m[1] - 1, +m[2]), b = new Date(y0, +(m[3] || m[1]) - 1, +m[4]); if (+m[1] > 12 || +(m[3] || 1) > 12 || +m[2] > 31 || +m[4] > 31) continue;
                     if (x.t - a > 180 * DAY) { a.setFullYear(y0 + 1); b.setFullYear(y0 + 1); } if (b < a) b.setFullYear(b.getFullYear() + 1); if (b - a > 45 * DAY) continue;
                     var w = (P.awayRe.exec(s.slice(m.index + m[0].length, m.index + m[0].length + 40)) || P.awayRe.exec(s.slice(0, m.index)) || P.awayRe.exec(s) || [''])[0]; F.push({ a: +a, b: +b, w: /[가-힣]/.test(w) ? w : '부재', t: x.t });
