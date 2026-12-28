@@ -1123,7 +1123,7 @@
     // 📋 다른 답(이번 주 챙길 것·오늘 뭐부터)에 넣을 "지금 내가 할 일" — 초안을 쓰지 않으므로 AI 0회. 못 모으면 빈 글이 아니라 못 모았다고 돌려준다
     var TODO9 = null;
     // 글에서 부탁하는 문장만 — 첫 문장(인사·배경)을 옮기면 무엇을 하라는지 안 보였다
-    function askS(b) { return (String(b || '').replace(/\s+/g, ' ').match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]?/g) || []).map(function (s) { return s.trim(); }).filter(function (s) { return /(부탁|요청)\s*(드|합|바)|바랍|바라며|주세요|주시기|주십시|[까요나]\s*\?|please|could you/i.test(s) && !/^(업무\s*에?\s*)?(참고|참조)\s*(부탁|바랍)/.test(s); }); }
+    function askS(b) { return (String(b || '').replace(/\s+/g, ' ').match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]?/g) || []).map(function (s) { return s.trim(); }).filter(function (s) { return /(부탁|요청)\s*(드|합|바)|바랍|바라며|주세요|주시기|주십시|[까요나]\s*\?|please|could you/i.test(s.replace(/안녕하\S*\s*\?/g, '').replace(/please\s+(accept|be advised|note|see|find)/ig, '').replace(/(참고|참조)\s*(부탁\S*|바랍\S*)/g, '')); }); }
     function todoLine(G, c) {
         var a = c.kind === 'reply' && c.x && window._qaMailAskText ? cut((askS(c.x.b)[0] || String(window._qaMailAskText(c.x.b) || '')).replace(/^\s*이메일\s*서명\s*/, '').replace(/^\s*안녕\S*[^.!]{0,30}[.!]\s*/, ''), 90) : '';
         return '- [' + KIND[c.kind] + '] ' + cut(c.why && c.kind !== 'reply' ? c.why : c.sj, 80) + (a ? ' — "' + a + '"' : '') + ' · ' + ({ reply: '부탁한 분 ', nudge: '답을 기다리는 분 ', apv: '지금 차례 ' }[c.kind] || '관련된 분 ') + cut(c.who, 40) + ' · ' + (c.kind === 'reply' ? '받은 날 ' : c.kind === 'nudge' ? '부탁한 날 ' : '') + md(c.t) + ' · ' + when(c);
