@@ -9644,7 +9644,7 @@ window.QA_WORK9 = window.QA_WORK9 || [
 /** 🧭 큰 일의 첫 마디 알아듣기 — 다르게 말한 56문장 중 21개만 알아듣고, 지난 일을 묻는 28문장 중 19개를 끌고 왔다(2026-12-29 실측).
  *  지난 일을 묻는 말(past)을 먼저 거르고, 할 일을 묻거나(todo) 방금 받은 말(got)일 때만 업무 낱말을 본다. 고객 이름은 앱의 자료에서 */
 window.QA_WORK_SAY = window.QA_WORK_SAY || {
-    past: /(어떻게|어디까지)\s*(됐|되고|되었|돼\s*가|처리|해결|진행\s*(됐|되))|뭐라고\s*(했|하던|답)|누가|누구|뭐\s*(뭐\s*)?(있|남|하고\s*있|왔)|원인이?\s*(뭐|무엇)|진행\s*상황|찾아|보여\s*줘|결과\s*(어|알|뭐)|(했|됐|냈|보냈)(어|나|지|니)\s*\?|이었|였지|였어|알려야|몇\s*(건|번)|목록|지난|언제|어디(?!서?\s*부터)|바꾼\s*게|바뀐\s*(거|게)\s*(뭐|언)|끝났|무슨\s*(문제|불량|일)|(한|했던)\s*것들|처음부터|지금까지|이력|히스토리|비교해/,
+    past: /(어떻게|어디까지)\s*(됐|되고|되었|돼\s*가|처리|해결|진행\s*(됐|되))|뭐라고\s*(했|하던|답(했|하던|이))|누가|누구|(?<!할\s?일\s?)뭐\s*(뭐\s*)?(있|남|하고\s*있|왔)|원인이?\s*(뭐|무엇)|진행\s*상황|찾아|보여\s*줘(?!야)|결과\s*(어|알|뭐)|(했|됐|냈|보냈)(어|나|지|니)\s*\?|이었|였지|였어|알려야|몇\s*(건|번)|목록|지난|언제(?!\s*하는\s*게)|어디(?!서?\s*부터)|바꾼\s*게|바뀐\s*(거|게)\s*(뭐|언)|끝났(?!는데)|무슨\s*(문제|불량|일)|(한|했던)\s*것들|처음부터|지금까지|이력|히스토리|비교해/,
     todo: /어떻게\s*(해|하|대응|진행|협상)|어떡|어떻\s*하지|어떠케|뭐부터|뭘|뭐\s*(부터|해|봐|하지|준비|필요|를)|뭐가\s*필요|뭐라고\s*(해|하지|답해)|대응|방법|방안|절차|준비|해야|돼\s*\?|될까|도와|봐\s*줘|정리/,
     got: /(달래|달라|달라고|달라는데|해\s*달|요청\s*(왔|했|받|이\s*왔)|왔(어|는데|네)|올린(대|다)|올렸|바꿨|났어|나왔|생겼|떨어졌|고쳐야|손봐|내야)/,
     cust: /고객|거래선|바이어|손님/i, supp: /협력사|공급사|공급업체|업체|벤더|supplier|vendor|제조사/i, price: /단가|판가|가격|원가|네고|nego|싸게|%|프로(?!젝|토|그|파)/i, down: /내려|내리|인하|깎|할인|낮춰|싸게|절감|네고|nego/i, up: /올려|올리|올린|올렸|올랐|인상/ };
@@ -9665,8 +9665,8 @@ window._qaWorkPick9 = function (q) {
     return W.filter(function (x) { return !/^(rfq|suppprice|price|testfail|matready|moldmod|specchg)$/.test(x.id) && x.hit.every(function (re) { return re.test(q); }); })[0] || null;
 };
 /** 🧭 규칙이 놓친 첫 마디는 AI 에게 "어느 업무인가" 만 묻는다 — 처음 보는 35문장 중 규칙은 11개만 알아들었다(2026-12-29 실측). 답은 목록에 있는 id 하나뿐, 나머지는 none */
-window.QA_WORK_NAME = window.QA_WORK_NAME || { price: '고객이 우리 판가를 내려 달라고 한다', suppprice: '협력사가 자재 단가를 올리겠다고 한다', specchg: '고객이 사양·도면·부품을 바꿔 달라고 한다', testfail: '우리 시험·인증에서 불합격이나 문제가 나왔다', rfq: '고객이 견적을 달라고 한다(우리가 견적을 내야 한다)', matready: '조립·제작 전에 자재가 다 왔는지, 빠진 것이 있는지 알고 싶다', moldmod: '금형이나 사출물을 고쳐야 한다', field: '이미 출하한 제품의 불량이 접수됐다', audit: '고객이나 심사관이 우리 회사를 심사·점검하러 온다', kickoff: '새 프로젝트를 시작하거나 킥오프 회의를 준비한다', tripreport: '다녀온 출장의 보고서를 써야 한다', trip: '출장을 앞두고 준비한다', custmeet: '고객과 하는 회의·콜·만남을 준비한다', claim: '고객 불만의 재발 방지 대책이나 8D 를 써야 한다' };
-window.QA_WORK_GATE = window.QA_WORK_GATE || { word: /단가|가격|할인|판가|견적|RFQ|자재|부품|시험|테스트|EMI|금형|사출|버가|사양|도면|해상도|커넥터|불량|고장|반품|감사|심사|점검|audit|킥\s*오프|착수|신규|새로|출장|공장|복명서|콜|만나|미팅|회의|온대|클레임|불만|8D|화났|재발|고객|업체/i, take: /^_qa(MailKind|AnyTopic|TopicAll|CustAsk|TestFail|SpecChanges|DoneYet)$/, now: /어떡|어떻\s*하|어떻게\s*(해|하|답|대응|버티|만들|준비)|뭐라고\s*(답|해)|뭐부터|뭘|대응|절차|준비|챙|체크/ };
+window.QA_WORK_NAME = window.QA_WORK_NAME || { price: '고객이 우리 판가를 내려 달라고 한다', suppprice: '협력사가 자재 단가를 올리겠다고 한다', specchg: '고객이 사양·해상도·도면·부품을 바꾸자고 한다', testfail: '우리 시험·인증에서 불합격이나 문제가 이미 나왔다(시험 의뢰, 결과 정리, 시험 절차를 묻는 말은 아니다)', rfq: '고객이 견적이나 단가표를 달라고 한다(우리가 내야 한다. 보낸 견적의 회신을 묻는 말은 아니다)', matready: '조립·제작 전에 자재가 다 왔는지, 빠진 것이 있는지 알고 싶다', moldmod: '금형이나 사출물을 고쳐야 한다(도면을 요청하는 말은 아니다)', field: '이미 출하한 제품의 불량이나, 설치한 곳에서 고장났다는 연락이 왔다', audit: '고객이나 심사관이 우리 회사를 심사·점검하러 온다', kickoff: '새 프로젝트를 시작하거나 킥오프 회의를 준비한다', tripreport: '다녀온 출장의 보고서를 써야 한다', trip: '출장을 앞두고 준비한다(체크리스트 포함)', custmeet: '고객과 하는 회의·콜·만남을 준비한다', claim: '고객이 화를 내거나 불만을 냈다. 재발 방지 대책이나 8D 를 써야 한다' };
+window.QA_WORK_GATE = window.QA_WORK_GATE || { word: /단가|가격|할인|판가|견적|RFQ|자재|부품|시험|테스트|EMI|금형|사출|버가|사양|도면|해상도|커넥터|불량|고장|반품|감사|심사|점검|audit|킥\s*오프|착수|신규|새로|출장|공장|복명서|콜|만나|미팅|회의|온대|클레임|불만|8D|화났|재발|고객|업체/i, take: /^_qa(MailKind|AnyTopic|TopicAll|CustAsk|TestFail|SpecChanges|DoneYet|Visits|FirstDay)$/, now: /어떡|어쩌지|어떻\s*하|어떻게\s*(해|하|답|대응|버티|만들|준비|시작|보고)|뭐라고\s*(답|해)|뭐부터|뭐\s*(하지|해야|봐야|써야|챙)|뭘|뭐가\s*비|방법|대응|절차|준비|챙|체크|확인할|고쳐야/ };
 window._qaWorkIs9 = async function (q) {
     var L = window.QA_WORK_NAME, C = window._qaWorkIsC9 = window._qaWorkIsC9 || {}; if (C[q] !== undefined) return C[q];
     var sys = '개발 PM 이 한 말이 아래 업무 가운데 무엇인지 고른다. 지금 그 일을 겪고 있어 무엇을 해야 할지 묻거나 준비하려는 말일 때만 고른다. 지난 일의 결과·이력·목록·담당·날짜를 묻는 말, 메일이나 문서를 찾거나 보여 달라는 말, 회의실 예약, 특정 메일에 답장을 써 달라는 말, 어느 것인지 애매한 말은 none 이다. 답은 id 하나만 쓴다.\n' + Object.keys(L).map(function (k) { return k + ': ' + L[k]; }).join('\n') + '\nnone: 위에 없음';
@@ -9674,7 +9674,7 @@ window._qaWorkIs9 = async function (q) {
     var id = (/[a-z]+/.exec(String(t || '').toLowerCase()) || [])[0] || ''; if (t) C[q] = L[id] ? id : ''; return L[id] ? id : '';
 };
 async function workAsk9(q, res) {   // 낱말 규칙·다른 답이 이미 맡은 말은 그대로 둔다
-    var G = window.QA_WORK_GATE, s = String(q || '').trim(); if (s.length < 7 || s.length > 120 || /#G|\d{6}|"/.test(s) || !G.word.test(s) || window.QA_WORK_SAY.past.test(s) || (/써\s*줘/.test(s) && !/보고서|복명서/.test(s)) || !(window._qaPolishOn && window._qaPolishOn()) || !window._qaWorkSet9 || !window._qaHardRun || (window._qaWorkLive9 && window._qaWorkLive9(s))) return false;
+    var G = window.QA_WORK_GATE, s = String(q || '').trim(); if (s.length < 7 || s.length > 120 || /#G|\d{6}|"/.test(s) || !(G.word.test(s) || G.now.test(s)) || window.QA_WORK_SAY.past.test(s) || (/써\s*줘/.test(s) && !/보고서|복명서/.test(s)) || !(window._qaPolishOn && window._qaPolishOn()) || !window._qaWorkSet9 || !window._qaHardRun || (window._qaWorkLive9 && window._qaWorkLive9(s))) return false;
     if (res && !(res.direct && G.take.test(res.direct) && G.now.test(s))) return false;
     var id = await window._qaWorkIs9(s); if (!id) return false; var r = window._qaWorkSet9(s, id); if (!r || !r.agent || !r.q) return false;
     await window._qaHardRun(s, r.q, 'pick'); return true;
