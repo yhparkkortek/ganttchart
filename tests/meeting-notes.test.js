@@ -58,4 +58,10 @@ T(M.asksByOwner('방금 끝난 회의 회의록에서 사람별 할 일 나눠�
 const AD = M.addressOf([{ sender: 'Nari Doe <nari@x.test>', to: '"Roe, Omar" <omar@y.test>; Jo Poe <jo@x.test>', cc: 'Jo Roe <jo2@x.test>' }]);
 T(AD.nari === 'nari@x.test' && AD.omar === 'omar@y.test' && !AD.jo, '이름 하나에 주소 하나일 때만');
 T(/\*\*Nari\*\* <nari@x\.test> — 1건/.test(M.byOwnerText(B, +new Date(2026, 11, 18), 'W', Date.now(), AD)), '번호 줄에 주소');
+const NL = [{ t: +new Date(2026, 11, 18) }, { t: +new Date(2026, 11, 11) }];
+T(M.noteAt(NL, '12/11 회의록') === 1 && M.noteAt(NL, '12월 18일 노트') === 0 && M.noteAt(NL, '회의록') === 0 && M.noteAt(NL, '1/1 회의') === -1, '날짜로 노트 고르기');
+const N1 = M.narrow(B, { n: 2 }, +new Date(2026, 11, 28)), N2 = M.narrow(B, { over: true }, +new Date(2026, 11, 28));
+T(N1.people.length === 1 && N1.people[0].who === 'Omar' && N1.people[0].no === 2 && !N1.us.length, '번호 사람 것만(번호 유지)');
+T(N2.people.length === 1 && N2.people[0].who === 'Nari', '기한 지난 것만');
+T(M.asksNarrow('1번 사람 것만').n === 1 && M.asksNarrow('2번 것만 보여줘').n === 2 && M.asksNarrow('그 중 기한 지난 것만').over && !M.asksNarrow('1번 사람한테 확인 메일 써줘') && !M.asksNarrow('기한 지난 업무 알려줘'), '이어 거르기 말 가름');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
