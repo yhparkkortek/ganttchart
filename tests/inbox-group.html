@@ -84,6 +84,13 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(q2([ml('1/2 inch 자재 문의', '10/12 에 받은 샘플', 'a@x.kr', '2026-12-14 15:26')]) === '|' && ['1/4(월) ~ 1/13(수) 부재', '12월 16일 수요일 ~ 12월 18일 금요일 출장', '1월말 ~ 2월 1주 예상'].every(function (t) { return q2([ml('일정 안내', t, 'a@x.kr', '2026-12-14 08:00')]) === '|'; }), '기한이 아닌 숫자·날짜는 안 읽음');
         ok(q2([ml('요청 (기한 : ~ 12/29)', '', 'a@x.kr', '2026-12-14 15:26'), ml('요청 (기한 : ~ 12/29)', '첨부 업데이트 부탁드립니다.', '<me@x.kr>', '2026-12-14 15:36')]) === '12/29|', '내가 팀에 다시 부탁한 것은 회신으로 안 침');
         ok(q2([ml('요청 (기한 : ~ 12/29)', '', 'a@x.kr', '2026-12-14 15:26'), ml('요청 (기한 : ~ 12/29)', '첨부 회신 드립니다.', '<me@x.kr>', '2026-12-16 17:25')]) === '12/29|12/16', '요청 뒤에 내가 회신한 날을 읽음');
+        // 🤖 AI 로 나눠 보기 — 가짜는 AI 답 하나
+        var asked = ''; window._qaPlainAi9 = async function (sys, u) { asked = u; return u.split('[정할 메일]')[1].split(/\n(?=\d+\. 제목: )/).map(function (b) { var m = /(\d+)\. 제목: (.*)/.exec(b); return m ? m[1] + ' | ' + (/RFQ/.test(m[2]) ? 'TEAM | 확실 | RFQ' : /재고/.test(m[2]) ? 'OUT | 확실 | 없는 말입니다' : 'TEAM | 보통 | ' + m[2]) : ''; }).join('\n'); };
+        localStorage.setItem('gantt_task_inbox', JSON.stringify([card('RFQ', 'none', []), card('부품 재고 확인', 'none', []), card('어떤 문의', 'none', [])])); window._mailRoutes = function () { return [{ type: 'placed', how: 'human', key: 'z1', s: '장비 구매', fid: 'fG', at: '2026-12-01' }, { type: 'placed', how: 'auto', key: 'z2', s: '안 보일 것', fid: 'fG', at: '2026-12-01' }]; };
+        window.renderTaskInbox({ force: true }); put = []; await window._inboxAiSort(); await sleep(50);
+        var gk = {}; [].forEach.call(pn().querySelectorAll('.ig-story'), function (e) { gk[e.querySelector('span[title]').textContent] = e.querySelector('.ig-ai') ? 1 : 0; });
+        ok(gk['RFQ'] === 1 && !gk['부품 재고 확인'] && !gk['어떤 문의'] && pn().textContent.indexOf('개발팀 공통 업무') >= 0, '확실하고 근거가 메일에 있는 줄만 묶음을 옮김: ' + JSON.stringify(gk));
+        ok(!put.length && window.TaskInbox.load().every(function (x) { return x.status === '대기'; }) && /장비 구매 → TEAM/.test(asked) && !/안 보일 것/.test(asked), '배치는 안 하고, 사람이 정한 것만 예시로 줌');
         window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length === window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }).length && window.TaskInbox.load().length > 0, '카드로 보기로 돌아감');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });

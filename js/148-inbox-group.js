@@ -11,6 +11,7 @@
         notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
             'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내'],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
+        ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
         chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 4,
         // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
         common: ['display', 'monitor', 'main', 'proto', 'sample', 'request', 'update', 'label', 'board', 'panel', 'touch', 'test', 'weekly', 'call', 'minutes', 'the', 'for', 'and', 'new', 'btn', 'tpr', 'mvd', 'tvd', 'dual']
@@ -106,6 +107,47 @@
             return { key: k, kind: kind, why: why, due: st.due, mine: st.mine, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
+    /** 🤖 [2026-12-28] 특정 제품 일이 아닌 줄을 AI 가 골라 묶음만 옮긴다(배치는 사람이 한 번 누른다). 사람이 직접 정한 62통으로 재니 제품까지
+     *  고르게 하면 자주 틀리고(9통 중 5통), '확실' 이라고 한 공통·업무 아님은 14통 중 13통이 맞았다 → 그 둘만, 근거로 댄 말이 메일에 있을 때만 쓴다.
+     *  사람이 전에 정한 것을 예시로 같이 준다 — 다르게 정하면 다음부터 따라간다. 반환 [{k:'team'|'out'|'', q}] */
+    window._inboxAiKind = async function (mails, past, cands) {
+        var names = (cands || []).filter(function (c) { return !isCatch(c); }).map(function (c) { return String(c.customer || '').replace(/\s+/g, ' ') + (c.model && String(c.customer || '').indexOf(c.model) < 0 ? ' / ' + c.model : ''); });
+        var SYS = '너는 카지노 모니터 개발팀 PM 의 메일 정리를 돕는다. 메일마다 하나를 고른다.\n'
+            + 'PROJ = [프로젝트] 목록의 제품이나 그 제품의 시제품·부품·라벨·시험·고객 이슈 이야기. 별칭·크기·품번·시제품 단계가 적혀 있어도 PROJ.\n'
+            + 'TEAM = 특정 제품이 아닌 개발팀 업무(사내 공지·공통 요청·장비 구매·새 문의·인증 일반·여러 제품 취합).\n'
+            + 'OUT = 개발 업무가 아님(급여·평가·설문·행사·영수증·송별 인사).\n? = 글만으로 모름.\n'
+            + '조금이라도 특정 제품 일일 수 있으면 TEAM 이라고 하지 말고 PROJ 나 ?. [사람이 전에 정한 것]의 버릇을 따른다.\n'
+            + '메일마다 한 줄, 다른 말 없이: 번호 | 답 | 확실/보통/낮음 | 그렇게 본 메일 속 말을 그대로 6~20자';
+        var out = mails.map(function () { return { k: '', q: '' }; }), z = function (t) { return String(t || '').replace(/[^0-9A-Za-z가-힣]+/g, '').toLowerCase(); }, A = P.ai, jobs = [];
+        for (var i = 0; i < mails.length; i += A.batch) jobs.push(i);
+        await Promise.all(jobs.map(async function (at) {
+            var L = mails.slice(at, at + A.batch), t = await window._qaPlainAi9(SYS, '[프로젝트]\n' + names.join('\n') + '\n\n[사람이 전에 정한 것]\n' + ((past || []).slice(-A.past).map(function (p) { return '- ' + String(p.s).slice(0, 70) + ' → ' + p.a; }).join('\n') || '(없음)')
+                + '\n\n[정할 메일]\n' + L.map(function (m, j) { return (j + 1) + '. 제목: ' + m.s + '\n보낸 사람: ' + m.f + '\n' + String(m.b || '').replace(/\s+/g, ' ').slice(0, A.body); }).join('\n\n'), 2000);
+            String(t || '').split('\n').forEach(function (l) {
+                var m = /^\s*(\d+)\s*[.|]?\s*\|?\s*(PROJ|TEAM|OUT|\?)\s*\|\s*확실\s*\|\s*(.+)$/.exec(l), o = m && L[m[1] - 1]; if (!o || m[2] === 'PROJ' || m[2] === '?') return;
+                var q = m[3].replace(/^["'“”\s]+|["'“”\s]+$/g, ''); if (z(q).length < 3 || z(o.s + ' ' + o.b).indexOf(z(q)) < 0) return;   // 메일에 없는 말을 근거로 대면 안 믿는다
+                out[at + (+m[1]) - 1] = { k: m[2] === 'OUT' ? 'out' : 'team', q: q.slice(0, 40) };
+            });
+        }));
+        return out;
+    };
+    /** 사람이 직접 정한 지난 배치 → 예시(제목 → 개발팀 공통 / 그 프로젝트) */
+    function pastPicks() {
+        var by = {}, L = []; ((window._mailRoutes && window._mailRoutes()) || []).forEach(function (e) { if (e && e.type === 'placed' && e.how === 'human' && e.s && !/^apv/.test(String(e.key || ''))) { if (!by[e.key]) L.push(by[e.key] = { s: e.s, at: e.at, f: [] }); by[e.key].f.push(e.fid); } });
+        var cat = {}; _cands.forEach(function (c) { if (isCatch(c)) cat[c.drive_file_id] = 1; });
+        return L.sort(function (a, b) { return a.at < b.at ? -1 : 1; }).map(function (x) { return { s: x.s, a: x.f.some(function (f) { return cat[f]; }) ? 'TEAM' : x.f.length > 7 ? 'TEAM(여러 제품)' : 'PROJ' }; });
+    }
+    var _ai = {}, _aiBusy = false;
+    window._inboxAiSort = async function () {
+        if (_aiBusy) return; var S = _stories.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team'; }); if (!S.length) return;
+        _aiBusy = true; window.renderTaskInbox(); var n = 0, err = '';
+        try {
+            var R = await window._inboxAiKind(S.map(function (s) { var m = s.items[s.items.length - 1].mailRaw || {}; return { s: s.subject, f: m.sender || '', b: m.body2000 || '' }; }), pastPicks(), _cands);
+            S.forEach(function (s, i) { if (R[i].k) { _ai[s.key] = R[i]; n++; } });
+        } catch (e) { err = e.message || String(e); }
+        _aiBusy = false; window.renderTaskInbox();
+        if (window.showToast) window.showToast(err ? T('AI 로 나눠 보지 못했습니다 — ', 'AI sort failed — ') + err : n ? T('특정 제품 일이 아닌 것 ' + n + '줄을 아래 묶음으로 옮겨 놓았습니다. 훑어보고 묶음의 [모두 …] 를 눌러 주세요.', n + ' rows moved to the groups below.') : T('더 옮길 만큼 확실한 줄이 없습니다.', 'No row was certain enough.'), err ? 'warning' : 'info', 6000);
+    };
     var KINDS = [
         ['pick', '어느 모델인지만 고르면 되는 것', 'Pick the model'],
         ['multi', '여러 프로젝트가 같이 적힌 것', 'Several projects named'],
@@ -123,13 +165,14 @@
         return left < 0 ? b('#777', '#f1f3f5', T('기한 ' + mdOf(s.due) + ' 지남', 'was due ' + mdOf(s.due)), T('메일에 적힌 기한', 'Due date in the mail'))
             : b(left <= 3 ? '#c92a2a' : '#8a5a00', left <= 3 ? '#ffe9e9' : '#fff4dc', T('기한 ' + mdOf(s.due) + (left ? ' · ' + left + '일 남음' : ' · 오늘'), 'due ' + mdOf(s.due)), T('메일에 적힌 기한', 'Due date in the mail'));
     }
+    var aiHtml = function (s) { return s.ai ? '<span class="ig-ai" title="' + esc(T('AI 가 이 말을 보고 옮겼습니다: ', 'AI moved this row because of: ') + s.ai.q) + '" style="font-size:10.5px; line-height:16px; padding:0 7px; border-radius:8px; white-space:nowrap; color:#5b3fa0; background:#f0ebfb;">' + esc(T('AI: ', 'AI: ') + s.ai.q.slice(0, 18)) + '</span>' : ''; };
     var late = function (s) { return s.mine || !s.due || s.due + 864e5 < Date.now() ? 9e15 : s.due; };   // 기한이 남은 것이 위로
     function storyHtml(s, i) {
         var a = function (f) { return 'onclick="window._inboxGroupDo(' + i + ',\'' + f + '\')"'; }, n = s.items.length;
         var h = '<div class="ig-story" data-ig="' + i + '" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:7px 10px; margin-bottom:5px; background:#fff;">'
             + '<div style="display:flex; gap:6px; align-items:center; cursor:pointer;" onclick="window._inboxGroupDo(' + i + ',\'open\')"><input type="checkbox" class="ig-chk" data-ig-chk="' + i + '"' + (_sel[s.key] ? ' checked' : '') + ' onclick="event.stopPropagation(); window._inboxGroupSel(' + i + ', this.checked)" title="' + T('여러 줄을 골라 한 번에 정하기', 'Select several rows') + '" style="width:14px; height:14px; margin:0; flex:none;"><span class="ig-arrow" style="color:#888; font-size:11px;">▸</span>'
             + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
-            + stateHtml(s) + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
+            + aiHtml(s) + stateHtml(s) + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
         s.chips.forEach(function (c, ci) { h += pill((s.why && s.why[c.drive_file_id] ? '🔢 ' : '➡️ ') + nameOf(c), a('c' + ci), (s.why && s.why[c.drive_file_id] ? s.why[c.drive_file_id] + '\n' : '') + T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
         if (s.all.length > 1) h += pill(T('적힌 ' + s.all.length + '곳 모두', 'All ' + s.all.length), a('all'), s.all.map(nameOf).join(', '));
@@ -143,12 +186,12 @@
         var old = document.getElementById('ig-panel'); if (old) old.remove();
         var cardOf = {}; Array.prototype.forEach.call(list.children, function (el) { var d = el.querySelector && el.querySelector('[id^="inbox-detail-"]'); if (d) cardOf[d.id.slice(13)] = el; });
         var items = window.TaskInbox.load().filter(function (it) { return cardOf[it.uid]; });
-        var S = _stories = window._inboxStories(items, _cands), n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
+        var S = _stories = window._inboxStories(items, _cands); S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
         var on = grouped(), box = document.createElement('div'); box.id = 'ig-panel';
         var h = '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; font-size:11px; color:#555;">'
             + '<button type="button" onclick="window._inboxGroupView(\'group\')" style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + T('묶어 보기', 'Grouped') + '</button>'
             + '<button type="button" onclick="window._inboxGroupView(\'cards\')" style="' + (window._uiPillStyle ? window._uiPillStyle(!on) : '') + '">' + T('카드로 보기', 'Cards') + '</button>'
-            + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span></div>';
+            + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span>' + (on && window._qaPlainAi9 && S.some(function (s) { return s.kind !== 'out' && s.kind !== 'team'; }) ? pill(_aiBusy ? T('AI 가 읽는 중…', 'Reading…') : T('🤖 AI로 나눠 보기', '🤖 Sort with AI'), 'onclick="window._inboxAiSort()"' + (_aiBusy ? ' disabled' : ''), T('특정 제품 일이 아닌 메일을 AI 가 골라 묶음만 옮깁니다. 배치하거나 치우지는 않습니다', 'Moves non-product mails into their group; nothing is placed or removed')) : '') + '</div>';
         if (on) h += '<div id="ig-bar" style="display:none; position:sticky; top:0; z-index:3; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; margin-bottom:5px; background:var(--ui-head-tint, #e0f5f7); border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px;"></div>';
         if (on) KINDS.forEach(function (K) {
             var L = S.filter(function (s) { return s.kind === K[0]; }).sort(function (a, b) { return late(a) - late(b); }); if (!L.length) return;
