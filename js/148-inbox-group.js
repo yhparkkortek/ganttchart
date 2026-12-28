@@ -108,7 +108,7 @@
         });
     };
     /** 🤖 [2026-12-28] 특정 제품 일이 아닌 줄을 AI 가 골라 묶음만 옮긴다(배치는 사람이 한 번 누른다). 사람이 직접 정한 62통으로 재니 제품까지
-     *  고르게 하면 자주 틀리고(9통 중 5통), '확실' 이라고 한 공통·업무 아님은 14통 중 13통이 맞았다 → 그 둘만, 근거로 댄 말이 메일에 있을 때만 쓴다.
+     *  고르게 하면 자주 틀리지만(13통 중 9통), 공통·업무 아님은 '확실'·'보통' 합쳐 21통 중 20통이 맞았다 → 그 둘만, 근거로 댄 말이 메일에 있을 때만 쓴다.
      *  사람이 전에 정한 것을 예시로 같이 준다 — 다르게 정하면 다음부터 따라간다. 반환 [{k:'team'|'out'|'', q}] */
     window._inboxAiKind = async function (mails, past, cands) {
         var names = (cands || []).filter(function (c) { return !isCatch(c); }).map(function (c) { return String(c.customer || '').replace(/\s+/g, ' ') + (c.model && String(c.customer || '').indexOf(c.model) < 0 ? ' / ' + c.model : ''); });
@@ -121,10 +121,11 @@
         var out = mails.map(function () { return { k: '', q: '' }; }), z = function (t) { return String(t || '').replace(/[^0-9A-Za-z가-힣]+/g, '').toLowerCase(); }, A = P.ai, jobs = [];
         for (var i = 0; i < mails.length; i += A.batch) jobs.push(i);
         await Promise.all(jobs.map(async function (at) {
-            var L = mails.slice(at, at + A.batch), t = await window._qaPlainAi9(SYS, '[프로젝트]\n' + names.join('\n') + '\n\n[사람이 전에 정한 것]\n' + ((past || []).slice(-A.past).map(function (p) { return '- ' + String(p.s).slice(0, 70) + ' → ' + p.a; }).join('\n') || '(없음)')
-                + '\n\n[정할 메일]\n' + L.map(function (m, j) { return (j + 1) + '. 제목: ' + m.s + '\n보낸 사람: ' + m.f + '\n' + String(m.b || '').replace(/\s+/g, ' ').slice(0, A.body); }).join('\n\n'), 2000);
+            var L = mails.slice(at, at + A.batch), args = [SYS, '[프로젝트]\n' + names.join('\n') + '\n\n[사람이 전에 정한 것]\n' + ((past || []).slice(-A.past).map(function (p) { return '- ' + String(p.s).slice(0, 70) + ' → ' + p.a; }).join('\n') || '(없음)')
+                + '\n\n[정할 메일]\n' + L.map(function (m, j) { return (j + 1) + '. 제목: ' + String(m.s || '').replace(/\s+/g, ' ') + '\n보낸 사람: ' + m.f + '\n' + String(m.b || '').replace(/\s+/g, ' ').slice(0, A.body); }).join('\n\n'), 4000], t = await window._qaPlainAi9.apply(window, args);
+            if (!/^\s*\d+\s*[.|]/m.test(String(t || ''))) t = await window._qaPlainAi9.apply(window, args);   // 빈 답이면 한 번만 더
             String(t || '').split('\n').forEach(function (l) {
-                var m = /^\s*(\d+)\s*[.|]?\s*\|?\s*(PROJ|TEAM|OUT|\?)\s*\|\s*확실\s*\|\s*(.+)$/.exec(l), o = m && L[m[1] - 1]; if (!o || m[2] === 'PROJ' || m[2] === '?') return;
+                var m = /^\s*(\d+)\s*[.|]?\s*\|?\s*(PROJ|TEAM|OUT|\?)\s*\|\s*(?:확실|보통)\s*\|\s*(.+)$/.exec(l), o = m && L[m[1] - 1]; if (!o || m[2] === 'PROJ' || m[2] === '?') return;
                 var q = m[3].replace(/^["'“”\s]+|["'“”\s]+$/g, ''); if (z(q).length < 3 || z(o.s + ' ' + o.b).indexOf(z(q)) < 0) return;   // 메일에 없는 말을 근거로 대면 안 믿는다
                 out[at + (+m[1]) - 1] = { k: m[2] === 'OUT' ? 'out' : 'team', q: q.slice(0, 40) };
             });
