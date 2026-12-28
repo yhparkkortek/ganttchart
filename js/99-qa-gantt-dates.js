@@ -334,7 +334,7 @@
     window._qaCardLines9 = async function (file) {
         try {
             var L = (((await window.wbSummaries(6000)) || {}).rows || []).filter(function (c) { return (c.status === '막힘' || c.status === '대기') && (c.projs || []).indexOf(file) >= 0; }); if (!L.length) return '';
-            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : '결정·요청') + (c.statusDays != null ? ' ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 마지막 메일' + (c.lastAt ? '(' + (new Date(c.lastAt).getMonth() + 1) + '/' + new Date(c.lastAt).getDate() + ')' : '') + '의 할 일(이미 했을 수 있다): ' + cell(c.lastAt ? window._qaRelDates(String(c.lastTodo), c.lastAt) : String(c.lastTodo)).slice(0, 100) : ''); }).join('\n');
+            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : '결정·요청') + (c.statusDays != null ? ' ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 마지막 메일' + (c.lastAt ? '(' + (new Date(c.lastAt).getMonth() + 1) + '/' + new Date(c.lastAt).getDate() + ')' : '') + '의 할 일(이미 했을 수 있다): ' + cell(c.lastAt ? window._qaRelDates(String(c.lastTodo), c.lastAt) : String(c.lastTodo)).slice(0, 100) : '') + (c.lastType === '결정사항' && c.status !== '막힘' ? ' · ⚠ 이 메일은 결정을 알린 글이다. 결정을 기다린다고 적지 말고 남은 일만 적어라' : ''); }).join('\n');
         } catch (e) { return ''; }
     };
     window._qaProjectHealthTool = async function (args) {
@@ -567,7 +567,7 @@
     /** 오기로 한 날이 지났거나 곧인 입고·납품 — 메일 글의 날짜로. files 의 프로젝트만 */
     window._qaArrive9 = function (g, now) {
         var S = {}, lo = now - 10 * 864e5, hi = now + 8 * 864e5; g.forEach(function (src) { (src.gd || []).forEach(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (!t || now - t > 60 * 864e5) return; var c = String(r[(src.ci || {}).content] || ''), pc = (window._mailContentParse && window._mailContentParse(c)) || {}, x = String(pc.core || '').replace(/\s+/g, ' '), re = /(?<![\d\/.]|["″”]\s?)(\d{1,2})\s*(?:월\s*|\/)(\d{1,2})(?![\d\/]|\s*(?:월|주|차|~|EA|대|set|BTN|button))\s*일?/gi, h; /* '1월 2주차', '1월~2월', 인치 뒤의 1/2 은 날짜가 아니다 */
-            while ((h = re.exec(x))) { var y = new Date(t), d = +new Date(y.getFullYear() + (+h[1] < y.getMonth() - 5 ? 1 : 0), h[1] - 1, +h[2]), z = x.slice(h.index, h.index + 40); if (d < lo || d > hi || d - t < 3 * 864e5 || !/입고|납품|도착|납기/.test(z) || /완료|했음|되었/.test(z)) continue; var k = window._qaSubjBase(m.subject) || m.subject; if (S[k] && S[k].t >= t) break; S[k] = { t: t, d: d, x: '- ' + h[1] + '/' + h[2] + ' 예정 (' + (y.getMonth() + 1) + '/' + y.getDate() + ' 메일' + (src.open ? ' #G' + i : ' [' + String(src.file || '').replace(/\.json$/i, '').slice(0, 26) + ']') + ') ' + window._qaCutSent9(x, 130) + window._qaWho9(c) }; break; } }); });
+            while ((h = re.exec(x))) { var y = new Date(t), d = +new Date(y.getFullYear() + (+h[1] < y.getMonth() - 5 ? 1 : 0), h[1] - 1, +h[2]), z = x.slice(h.index, h.index + 40); if (d < lo || d > hi || d - t < 3 * 864e5 || !/입고|납품|도착|납기/.test(z) || /완료|했음|되었/.test(z)) continue; var k = window._qaSubjBase(m.subject) || m.subject; if (S[k] && S[k].t >= t) break; S[k] = { t: t, d: d, x: '- ' + h[1] + '/' + h[2] + ' 예정 (' + (y.getMonth() + 1) + '/' + y.getDate() + ' 메일' + (src.open ? ' #G' + i : ' [' + String(src.file || '').replace(/\.json$/i, '').slice(0, 26) + ']') + ') ' + window._qaCutSent9(x, 130) + window._qaWho9(c) + (d < now - 864e5 ? ' · 이 날짜는 이미 지났다(왔는지 모름)' : '') }; break; } }); });
         return Object.keys(S).map(function (k) { return S[k]; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 6).map(function (v) { return v.x; });
     };
     var LD9 = null; window._qaLead9 = async function () {
@@ -676,7 +676,13 @@
         return O.length ? '적힌 운송장 번호는 ' + O.slice(0, 3).join(', ') + ' 의 것입니다. 상대가 물은 발송과 목적지·수량이 같은지 확인해 주세요' : '';
     };
     /** 📦 조립 전 자재 — 열린 프로젝트의 조립 날짜·입고·출고·제작 요청 메일과 곧 마감인 간트 줄(AI 0회) */
+    /** 👤 자재 구분마다 담당 칸 — AI 가 돌릴 때마다 다른 사람을 댔다(2026-12-29 실측). 분명하지 않은 구분은 비워 둔다 */
+    window.QA_MAT_OWNER = window.QA_MAT_OWNER || [[/^(AD\s*BOARD|CONVERTER)/i, 'HW'], [/^PANEL/i, 'LCM'], [/^TSP/i, 'TSP'], [/^(METAL|MOLD|DIE)/i, '기구']];
+    window._qaMatOwner9 = function (M, meta) {
+        var seen = {}; return (M || []).map(function (x) { var c = String(x.cat || ''), o = window.QA_MAT_OWNER.filter(function (z) { return z[0].test(c); })[0], w = o ? String((meta || {})[o[1] + '담당자'] || '').trim() : ''; return '- ' + c + ' ' + [x.pn, x.desc].filter(Boolean).join(' ').slice(0, 40) + ' → ' + (w ? w + ' (' + o[1] + ')' : '담당 확인 필요'); }).filter(function (l) { return !seen[l] && (seen[l] = 1); }).slice(0, 16).join('\n');
+    };
     window._qaMatReady9 = async function () {
+        var OW9 = '', IN9 = []; try { OW9 = window._qaMatOwner9((window._dgCollect() || {}).materials, window.projectMeta); } catch (e) { OW9 = ''; } try { IN9 = await window._qaMailHits9(/입고\s*(처리\s*)?(완료|했|됐|되었)|(도착|수령)\s*(완료|했|하였|함)|잘\s*받았/i, { days: 60, max: 8 }) || []; } catch (e) { IN9 = []; }
         var A = await window._qaMailHits9(/조립|양산\s*지원|생산\s*일정|assembly/i, { days: 60, max: 8, first: /\d{1,2}\s*[\/월]\s*\d{1,2}/ }), B = await window._qaMailHits9(/입고|출고|도착|선적|발송|제작\s*(요청|완료)|납기|ETA|arriv|shipp/i, { days: 45, max: 16, first: /입고|도착|완료/ });
         var src = ((await window._qaSourcesFor('')).srcs || [])[0], now = Date.now(), G = []; if (src) G = healthLeaves(src).leaves.filter(function (x) { return !x.mail && x.kind !== 'done' && x.e > now - 21 * 864e5 && x.e < now + 21 * 864e5; }).sort(function (a, b) { return a.e - b.e; }).slice(0, 12).map(function (x) { var d = new Date(x.e); return '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 마감 ' + cell(x.name).slice(0, 60); });
         // 📝 출장·생산 신청서 본문의 조립 날짜 — 메일에는 없고 결재 문서에만 있었다(2026-12-29 실측)
@@ -685,7 +691,7 @@
         var T9 = []; ((src && src.gd) || []).forEach(function (r, i) { var m = r && r._mailRaw, a = m && m.approval; if (!a || !/출장/.test((a.formName || '') + m.subject) || /보고/.test(a.formName || '')) return; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (now - t < 60 * 864e5) T9.push({ t: t, x: '- #G' + i + ' ' + (a.docNum ? '문서번호 ' + a.docNum : 'docId=' + a.id) + ' "' + cell(m.subject).slice(0, 80) + '"' }); });
         T9 = T9.sort(function (a, b) { return b.t - a.t; }).slice(0, 2).map(function (v) { return v.x; });
         A = V.sort(function (a, b) { return b.t - a.t; }).slice(0, 4).map(function (v) { return v.x; }).concat(A || []).join('\n');
-        return (T9.length ? '[출장 신청서 — 조립 날짜가 여기 적혀 있을 수 있다. 전자결재 문서 내용 도구에 docId 나 문서 번호를 넣어 열고 날짜를 먼저 확인해라(많아야 2건). 간트의 조립 날짜와 다르면 둘 다 적어라]\n' + T9.join('\n') + '\n' : '') + '[조립 이야기가 적힌 신청서와 메일 — 신청서의 날짜를 먼저 보아라]\n' + (A || '- 찾지 못함') + '\n[자재의 요청·출고·입고 메일 — 요청만 있으면 왔다는 뜻이 아니다]\n' + (B || '- 찾지 못함') + '\n[간트에서 앞뒤 3주에 마감이고 아직 닫지 않은 줄]\n' + (G.join('\n') || '- 없음');
+        return (T9.length ? '[출장 신청서 — 조립 날짜가 여기 적혀 있을 수 있다. 전자결재 문서 내용 도구에 docId 나 문서 번호를 넣어 열고 날짜를 먼저 확인해라(많아야 2건). 간트의 조립 날짜와 다르면 둘 다 적어라]\n' + T9.join('\n') + '\n' : '') + '[조립 이야기가 적힌 신청서와 메일 — 신청서의 날짜를 먼저 보아라]\n' + (A || '- 찾지 못함') + '\n[자재의 요청·출고·입고 메일 — 요청만 있으면 왔다는 뜻이 아니다]\n' + (B || '- 찾지 못함') + '\n[왔다는 말이 든 메일 — 어떤 품목이 왔는지 글에 적힌 것만 "왔다고 적힘" 으로 하고 표에서 빠뜨리지 마라]\n' + (String(IN9.join ? IN9.join('\n') : IN9) || '- 찾지 못함') + '\n[담당 — 이 표대로만 적고 표에 없는 자재는 "담당 확인 필요"]\n' + (OW9 || '- 없음') + '\n[간트에서 앞뒤 3주에 마감이고 아직 닫지 않은 줄]\n' + (G.join('\n') || '- 없음');
     };
     // 💵 견적 비교 — 메일은 부품을 "sheet-metal", "BKT" 처럼 적고 금액은 표에 있어 낱말 찾기로는 못 찾았다 → 부품을 부르는 말을 모아 금액이 든 메일만 원문 둘레와 함께 준다(AI 0회)
     window.QA_QUOTE_PART = window.QA_QUOTE_PART || [[/브라켓|브래킷|bracket|bkt/i, /브라켓|브래킷|bracket|\bbrkt\b|\bbkt\b|sheet-?\s*metal|\bNCT\b/i], [/가스켓|개스킷|gasket/i, /가스켓|개스킷|gasket|foam/i], [/커버|cover/i, /커버|cover/i], [/하네스|케이블|harness|cable/i, /하네스|케이블|harness|cable/i], [/유리|글라스|glass/i, /유리|글라스|glass/i], [/패널|panel|lcm/i, /패널|panel|\blcm\b/i], [/나사|스크류|screw/i, /나사|스크류|screw/i], [/금형|mold|tool/i, /금형|\bmou?ld|tooling/i]];
@@ -1350,7 +1356,7 @@
             ws.slice(0, 25).forEach(function (w) { var o = by[w]; L.push('- ' + cell(w) + ': ' + o.n + T('건 (할 일 ', ' (todo ') + o.todo + T(' · 막힌 일 ', ' · blocked ') + o.blocked + T(' · 결정·요청 ', ' · decision ') + o.decision + T(' · 한 일 ', ' · done ') + o.done + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + ')'); });
             if (ws.length > 25) L.push(T('- … 외 ' + (ws.length - 25) + '명', '- … more'));
             if (ws.length === 1 && /^PM\(/.test(ws[0])) L.push(T('ℹ️ 담당 구분이 적힌 업무가 없어 전부 PM 으로 셌습니다 — 업무별 담당을 보려면 간트의 구분(HW·SW·기구…)을 채워 주세요.', 'ℹ️ No owner roles set — all counted as PM.'));
-            if (mails) L.push(T('ℹ️ 메일에서 들어온 행 ' + mails + '건은 사건이라 세지 않았습니다.', 'ℹ️ ' + mails + ' mail rows not counted.'));
+            if (mails) L.push(T('ℹ️ 메일에서 들어온 행 ' + mails + '건은 사건이라 세지 않았습니다(핀셋을 켠 것은 셌습니다).', 'ℹ️ ' + mails + ' mail rows not counted.'));
             L.push('');
             if (window._qaViz && ws.length && si < 4) {
                 viz.push(window._qaViz.bars({ title: src.label + T(' — 담당자별 끝나지 않은 업무', ' — open tasks by owner'), oneColor: true, unit: T('건', ''),

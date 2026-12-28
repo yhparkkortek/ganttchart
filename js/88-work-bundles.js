@@ -171,7 +171,7 @@
             out.push({
                 id: pj + '\u0001' + (row._rowUid ? 'u:' + row._rowUid : 'n:' + nm), p: pj, u: row._rowUid || '', n: nm, idx: i,
                 stage: stage, stageCode: stageCodeOf(stage), cat: cat, kind: String(p.type || '').trim(),
-                core: String(p.core || '').replace(/\s+/g, ' ').trim(), todo: String(p.todo || '').replace(/\s+/g, ' ').trim(), issue: String(p.issue || '').trim(),
+                ty: String(p.type || ''), core: String(p.core || '').replace(/\s+/g, ' ').trim(), todo: String(p.todo || '').replace(/\s+/g, ' ').trim(), issue: String(p.issue || '').trim(),
                 start: s || 0, end: e || 0, date: d ? d.getTime() : (s || 0),
                 status: (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : '',
                 subj: normSubj(subj), mkey: String(mr.key || ''), refs: Array.isArray(mr.refs) ? mr.refs.slice() : [],
@@ -2000,12 +2000,12 @@
     /** 카드 하나의 요약 — 보드 카드와 엑셀 첫 시트가 같이 쓴다(두 벌로 두면 숫자가 갈라진다). */
     function bundleSummary(b) {
         var mem = membersOf(b);
-        var projs = [], last = 0, lastTodo = '', lastCore = '', blocked = 0;
+        var projs = [], last = 0, lastTodo = '', lastCore = '', lastType = '', blocked = 0;
         mem.forEach(function (m) {
             var t = m.t;
             if (projs.indexOf(t.p) < 0) projs.push(t.p);
             if ((t.date || 0) >= last) { last = t.date || 0; if (t.core) lastCore = t.core; }
-            if (t.todo) lastTodo = t.todo;   // mem 은 날짜순 — 마지막 것이 가장 최근
+            if (t.todo) { lastTodo = t.todo; lastType = t.ty || ''; }   // mem 은 날짜순 — 마지막 것이 가장 최근
             if (t.issue) blocked++;
         });
         var ms = stageOfMembers(mem);
@@ -2013,7 +2013,7 @@
         var dLeft = b.due ? daysBetween(today, b.due) : null;
         var statusDays = b.statusAt ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), today)) : null;   // 이 상태로 며칠째
         var staleDays = last ? Math.max(0, daysBetween(ymdOf(last), today)) : null;                             // 업무가 마지막으로 움직인 지 며칠
-        return { b: b, mem: mem, projs: projs, ms: ms, last: last, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
+        return { b: b, mem: mem, projs: projs, ms: ms, last: last, lastType: lastType, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
                  status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료', statusDays: statusDays, staleDays: staleDays };
     }
     // 🤖 [2026-12-07 사용자 요청 "이슈카드 확인해줘"] AI 문답(js/40 qa_issue_cards)이 읽는 요약 — 보드와 같은 bundleSummary, 읽기만.
@@ -2126,7 +2126,7 @@
         _idx = null;
         return { scanning: !!(_scan.busy || !_tasks), rows: doc.bundles.map(bundleSummary).map(function (s) {
             return { id: s.b.id, title: s.b.title || T('(제목 없음)', '(untitled)'), status: s.status, statusDays: s.statusDays,
-                     staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastTodo: s.lastTodo, lastAt: s.last || 0,
+                     staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastType: s.lastType, lastTodo: s.lastTodo, lastAt: s.last || 0,
                      // 상황판 ▸ 순환 고리 — 프로젝트마다 가장 최근 업무(간트로 갈 줄)
                      lastTask: s.mem.reduce(function (o, m) { if (m.t.n) o[m.t.p] = m.t.n; return o; }, {}),
                      // 주간 정리(js/114)용 — 프로젝트 거르기·이번 주 해결·쟁점

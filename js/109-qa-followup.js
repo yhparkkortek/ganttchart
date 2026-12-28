@@ -1929,10 +1929,12 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q)) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
+            if (q && window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q) && !window._qaSynthRule9(q) && await workAsk9(q, null)) return;
             if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q) && !window._qaSynthRule9(q)) && !(window._qaHardQ && window._qaHardQ(q))) {   /* 🧩 붙여 넣은 긴 글·답장 써 달라는 말은 코드 답을 건너뛰고 AI 로(js/142 _qaHardQ) */
                 var a3d = null; try { a3d = await window._qa3dAnswer(q); } catch (e) { a3d = null; }
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
+                if (await workAsk9(q, res)) return;
                 if (res && res.agent && res.q && window._qaHardRun && localStorage.getItem('gantt_qa_hard_off') !== '1') { await window._qaHardRun(q, res.q, 'pick'); return; }   // 앞 답에서 고른 것 — 풀어 쓴 글이 다른 규칙에 걸리지 않게
                 // 📧 보낸 메일·코드 적힌 메일 목록 다음의 "거기서 가장 최근 거 내용"·"두 번째 메일 자세히"
                 var lm = lastAnswer();
@@ -9636,7 +9638,7 @@ window.QA_WORK9 = window.QA_WORK9 || [
     { id: 'tripreport', hit: [/출장/, /보고서|결과\s*(보고|정리)/, /써|쓰|정리|작성|만들|어떻게/], ask: '출장 결과 보고서의 뼈대를 바로 낸다: 기간·장소·간 사람 / 목적 / 한 일 / 확인된 것 / 문제와 조치 / 남은 일(누가·언제까지). 자료에 적힌 것만 채우고 나머지는 [ ]. 갔다 왔다고 지어내지 마라. 끝에 그룹웨어의 출장 보고서 양식으로 올리면 된다고 한 줄.\n⟦출장 소식⟧' },
     { id: 'trip', hit: [/출장/, /준비(해|할|물|는|가)|뭘\s*(준비|챙)|뭐\s*(준비|챙)|챙겨|챙길/, /^(?!.*내\s*(업무|할\s*일))/], ask: '출장 가기 전에 볼 것이다. 열린 프로젝트 하나만 본다(다른 프로젝트의 문제는 적지 마라). 순서: (1) 같은 곳에 가는 동료와 이미 올라간 출장 신청서 — 신청서에 이 프로젝트가 들어 있으면 따로 갈 일인지부터 물어라. 가는 기간은 본인이 메일에 적은 가장 최근 것으로 적어라. 신청서 제목에 "변경" 이 있으면 그 기간은 늘어난 날만 적은 것일 수 있으니 날짜가 틀렸다고 단정하지 말고 둘을 함께 보여라 (2) 가기 전에 풀릴 것: 자재 입고·설계변경·지그·문서 (3) 현지에서 볼 것 (4) 챙길 자료. 확정했다·끝났다고 적힌 일은 남은 일로 적지 마라. 날짜는 [ ], 요일은 자료에 있을 때만. 많아야 14줄. 출장 신청서는 그룹웨어 결재 목록에서 한 번 찾아라.\n⟦출장 소식⟧' },
     { id: 'custmeet', hit: [/고객|거래선|바이어/, /회의|미팅|화상|콜(?![가-힣])/, /준비(해|할|물)|뭘\s*(준비|챙)|뭐\s*(준비|챙)|챙겨/, /^(?!.*(회의실|회의록|예약|보여\s*줄|안건|주간))/], ask: '고객 한 곳과의 회의다. 고객을 안 밝히면 열린 프로젝트의 고객으로 보고 첫 줄에 밝혀라. 다른 고객의 일은 한 줄도 넣지 마라. 세 칸: (1) 우리가 답할 것 = 아래 "고객이 물었고 우리가 답 안 한 것" (2) 우리가 물을 것 = 아래 "우리가 요청했고 답이 아직 없는 것" (3) 알릴 것 = 출하·시험·일정의 변화와 고객이 걱정할 만한 불량. 어느 칸인지는 아래 표시를 그대로 따르고 절대 바꾸지 마라(우리가 달라고 한 것을 우리가 줄 것으로 적으면 안 된다). 원가, 협력사 사정, 사내 판단은 따로 "말하지 말 것" 에 짧게. 많아야 15줄. 고객에게 알린 메일을 찾지 못한 불량은 (3) 에 넣지 말고 "알릴지 정할 것" 에 따로 적어라.\n⟦고객이 아는 불량⟧\n⟦고객 회의⟧' },
-    { id: 'field', hit: [/필드|현장|양산|출하|납품/, /불량|고장|반품/, /어떻게|어떡|뭐|뭘|해야/, /^(?!.*(몇\s*건|재발|대책|시험|업체))/], ask: '이미 나간 제품의 불량이 접수된 일이다. 어느 제품인지 말하지 않았으면 정해지지 않았다고 첫 줄에 밝히고, 열린 프로젝트가 아직 양산 전이면 그것도 말해라. 순서: (1) 고객에게 받을 것(모델, 시리얼·로트, 사진, 언제 몇 대, 쓰는 환경) (2) 같은 로트의 재고와 출하를 멈출지와 정할 사람 (3) 같은 현상이 전에 있었는지, 그 로트에 들어간 변경 (4) 분야마다 누가 볼지 (5) 첫 회신에 넣을 말. 원인이나 책임, 보상은 말하지 마라. 많아야 15줄.\n⟦같은 현상⟧' },
+    { id: 'field', hit: [/필드|현장|양산|출하|납품/, /불량|고장|반품/, /어떻게|어떡|뭐|뭘|해야/, /^(?!.*(몇\s*건|재발|대책|시험|업체))/], ask: '이미 나간 제품의 불량이 접수된 일이다. 어느 제품인지 말하지 않았으면 정해지지 않았다고 첫 줄에 밝히고, 열린 프로젝트가 아직 양산 전이면 그것도 말해라. 순서: (1) 고객에게 받을 것(모델, 시리얼·로트, 사진, 언제 몇 대, 쓰는 환경) (2) 같은 로트의 재고와 출하를 멈출지와 정할 사람 (3) 같은 현상이 전에 있었는지, 그 로트에 들어간 변경 (4) 분야마다 누가 볼지 (5) 첫 회신에 넣을 말(접수와 필요한 자료만, 사내 검토는 넣지 않는다). 원인이나 책임, 보상은 말하지 마라. 많아야 15줄.\n⟦같은 현상⟧' },
     { id: 'claim', hit: [/불만|클레임|항의/, /재발|대책/, /정리|만들|세워|어떻게|뭘/], ask: '순서: 무슨 일인지(언제·어떤 조건·몇 대) → 확인된 원인과 아직 모르는 것 → 당장 막을 것 → 다시 안 나게 할 것 → 어떻게 확인할지. 메일에 정해졌다고 적힌 대책과 네가 제안하는 것을 갈라 적어라. 다른 고객의 비슷한 일은 맨 아래 "비슷한 사례" 두 줄로만. 이미 닫힌 이슈를 지금 문제로 적지 마라. 많아야 15줄.\n⟦같은 현상⟧' }
 ];
 /** 🧭 큰 일의 첫 마디 알아듣기 — 다르게 말한 56문장 중 21개만 알아듣고, 지난 일을 묻는 28문장 중 19개를 끌고 왔다(2026-12-29 실측).
@@ -9647,7 +9649,7 @@ window.QA_WORK_SAY = window.QA_WORK_SAY || {
     got: /(달래|달라|달라고|달라는데|해\s*달|요청\s*(왔|했|받|이\s*왔)|왔(어|는데|네)|올린(대|다)|올렸|바꿨|났어|나왔|생겼|떨어졌|고쳐야|손봐|내야)/,
     cust: /고객|거래선|바이어|손님/i, supp: /협력사|공급사|공급업체|업체|벤더|supplier|vendor|제조사/i, price: /단가|판가|가격|원가|네고|nego|싸게|%|프로(?!젝|토|그|파)/i, down: /내려|내리|인하|깎|할인|낮춰|싸게|절감|네고|nego/i, up: /올려|올리|올린|올렸|올랐|인상/ };
 window._qaWorkPick9 = function (q) {
-    q = String(q || ''); var Y = window.QA_WORK_SAY, W = window.QA_WORK9 || [], by = function (id) { return W.filter(function (x) { return x.id === id; })[0] || null; }; if (q.length > 120 || /#G|써\s*줘|\d{6}/.test(q)) return null;
+    q = String(q || ''); var Y = window.QA_WORK_SAY, W = window.QA_WORK9 || [], by = function (id) { return W.filter(function (x) { return x.id === id; })[0] || null; }; if (q.length > 120 || /#G|\d{6}/.test(q)) return null; if (/출장|복명서/.test(q) && /보고서|복명서|결과\s*보고/.test(q) && /써|작성|만들|정리/.test(q) && !/찾아|언제|누가/.test(q)) return by('tripreport'); if (/써\s*줘/.test(q)) return null;
     var N = Object.keys((window.QA_PROJECT_MAIL || {}).customerDomains || {}).concat(String((window.projectMeta || {}).고객사 || '').split('>')[0].trim()).filter(function (x) { return x && x.length > 2; }), up = q.toUpperCase(), cu = Y.cust.test(q) || N.some(function (x) { return up.indexOf(x.toUpperCase()) >= 0; }), su = Y.supp.test(q), pr = Y.price.test(q), dn = Y.down.test(q), hi = Y.up.test(q);
     var mat = /조립|시제품|제작|생산|샘플/.test(q) && /자재|부품|품목/.test(q) && /다\s*(왔|들어|도착|입고|있|준비|됐)|입고\s*(됐|되)|준비\s*(다\s*)?(됐|되|상태)|갖춰|빠진|안\s*온|덜\s*온/.test(q) && !/메일|일정|의뢰|누가|누구/.test(q);   // 자재 확인은 물음꼴이라 past 를 안 본다
     if (!mat && Y.past.test(q)) return null;
@@ -9662,6 +9664,21 @@ window._qaWorkPick9 = function (q) {
     }
     return W.filter(function (x) { return !/^(rfq|suppprice|price|testfail|matready|moldmod|specchg)$/.test(x.id) && x.hit.every(function (re) { return re.test(q); }); })[0] || null;
 };
+/** 🧭 규칙이 놓친 첫 마디는 AI 에게 "어느 업무인가" 만 묻는다 — 처음 보는 35문장 중 규칙은 11개만 알아들었다(2026-12-29 실측). 답은 목록에 있는 id 하나뿐, 나머지는 none */
+window.QA_WORK_NAME = window.QA_WORK_NAME || { price: '고객이 우리 판가를 내려 달라고 한다', suppprice: '협력사가 자재 단가를 올리겠다고 한다', specchg: '고객이 사양·도면·부품을 바꿔 달라고 한다', testfail: '우리 시험·인증에서 불합격이나 문제가 나왔다', rfq: '고객이 견적을 달라고 한다(우리가 견적을 내야 한다)', matready: '조립·제작 전에 자재가 다 왔는지, 빠진 것이 있는지 알고 싶다', moldmod: '금형이나 사출물을 고쳐야 한다', field: '이미 출하한 제품의 불량이 접수됐다', audit: '고객이나 심사관이 우리 회사를 심사·점검하러 온다', kickoff: '새 프로젝트를 시작하거나 킥오프 회의를 준비한다', tripreport: '다녀온 출장의 보고서를 써야 한다', trip: '출장을 앞두고 준비한다', custmeet: '고객과 하는 회의·콜·만남을 준비한다', claim: '고객 불만의 재발 방지 대책이나 8D 를 써야 한다' };
+window.QA_WORK_GATE = window.QA_WORK_GATE || { word: /단가|가격|할인|판가|견적|RFQ|자재|부품|시험|테스트|EMI|금형|사출|버가|사양|도면|해상도|커넥터|불량|고장|반품|감사|심사|점검|audit|킥\s*오프|착수|신규|새로|출장|공장|복명서|콜|만나|미팅|회의|온대|클레임|불만|8D|화났|재발|고객|업체/i, take: /^_qa(MailKind|AnyTopic|TopicAll|CustAsk|TestFail|SpecChanges|DoneYet)$/, now: /어떡|어떻\s*하|어떻게\s*(해|하|답|대응|버티|만들|준비)|뭐라고\s*(답|해)|뭐부터|뭘|대응|절차|준비|챙|체크/ };
+window._qaWorkIs9 = async function (q) {
+    var L = window.QA_WORK_NAME, C = window._qaWorkIsC9 = window._qaWorkIsC9 || {}; if (C[q] !== undefined) return C[q];
+    var sys = '개발 PM 이 한 말이 아래 업무 가운데 무엇인지 고른다. 지금 그 일을 겪고 있어 무엇을 해야 할지 묻거나 준비하려는 말일 때만 고른다. 지난 일의 결과·이력·목록·담당·날짜를 묻는 말, 메일이나 문서를 찾거나 보여 달라는 말, 회의실 예약, 특정 메일에 답장을 써 달라는 말, 어느 것인지 애매한 말은 none 이다. 답은 id 하나만 쓴다.\n' + Object.keys(L).map(function (k) { return k + ': ' + L[k]; }).join('\n') + '\nnone: 위에 없음';
+    var t = ''; try { t = await Promise.race([window._qaPlainAi9(sys, q, 1200), new Promise(function (z) { setTimeout(function () { z(''); }, 6000); })]); } catch (e) { t = ''; }
+    var id = (/[a-z]+/.exec(String(t || '').toLowerCase()) || [])[0] || ''; if (t) C[q] = L[id] ? id : ''; return L[id] ? id : '';
+};
+async function workAsk9(q, res) {   // 낱말 규칙·다른 답이 이미 맡은 말은 그대로 둔다
+    var G = window.QA_WORK_GATE, s = String(q || '').trim(); if (s.length < 7 || s.length > 120 || /#G|\d{6}|"/.test(s) || !G.word.test(s) || window.QA_WORK_SAY.past.test(s) || (/써\s*줘/.test(s) && !/보고서|복명서/.test(s)) || !(window._qaPolishOn && window._qaPolishOn()) || !window._qaWorkSet9 || !window._qaHardRun || (window._qaWorkLive9 && window._qaWorkLive9(s))) return false;
+    if (res && !(res.direct && G.take.test(res.direct) && G.now.test(s))) return false;
+    var id = await window._qaWorkIs9(s); if (!id) return false; var r = window._qaWorkSet9(s, id); if (!r || !r.agent || !r.q) return false;
+    await window._qaHardRun(s, r.q, 'pick'); return true;
+}
 /** 💵 단가 이야기의 재료 — 남는 돈, 앞 리비전과 달라진 줄, 비싼 줄, 설명의 금액과 칸이 다른 줄. 프로젝트를 안 부르면 열린 것 */
 window._qaCostTop9 = function (U) {
     var nC = function (x) { return parseFloat(String(x == null ? '' : x).replace(/[^0-9.\-]/g, '')) || 0; }, o = [];
@@ -9699,6 +9716,8 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
         if (tb.length > 2 && /^[\s:|-]+$/.test(tb[1])) { var hd = cell9(tb[0]), rw = tb.slice(2)[n - 1]; return rw ? { t: cell9(rw).map(function (c, i) { return c && c !== '-' ? (i && hd[i] ? hd[i] + ' ' : '') + c : ''; }).filter(Boolean).join(' · '), dot: false } : null; }
         hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: true } : null;
     };
+    /** 낱말 규칙이 못 알아들은 첫 마디를 그 업무로 — 재료와 이어 가는 말까지 규칙으로 잡힌 것과 같은 길 */
+    var WF9 = ''; window._qaWorkSet9 = function (q, id) { WF9 = id; try { return window._qaFollowupResolve(q); } finally { WF9 = ''; } };
     var CR9 = null, DF9 = null, VE9 = null, QT9 = null, TF9 = null, EL9 = null, XV9 = null, PK9 = null, last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
     /** 큰 일을 이어 가는 중에 나온 짧은 말인가 — 판단을 묻는 말로 보고 앞 이야기를 잊지 않게 */
     window._qaWorkLive9 = function (q) { return !!(XV9 && last() && Date.now() - XV9.at < (XV9.w === 'custmeet' ? 72e5 : 18e5) && String(q).length < 80 && !/#G/.test(q) && (/담당|메일|답장|초안/.test(q) && /나눠|나누|써|작성|만들|보내/.test(q) || (XV9.w === 'custmeet' && /질문|회의|미팅|끝났/.test(q)))); };
@@ -9766,12 +9785,12 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
         }
         // 🏭 필드 불량 — 물어볼 것 아래에 상관없는 물음 102통이 붙고, 첫 답장은 되묻기만 했다(2026-12-29 실측)
         if (XV9 && XV9.w === 'field' && Date.now() - XV9.at < 18e5 && s.length < 60 && !/#G|\d\s*번/.test(s)) {
-            if (/메일|답장|회신|글/.test(s) && /써|작성|만들/.test(s) && !/사내|담당자|팀장|업체/.test(s)) return { agent: 1, q: s + ' — 앞에서 말한 필드 불량에 대한 첫 회신이다. 조회하지 말고 다른 메일의 답장으로 바꾸지 마라. 받는 사람은 비우고 제목은 [고객 메일 제목], 제품은 [제품] 으로 둔다. 영어로 쓰고 아래에 한국어 뜻을 짧게 붙인다. 내용은 접수했다는 말, 앞 답에서 고객에게 받을 자료 목록, 받은 뒤 [ ] 까지 알리겠다는 말뿐이다. 원인, 책임, 보상, 교환은 쓰지 마라. 되묻지 말고 메일 발송 도구로 초안을 만들어라.\n[앞 답]\n' + String(XV9.a || last()).slice(0, 3500) };
+            if (/메일|답장|회신|글/.test(s) && /써|작성|만들/.test(s) && !/사내|담당자|팀장|업체/.test(s)) return { agent: 1, q: s + ' — 앞에서 말한 필드 불량에 대한 첫 회신이다. 조회하지 말고 다른 메일의 답장으로 바꾸지 마라. 받는 사람은 비우고 제목은 [고객 메일 제목], 제품은 [제품] 으로 둔다. 영어로 쓰고 아래에 한국어 뜻을 짧게 붙인다. 내용은 접수했다는 말, 앞 답에서 고객에게 받을 자료 목록, 받은 뒤 [ ] 까지 알리겠다는 말뿐이다. 원인, 책임, 보상, 교환, 사내에서 검토 중인 것은 쓰지 마라. 앞 답의 목록은 하나도 빼지 말고, 어느 제품인지 모르니 열린 프로젝트의 모델 이름을 적지 마라. 되묻지 말고 메일 발송 도구로 초안을 만들어라.\n[앞 답]\n' + String(XV9.a || last()).slice(0, 3500) };
             if (/고객|물어|받을|자료/.test(s)) { XV9.a = last().slice(0, 5000); return { agent: 1, q: s + ' — 앞에서 말한 필드 불량 하나만 두고, 고객에게 받을 것을 중요한 순으로 많아야 8줄로 적는다. 줄마다 왜 필요한지 한마디. 조회하지 말고 다른 메일이나 다른 불량을 꺼내지 마라.\n[앞 답]\n' + XV9.a }; }
         }
         if (XV9 && (XV9.k === 'vendor' || XV9.k === 'work') && Date.now() - XV9.at < 18e5 && s.length < 50 && /담당/.test(s) && /나눠|나누|정리|별로/.test(s) && !/메일|#G/.test(s)) { XV9.a = last().slice(0, 5000); return { agent: 1, q: s + ' — 바로 앞 답의 할 일을 맡을 사람마다 나눈다. 업무 수를 세거나 모든 프로젝트의 문제를 찾지 마라. 메일을 보내거나 받았다는 것만으로 담당이라 하지 말고, 이미 닫힌 일은 나누지 마라. 낱말이 같은 다른 업무를 새로 찾아 넣지 마라. 사람은 프로젝트 담당자와 주소록에서 정하고, 모르면 "담당 확인 필요(구매)" 처럼 어느 쪽인지 적어라. 사람마다 할 일 · 먼저 끝나야 하는 것.\n[앞 답]\n' + XV9.a }; }
         // 🧰 단가 인하·고객 감사·고객 불만 — 첫 답 뒤의 "담당자별로 나눠줘" 가 업무 수 표나 모든 프로젝트 문제로 새고, 메일은 되물었다(2026-12-28 실측). 새 업무는 QA_WORK9 에 한 줄
-        var wk9 = s.length < 120 && !/#G|써\s*줘|몇\s*건|목록|지난|있었|언제/.test(s) ? window._qaWorkPick9(s) : null;
+        var wk9 = WF9 ? (window.QA_WORK9 || []).filter(function (x) { return x.id === WF9; })[0] : s.length < 120 && !/#G|몇\s*건|목록|지난|있었|언제/.test(s) ? window._qaWorkPick9(s) : null;
         if (wk9) { XV9 = { k: 'work', at: Date.now(), q: s, w: wk9.id }; DF9 = CR9 = VE9 = QT9 = TF9 = EL9 = null; pick = null; return { agent: 1, q: s + ' — 프로젝트 이름이 없으면 열린 프로젝트로 보고 첫 줄에 밝혀라. 되묻기 전에 답부터 내고, 모르는 것은 맨 끝에 한 번만 물어라. ' + wk9.ask }; }
         // 💱 협력사 단가 — 근거 정리에 남의 금액이 섞이지 않게, 메일엔 우리 사정을 안 싣는다
         if (XV9 && XV9.w === 'suppprice' && Date.now() - XV9.at < 18e5 && s.length < 60 && !/#G/.test(s)) {
