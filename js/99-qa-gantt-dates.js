@@ -415,6 +415,8 @@
         L.push('');
         L = L.concat(sect('■ 막힌 일', blocked, function (x) { return line(x) + news9(x); }));
         L = L.concat(sect('■ 결정·요청 대기', decision));
+        var dl9 = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, c = String((window._mailContentParse(r[ci.content]) || {}).core || '').replace(/\s+/g, ' ').trim(); return t > today - 45 * DAY && window._qaDoneNews9(c) ? { t: t, i: i, c: c } : null; }).filter(Boolean).sort(function (a, b) { return b.t - a.t; });
+        if (dl9.length) { L.push('■ 최근 45일에 확정·완료·발행된 소식 ' + dl9.length + '건 (위·아래의 막힌 일·문제·지연과 같은 일이면 이쪽이 지금 상태다 — 끝난 일을 "대기 중·필요·검토 중" 으로 쓰지 마라)'); dl9.slice(0, 16).forEach(function (o) { var d = new Date(o.t); L.push('- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' #G' + o.i + ' ' + window._qaCutSent9(o.c, 190)); }); }
         L = L.concat(sect('■ 지연(마감 지남, 메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(gd, ci); return function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })()));
         L = L.concat(sect('■ ' + H.soonDays + '일 안 마감', soon.sort(function (a, b) { return a.e - b.e; })));
         L.push('');

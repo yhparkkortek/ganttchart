@@ -571,7 +571,7 @@
     window._qaDropRowNo9 = function (t) { return String(t).replace(/(#G\d+)(?:\s*[·,\/~]\s*#?G?\d{3,4}(?![\d\/.%A-Za-z가-힣]))+/g, '$1').replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
     /** 나가는 글 정리 — 서명 칸에 붙은 메모("… 메일 참조", 다른 사람 아이디)와 대괄호 안 긴 메모를 뺀다(10건 중 3건, 2026-12-28 실측) */
     window._qaCleanMail9 = function (body, name) {
-        var t = String(body || '').replace(/\[[^\]\n]{15,}\]/g, function (z) { return /메일|참조|기재|확인\s*후|대신/.test(z) ? '[ ]' : z; }), L = t.split('\n'), i = -1;
+        var t = String(body || '').replace(/\[[^\]\n]{15,}\]/g, function (z) { if (!/메일|참조|기재|확인\s*후|대신/.test(z)) return z; var hd = z.slice(1, -1).split(/\s*[—:：,(\/]|\s-\s/)[0].trim(); return hd.length > 1 && hd.length <= 14 && !/메일|참조|대신/.test(hd) ? '[' + hd + ']' : '[ ]'; }), L = t.split('\n'), i = -1;
         if (name) L.forEach(function (l, n) { if (n > L.length - 8 && l.trim().indexOf(name) === 0 && l.trim().length < 40) i = n; });
         if (i < 0) return t; return L.slice(0, i + 1).concat(L.slice(i + 1).map(function (l) { var m = /^\s*\S+\s*\/\s*([\w.+-]+@[\w.-]+)\s*$/.exec(l); return m ? m[1] : l; }).filter(function (l) { return !/참조|대신|메일\s*(기준|확인|에서)|확인\s*(후|필요)/.test(l); })).join('\n').replace(/\s+$/, '');
     };

@@ -9545,6 +9545,13 @@ window._qaRecurAns = async function (q) {
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
+        // 앞에서 고른 줄이 있어도 이름을 대면 그 사람이 앞 답에서 맡은 건이다 — 1번(다른 사람 일)으로 엉뚱한 재촉 메일을 썼다(2026-12-28 실측)
+        var nm9 = /^([가-힣]{2,4}?)\s*(책임|선임|매니저|수석|팀장|차장|과장|부장|대리)?(님)?\s*(한테|에게|께)\s/.exec(s);
+        if (nm9 && /메일|안내/.test(s) && /써|작성|초안|만들/.test(s) && !/#G|\d\s*번/.test(s) && /재촉|독촉|확인|요청|물어/.test(s)) {
+            var hv9 = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string'; }).slice(-3).reverse(), ln9 = []; hv9.some(function (m) { ln9 = m.text.split(/\n(?:💡|🛠|_🧠|---\s*\n🛠)/)[0].split('\n').filter(function (l) { return l.indexOf(nm9[1]) >= 0 && l.trim().length > 12; }); return ln9.length; });
+            if (ln9.length) { pick = null; return { agent: 1, q: s + ' — 앞 답에서 ' + nm9[1] + ' 님이 나온 줄은 아래뿐이다. 이 사람이 맡았거나 부탁받은 일만 두고 쓰고, 앞에서 고른 다른 건은 섞지 마라. 무엇을 부탁받았는지 줄에 없으면 그 메일을 찾아 확인해라.\n' + ln9.slice(0, 5).map(function (l) { return l.replace(/\*\*/g, '').trim().slice(0, 300); }).join('\n') }; }
+        }
+        if (s.length < 60 && /메일|안내/.test(s) && /써|작성|만들/.test(s) && /담당|이\s*내용|그\s*내용|알리/.test(s) && /^🔖 🔗 앞 답에서 \*\*우리 쪽/.test(last())) { pick = null; return { agent: 1, q: s + ' — ⟦회의 할 일⟧' }; }
         if (s.length < 90 && /회의/.test(s) && /할\s*일|할\s*것|액션|action/i.test(s) && /메일|안내|공지/.test(s) && /써|작성|만들/.test(s) && !/#G|회의실|준비/.test(s) && window._meetByOwnerAns) { pick = null; return { agent: 1, q: s + ' — ⟦회의 할 일⟧' }; }
         if (s.length < 40 && /(우리|고객|상대)\s*(팀|쪽|측)?\S*\s*[^?]{0,12}(만|할\s*(것|거|일))/.test(s) && !/메일|써\s*줘|회의|#G|기안|노트/.test(s) && /^### 우리 쪽/m.test(last()) && /^### 고객 쪽/m.test(last())) { pick = null; return { direct: '_qaSideOnly9' }; }
         if (!P && window._apvPending && window._apvVoiceKind && window._apvVoiceKind(s)) { pick = null; return { direct: '_qaApvVoice' }; }   // 기안 창이 열려 있으면 말한 칸에 넣는다(js/104)
@@ -9565,7 +9572,7 @@ window._qaRecurAns = async function (q) {
         // [2026-12-28 실측] "품질 문제로 대책 회신해야 하는 거" 에 답장 목록이 나와 상관없는 1번으로 인증 기관에 대책 메일을 썼다
         if (s.length < 60 && /품질|불량|대책|8D|재발|클레임|corrective/i.test(s) && /(회신|답변|답장|제출|보내|줘)\S*\s*(해야|할|필요|줘야)|요청\s*(온|받|들어)|달라고/.test(s) && /거|것|뭐|있어|메일|목록/.test(s) && !/써\s*줘|초안|작성|#G/.test(s)) { pick = null; return { direct: '_qaCarAsk9' }; }
         // "이 프로젝트 인계하게 상황 정리" 가 자리 비움 목록으로, "그걸로 인계 메일 써줘" 가 그 목록 되풀이로 갔다
-        if (s.length < 60 && ((/프로젝트\S*\s*(를|을)?\s*((다른|새|후임)\s*\S{1,6}\s*)?(인계|넘기|넘겨)/.test(s) && /상황|정리|요약|한\s*장|내용/.test(s)) || /^(이\s*프로젝트\s*)?인계\s*자료\S{0,2}\s*(좀\s*)?(만들|정리|뽑|준비|써|작성)/.test(s))) { pick = null; HO9 = Date.now(); return { agent: 1, q: s + ' — 이 프로젝트를 다른 담당자에게 넘기는 인계 자료다(자리 비움이 아니다). 어느 프로젝트인지 말이 없으면 지금 열린 프로젝트로 바로 만들고, 무엇을 만들지 되묻지 마라. 고객·업체와 한 약속은 약속·회신 기록 도구의 두 묶음(우리가 답해야 하는데 / 상대에게 부탁했는데)을 그대로 두 칸으로 나눠 적고, 그 뒤 소식이 있는 것은 소식을 적어라. 지금 단계와 다음 날짜, 막힌 일과 열린 일(급한 순, 담당·기한), 고객·업체와 한 약속, 알아야 할 결정, 연락할 사람을 한 장으로. 자료에 없는 것은 없다고 적어라.' }; }
+        if (s.length < 60 && ((/프로젝트\S*\s*(를|을)?\s*((다른|새|후임)\s*\S{1,6}\s*)?(인계|넘기|넘겨)/.test(s) && /상황|정리|요약|한\s*장|내용/.test(s)) || /^(이\s*프로젝트\s*)?인계\s*자료\S{0,2}\s*(좀\s*)?(만들|정리|뽑|준비|써|작성)/.test(s))) { pick = null; HO9 = Date.now(); return { agent: 1, q: s + ' — 이 프로젝트를 다른 담당자에게 넘기는 인계 자료다(자리 비움이 아니다). 어느 프로젝트인지 말이 없으면 지금 열린 프로젝트로 바로 만들고, 무엇을 만들지 되묻지 마라. 프로젝트 점검의 "확정·완료·발행된 소식" 을 먼저 읽고, 거기서 끝난 일은 막힌 일·열린 일에 넣지 말고 "최근 끝난 일" 로 적어라(일부 모델만 끝났으면 남은 모델을 적어라). 고객·업체와 한 약속은 약속·회신 기록 도구의 두 묶음(우리가 답해야 하는데 / 상대에게 부탁했는데)을 그대로 두 칸으로 나눠 적고, 그 뒤 소식이 있는 것은 소식을 적어라. 지금 단계와 다음 날짜, 막힌 일과 열린 일(급한 순, 담당·기한), 고객·업체와 한 약속, 알아야 할 결정, 연락할 사람을 한 장으로. 자료에 없는 것은 없다고 적어라.' }; }
         if (HO9 && Date.now() - HO9 < 6e5 && s.length < 30 && /^인계\S*\s*(메일|글)/.test(s) && /써|작성|만들/.test(s)) return { agent: 1, q: s + ' — 바로 앞의 인계 자료 내용으로 쓴다(앞 답을 되풀이하지 말고 메일 글로). 받는 사람을 모르면 물어라.' };
         if (s.length < 40 && /^(내가|제가|나는)\s/.test(s) && /(주기로|하기로|보내기로|주겠다고|하겠다고|보내겠다고|약속)\s*(한|했던)?/.test(s) && /뭐|있어|거|것|목록|알려/.test(s) && !/언제|누구|한테|에게|[A-Za-z]{3,}|써\s*줘|#G/.test(s)) return { direct: '_qaMyVow9' };
         if (s.length < 40 && /^(그걸로|이걸로|그거로|이거로|(그|이|위|앞)\s*내용\S*)\s/.test(s) && /메일|공지|안내/.test(s) && /써|작성|만들/.test(s)) return { agent: 1, q: s + ' — 바로 앞 답의 내용으로 쓴다(앞 답을 되풀이하지 말고 메일 글로). 받는 사람을 모르면 물어라.' };
