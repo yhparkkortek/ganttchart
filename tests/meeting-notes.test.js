@@ -47,4 +47,6 @@ T(/Owner: Kortek\n {2}Due: 12\/20/.test(mt) && /buy soil {2}\(date passed — do
 const mt2 = M.minutes(rr, 'x', new Date(2026, 11, 17).getTime(), 'Kortek', { us: ['kortek', 'nari'], them: ['omar'] });
 T(/Owner: Customer \(Omar\)/.test(mt2) && /Owner: Kortek\n/.test(mt2), '담당 칸에 그 줄에 적힌 이름');
 T(/plant ten roses and\s+two ferns/.test(M.own('We will plant ten roses and\nHenry two ferns'.replace('Henry ', ''))) && M.own('Buy soil and\n- water').split('\n').length === 2, '끊긴 말은 잇고 새 항목 줄은 그대로');
+const S3 = [{ sj: 'Weekly Rose Meet Updates' }, { sj: 'Fern garden weekly' }];
+T(M.pick(S3, 'fern 주간 회의 준비해줘') === S3[1] && M.pick(S3, '주간 회의 준비해줘') === S3[0] && M.pick(S3, 'weekly meeting 준비') === S3[0], '이름을 넣으면 그 정기 글, 아니면 첫째');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

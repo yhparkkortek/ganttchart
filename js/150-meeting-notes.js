@@ -144,6 +144,14 @@
             return n && h / n >= P.overlap ? { key: k, sj: a.sj, L: U.reverse() } : null;
         }).filter(Boolean).sort(function (a, b) { return b.L[0].t - a.L[0].t; });
     }
+    /** 질문에 적힌 이름이 있는 정기 글을 고른다(제목의 낱말 — 흔한 회의 말은 빼고). 없으면 첫째 */
+    var COMMON = /^(weekly|meet(ing)?|updates?|call|minutes|kortek|notes?|review|2026|2027|회의|주간|고객|준비|노트|이번|다음)$/i;
+    function pick(S, q) {
+        var W = String(q || '').toLowerCase().match(/[a-z]{3,}|[가-힣]{2,}|\d{2,}[a-z-]*/g) || [];
+        W = W.filter(function (w) { return !COMMON.test(w); });
+        var hit = W.length ? S.filter(function (x) { var z = x.sj.toLowerCase(); return W.some(function (w) { return z.indexOf(w) >= 0; }); })[0] : null;
+        return hit || S[0];
+    }
     /** 순수 함수 — 다음 회의의 회의록 틀. 지난 노트의 모양(머리 · 날짜 · 제품 머리글 · 줄)을 따르고, 열려 있는 일마다 결정·할 일·담당·기한 빈칸. cur 는 지난 노트 글 */
     function minutes(r, cur, t, us, who) {
         var d = new Date(t + 7 * DAY), L = ['Meeting Notes', (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear(), 'Attendees: '], z = nz(cur), G = {}, order = [];
@@ -167,6 +175,7 @@
         return L.join('\n');
     }
     var API = { minutes: minutes, items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
+    API.pick = pick;
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
 
@@ -250,10 +259,11 @@
     })(40);
     var LAST = null; root._meetLast = function () { return LAST; };
     /** "주간 회의 준비해줘" */
-    root._meetAns = async function () {
+    root._meetAns = async function (q) {
         var M = await gather(), S = await load(M); if (!S.length) return '🗓 최근 ' + P.lookDays + '일 메일에서 매주 이어 쓰는 회의 노트를 찾지 못했습니다(같은 제목으로 ' + P.minTimes + '번 넘게 오고, 글이 앞 노트와 겹치는 메일).';
-        var s = S[0], c = s.L[0], p = s.L[1], who = people(c);
+        var s = pick(S, q), c = s.L[0], p = s.L[1], who = people(c);
         addRoster(who, roster(M), c.txt);
+        var others = S.filter(function (x) { return x !== s; }).slice(0, 3).map(function (x) { return '"' + cut(x.sj.replace(/^((re|fw|fwd)\s*:\s*)+/i, ''), 50) + '"'; });
         var r = compare(c.txt, p.txt, who, c.t, s.L.slice(2).map(function (x) { return x.txt; })), E = after(M, s, r.ours), ai = null, err = ''; LAST = { s: s, r: r, E: E };
         // 앱에 아직 안 들어온 메일(편지함) — 제목만 알 수 있다. 여기서 이미 끝났을 수 있으니 꼭 알린다
         var had = {}, BX = []; M.forEach(function (m) { had[nz(m.sj).slice(0, 60) + '|' + Math.floor(m.t / 6e4)] = 1; });
@@ -274,6 +284,6 @@
         if (a1.length) h += '\n\n### 우리가 할 일 — 이번에 새로\n' + a1.map(function (o) { return row(o, N.indexOf(o)); }).join(''); if (a2.length) h += '\n\n### 우리가 할 일 — 지난 노트부터 그대로(이미 끝났으면 고객에게 지워 달라고 하세요)\n' + a2.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (a3.length) h += '\n\n### 적힌 날짜가 지난 것 — 끝났는지 확인하고, 끝났으면 지워 달라고 하세요\n' + a3.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (r.theirs.length) h += '\n\n### 고객이 할 차례(물어볼 것)\n' + r.theirs.slice(0, 8).map(function (o) { return '- ' + (o.isNew ? '**새로** ' : '') + (o.ctx && nz(o.ctx) !== nz(o.x) ? cut(o.ctx, 90) + ' → ' : '') + cut(o.x, 180) + (o.past ? ' *(적힌 날짜 지남)*' : '') + (o.h ? ' — ' + cut(o.h, 40) : ''); }).join('\n');
-        return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다. 회의 뒤에 "회의록 초안" 이라고 하면 적어 넣을 틀을 만듭니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (S.length > 1 ? '\n다른 노트: ' + S.slice(1, 4).map(function (x) { return '"' + cut(x.sj, 50) + '"'; }).join(' · ') : '');
+        return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다. 회의 뒤에 "회의록 초안" 이라고 하면 적어 넣을 틀을 만듭니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (others.length ? '\n다른 노트: ' + others.join(' · ') + ' — 이름을 넣어 "OOO 주간 회의 준비" 라고 하면 그것으로 만듭니다' : '')
     };
 })(typeof window !== 'undefined' ? window : globalThis);
