@@ -334,7 +334,7 @@
     window._qaCardLines9 = async function (file) {
         try {
             var L = (((await window.wbSummaries(6000)) || {}).rows || []).filter(function (c) { return (c.status === '막힘' || c.status === '대기') && (c.projs || []).indexOf(file) >= 0; }); if (!L.length) return '';
-            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : c.lastType === '결정사항' ? '결정됨 · 남은 일 확인 · 카드는' : '결정·요청') + (c.statusDays != null ? ' ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 마지막 메일' + (c.lastAt ? '(' + (new Date(c.lastAt).getMonth() + 1) + '/' + new Date(c.lastAt).getDate() + ')' : '') + '의 할 일(이미 했을 수 있다): ' + cell(c.lastAt ? window._qaRelDates(String(c.lastTodo), c.lastAt) : String(c.lastTodo)).slice(0, 100) : '') + (c.lastType === '결정사항' && c.status !== '막힘' ? ' · ⚠ 이 메일은 결정을 알린 글이다. 결정을 기다린다고 적지 말고 남은 일만 적어라' : ''); }).join('\n');
+            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : c.lastType === '결정사항' ? '결정됨 · 남은 일 확인 · 카드는' : '결정·요청') + (c.statusDays != null ? ' 카드 표시 ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 마지막 메일' + (c.lastAt ? '(' + (new Date(c.lastAt).getMonth() + 1) + '/' + new Date(c.lastAt).getDate() + ')' : '') + '의 할 일(이미 했을 수 있다): ' + cell(c.lastAt ? window._qaRelDates(String(c.lastTodo), c.lastAt) : String(c.lastTodo)).slice(0, 100) : '') + (c.lastType === '결정사항' && c.status !== '막힘' ? ' · ⚠ 이 메일은 결정을 알린 글이다. 결정을 기다린다고 적지 말고 남은 일만 적어라' : ''); }).join('\n');
         } catch (e) { return ''; }
     };
     window._qaProjectHealthTool = async function (args) {
@@ -652,6 +652,14 @@
         // 편지함 목록은 이름만 준다 — 주소록의 영문 이름, 없으면 글 속 '○○팀 ○○○ 책임입니다' 로 찾는다(한 사람일 때만)
         if (!e) { var k = n.toLowerCase(), one = function (t) { var X = A.filter(t).map(function (p) { return p.name; }).filter(function (x, i, a) { return a.indexOf(x) === i; }); return X.length === 1 ? X[0] : ''; }, sg = /([가-힣]{2,4})\s*(?:책임매니저|책임|선임|수석|매니저|팀장|파트장|사원)?\s*(?:입니다|드림)/.exec(String(c || '')), kn = !/^[A-Za-z][\w.'-]*\s+[A-Za-z]/.test(n) || /\b(sales|team|support|info|admin|service|center|noreply)\b/i.test(n) ? '' : one( /* 'sales' 같은 공용 이름은 어느 회사나 쓴다 — 업체를 사내 분으로 적었다 */ function (p) { return p && /^[가-힣]{2,4}$/.test(p.name || '') && String(p.nameEn || '').trim().toLowerCase() === k; }) || (sg && one(function (p) { return p && p.name === sg[1] && /@([\w-]+\.)*kortek\./i.test(p.email || ''); })); return n + (kn ? '(=' + kn + ')(사내)' : ''); }
         var h = A.filter(function (p) { return p && String(p.email || '').trim().toLowerCase() === e && /^[가-힣]{2,4}$/.test(p.name || ''); })[0]; return n + (h && n.indexOf(h.name) < 0 ? '(=' + h.name + ')' : '') + (/@([\w-]+\.)*kortek\./.test(e) ? '(사내)' : '(회사 밖)');
+    };
+    /** 👥 우리 직원의 영문 이름 = 한글 이름 — 메일 머리의 사내 주소와 주소록으로 짝짓는다(이름을 코드에 적지 않는다). 영업 담당을 고객이라고 적었다(2026-12-29 실측) */
+    var IN9 = null; window._qaInNames9 = function (gd, book) {
+        if (!gd && IN9 && Date.now() - IN9.at < 6e5 && IN9.f === window.currentDriveFileName) return IN9.x;
+        var A = book; if (!A) { try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } } var by = {}, M = {}, re = /"?([A-Za-z][A-Za-z.\-]*(?: [A-Za-z][A-Za-z.\-]*)+)"?\s*<([\w.+-]+@(?:[\w-]+\.)*kortek\.[\w.]+)>/gi;
+        A.forEach(function (p) { if (p && /^[가-힣]{2,4}$/.test(p.name || '')) String(p.email || '').toLowerCase().split(/[,;\s]+/).forEach(function (e) { if (e) by[e] = p.name; }); });
+        (gd || window.globalData || []).forEach(function (r) { var m = r && r._mailRaw; if (!m) return; [m.sender, m.to, m.cc].forEach(function (f) { var h; re.lastIndex = 0; while ((h = re.exec(String(f || '')))) { var k = h[1].trim(); if (by[h[2].toLowerCase()]) (M[k] = M[k] || {})[by[h[2].toLowerCase()]] = 1; } }); });
+        var x = Object.keys(M).filter(function (k) { return Object.keys(M[k]).length === 1; }).slice(0, 40).map(function (k) { return k + ' = ' + Object.keys(M[k])[0]; }).join(' · '); if (!gd) IN9 = { at: Date.now(), f: window.currentDriveFileName, x: x }; return x;
     };
     /** 이름마다 회사 밖 사람인지·영문 이름이면 한글 이름을 붙인다(주소록에 정확히 있을 때만) */
     window._qaWhoTag9 = function (s) {
