@@ -5193,6 +5193,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     /** "회의 끝났어. 우리가 할 일만 정리해서 담당자한테 메일 써줘" — 회의록 할 일은 코드가 먼저 뽑아 근거로 붙인다(AI 가 찾다 47초 걸리고 못 가져왔다) */
     window._qaHardPrep9 = async function (q) {
         var mc9 = /⟦마감 (\d{4})-(\d{1,2})⟧/.exec(String(q)); if (mc9) { var mt9 = ''; try { mt9 = await window._qaMonthClose9(+mc9[1], +mc9[2]); } catch (e) { mt9 = ''; } return String(q).replace(mc9[0], mt9 ? '아래가 자료의 전부다. 더 조회하지 말고 이것만 써라.\n' + mt9 : '자료를 모으지 못했으니 주간 돌아보기로 찾아라.'); }
+        if (String(q).indexOf('⟦견적⟧') >= 0) { var qt9 = ''; try { qt9 = await window._qaQuote9((/\("([^"]+)"\)를 두고/.exec(q) || [0, String(q).split(' — ')[0]])[1]); } catch (e) { qt9 = ''; } return String(q).replace('⟦견적⟧', function () { return qt9; }); }
         if (String(q).indexOf('⟦같은 현상⟧') >= 0) { var sy9 = ''; try { sy9 = window._qaSameSymptom9 ? await window._qaSameSymptom9(String(q).split(' — ')[0]) : ''; } catch (e) { sy9 = ''; } return String(q).replace('⟦같은 현상⟧', sy9); }
         if (String(q).indexOf('⟦보고 자료⟧') >= 0) {
             var pv9 = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.rawHtml && typeof m.text === 'string' && m.text.length > 80; }).slice(-2).map(function (m) { return m.text; }).join('\n'), nw9 = ''; try { nw9 = window._qaThreadNews9 ? await window._qaThreadNews9(pv9) : ''; } catch (e) { nw9 = ''; }
@@ -9565,16 +9566,16 @@ window._qaRecurAns = async function (q) {
         if (tb.length > 2 && /^[\s:|-]+$/.test(tb[1])) { var hd = cell9(tb[0]), rw = tb.slice(2)[n - 1]; return rw ? { t: cell9(rw).map(function (c, i) { return c && c !== '-' ? (i && hd[i] ? hd[i] + ' ' : '') + c : ''; }).filter(Boolean).join(' · '), dot: false } : null; }
         hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: true } : null;
     };
-    var CR9 = null, DF9 = null, VE9 = null, last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
+    var CR9 = null, DF9 = null, VE9 = null, QT9 = null, TF9 = null, last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
     var ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
         // 사건(불량·변경 요청·업체 평가)은 그 이야기를 이어 갈 때만 기억한다 — 30분 기억하다가 다른 불량·다른 요청의 초안 네 통을 앞 불량으로 썼다(2026-12-28 실측)
-        if ((DF9 || CR9 || VE9) && s.indexOf(' — ') < 0 && s !== (DF9 || CR9 || VE9).q) {
-            var go9 = s.length < 50 && !/#G|\d\s*번/.test(s) && (/써|작성|만들|뽑|고쳐|넣어|빼|바꿔|보여|정리/.test(s) && /사내|고객|거래선|대책서|8D|보고서|원인|업체|개선|협력사|납기|불량|지연|검토|담당|초안|받는/i.test(s) || s.length < 12 || /^(그|이)\s*(불량|요청|업체|제품|거|건|\d)/.test(s));
-            var nm9 = (s.match(/[A-Z][A-Za-z0-9.-]{2,}/g) || []).some(function (x) { return !/^(8D|LOT|S\/N|ECO|PCB|LED|FW)$/i.test(x) && (DF9 || CR9 || VE9).q.toLowerCase().indexOf(x.toLowerCase()) < 0; });
-            if (!go9 || nm9 || !last()) DF9 = CR9 = VE9 = null;
+        var ev9 = DF9 || CR9 || VE9 || QT9 || TF9; if (ev9 && s.indexOf(' — ') < 0 && s !== ev9.q) {
+            var go9 = s.length < 50 && !/#G|\d\s*번/.test(s) && (/써|작성|만들|뽑|고쳐|넣어|빼|바꿔|보여|정리|나눠|나아|낫|유리/.test(s) && /사내|고객|거래선|대책서|8D|보고서|원인|업체|개선|협력사|납기|불량|지연|검토|담당|초안|받는|어디|어느/i.test(s) || s.length < 12 || /^(그|이)\s*(불량|요청|업체|제품|거|건|\d)/.test(s));
+            var nm9 = (s.match(/[A-Z][A-Za-z0-9.-]{2,}/g) || []).some(function (x) { return !/^(8D|LOT|S\/N|ECO|PCB|LED|FW)$/i.test(x) && ev9.q.toLowerCase().indexOf(x.toLowerCase()) < 0; });
+            if (!go9 || nm9 || !last()) DF9 = CR9 = VE9 = QT9 = TF9 = null;
         }
         if (s.length < 45 && /^(앞으로|예정된|잡힌)/.test(s) && /출장|전시회/.test(s) && /일정|누가|누구|언제|뭐|있/.test(s) && !/보고|신청|써\s*줘|비용|준비|기안|#G|\d\s*번/.test(s)) { pick = null; return { direct: '_qaTripWhen', q: '앞으로 출장 누구' }; }
         if (s.length < 60 && /(^|\n)(🔖 )?✈️ \*\*출장\*\*/.test(last()) && /출장/.test(s) && /준비|챙길|가기\s*전/.test(s)) { var tn9 = (last().match(/^- \*\*([가-힣]{2,4})\*\*/gm) || []).map(function (x) { return x.replace(/[^가-힣]/g, ''); }), no9 = (/(\d)\s*번/.exec(s) || [])[1], who9t = tn9.filter(function (x) { return s.indexOf(x) >= 0; })[0] || (no9 && tn9[no9 - 1]), tx9 = who9t && (window._qaTripTx9 || {})[who9t];
@@ -9587,16 +9588,25 @@ window._qaRecurAns = async function (q) {
             if (/메일|초안/.test(s) && /써|작성/.test(s) && /결과|시험|확인/.test(s) && !/\d\s*번|#G/.test(s)) return { agent: 1, q: s + ' — 앞 목록에서 결과를 기다리는 시험이 한 건이면 그 건으로 바로 초안을 만든다. 여럿이면 되묻되, 번호마다 "무슨 시험 · 맡은 분(그 메일을 보낸 분이나 시험을 하기로 한 분) · 며칠째" 를 한 줄로 적어 번호만 고르면 되게 해라. 주소는 묻지 마라. 이미 결과가 온 것과 출하 여부처럼 시험 결과가 아닌 것은 빼라.' };
         }
         // 🔧 고객이 바꿔 달라는 새 요청 → 영향·비용·일정. 지난 요청 목록이 나왔다(2026-12-28 실측). 이어지는 검토 부탁·고객 회신도 이 건으로
-        if (s.length < 160 && /(바꿔|변경해|바꾸|교체해|추가해|빼|올려|낮춰|줄여|늘려|키워|넣어|없애|옮겨)\s*(달라|주라|줄\s*수|고\s*싶|주길)|변경\s*(을\s*)?요청/.test(s) && /고객|거래선|업체/.test(s) && /영향|비용|일정|가능한지|검토해|되는지/.test(s) && !/#G|목록|지난|최근|몇\s*건|있었|써\s*줘/.test(s)) { CR9 = { at: Date.now(), q: s }; DF9 = VE9 = null; pick = null; return { agent: 1, q: s + ' — 방금 들어온 새 요청이다. 지난 요청 목록을 찾지 마라. (1) 지금 사양: 고객 사양에서 그 항목의 값 (2) 영향 받는 부품: 저장된 BOM·주요자재에서 그 부품과 바로 이어지는 부품(커넥터면 하네스·보드)을 코드와 함께 (3) 일정: 다음 단계 날짜와 이미 발주·제작한 물량 (4) 인증·시험을 다시 해야 할 수 있는 것 (5) 모르는 것(단가·납기 등)은 지어내지 말고 누구에게 물을지 담당 이름과 함께. 어느 프로젝트인지 없으면 열린 프로젝트로 본다.' }; }
+        if (s.length < 160 && /(바꿔|변경해|바꾸|교체해|추가해|빼|올려|낮춰|줄여|늘려|키워|넣어|없애|옮겨)\s*(달라|주라|줄\s*수|고\s*싶|주길)|변경\s*(을\s*)?요청/.test(s) && /고객|거래선|업체/.test(s) && /영향|비용|일정|가능한지|검토해|되는지/.test(s) && !/#G|목록|지난|최근|몇\s*건|있었|써\s*줘/.test(s)) { CR9 = { at: Date.now(), q: s }; DF9 = VE9 = QT9 = TF9 = null; pick = null; return { agent: 1, q: s + ' — 방금 들어온 새 요청이다. 지난 요청 목록을 찾지 마라. (1) 지금 사양: 고객 사양에서 그 항목의 값 (2) 영향 받는 부품: 저장된 BOM·주요자재에서 그 부품과 바로 이어지는 부품(커넥터면 하네스·보드)을 코드와 함께 (3) 일정: 다음 단계 날짜와 이미 발주·제작한 물량 (4) 인증·시험을 다시 해야 할 수 있는 것 (5) 모르는 것(단가·납기 등)은 지어내지 말고 누구에게 물을지 담당 이름과 함께. 어느 프로젝트인지 없으면 열린 프로젝트로 본다.' }; }
+        // 💵 견적 비교 → 어디가 나은지. 금액이 메일 표에 있는데 "없다" 고 했다(2026-12-28 실측)
+        if (s.length < 80 && /견적/.test(s) && /비교/.test(s) && !/#G|써\s*줘|요청|sap|프로젝트마다|\d{6}|프로젝트별/i.test(s)) { QT9 = { at: Date.now(), q: s }; DF9 = CR9 = VE9 = TF9 = null; pick = null; return { agent: 1, q: s + ' — 부품마다 표로: 업체(또는 만드는 방식) · 금형비 · 개당 값 · 기준 수량 · 받은 날. 같은 견적이 되풀이되면 나중 것만. 아래 메일에 적힌 금액만 쓰고 어느 업체·부품인지 분명하지 않으면 그렇다고 적어라. 업체가 둘 이상이면 끝에 어느 수량부터 뒤집히는지를 "금형비 차이 ÷ 개당 값 차이" 식과 함께 한 줄로.\n⟦견적⟧' }; }
+        if (QT9 && Date.now() - QT9.at < 18e5 && s.length < 50 && /어디|어느|뭐|무엇|어떤/.test(s) && /나아|낫|유리|좋|싸|저렴/.test(s) && !/#G/.test(s)) return { agent: 1, q: s + ' — 앞 답의 견적 비교("' + QT9.q.slice(0, 80) + '")를 두고 하는 말이다. 되묻지 말고 첫 줄에 고른 쪽을 적어라. 뒤집히는 수량을 "금형비 차이 ÷ 개당 값 차이" 로 셈해 보이고, 자료에 적힌 이번 수량과 연간 수량을 넣어 짧은 물량과 긴 물량을 나눠 답한다. 수량을 모르면 모른다고 적어라. 이미 어느 쪽으로 진행 중이라는 메일이 있으면 알려라. 납기·품질처럼 금액 말고 볼 것은 두 줄만.\n⟦견적⟧' };
+        // 📋 양산 이관 점검 → 담당자별로 → 확인 부탁 메일. 다시 세는 바람에 27건이 PM 하나로 몰리고 메일은 한 분에게만 갔다(2026-12-28 실측)
+        if (s.length < 60 && /이관/.test(s) && /점검|남았|남은|빠진|준비/.test(s) && !/#G|써\s*줘|메일/.test(s)) { TF9 = { at: Date.now(), q: s, a: '' }; DF9 = CR9 = VE9 = QT9 = null; }
+        else if (TF9 && Date.now() - TF9.at < 18e5 && s.length < 50 && !/#G|\d\s*번/.test(s)) {
+            if (/담당/.test(s) && /나눠|나누|정리|별로/.test(s) && !/메일/.test(s)) { TF9.a = last().slice(0, 6000); return { agent: 1, q: s + ' — 바로 앞 이관 점검 답에 적힌 항목만 담당자마다 나눈다. 새로 세거나 다른 업무를 더하지 마라. 담당은 프로젝트 담당자(회로·기구·펌웨어·영업·구매 등)와 그 메일의 받는 사람에서 찾고, 정할 수 없으면 "담당 확인 필요" 로 모아라. 사람마다 할 일 · 기한 · 근거 한 줄.\n[앞 점검 답]\n' + TF9.a }; }
+            if (/메일|초안/.test(s) && /써|작성|만들/.test(s) && /담당|확인|부탁/.test(s)) return { agent: 1, q: s + ' — 양산 이관 전 확인 부탁이다. 앞 답에서 담당이 정해진 사람 모두를 받는 사람으로 한 통에 쓰고(주소는 주소록에서 찾아라), 사람마다 확인할 것을 나눠 적는다. 이미 나간 발주는 "입고 예정 확인" 으로 물어라. 회신 받을 날은 [날짜]. 되묻지 말고 초안까지 만들어라.\n[앞 답]\n' + last().slice(0, 5000) };
+        }
         // 🏭 업체 평가 — 업체가 알려 온 소요 기간과 우리가 물은 일정을 '납기 지연 3건' 으로 셌다(2026-12-28 실측). 평가에 쓰이는 말이라 근거가 있을 때만
         var ve9 = '납기 지연은 약속한 날짜와 실제 입고일이 자료에 둘 다 있고 늦었을 때만 센다. 업체가 알려 온 소요 기간, 우리가 일정을 물은 글, 입고일이 안 적힌 것은 지연이 아니다. 불량도 그 업체 물건에서 났다고 적힌 것만. 없으면 "확인된 것 없음" 이라고 적고 점수나 비율을 지어내지 마라.';
-        if (s.length < 50 && /업체\s*평가|협력사\s*평가|공급사\s*평가/.test(s) && /만들|정리|자료|뽑/.test(s) && !/#G|메일/.test(s)) { VE9 = { at: Date.now(), q: s }; DF9 = CR9 = null; pick = null; return { agent: 1, q: s + ' — ' + ve9 + ' 칸: 거래한 물건 · 납기(약속/실제) · 불량 · 대응이 빨랐던 것과 늦었던 것(날짜와 함께) · 단가 이야기 · 앱에서 찾지 못한 것. 결재 문서 목록을 통째로 붙이지 마라.' }; }
+        if (s.length < 50 && /업체\s*평가|협력사\s*평가|공급사\s*평가/.test(s) && /만들|정리|자료|뽑/.test(s) && !/#G|메일/.test(s)) { VE9 = { at: Date.now(), q: s }; DF9 = CR9 = QT9 = TF9 = null; pick = null; return { agent: 1, q: s + ' — ' + ve9 + ' 칸: 거래한 물건 · 납기(약속/실제) · 불량 · 대응이 빨랐던 것과 늦었던 것(날짜와 함께) · 단가 이야기 · 앱에서 찾지 못한 것. 결재 문서 목록을 통째로 붙이지 마라.' }; }
         if (VE9 && Date.now() - VE9.at < 18e5 && s.length < 50 && !/#G|\d\s*번/.test(s)) {
             if (/납기|불량|지연/.test(s) && /뽑|보여|정리|만\s/.test(s) && !/써\s*줘/.test(s)) return { agent: 1, q: s + ' — 앞에서 말한 업체("' + VE9.q.slice(0, 60) + '")의 것이다. ' + ve9 + ' 아직 안 들어온 것은 "남은 입고" 로 따로 적어라.' };
             if (/메일|초안/.test(s) && /써|작성/.test(s) && /업체|개선|협력사/.test(s)) return { agent: 1, q: s + ' — 앞에서 말한 업체("' + VE9.q.slice(0, 60) + '")에게 보낸다. 받는 사람은 그 업체와 오간 메일에서 찾는다. ' + ve9 + ' 확인된 지연이나 불량이 있으면 그것만 날짜와 함께 적어 개선을 부탁하고, 하나도 없으면 초안을 만들지 말고 "확인된 지연이나 불량이 없습니다" 라고 말한 뒤 남은 입고 일정을 확인하는 메일을 쓸지 한 줄로 물어라.' };
         }
         // 🚨 불량이 접수됐을 때 — 볼 순서 → 사내 원인 확인 부탁 → 고객 첫 회신 → 대책서. 답 뒤에 상관없는 할 일 100여 건과 옛 대책서 표가 붙었다(2026-12-28 실측)
-        if (s.length < 200 && /불량|고장|안\s*(나온|켜진|된)|깨졌|이상|스크래치|긁|찍힘|파손|깜박|얼룩|빛\s*샘|황변/.test(s) && /접수|신고|들어왔|연락\s*(왔|이\s*왔)|클레임|돌려\s*보|반품|반송|회수|보내왔/.test(s) && /뭐부터|어떻게\s*(해|하)|무엇부터|먼저|대응/.test(s) && !/#G|써\s*줘|지난|목록|몇\s*건/.test(s)) { DF9 = { at: Date.now(), q: s }; CR9 = VE9 = null; pick = null; return { agent: 1, q: s + ' — 방금 접수된 불량이다. 할 일을 순서대로 많아야 7개만: (1) 고객에게 받을 것(S/N·사진·조건·발생 때) (2) 같은 Lot 출하 보류 여부 (3) 가장 먼저 의심할 것 — 이미 나간 제품에 들어 있는 변경이나 전에 같은 현상이 있었던 기록만(앞으로 생산할 것부터 적용되는 변경, 부품 Lot 작업, 다른 모델의 부품은 빼라) (4) 분야마다 물어볼 담당 이름 (5) 고객 첫 회신. 근거는 날짜와 함께. 상관없는 할 일 목록은 붙이지 마라.\n⟦같은 현상⟧' }; }
+        if (s.length < 200 && /불량|고장|안\s*(나온|켜진|된)|깨졌|이상|스크래치|긁|찍힘|파손|깜박|얼룩|빛\s*샘|황변/.test(s) && /접수|신고|들어왔|연락\s*(왔|이\s*왔)|클레임|돌려\s*보|반품|반송|회수|보내왔/.test(s) && /뭐부터|어떻게\s*(해|하)|무엇부터|먼저|대응/.test(s) && !/#G|써\s*줘|지난|목록|몇\s*건/.test(s)) { DF9 = { at: Date.now(), q: s }; CR9 = VE9 = QT9 = TF9 = null; pick = null; return { agent: 1, q: s + ' — 방금 접수된 불량이다. 할 일을 순서대로 많아야 7개만: (1) 고객에게 받을 것(S/N·사진·조건·발생 때) (2) 같은 Lot 출하 보류 여부 (3) 가장 먼저 의심할 것 — 이미 나간 제품에 들어 있는 변경이나 전에 같은 현상이 있었던 기록만(앞으로 생산할 것부터 적용되는 변경, 부품 Lot 작업, 다른 모델의 부품은 빼라) (4) 분야마다 물어볼 담당 이름 (5) 고객 첫 회신. 근거는 날짜와 함께. 상관없는 할 일 목록은 붙이지 마라.\n⟦같은 현상⟧' }; }
         if (DF9 && Date.now() - DF9.at < 18e5 && s.length < 50 && /써|작성|만들/.test(s) && !/#G|\d\s*번/.test(s)) {
             var df9 = '앞에서 말한 불량("' + DF9.q.slice(0, 120) + '")';
             if (/대책서|8D|보고서/i.test(s)) return { agent: 1, q: s + ' — ' + df9 + '의 대책서 초안을 글로 쓴다. 칸: 현상 · 대상(S/N·Lot) · 임시 조치(같은 Lot 출하 보류 여부 포함) · 원인(확인 전이면 [확인 중] 으로 비움) · 근본 대책([원인 확인 뒤]) · 효과 확인 · 일정. 지어내지 말고, 옛 대책서 목록은 붙이지 마라.' };

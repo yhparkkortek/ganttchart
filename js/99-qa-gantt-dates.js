@@ -509,6 +509,24 @@
         var row = function (x) { var d = new Date(x.t); return '- ' + (d.getMonth() + 1) + '/' + d.getDate() + (x.i >= 0 ? ' #G' + x.i : ' [' + x.f.slice(0, 30) + ']') + ' ' + cell(x.w).slice(0, 14) + (x.n > 1 ? ' (같은 제목 ' + x.n + '통의 마지막)' : '') + ': ' + window._qaCutSent9(x.z, 170); }, by = function (a, b) { return b.t - a.t; };
         return '[전에 같은 현상이 적힌 메일 — 코드가 찾은 전부 가운데 최근 것. 더 찾지 말고 이것으로 답하라]\n이 프로젝트 ' + op.length + '건\n' + (op.sort(by).slice(0, 10).map(row).join('\n') || '- 찾지 못함') + '\n다른 프로젝트(최근 반년) ' + ot.length + '건\n' + (ot.sort(by).slice(0, 6).map(row).join('\n') || '- 찾지 못함');
     };
+    // 📦 이미 보낸 발주의 납품 예정일이 간트 완료일로 들어가 "PO 전송 오늘 마감" 이라고 여러 번 틀렸다(2026-12-28 실측) → 글에 나온 #G 가운데 그런 줄을 짚는다
+    window._qaDelivNote9 = function (text) {
+        var src = openSrc(), gd = src.gd || [], ci = src.ci || {}, G = {}, out = []; text = String(text || ''); (text.match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; });
+        Object.keys(G).forEach(function (i) { var r = gd[i]; if (!r || ci.content === undefined || r._level === 0) return; var nm = rowName(r, ci), c = String(r[ci.content] || '').split('[출처]')[0].replace(/\s+/g, ' '); if (nm && text.replace(/\s+/g, '').indexOf(nm.replace(/\s+/g, '').slice(0, 8)) < 0) return;
+            if (!/(PO|발주서?|구매\s*오더)[^.]{0,20}(전송|송부|발행|발송)/i.test(c + ' ' + nm)) return; var d = /(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?[^.]{0,14}(납품|입고|도착)/.exec(c); if (!d) return; var m = r._mailRaw || {}, sd = Date.parse(String(m.date || '').replace(' ', 'T')); if (!sd) return; sd = new Date(sd); if (sd.getMonth() + 1 === +d[1] && sd.getDate() === +d[2]) return;
+            var to = (/\[[^\]]*→\s*([^\]]+)\]/.exec(c) || [])[1] || ''; out.push('#G' + i + ' "' + cell(nm).slice(0, 40) + '" — 발주는 ' + (sd.getMonth() + 1) + '/' + sd.getDate() + ' 에 이미 나갔고 ' + d[1] + '/' + d[2] + ' 은 ' + d[3] + ' 예정일입니다. 할 일은 입고 확인' + (to ? '(그 메일을 받은 분: ' + to.trim() + ')' : '') + '입니다.'); });
+        return out.join('\n');
+    };
+    // 💵 견적 비교 — 메일은 부품을 "sheet-metal", "BKT" 처럼 적고 금액은 표에 있어 낱말 찾기로는 못 찾았다 → 부품을 부르는 말을 모아 금액이 든 메일만 원문 둘레와 함께 준다(AI 0회)
+    window.QA_QUOTE_PART = window.QA_QUOTE_PART || [[/브라켓|브래킷|bracket|bkt/i, /브라켓|브래킷|bracket|\bbrkt\b|\bbkt\b|sheet-?\s*metal|\bNCT\b/i], [/가스켓|개스킷|gasket/i, /가스켓|개스킷|gasket|foam/i], [/커버|cover/i, /커버|cover/i], [/하네스|케이블|harness|cable/i, /하네스|케이블|harness|cable/i], [/유리|글라스|glass/i, /유리|글라스|glass/i], [/패널|panel|lcm/i, /패널|panel|\blcm\b/i], [/나사|스크류|screw/i, /나사|스크류|screw/i], [/금형|mold|tool/i, /금형|\bmou?ld|tooling/i]];
+    window._qaQuote9 = async function (q) {
+        var K = window.QA_QUOTE_PART.filter(function (k) { return k[0].test(q); }).map(function (k) { return k[1]; }), g = (await window._qaSourcesFor(q)).srcs || [], now = Date.now(), S = {}, L = [], PR = /[$₩]\s*\d[\d,.]*|\d[\d,]{2,}\s*원|│\s*\d[\d,]*\.\d{2}\s*(?=│|\n|$)|\d+(\.\d+)?\s*(USD|usd|불)\b/;
+        var add = function (t, w, sj, b, f, gi) { b = String((window._qaMailOwn && window._qaMailOwn(b)) || b || '').split(/-{2,}\s*Original Message|보낸\s*사람\s*:|From\s*:/)[0].replace(/[ \t]+/g, ' '); if (!t || now - t > 150 * 864e5 || !PR.test(b)) return; var hay = sj + ' ' + b, n = K.filter(function (k) { return k.test(hay); }).length; if (K.length ? !n : !/견적|quot|rfq|단가|unit\s*price/i.test(hay)) return; if (!/견적|quot|rfq|단가|unit\s*price|금형|tooling|cost|비용|인상|price/i.test(hay)) return; var k9 = Math.round(t / 6e4) + sj; if (S[k9]) return; S[k9] = 1; var p = b.search(PR), a = Math.max(0, p - 260); L.push({ t: t, n: n + (/견적|quot|rfq/i.test(hay) ? 1 : 0), x: '■ ' + (new Date(t).getMonth() + 1) + '/' + new Date(t).getDate() + (gi ? ' #G' + gi : '') + ' ' + cell(w).slice(0, 24) + ' "' + cell(sj).slice(0, 60) + '"\n' + (a ? '…' : '') + b.slice(a, a + 1100).trim() }); };
+        g.forEach(function (src) { (src.gd || []).forEach(function (r, i) { var m = r && r._mailRaw; if (m && !m.approval) add(Date.parse(String(m.date || '').replace(' ', 'T')) || 0, m.sender, String(m.subject || ''), String(m.body2000 || m.body || ''), src.file, src.open ? i : 0); }); });
+        try { if (g[0] && window._pmAgent && window._pmAgent.mails) { var b9 = await Promise.race([window._pmAgent.mails(g[0].file, { days: 45 }), new Promise(function (z) { setTimeout(z, 9000); })]); ((b9 && b9.L) || []).forEach(function (x) { add(x.t, x.mine ? '우리' : x.who, String(x.sj || ''), String(x.body || ''), '', 0); }); } } catch (e) { /* 간트에 든 메일만으로 */ }
+        L.sort(function (a, b) { return b.n - a.n || b.t - a.t; }); L = L.slice(0, 9).sort(function (a, b) { return b.t - a.t; });
+        return L.length ? '[금액이 적힌 메일 ' + L.length + '통 — 최근 것부터. 더 찾지 말고 이것으로 답하라]\n' + L.map(function (x) { return x.x; }).join('\n') : '[금액이 적힌 메일을 찾지 못했다 — "없다" 가 아니라 "찾지 못했다" 로 적고, 첨부 파일에만 있을 수 있다고 알려라]';
+    };
     window._qaThreadNews9 = async function (text, max) {
         var src = openSrc(), gd = src.gd || [], G = {}, out = []; (String(text || '').match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; }); G = Object.keys(G).slice(0, max || 25); if (!G.length || gd.length < 2) return '';
         var ts = function (v) { return Date.parse(String(v || '').replace(' ', 'T')) || 0; }, by = {}, all9 = {}, put = function (sj, t, w, c) { var k = window._qaSubjBase(sj); if (k && t && c) (all9[k] = all9[k] || []).push({ t: t, w: w, c: c }); if (k && t && c && (!by[k] || by[k].t < t)) by[k] = { t: t, w: w, c: c }; };
@@ -1783,7 +1801,8 @@
         return { rows: out, mailSkipped: mailSkipped, range: parsed.upto && r ? [new Date(lo), r[1]] : r };
     };
 
-    window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
+    window._qaGanttDatesAnswer = function (parsed, now, srcs, note) { var t9 = datesAnswer9(parsed, now, srcs, note), d9 = ''; try { d9 = t9 ? window._qaDelivNote9(t9) : ''; } catch (e) { d9 = ''; } return d9 ? t9 + '\n\nℹ️ ' + d9.split('\n').join('\nℹ️ ') : t9; };
+    var datesAnswer9 = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
         var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.role ? parsed.role + T(' 담당 ', ' ') : '') + (parsed.notStarted ? T('아직 안 끝난(시작 전·할 일) ', 'not started ') : '') + (parsed.noOwner ? T('담당자 없는 ', 'unassigned ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.open ? T('마감인데 끝나지 않은', 'open, due') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
