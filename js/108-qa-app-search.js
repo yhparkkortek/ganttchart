@@ -264,7 +264,7 @@
 (function () {
     'use strict';
     window._qaWebSafeQuery = function (q) {
-        var s = String(q || ''), idx = ((window._projectIndexCache || {}).data || {}).projects || [], N = {};
+        var s = String(q || ''), ID8 = (window._projectIndexCache || {}).data, idx = Array.isArray(ID8) ? ID8 : (ID8 && ID8.projects) || [], N = {};
         var add = function (v) { String(v || '').replace(/\.json$/i, '').split(/[^A-Za-z가-힣]+/).forEach(function (w) { if (w.length >= 3 && !/^(MVD|TVD|TPR|BTN|UHD|FHD|QHD|LCD|LED|OLED|POLED|PANEL|DISPLAY|TOUCH|WHEEL|DUAL|UPRIGHT|PROFILE|BUTTON|SCALER|CONTENT|DEVELOPERS|DIGITAL|MEDIATEK|CONSOLE|PRIME|단종|대체|검토|변경)$/i.test(w)) N[w.toLowerCase()] = 1; }); };
         idx.forEach(function (p) { add(p.file_name); add(p.customer); add(p.assignee); (p.members || []).forEach(add); });
         ['kortek', '코텍'].forEach(function (w) { N[w] = 1; });
