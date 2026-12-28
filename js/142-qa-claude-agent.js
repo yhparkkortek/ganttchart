@@ -280,7 +280,7 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + window._qaCapNote9(step), ok: !!step.ok });
+                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + window._qaCapNote9(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }
@@ -942,7 +942,20 @@
     /** 🧩 다른 규칙(SAP·납기·기안…)을 모두 건너뛰고 AI 로 바로 — 사람이 친 말(q0)은 대화에, 풀어 쓴 말(q)은 AI 에게.
      *  [2026-12-28 실측] 번호로 고른 줄을 풀어 넣으면 그 줄의 번호·낱말이 SAP 문서 조회·납기 목록·기안 창에 걸렸다 → 고른 부탁은 이 길로(js/109 taskChain9 의 agent) */
     // 📄 [2026-12-28 실측] "인계 메일 써줘" 가 앞 자료의 뒷부분(약속·연락처)을 비웠다 — 앞 대화는 줄여서 넘어간다 → '바로 앞 답의 내용으로' 면 앞 답 전문을 자료로 준다
+    // 📋 [2026-12-28 실측] 간트의 결재 줄은 처음 가져온 날의 상태라 '진행중' 18개 가운데 14개가 이미 완료였다 → 자료에 설계변경 번호가 있으면 문서함(제목 찾기 한 번, 0.7초)에서 지금 상태를 붙인다. 못 찾은 것은 '없다' 가 아니라 '모른다'
+    var ECO9 = {};
+    window._qaEcoNote9 = async function (t) {
+        var C = {}; (String(t || '').match(/ECO\d{4}[A-Z]{2}\d{2}/g) || []).forEach(function (c) { C[c] = 1; }); C = Object.keys(C); if (!C.length) return '';
+        var Y = {}; C.forEach(function (c) { Y[c.slice(3, 5)] = 1; });
+        await Promise.all(Object.keys(Y).sort().slice(-2).map(async function (y) {
+            var h = ECO9[y]; if (h && Date.now() - h.at < 6e5) return;
+            try { var j = await Promise.race([fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=all&searchtype=title&limit=100&keyword=ECO' + y).then(function (r) { return r.json(); }), new Promise(function (z) { setTimeout(z, 6000); })]); if (!j || j.ok === false || !(j.docs || []).length) return; var M = {}; j.docs.forEach(function (d) { (String(d.title).match(/ECO\d{4}[A-Z]{2}\d{2}/g) || []).forEach(function (c) { if (!M[c] || String(d.draftedAt) > M[c].t) M[c] = { t: String(d.draftedAt || ''), s: d.status || '', n: d.docNum || '', w: (d.currentUsers || []).map(function (u) { return u && u.name || u; }).filter(function (u) { return typeof u === 'string'; }).join(', ') }; }); }); ECO9[y] = { at: Date.now(), M: M }; } catch (e) { /* 그룹웨어가 안 되면 붙이지 않는다 */ }
+        }));
+        var ok = [], no = []; C.slice(0, 40).forEach(function (c) { var h = ECO9[c.slice(3, 5)], d = h && h.M[c]; if (d) ok.push(c + ' ' + (d.s || '상태 모름') + (d.n ? '(' + d.n + ')' : '') + (d.w && !/완료|반려/.test(d.s) ? ' — ' + d.w + ' 차례' : '')); else if (h) no.push(c); });
+        return ok.length ? '\n[설계변경 결재의 지금 상태 — 그룹웨어에서 방금 확인. 위 글의 결재 상태보다 이것이 맞다] ' + ok.join(' · ') + (no.length ? ' · 문서함에서 못 찾아 모르는 것: ' + no.join(', ') : '') : '';
+    };
     window._qaPrevFull9 = function (q, H) {
+        if (/바로 앞의 두 답/.test(String(q || ''))) { var L2 = (H || window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.rawHtml && typeof m.text === 'string' && m.text.length > 80; }).slice(-2); return L2.map(function (a, i) { return '[' + (i === L2.length - 1 ? '바로 앞 답' : '그 앞 답') + ' 전문]\n' + a.text.split(/\n+(?:_🧠|---\s*\n🛠|💡)/)[0].slice(0, 6000); }).join('\n\n'); }
         if (!/바로 앞(의)?\s*(답|인계 자료)/.test(String(q || ''))) return ''; var a = (H || window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.rawHtml && typeof m.text === 'string' && m.text.length > 80; }).pop();
         return a ? '[바로 앞 답 전문 — 이 내용으로 쓴다]\n' + a.text.split(/\n+(?:_🧠|---\s*\n🛠|💡)/)[0].slice(0, 9000) : '';
     };

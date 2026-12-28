@@ -24,5 +24,7 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
     T(w._qaReportNoRow9('월간 보고 준비해줘', '- 흙 #G11 · : 바꿈\n- 씨앗: #G12.\n- 끝 → #G13.') === '- 흙: 바꿈\n- 씨앗.\n- 끝.', '번호 뗀 자리 정리: ' + JSON.stringify(w._qaReportNoRow9('월간 보고 준비해줘', '- 흙 #G11 · : 바꿈\n- 씨앗: #G12.\n- 끝 → #G13.')));
     cut('window._qaAskedBy9 = '); w.colIdx = { content: 0 }; w._mailContentParse = c => c; w.getActiveUserName = () => '하늘빛'; const rw = (d, f, t) => { const r = [{ from: f, todo: t }]; r._mailRaw = { date: d }; return r; }, R9 = [rw('2026-06-11 10:00', '바람들', '나무꽃: 흙 확인'), rw('2026-06-12 10:00', '하늘빛', '나무꽃: 씨앗')];
     T(w._qaAskedBy9('6/11', '나무꽃', R9) === '바람들' && w._qaAskedBy9('6/12', '나무꽃', R9) === '' && w._qaAskedBy9('6/11', '구름', R9) === '', '남이 부탁한 일인지');
+    { const f0 = global.fetch; let c = 0; global.fetch = async () => (c++, { json: async () => ({ ok: true, docs: [{ title: '[ECO2606AB01] 화분', status: '완료', docNum: 'X-1', draftedAt: '2026-06-02' }] }) }); const a = s.indexOf('    var ECO9 = {};'); new Function('window', s.slice(a, s.indexOf('\n    };', a) + 7))(w);
+      const o = await w._qaEcoNote9('ECO2606AB01 진행중, ECO2606CD02'); await w._qaEcoNote9('ECO2606AB01'); T(/ECO2606AB01 완료\(X-1\)/.test(o) && /모르는 것: ECO2606CD02/.test(o) && c === 1 && await w._qaEcoNote9('흙') === '', '설계변경의 지금 상태'); global.fetch = f0; }
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();
