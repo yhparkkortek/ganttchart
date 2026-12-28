@@ -1393,8 +1393,10 @@
                 else if (fs === false && ts === true) dir = 'owe';
                 // 사람을 짚어 '서경인이 요청한 거' 라고 물으면 사내에 요청한 것도(글에 기한이 적힌 것만) — 승인원 요청 두 건이 통째로 빠졌다
                 else if (fs === true && ts === true && persons.length && /요청|부탁|시킨|맡긴/.test(q + ' ' + ((window._qaLoopQuestion || {}).q || '') + ' ' + ((window._qaUserAsked || {}).q || '')) && persons.some(function (w) { return String(mc.from).indexOf(w) >= 0; }) && !persons.some(function (w) { return String(mc.to).indexOf(w) >= 0; })) { dir = 'wait'; inner = true; }
+                // [2026-12-28 실측] "8일에 내겠습니다" 처럼 우리가 하겠다고 한 메일을 상대에게 부탁한 것으로 셌다 → 원문에 부탁이 없고 우리 약속만 있으면 우리가 줘야 할 것이다
+                var mine9 = false; if (dir === 'wait' && !inner) { var wo9 = window._qaMailAskText(mrA.body2000); mine9 = /\bwe(?:'ll|\s+will)\s+(?:\w+\s+)?(?:submit|send|get back|provide|share|update|reply|let you|inform|prepare|ship)|(보내|전달|송부|제출|회신|공유|안내|발송|확인해|검토해)\S{0,4}\s*(드리겠|하겠|드릴\s*예정|할\s*예정)/i.test(wo9) && !/[?？]|부탁|요청\s*(드|합|바)|바랍|주세요|주시기|주십|\b(?:please|kindly)\s+(?!understand|note|wait|bear|accept|don)|could you|can you|would you|let (?:me|us) know/i.test(wo9); if (mine9) dir = 'owe'; }
                 if (!dir || (dir === 'wait' ? !wantW : !wantO)) continue;
-                var party = String(dir === 'wait' ? mc.to : mc.from).trim();
+                var party = String(dir === 'wait' || mine9 ? mc.to : mc.from).trim();
                 var hay2 = (txt + ' ' + mc.from + ' ' + mc.to).toLowerCase();
                 if (topics.length && !topics.some(function (w) { return kwHit(hay2, w); })) continue;
                 if (persons.length && !persons.some(function (w) { return hay2.indexOf(w.toLowerCase()) >= 0; })) continue;
@@ -1411,7 +1413,9 @@
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
                 // [2026-12-28 실측] 간트 행 날짜가 비면 앞뒤 일정에서 계산된 값(몇 년 뒤)을 메일 보낸 날로 써서 옛 메일이 맨 위에 왔다 → 메일 날짜를 먼저, 아직 안 온 날짜는 안 쓴다
                 var sd9 = mrA.date ? day0(new Date(String(mrA.date).replace(' ', 'T'))).getTime() : 0; if (sd9) s = sd9; else if (s > today) s = 0;
-                var dt = dueIn((mc.todo || '') + ' ' + (mc.core || '') + ' ' + name, s || e), fromText = !!dt;
+                var dt = dueIn((mc.todo || '') + ' ' + (mc.core || '') + ' ' + name, s || e), fromText;
+                if (mine9) { var en9 = /\b(?:by|on|until|before)\s+(?:\w+day,?\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})/i.exec(wo9); if (en9 && s) { var bs9 = new Date(s), mn8 = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(en9[1].toLowerCase()) / 3, ed9 = +new Date(bs9.getFullYear() + (mn8 < bs9.getMonth() - 6 ? 1 : 0), mn8, +en9[2]); if (ed9 >= s && ed9 < s + 120 * 864e5) dt = ed9; } }   // 우리가 영어로 "on Dec 24" 라고 약속한 날도 기한이다
+                fromText = !!dt;
                 if (!dt) dt = e || s;
                 // [2026-12-27 실측] 메일 업무 완료일의 90% 는 메일 받은 날(+1일)을 넣은 값이라 기한이 아니다 — 글에 기한이 없고 그 값이면 '기한 안 적힘'
                 var noDue = !fromText && (!e || !s || e - s <= 864e5);
@@ -1421,14 +1425,14 @@
                 var dk = dir + '|' + String(mrA.date || '') + '|' + String(mrA.subject || '') + '|' + name.replace(/\s+/g, ''), od = mrA.date ? dupK[dk] : null;
                 if (od) { if (od.src !== src) od.more = (od.more || 0) + 1; if (src.open && !od.src.open) { od.src = src; od.g = i; } continue; }
                 if (shut) { shut9[dir]++; dupK[dk] = { src: src, g: i }; continue; }
-                if (dir === 'owe' && (window._qaMailNoAsk(mrA.body2000) || /(별도의?\s*)?(추가\s*)?(조치|요청)\s*(사항)?[^.]{0,16}(없음|없으며|없습니다)|단순\s*(인사|감사)/.test(String(mc.todo || '')))) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + (window._qaMailOwn(mrA.body2000) ? ' — 원문 "' + cell(window._qaMailOwn(mrA.body2000)).slice(0, 50) + '"' : '') + ')'); dupK[dk] = { src: src, g: i }; continue; }
+                if (dir === 'owe' && !mine9 && (window._qaMailNoAsk(mrA.body2000) || /(별도의?\s*)?(추가\s*)?(조치|요청)\s*(사항)?[^.]{0,16}(없음|없으며|없습니다)|단순\s*(인사|감사)/.test(String(mc.todo || '')))) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + (window._qaMailOwn(mrA.body2000) ? ' — 원문 "' + cell(window._qaMailOwn(mrA.body2000)).slice(0, 50) + '"' : '') + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 // [2026-12-28 실측] 상대가 스스로 하겠다고 한 일("○○는 9일까지 만들어 보내야 함")·"문의가 있으면 연락" 을 우리가 줘야 할 것으로 셌다
-                if (!inner && !topics.length) {
+                if (!inner && !mine9 && !topics.length) {
                     var td9 = String(mc.todo || '').trim(), fn9 = String(mc.from || '').replace(/\(.*?\)|(책임|선임|매니저|팀장|부장|과장|차장|대리|이사|대표|님)/g, ' ').split(/[,·&]/)[0].replace(/\s+/g, ' ').trim();
                     var his9 = fn9.length > 2 && td9.indexOf(fn9) === 0 && /^\s*[^\s가-힣]*\s*(은|는|이|가)\s/.test(td9.slice(fn9.length)) && !/요청/.test(td9), if9 = /(있을|필요할|발생\s*(할|한)?|생길|생기는)\s*(경우|시|때)[^.]{0,40}(연락|문의|회신)/.test(td9);
                     if (his9 || if9) { if (dir === 'owe') his.push(cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 }
-                out[dir].push(dupK[dk] = { inner: inner, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || (e <= today ? e : 0), fromText: fromText,
+                out[dir].push(dupK[dk] = { inner: inner, mine: mine9, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || (e <= today ? e : 0), fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
         });
@@ -1483,14 +1487,16 @@
             if (!multi && stale.length) L.push(T('ℹ️ 기한이 ' + P.staleDays + '일 넘게 지난 ' + stale.length + '건은 표에서 뺐습니다(이미 끝났는데 상태를 안 바꾼 것일 수 있음 — 간트에서 한 일로 바꾸면 사라집니다).', 'ℹ️ ' + stale.length + ' stale items omitted.'));
         };
         // [2026-12-28 실측] 표가 길어 잘리면 AI 가 뒤 소식이 있는 줄을 "답 안 한 것" 으로 꼽았다 → 소식 없는 것만 맨 앞에 짧게 싣고, 표에서는 소식 있는 줄을 줄인다
+        // 할 일 요약은 제목을 보고 지어낸 것이 섞인다(이미 받은 번호를 "확인 필요" 라 함) → 원문에서 새로 쓴 글이 있으면 그것을 보여 준다
+        var say9 = function (x) { var m = (x.src.gd[x.g] || {})._mailRaw, w = m ? window._qaMailOwn(m.body2000).replace(/^(안녕하\S+|수신\s*:\s*\S+|dear\s+\S+(\s+\S+)?|hi,?\s+[\w ]{1,24}?,)\s*/i, '') : ''; return w.length > 25 ? '원문 "' + cell(w).slice(0, 190) + '"' : cell(x.todo).slice(0, 110); };
         var stale9 = today - P.staleDays * 864e5, short9 = function (key, title) {
-            var a = out[key].filter(function (x) { return !x.news && (rngD || !((x.sent || (x.due < today ? x.due : 0) || 0) < stale9 && !(x.due >= today))); }).sort(function (x, y) { return (y.sent || 0) - (x.sent || 0); }), sn9 = {};
+            var a = out[key].filter(function (x) { return !x.news && (rngD || !((x.sent || (x.due < today ? x.due : 0) || 0) < stale9 && !(x.due >= today))); }).sort(function (x, y) { var lx = x.late && x.fromText ? 1 : 0, ly = y.late && y.fromText ? 1 : 0; return ly - lx || (y.sent || 0) - (x.sent || 0); }), sn9 = {};   // 기한 지난 것이 먼저 — 날짜순이면 15건 뒤로 밀려 8건 중 1건만 말했다
             a = a.filter(function (x) { var k = x.name.replace(/\s+/g, '') + '|' + x.party; if (sn9[k]) return false; return sn9[k] = 1; });
             L.push('', '▶ ' + title + ' — 그 뒤 소식이 없는 것 ' + a.length + '건(그중 기한 지난 것 ' + a.filter(function (x) { return x.late && x.fromText; }).length + '건)' + (a.length ? '' : ' (모두 뒤에 메일이 있다)'));
-            a.slice(0, 15).forEach(function (x) { L.push('- ' + (x.src.open ? '#G' + x.g + ' ' : '') + '[' + cell(srcName(x.src)).slice(0, 40) + '] ' + cell(x.name).slice(0, 50) + ' · ' + cell(x.party).slice(0, 30) + ' · ' + (x.sent ? ymd(x.sent) + ' 메일' : '보낸 날 모름') + (x.due && x.fromText ? ' · 기한 ' + ymd(x.due) + (x.late ? '(지남)' : '') : '') + ' · 담당 ' + cell(x.who) + ' · ' + cell(x.todo).slice(0, 110)); });
+            a.slice(0, 15).forEach(function (x) { L.push('- ' + (x.src.open ? '#G' + x.g + ' ' : '') + '[' + cell(srcName(x.src)).slice(0, 40) + '] ' + cell(x.name).slice(0, 50) + ' · ' + cell(x.party).slice(0, 30) + (x.mine ? '에게 우리가 하겠다고 한 일' : '') + ' · ' + (x.sent ? ymd(x.sent) + ' 메일' : '보낸 날 모름') + (x.due && x.fromText ? ' · 기한 ' + ymd(x.due) + (x.late ? '(지남)' : '') : '') + ' · 담당 ' + cell(x.who) + ' · ' + say9(x)); });
             if (a.length > 15) L.push('- (보낸 날이 더 이른 ' + (a.length - 15) + '건은 줄였다)');
         };
-        if (multi) { if (wantO) short9('owe', '우리가 답해야 하는데'); if (wantW) short9('wait', '상대에게 부탁했는데'); L.push('(누가 답을 안 했는지 묻는 말이면 위 목록에서만 골라라 — 아래 표는 참고용이고, 소식이 있는 줄은 이미 답이 오갔다)'); }
+        if (multi) { if (wantO) short9('owe', '우리가 답해야 하는데'); if (wantW) short9('wait', '상대에게 부탁했는데'); var lm9 = 0; (got.srcs || []).forEach(function (z) { mailsIn(z).forEach(function (o) { if (o.t > lm9 && o.t < today + 864e5) lm9 = o.t; }); }); if (lm9 && today - lm9 > 864e5) L.push('(앱에 있는 메일은 ' + ymd(lm9) + ' 것까지다 — 그 뒤에 답했을 수 있으니 답에 이 말을 한 줄 적어라)'); L.push('(누가 답을 안 했는지 묻는 말이면 위 목록에서만 골라라 — 아래 표는 참고용이고, 소식이 있는 줄은 이미 답이 오갔다)'); }
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
         if (wantO && his.length) L.push('', 'ℹ️ 상대가 하겠다고 한 일이거나 "문의가 있으면 연락" 뿐이라 줘야 할 것에서 뺀 것 ' + his.length + '건: ' + his.slice(0, 6).join(' · '));
