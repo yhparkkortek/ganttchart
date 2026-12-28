@@ -170,15 +170,24 @@
         (names || []).forEach(function (n) { if (P.ownWords.indexOf(n) >= 0 || P.notName.test(n)) return; var m = new RegExp('(?<!by |from |with )\\b' + n.charAt(0).toUpperCase() + n.slice(1) + '\\b(?=[^.]{0,40}\\b(to|will|is|needs?)\\b)').exec(o.x); if (m && m.index < at) { at = m.index; best = m[0]; } });
         return best;
     };
+    /** "A and B to …"·"A & B will …" — 함께 적힌 동료 이름(같은 쪽 명단에 있는 것만) */
+    function partners(x, first, names) {
+        return (names || []).filter(function (n) {
+            var c = n.charAt(0).toUpperCase() + n.slice(1);
+            return c.toLowerCase() !== first.toLowerCase() && P.ownWords.indexOf(n) < 0 && new RegExp('\\b(?:' + first + '\\s*(?:and|&|,)\\s*' + c + '|' + c + '\\s*(?:and|&|,)\\s*' + first + ')\\b(?=[^.]{0,40}\\b(to|will|are|need)\\b)').test(x);
+        }).map(function (n) { return n.charAt(0).toUpperCase() + n.slice(1); });
+    }
     /** 순수 함수 — 열려 있는 일을 적힌 이름마다 묶는다 → {people:[{who,us,items}], us:[이름 없는 우리 일], them:[이름 없는 고객 일]} */
     function byOwner(r, who) {
         var P2 = {}, order = [], R = { people: [], us: [], them: [] };
         [['ours', true], ['theirs', false]].forEach(function (k) {
             r[k[0]].forEach(function (o) {
-                var n = named(o, k[1] ? who.us : who.them);
+                var names = k[1] ? who.us : who.them, n = named(o, names);
                 if (!n) { (k[1] ? R.us : R.them).push(o); return; }
-                var id = n.toLowerCase(); if (!P2[id]) { P2[id] = { who: n, us: k[1], items: [] }; order.push(id); }
-                P2[id].items.push(o);
+                [n].concat(partners(o.x, n, names)).forEach(function (x) {
+                    var id = x.toLowerCase(); if (!P2[id]) { P2[id] = { who: x, us: k[1], items: [] }; order.push(id); }
+                    P2[id].items.push(o);
+                });
             });
         });
         R.people = order.map(function (id) { return P2[id]; }).sort(function (a, b) { return (b.us ? 1 : 0) - (a.us ? 1 : 0) || b.items.length - a.items.length; });
