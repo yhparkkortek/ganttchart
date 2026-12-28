@@ -407,7 +407,7 @@
     window._qaPreviewOnly9 = function (q, t, steps, ev) {
         if (!(window._qaIsReplyAsk && window._qaIsReplyAsk(q)) || !/안녕하십니까|안녕하세요|^\s*(Hi|Dear|Hello)\b|(감사합니다|드립니다|regards)\s*[.,]?\s*$/im.test(String(t || '')) || /번호로\s*골라|골라\s*주/.test(String(t || ''))) return t;   // 고르라고 묻는 답에는 붙이지 않는다
         var ok = function (id) { return (steps || []).some(function (s) { return s && s.ok && s.id === id && s.count !== 0; }); };
-        if (!ok('gw_mail') || ok('qa_mail_context') || /전문|원문/.test(String(ev || ''))) return t;
+        if (ok('qa_mail_context') || /전문|원문/.test(String(ev || '')) || !ok('gw_mail') && ((steps || []).length || String(q).length > 600 || /#G\d/.test(String(q) + t.slice(0, 400)))) return t;
         return '⚠️ 이 메일은 편지함 미리보기(앞 200자쯤)만 읽고 썼습니다. 이미 온 답을 다시 묻는 글일 수 있으니, 보내기 전에 원문을 확인하세요.\n\n' + t;
     };
     window._qaReportMiss9 = async function (q, t) {
