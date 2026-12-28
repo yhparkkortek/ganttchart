@@ -334,9 +334,11 @@
         return L.filter(function (y) { return !y.mine && y.t > x.t && to.indexOf(emails(y.se)[0]) >= 0; })[0] || null;
     }
     // 답장에 새 부탁이 있나 — Re: 제목에 남은 '요청' 은 첫 메일의 말이라 보지 않는다(88통 중 11통이 그 탓에 목록에 들었다). 본문이 잘렸으면 제목도 본다
-    function askAgain(x) {
-        var z = ((x.part || !/^\s*re\s*:/i.test(x.sj) ? x.sj + ' ' : '') + x.b).replace(/(참고|참조|양해)\s*(를|을)?\s*(부탁|바랍)\S*/g, '');
-        return /(개선|수정|검토|확인|회신|제출|공유)\s*(을|를)?\s*(요청|부탁|바랍|필요)|(부탁|요청)\s*드립니다|주세요|주십시오|주셨으면|까요|[?？]|please|could you/i.test(z);
+    //    '…부탁드립니다' 처럼 무엇인지 모를 말은 나에게 보낸 글일 때만 센다(다른 분께 한 부탁이 목록에 들었다)
+    function askAgain(x, G) {
+        var z = ((x.part || !/^\s*re\s*:/i.test(x.sj) ? x.sj + ' ' : '') + x.b).replace(/(참고|참조|양해)\s*(를|을)?\s*(부탁|바랍|요청)\S*(\s*드\S*)?|있으시\S*\s*말씀\s*부탁\S*(\s*드\S*)?/g, ''), rc = (/^\s*수신\s*[:：]\s*(.{0,60}?)(?=발신|안녕|$)/.exec(String(x.b).replace(/\s+/g, ' ')) || [])[1] || '';
+        var mine = !!G && forMe(G, x) && !(/님/.test(rc) && rc.indexOf(G.my) < 0);
+        return /(개선|수정|검토|확인|회신|제출|공유)\s*(을|를)?\s*(요청|부탁|바랍|필요)|주세요|주십시오|주셨으면|까요|[?？]|please|could you/i.test(z) || (mine && /(부탁|요청)\s*드립니다/.test(z));
     }
     function toMe(G, y) { return emails(y.to + ',' + y.cc).some(function (e) { return e.split('@')[0] === G.id; }) || (!!G.my && y.to.indexOf(G.my) >= 0); }
     // 나에게 한 말인가 — 참조로만 받았거나 글머리에서 다른 사람을 부르면 아니다
@@ -421,7 +423,7 @@
         // 내가 보낸 말에 상대가 새 부탁을 달아 답한 것 — 받는 사람 칸에 내가 없어도 내 줄기다
         Object.keys(G.T).forEach(function (k) {
             var L = rel(G, k), x = L[L.length - 1]; if (G.T[k].indexOf(x) < 0 || x.mine || now - x.t > 10 * DAY) return; var m = L.filter(function (y) { return y.mine; }).pop(); if (!m || x.t - m.t > 14 * DAY) return;
-            if (!askAgain(x)) return;
+            if (!askAgain(x, G)) return;
             add({ kind: 'reply', key: 'r|' + k + '|' + Math.round(x.t / 6e4), k: k, x: x, sj: x.sj, txt: x.b, f: x.ps[0] || m.ps[0] || '', who: bookName(emails(x.se)[0]) || x.w, to: emails(x.se)[0] || mailOf(G, x.w), t: x.t, age: Math.max(0, Math.ceil((t0 - x.t) / DAY)), part: x.part && !x.m });
         });
         // 📥 보관함에 멈춘 메일 중 나에게 묻거나 부탁한 것
