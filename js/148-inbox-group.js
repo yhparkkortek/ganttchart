@@ -373,6 +373,7 @@
             h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><input type="checkbox" class="ig-chk-all" data-kind="' + K[0] + '" onclick="window._inboxGroupSel(\'' + K[0] + '\', this.checked)" title="' + T('이 묶음 모두 고르기', 'Select all in this group') + '" style="width:14px; height:14px; margin:0 0 0 11px; flex:none;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
                 + (K[0] === 'out' ? pill(T('모두 치우기', 'Clear all'), 'onclick="window._inboxGroupAll(\'out\')"', T('↩ 삭제 취소로 되돌릴 수 있습니다', 'Undo available'), 'danger') : '')
                 + (K[0] !== 'team' && K[0] !== 'auto' && L.filter(function (s) { return s.prev; }).length > 1 ? pill('🕘 ' + T('지난번처럼 ' + L.filter(function (s) { return s.prev; }).length + '줄', 'As before: ' + L.filter(function (s) { return s.prev; }).length), 'onclick="window._inboxGroupPrev(\'' + K[0] + '\')"', L.filter(function (s) { return s.prev; }).map(function (s) { return s.subject.slice(0, 40) + ' → ' + s.prev.targets.map(nameOf).join(', ').slice(0, 60); }).join('\n')) : '')
+                + (K[0] === 'multi' && L.filter(zero9).length > 1 ? pill(T('적힌 제품 없는 ' + L.filter(zero9).length + '줄 고르기', 'Select ' + L.filter(zero9).length + ' with no product'), 'onclick="window._inboxGroupSelZero()"', T('어느 프로젝트인지 분명히 적힌 말이 없는 줄만 체크합니다(배치는 하지 않음). 훑어본 뒤 위의 [개발팀 공통으로] 를 누르세요', 'Checks rows only; nothing is placed')) : '')
                 + (K[0] === 'team' ? pill(T('모두 개발팀 공통으로', 'All to team-wide'), 'onclick="window._inboxGroupAll(\'team\')"', T('아래 메일을 모두 개발팀 공통 프로젝트에 배치', 'Place all in the team project')) : '') + '</div>'
                 + (K[0] === 'auto' ? '<details class="ig-auto"><summary style="cursor:pointer; font-size:11.5px; color:#555; margin:0 0 5px 11px;">' + T('목록 보기', 'Show list') + '</summary>' : '') + L.map(function (s) { return storyHtml(s, S.indexOf(s)); }).join('') + (K[0] === 'auto' ? '</details>' : '');
         });
@@ -404,6 +405,9 @@
         (typeof i === 'number' ? [_stories[i]] : _stories.filter(function (s) { return s.kind === i; })).forEach(function (s) { if (!s) return; if (on) _sel[s.key] = 1; else delete _sel[s.key]; });
         _stories.forEach(function (s, k) { var c = document.querySelector('#ig-panel [data-ig-chk="' + k + '"]'); if (c) c.checked = !!_sel[s.key]; }); bar();
     };
+    /** '여러 프로젝트' 줄 가운데 분명히 적힌 곳이 하나도 없는 것 — 낱말 규칙으로 저절로 보내면 틀린다(출장 보고·회의록은 대부분 한 프로젝트 것) → 체크만 해 주고 사람이 보낸다 */
+    function zero9(s) { return s.kind === 'multi' && !(s.all || []).length; }
+    window._inboxGroupSelZero = function () { _sel = {}; _stories.forEach(function (s) { if (zero9(s)) _sel[s.key] = 1; }); window._inboxGroupSel(-1, false); };
     window._inboxGroupSelDo = function (act, fid) {
         var L = picked(); if (_busy && act !== 'none') return place(L, []);
         if (act === 'pick' && !fid) return;
