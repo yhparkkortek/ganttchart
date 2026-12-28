@@ -581,7 +581,8 @@
                     var pd = await projectDocs(), g = groupByForm(pd.docs), docs = g[name];
                     var d = docs && docs[0];
                     if (d && d.docNum && window.apvComposeFrom) {
-                        window.apvComposeFrom(d.docNum, { material: String(opts.material || '') });
+                        var bf9 = window._apvPending; await window.apvComposeFrom(d.docNum, { material: String(opts.material || '') });
+                        if (!window._apvPending || window._apvPending === bf9) return { ok: false, form: name, message: '틀로 쓸 문서(' + d.docNum + ')를 읽지 못해 기안 창을 열지 못했습니다. 그룹웨어 로그인 상태를 확인한 뒤 다시 말해 주세요.' };
                         return { ok: true, form: name, docNum: d.docNum, subject: d.title, mapped: !!(window.APPROVAL_FIELD_SOURCES || {})[name], fromProject: true };
                     }
                 }
@@ -826,7 +827,7 @@
         var left = p.rows.map(function (r, i) { return { r: r, v: String(val(i) || '').trim() }; }).filter(function (x) { return !x.v && !x.r.isSubject; });
         if (kind !== 'fill') out.push('📝 **' + p.form + '** 기안 — ' + (left.length ? '비어 있는 칸 ' + left.length + '개' : '비어 있는 칸이 없습니다') + (/읽어|보여|어떻게|뭐라고/.test(q) ? '\n' + p.rows.map(function (r, i) { return '- ' + r.label + ': ' + (cut(val(i)) || '**(빈칸)**'); }).slice(0, 40).join('\n') : ''));
         if (left.length && !(kind !== 'fill' && /읽어|보여|어떻게|뭐라고/.test(q))) out.push((kind === 'fill' ? '**아직 빈 칸 ' + left.length + '개**\n' : '') + left.slice(0, 15).map(function (x) { return '- ' + x.r.label + (x.r.srcValue ? ' (지난 문서에는 ' + cut(x.r.srcValue) + ')' : ''); }).join('\n') + (left.length > 15 ? '\n- 외 ' + (left.length - 15) + '개' : ''));
-        out.push('임시저장은 하지 않았습니다. 창에서 확인한 뒤 [이대로 임시저장]을 직접 눌러 주세요.' + (left.length ? '\n\n💡 이어서: "' + left[0].r.label + '은 … 로 넣어줘"' : '')); return out.join('\n\n');
+        out.push('임시저장은 하지 않았습니다. 창에서 확인한 뒤 [이대로 임시저장]을 직접 눌러 주세요.' + (left.length ? '\n\n💡 이어서: "' + left[0].r.label + ': … 넣어줘"' : '')); return out.join('\n\n');
     };
 
     function boot() { wrapCompose(); wrapQa(); load().catch(function () { /* 다음 기회 */ }); }
