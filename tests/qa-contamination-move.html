@@ -103,6 +103,11 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         var q = M('일정 확인 부탁', 'kq'); var nb = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('건', q)], ci: colIdx }, { file: 'ZETA_BRAVOTWO_55', fid: 'fB', gd: [row('딴 건', M('다른 이야기', 'kr'))], ci: colIdx }], ['ACME_ALPHAONE_32']);
         var f0 = nb.found[0]; ok(f0 && !f0.toFid && f0.cands && f0.cands.join() === 'ZETA_BRAVOTWO_55', '옮길 곳 모름 → 후보만: ' + (f0 && f0.cands));
         window._ganttQaHistory = []; reset(); globalData.push(row('모름 건', M('일정 확인 부탁', 'kq'))); there.push({ key: 'kr', r: row('딴 건', M('다른 이야기', 'kr')) }); await ask(); var c9 = card(/일정 확인/); ok(c9 && /후보: ZETA_BRAVOTWO_55/.test(c9.textContent) && !/옮기기/.test(c9.textContent), '카드에 후보를 적고 옮기기 단추는 없음');
+        // 약한 의심(같은 제목이 다른 곳에 있다는 것뿐)은 접고, 주소 근거가 위
+        window._ganttQaHistory = []; reset(); var w = function (k) { var m = M('자재 수급 확인 부탁드립니다', k); m.sender = 'z@kortek.co.kr'; return m; };
+        globalData.push(row('약한 건', w('kw0'))); there.push({ key: 'kw1', r: row('저쪽1', w('kw1')) }, { key: 'kw2', r: row('저쪽2', w('kw2')) }); await ask();
+        var det = document.querySelector('#chat details'); ok(det && /근거가 약한 의심 1묶음/.test(det.textContent) && !det.open && det.querySelector('[data-contam]'), '같은 제목뿐인 의심은 접힘');
+        ok(!det.contains(card(/케이블/)), '확실한 것은 밖에');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;

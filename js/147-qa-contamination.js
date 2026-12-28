@@ -13,6 +13,9 @@
         ask: /(섞인|섞여|오염|잘못\s*(들어|온|배치|분류)|다른\s*프로젝트).{0,12}(메일|업무)|(메일|업무).{0,8}(오염|잘못\s*(들어|온|배치|분류))/,
         allAsk: /전체|모든|다\s*찾|프로젝트\s*별/,
         listMax: 8,                         // 카드에 보이는 줄
+        // '의심' 순서 — 2026-12-28 원문 40건: 주소 5/5 · 제목+같은 제목 8/9 · 제목 11/14 · 같은 제목이 다른 곳에 있다는 것뿐 1~2/12
+        doubtRank: { A: 0, ST: 1, S: 2, B: 3, T: 4 },
+        fold: ['T'],                        // 맞은 비율이 절반 아래 — 접어 둔다
         strongBases: ['identifier', 'common_identifier', 'name_size'],
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
         nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
@@ -203,8 +206,13 @@
         if (!level) return null;
         var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
         if (target && ctx.catchAll(target)) target = null;
-        return { level: level, to: target, cands: !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
+        var bySubject = !!to0, byThread = elseN >= C.threadMin && !hereN;
+        var kind = alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
+        return { level: level, kind: kind, to: target, cands: !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
     }
+
+    var order = function (f) { return f.level === 'sure' ? -1 : C.doubtRank[f.kind] === undefined ? 9 : C.doubtRank[f.kind]; };
+    var folded = function (f) { return f.level !== 'sure' && C.fold.indexOf(f.kind) >= 0; };
 
     /** srcs 중 names(파일 이름, 없으면 전부)를 훑는다 — 읽기만 */
     async function scan(srcs, names, ctx0) {
@@ -220,10 +228,10 @@
                 var gk = s.file + '|' + mkey(m);
                 if (byMail[gk]) { byMail[gk].ats.push(i); byMail[gk].n++; return; }   // 같은 메일에서 나온 업무는 한 건으로
                 out.push(byMail[gk] = { row: r, at: i, ats: [i], n: 1, src: s.file, fid: me.drive_file_id, open: !!s.open, key: mkey(m), subject: m.subject, date: m.date, sender: m.sender, to: m.to, cc: m.cc,
-                           level: v.level, toFid: v.to ? v.to.drive_file_id : '', toName: v.to ? fileNameOf(v.to) : '', toFile: v.to ? v.to.file_name : '', why: v.why, cands: v.cands, alsoThere: v.alsoThere, task: nameOfRow(r) });
+                           level: v.level, kind: v.kind, toFid: v.to ? v.to.drive_file_id : '', toName: v.to ? fileNameOf(v.to) : '', toFile: v.to ? v.to.file_name : '', why: v.why, cands: v.cands, alsoThere: v.alsoThere, task: nameOfRow(r) });
             });
         });
-        out.sort(function (a, b) { return (a.level === 'sure' ? 0 : 1) - (b.level === 'sure' ? 0 : 1) || String(b.date || '').localeCompare(String(a.date || '')); });
+        out.sort(function (a, b) { return order(a) - order(b) || String(b.date || '').localeCompare(String(a.date || '')); });
         return { found: out, looked: looked, ctx: ctx };
     }
     window._qaContamScan = scan;
@@ -296,8 +304,8 @@
         var sure = found.filter(function (f) { return f.level === 'sure'; }).length;
         var h = '<div class="qa-contam" style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;margin-bottom:4px;">' + esc(head) + '</div>';
         h += '<div style="color:#888;font-size:11px;margin-bottom:6px;">' + T('확실 ', 'certain ') + sure + T('건 · 의심 ', ' · doubtful ') + (found.length - sure) + T('건 — 버튼을 누를 때만 바뀝니다', ' — nothing changes unless you press') + '</div>';
-        var groups = group(found);
-        groups.slice(0, C.listMax).forEach(function (g) {
+        var all = group(found), groups = all.filter(function (g) { return !g.every(folded); }), weak = all.filter(function (g) { return g.every(folded); });
+        var card = function (g) {
             var id = 'c' + (++_seq), f = g[0], many = g.length > 1; _items[id] = g;
             var sureN = g.filter(function (x) { return x.level === 'sure'; }).length, tasks = g.reduce(function (n, x) { return n + x.n; }, 0);
             var allThere = g.every(function (x) { return x.alsoThere; }), someThere = g.filter(function (x) { return x.alsoThere; }).length;
@@ -308,8 +316,14 @@
                 + '<div data-contam-btns style="margin-top:3px;">'
                 + (f.toFid ? btn(allThere ? (many ? T('모두 여기서 빼기(저쪽에 있음)', 'remove all (already there)') : T('여기서 빼기(저쪽에 있음)', 'remove (already there)')) : (many ? T('모두 옮기기', 'move all') : T('옮기기', 'move')), 'move', id) : '')
                 + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
-        });
+        };
+        groups.slice(0, C.listMax).forEach(card);
         if (groups.length > C.listMax) h += '<div style="color:#888;font-size:11px;">' + T('…외 ', '… +') + (groups.length - C.listMax) + T('묶음 — 위를 처리한 뒤 "섞인 메일 찾아줘" 로 이어 보세요', ' more') + '</div>';
+        if (weak.length) {
+            h += '<details style="margin-top:4px;"><summary style="cursor:pointer;color:#888;font-size:11px;">' + T('근거가 약한 의심 ' + weak.length + '묶음 — 같은 제목이 다른 곳에 있다는 것뿐(대개 여러 곳이 같이 받는 메일)', weak.length + ' weak doubts') + '</summary>';
+            weak.slice(0, C.listMax).forEach(card);
+            h += '</details>';
+        }
         return h + '</div>';
     }
     /** 같은 프로젝트의 같은 제목·같은 옮길 곳 = 한 묶음(처음 나온 순서 그대로) */
