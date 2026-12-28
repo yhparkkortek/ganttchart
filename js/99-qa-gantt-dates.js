@@ -1683,7 +1683,12 @@
         var has = function (w) { return new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(su); }, H = roots.filter(has); if (!H.length || H.length > 1 || H.some(function (w) { return file.indexOf(w) >= 0; })) return false;
         return !(file.replace(/\.json$/, '').match(/[a-z]{3,}/g) || []).some(has);
     };
-    window._qaCommitmentsTool = async function (args) {
+    // ⚡ [2026-12-29 실측] 온 프로젝트를 훑는 데 화면이 2~3초 멈췄다 → 프로젝트마다 화면에 차례를 넘기고, 화면용이 아닌 결과는 3분 동안 다시 쓴다
+    var CM9 = null; window._qaCommitmentsTool = async function (args) {
+        if (args && args._raw) { var ck9 = JSON.stringify(args) + window.currentDriveFileName + (window.globalData || []).length; if (CM9 && CM9.k === ck9 && Date.now() - CM9.at < 18e4) return CM9.p; var cp9 = commit9(args); CM9 = { k: ck9, at: Date.now(), p: cp9 }; cp9.catch(function () { CM9 = null; }); return cp9; }
+        return commit9(args);
+    };
+    async function commit9(args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
         var got = await sourcesFor(q), lq9 = String((window._qaLoopQuestion || {}).q || '');
         // [2026-12-28 실측] "부탁해 놓고 잊은 게 있을까" 처럼 프로젝트 없이 물었는데 열린 프로젝트만 봤다 → 우리 일 전체를 묻는 말이면 전부 본다
@@ -1748,7 +1753,7 @@
         var rngD = perT ? rangeOf(perT.id, new Date()) : null;
         var K = window.GANTT_STATUS_KIND || {}, kindOf = function (st) { return K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo'; };
         var today = day0(new Date()).getTime(), out = { wait: [], owe: [] }, custSkip = 0, dupK = {}, noAsk9 = [], noAskW = [], his = [], shut9 = { wait: 0, owe: 0 };
-        (got.srcs || []).forEach(function (src) {
+        var ys9 = got.srcs || [], yt9 = Date.now(); for (var yi9 = 0; yi9 < ys9.length; yi9++) { if (Date.now() - yt9 > 25) { await new Promise(function (ok) { setTimeout(ok, 0); }); yt9 = Date.now(); } (function (src) {
             var gd = src.gd || [], ci = src.ci || {};
             if (!(ci.content >= 0) || !window._mailContentParse) return;
             for (var i = 1; i < gd.length; i++) {
@@ -1810,7 +1815,7 @@
                 out[dir].push(dupK[dk] = { inner: inner, mine: mine9, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || (e <= today ? e : 0), fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
             }
-        });
+        })(ys9[yi9]); }
         // 📨 [2026-12-27 실측] 이미 온 것(샘플 3개 발송 완료)도 '못 받은 것' 이라 했다 → 요청 뒤 같은 스레드·같은 품번으로 온 상대 회사 메일(또는 도착·발송·완료 소식)을 붙인다
         var FREE = /naver|daum|hanmail|nate|gmail|korea\.com|outlook|hotmail|163\.com|qq\.com/, MB = new Map(), nz = function (t) { return String(t || '').normalize('NFC').replace(/^((tr\u1ea3 l\u1eddi|re|fw|fwd|回复|답장|전달)\s*[:：]\s*)+/ig, '').replace(/\s+/g, '').toLowerCase(); }, adr = function (t) { return (String(t || '').match(/[\w.+-]+@[\w.-]+/g) || []).map(function (x) { return x.toLowerCase(); }); }, tm = function (t) { return Date.parse(String(t || '').replace(' ', 'T')) || 0; };
         var mailsIn = function (src) { if (!MB.has(src)) MB.set(src, (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var pc = window._mailContentParse(r[src.ci.content]) || {}; return { src: src, i: i, t: tm(m.date), su: nz(m.subject), se: adr(m.sender)[0] || '', sn: pc.from || '', rf: [].concat(m.refs || []), k: m.key, bs: window._qaSubjBase(m.subject), to: adr(m.to), c: String(r[src.ci.content] || ''), core: String(pc.core || '') }; }).filter(Boolean)); return MB.get(src); }, all9 = null;
@@ -1901,7 +1906,7 @@
         if (topics.length && !(out.wait.length + out.owe.length)) { var A9 = await window._qaCommitmentsTool({ q: q, _allTopics: true }); if (A9 && A9.count) { A9.summary = 'ℹ️ "' + topics.join(', ') + '" 이라는 말이 든 것은 없어 전체를 보여 줍니다.\n' + A9.summary; return A9; } }
         if (got.note) L.push('', got.note);
         return { count: out.wait.length + out.owe.length, summary: L.join('\n') };
-    };
+    }
 
     // 📁 [2026-12-08 실측] "LNW 프로젝트 몇 개야" — 제품 목록(Project list)을 세서 25·60 을 섞어 답했다.
     //    이 앱의 프로젝트(간트 파일)는 프로젝트 색인에 있다 — 파일을 안 열고 색인만 본다(빠름, AI 0회).
