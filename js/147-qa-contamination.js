@@ -315,6 +315,7 @@
     })(40);
 
     // ── 카드 ────────────────────────────────────────────────────────────────
+    var BRIEF = { R: ['흔한 낱말로 들어옴', 'placed on a generic word'], A: ['다른 고객 주소', 'other customer address'], S: ['제목이 다른 제품', 'subject names another'], ST: ['제목·같은 제목', 'subject + thread'], B: ['본문엔 여기 것도', 'body mentions this'], T: ['같은 제목이 다른 곳', 'same subject elsewhere'] };
     var _items = {};   // id → found
     var _seq = 0;
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -331,10 +332,12 @@
             var sureN = g.filter(function (x) { return x.level === 'sure'; }).length, tasks = g.reduce(function (n, x) { return n + x.n; }, 0);
             var allThere = g.every(function (x) { return x.alsoThere; }), someThere = g.filter(function (x) { return x.alsoThere; }).length;
             var lv = sureN === g.length ? T('확실', 'certain') : sureN ? T('확실 ' + sureN + '·의심 ' + (g.length - sureN), 'certain ' + sureN + ' · doubtful ' + (g.length - sureN)) : T('의심', 'doubtful');
-            h += '<div data-contam="' + id + '" style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:6px 0;">'
-                + '<div><b>' + lv + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + (many ? T(' · 같은 제목 ' + g.length + '통', ' · ' + g.length + ' mails') : '') + (tasks > 1 ? T(' · 업무 ' + tasks + '개', ' · ' + tasks + ' tasks') : '') + '</div>'
-                + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (!f.toFid && f.cands && f.cands.length ? esc(T(' · 후보: ', ' · maybe: ') + f.cands.join(', ')) : '') + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div>'
-                + '<div data-contam-btns style="margin-top:3px;">'
+            // 접힌 두 줄: 제목 · 갈 곳과 짧은 까닭 + 단추. 긴 까닭은 제목 줄을 눌러 펼친다
+            var brief = sureN ? '' : T.apply(null, BRIEF[f.kind] || BRIEF.T), dest = f.toName || (f.cands && f.cands.length ? T('후보 ', 'maybe ') + f.cands.join(', ') : T('옮길 곳 모름', 'destination unknown'));
+            h += '<div data-contam="' + id + '" style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:5px 0;">'
+                + '<details><summary style="cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b>' + lv + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + '</summary>'
+                + '<div style="color:#555;font-size:11.5px;">' + esc(f.subject) + (many ? T(' · 같은 제목 ' + g.length + '통', ' · ' + g.length + ' mails') : '') + (tasks > 1 ? T(' · 업무 ' + tasks + '개', ' · ' + tasks + ' tasks') : '') + '<br>' + esc(f.src) + ' · ' + esc(f.why.join(' / ')) + (!f.toFid && f.cands && f.cands.length ? esc(T(' · 후보: ', ' · maybe: ') + f.cands.join(', ')) : '') + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div></details>'
+                + '<div data-contam-btns style="margin-top:2px;"><span style="color:#888;font-size:11px;margin-right:6px;">' + esc(f.src) + ' → ' + esc(dest) + (many ? T(' · ' + g.length + '통', ' · ' + g.length) : '') + (brief ? ' · ' + brief : '') + (allThere ? T(' · 저쪽에 있음', ' · already there') : '') + '</span>'
                 + (f.toFid ? btn(allThere ? (many ? T('모두 여기서 빼기(저쪽에 있음)', 'remove all (already there)') : T('여기서 빼기(저쪽에 있음)', 'remove (already there)')) : (many ? T('모두 옮기기', 'move all') : T('옮기기', 'move')), 'move', id) : '')
                 + (sureN === g.length && f.toFid ? '' : allThere ? '' : btn(many ? T('모두 보관함으로', 'all to inbox') : T('보관함으로', 'to inbox'), 'box', id))
                 + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
