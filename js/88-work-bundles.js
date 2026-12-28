@@ -2126,7 +2126,7 @@
         _idx = null;
         return { scanning: !!(_scan.busy || !_tasks), rows: doc.bundles.map(bundleSummary).map(function (s) {
             return { id: s.b.id, title: s.b.title || T('(제목 없음)', '(untitled)'), status: s.status, statusDays: s.statusDays,
-                     staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastTodo: s.lastTodo,
+                     staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastTodo: s.lastTodo, lastAt: s.last || 0,
                      // 상황판 ▸ 순환 고리 — 프로젝트마다 가장 최근 업무(간트로 갈 줄)
                      lastTask: s.mem.reduce(function (o, m) { if (m.t.n) o[m.t.p] = m.t.n; return o; }, {}),
                      // 주간 정리(js/114)용 — 프로젝트 거르기·이번 주 해결·쟁점

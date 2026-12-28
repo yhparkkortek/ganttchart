@@ -334,7 +334,7 @@
     window._qaCardLines9 = async function (file) {
         try {
             var L = (((await window.wbSummaries(6000)) || {}).rows || []).filter(function (c) { return (c.status === '막힘' || c.status === '대기') && (c.projs || []).indexOf(file) >= 0; }); if (!L.length) return '';
-            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : '결정·요청') + (c.statusDays != null ? ' ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 할 일: ' + cell(String(c.lastTodo.text || c.lastTodo)).slice(0, 90) : ''); }).join('\n');
+            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : '결정·요청') + (c.statusDays != null ? ' ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 마지막 메일' + (c.lastAt ? '(' + (new Date(c.lastAt).getMonth() + 1) + '/' + new Date(c.lastAt).getDate() + ')' : '') + '의 할 일(이미 했을 수 있다): ' + cell(c.lastAt ? window._qaRelDates(String(c.lastTodo), c.lastAt) : String(c.lastTodo)).slice(0, 100) : ''); }).join('\n');
         } catch (e) { return ''; }
     };
     window._qaProjectHealthTool = async function (args) {
@@ -541,7 +541,8 @@
     window._qaYmd9 = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
     // 🚧 계획·보고의 맨 앞에 올 것 — 마감 줄이 자리를 다 차지해 막힌 일과 못 받은 회신이 통째로 빠졌다(2026-12-28 실측) → 코드가 내가 PM 인 프로젝트에서 뽑는다
     window.QA_STUCK_WORDS = window.QA_STUCK_WORDS || /통관|보관료|customs|storage\s*fee|탄화|빛샘|light\s*leak|황변|홀딩|on\s*hold|보완\S*\s*(요청|필요)/i;
-    window._qaLead9 = async function () {
+    var LD9 = null; window._qaLead9 = async function () {
+        if (LD9 && Date.now() - LD9.at < 3e5) return LD9.x;
         var me = String((window.getActiveUserName && window.getActiveUserName()) || ''), id = String(window._appUserKey || window._nasAccount || '').toLowerCase(), MY = {}, A = [], B = [], N = [], old = 0, day = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, base = function (f) { return String(f || '').replace(/\.json$/i, ''); }; if (!me) return '';
         ((await window._msLoadProjectIndex()) || []).forEach(function (e) { if (!e.completed && String(e.assignee || '').indexOf(me) >= 0) MY[base(e.file_name)] = 1; });
         var g = ((await window._qaSourcesFor('모든 프로젝트 업무')).srcs || []).filter(function (x) { return MY[base(x.file)]; });
@@ -550,7 +551,7 @@
         var M = await window._qaMailHits9(window.QA_STUCK_WORDS, { all: 1, days: 28, max: 7, files: MY }), X = []; try { X = (await window._qaBoxLater9(Date.now() - 7 * 864e5)) || []; } catch (e) { X = []; }
         X.slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (y) { var to = String(y.to || ''); if (!to || String(y.w || '').indexOf(me) >= 0 || /^\s*(re|fw|fwd)\s*:/i.test(y.sj || '') || to.indexOf(me) >= 0 || (id && to.toLowerCase().indexOf(id) >= 0) || !/부탁|요청|바랍/.test(y.c || '')) return; var a = X.filter(function (z) { return z.k === y.k && z.t > y.t && z.w && to.indexOf(z.w) >= 0; })[0]; N.push('- ' + day(y.t) + ' ' + cell(y.w).slice(0, 14) + ' → ' + cell(to.split(/[\/,<]/)[0]).slice(0, 14) + ' "' + cell(y.sj).slice(0, 50) + '"' + (a ? ' — ' + a.w + ' 이 ' + day(a.t) + ' 답함' : '')); });
         var U = function (L) { return L.filter(function (l, j) { return L.indexOf(l) === j; }); }; A = U(A); B = U(B); N = U(N);
-        return '[먼저 볼 것 — 코드가 내가 PM 인 프로젝트에서 뽑았다. 마감 목록보다 앞에 둔다. 한 일에 한 줄(무엇이 · 왜 막혔나 · 다음에 누가 무엇을)로 다시 써서 많아야 9줄, 같은 일은 합치고 돈이나 날짜가 걸린 것부터. 꼬리표와 파일 이름을 그대로 베끼지 마라. 뒤 메일로 풀린 것이 자료에 보일 때만 그렇게 적어라]\n■ 막힌 일·결정할 것\n' + (A.join('\n') || '- 없음') + (old ? '\n(그 밖에 닫지 않은 옛 결정·요청 줄 ' + old + '건은 여기 없다 — 답 끝에 건수만 한 줄로)' : '') + '\n■ 기한이 지났는데 소식이 없는 것\n' + (B.join('\n') || '- 없음') + '\n■ 최근 4주 문제를 알린 메일(같은 제목은 마지막 것)\n' + (M || '- 없음') + (N.length ? '\n■ 받는 사람이 내가 아닌 부탁 — 내 할 일로 적지 마라\n' + N.slice(0, 8).join('\n') : '');
+        LD9 = { at: Date.now(), x: '' }; return LD9.x = '[먼저 볼 것 — 코드가 내가 PM 인 프로젝트에서 뽑았다. 마감 목록보다 앞에 둔다. 한 일에 한 줄(무엇이 · 왜 막혔나 · 다음에 누가 무엇을)로 다시 써서 많아야 9줄, 같은 일은 합치고 돈이나 날짜가 걸린 것부터. 꼬리표와 파일 이름을 그대로 베끼지 마라. 뒤 메일로 풀린 것이 자료에 보일 때만 그렇게 적어라]\n■ 막힌 일·결정할 것\n' + (A.join('\n') || '- 없음') + (old ? '\n(그 밖에 닫지 않은 옛 결정·요청 줄 ' + old + '건은 여기 없다 — 답 끝에 건수만 한 줄로)' : '') + '\n■ 기한이 지났는데 소식이 없는 것\n' + (B.join('\n') || '- 없음') + '\n■ 최근 4주 문제를 알린 메일(같은 제목은 마지막 것)\n' + (M || '- 없음') + (N.length ? '\n■ 받는 사람이 내가 아닌 부탁 — 내 할 일로 적지 마라\n' + N.slice(0, 8).join('\n') : '');
     };
     /** 📅 내가 PM 인 프로젝트마다 그 기간에 마감인 간트 줄 — AI 가 고르면 돌릴 때마다 다른 프로젝트가 빠졌다(2026-12-28 실측) */
     window._qaRangeDue9 = async function (lo, hi) {
