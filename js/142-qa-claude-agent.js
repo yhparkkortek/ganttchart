@@ -463,6 +463,8 @@
         tellQ: /(고객|거래처|업체|협력사|상대)[^.?]{0,20}(불안|걱정|궁금|알리|알려|안\s*알|통보|보고|공유|말해|숨기|전달|모르)/,
         partQ: /부품|자재|단종|공용|같이\s*쓰|재고\s*부족/, partBad: /입고[^.]{0,12}지연|납기[^.]{0,8}(지연|불가)|부족|단종|EOL|재고[^.]{0,6}없|대체\s*불가|확보[^.]{0,8}(불|어려)|shortage/i,
         loopQ: /결론\s*(이|도)?\s*(없|안)|메일만|오가|오고\s*가|핑퐁|돌고\s*도|제자리|질질|흐지부지/, repeatQ: /반복|되풀이|자주|또\s*나|계속\s*나|많이\s*나|공통|비슷한\s*(문제|불량)|교훈|배운|패턴|일하는\s*방식|바꾼다면/, stageQ: /일정|양산|단계|먼저|우선|위험|리스크|준비|바쁘|바빠|몰리|겹치|반기/,
+        moneyQ: /돈|원가|비용|단가|견적|금액|정산|가격|금형비|개발비/, money: /견적|단가|비용|금형비|개발비|원가|재료비|판가|NRE|네고|Nego|\$\s?\d|\d\s*만\s*원|USD|quotation|\bquote\b/i,
+        flipQ: /뒤집|번복|바뀐|바뀌었|정했다가|달라진\s*(결정|일정|방침)|다시\s*정|말이\s*바뀌/, flip: /(기존|당초|원래|애초|앞서)[^.]{2,70}(에서|이었|였으나|였는데|대신|변경|→)|\S+에서\s*[^.\s]+(\s[^.\s]+){0,3}(으로|로)\s*(변경|바뀌|전환|연기|조정|늦|앞당)|취소(하|되|됨|함)|철회|보류(하|되|됨|함|키로)|번복|(으로|로)\s*(변경됨|변경하기로|연기됨|연기하기로)/,
         days: 75, partDays: 130, perProject: 7, mails: 85, parts: 14, maxChars: 30000,   // 메일 요약을 150자에서 자르던 때 뒤에 적힌 결론(날짜를 앞당김·원인 확정)을 못 보고 거꾸로 말했다(2026-12-28)
         againQ: /다시\s*(나|발생|생)|재발|또\s*(나|생|발생)|되살아|해결했다고/, again: /재발(?!송|주|행|급)[^.]{0,25}|다시\s*(발생|나타|열림)[^.]{0,20}|또다시[^.]{0,20}|동일(한)?\s*(현상|증상|불량|이슈|문제)[^.]{0,20}(발생|확인)/, againNot: /재발\s*(을\s*)?방지|발생\s*(시|하지|가능)|재현되지|재현\s*불가/
     };
@@ -612,9 +614,27 @@
         var fix9 = function (x, o) { (o.old9 || []).forEach(function (d) { x = String(x || '').replace(new RegExp('고객사?(?:의|가|이)?\\s*요청(?:한)?\\s*[가-힣]{0,6}\\s*\\(?' + d.replace('.', '\\.') + '\\)?', 'g'), '우리가 처음 잡은 일정(' + d + ')'); }); return x; };
         // 고객의 도면 관리 시스템에서 이미 바뀐 것은 고객이 한 일이다
         var cus9 = function (o) { return OUT && /\bagile\b|고객[^.]{0,10}(시스템|도면)[^.]{0,20}(변경|릴리즈|개정)/i.test(o.nm + ' ' + o.P.core) && /변경|개정|릴리즈|release/i.test(o.P.core) ? ' 〔고객 도면 시스템에서 바뀐 것 — 고객에게 "알릴 일" 이 아니라 언제부터 반영할지 "물어볼 일"〕' : ''; };
+        // 💰 [2026-12-28 실측] "돈 이야기가 안 끝난 일" 에 이미 경쟁사로 정해진 건과 뒤에 견적을 낸 건을 꼽고, 원가 질문은 열린 프로젝트만 봤다 → 돈이 적힌 줄기를 따로 모아 뒤 메일과 끝난 표시를 붙인다
+        var near9 = function (o, A9, n9) { var W = wd(o.nm + ' ' + o.P.core), hit = null; A9.forEach(function (z) { if (z === o || z.t <= o.t || !z.ps.some(function (p) { return o.ps.indexOf(p) >= 0; })) return; z._w9 = z._w9 || wd(z.nm + ' ' + z.P.core); if ((z.th === o.th || Object.keys(W).filter(function (w) { return z._w9[w]; }).length >= n9) && (!hit || z.t > hit.t)) hit = z; }); return hit; };
+        var code9 = function (o) { return (String((o.r._mailRaw || {}).subject || '') + ' ' + o.nm + ' ' + o.P.core).toUpperCase().match(/\b[A-Z]{2,6}-?\d{1,4}[A-Z]?\b/g) || []; }, cn9 = function (c) { return c.replace(/-/g, ''); };
+        // 회의록의 결론은 글 뒤쪽이라 요약에서 잘린다(정해진 업체를 "선정 결론이 없다" 고 했다) → 원문의 '결론' 아래를 붙인다
+        var end9 = function (o) { var w = window._qaMailOwn ? window._qaMailOwn((o.r._mailRaw || {}).body2000) : '', m = /(?:^|[\s\d.)])결론\s*[:：]?\s+(?=\S)([\s\S]{25,420})/.exec(w); return m ? ' 📝 원문의 결론: ' + one(o.cln(m[1]), 330) : ''; };
+        if (T.moneyQ.test(s)) {
+            var MNY = L.filter(function (o) { return T.money.test(o.nm + ' ' + o.P.core); }), LOST = L.filter(function (o) { return /경쟁사(로|가)?[^.]{0,12}(결정|선정|확정)|수주\s*(실패|불발)|탈락|개발\s*(취소|중단)\s*(결정|확정|됨)/.test(o.P.core); }), sv9 = /원가|절감|줄/.test(s), SV = /절감|저렴|인하|낮(은|아|추)|Nego|네고|VE\b|대비[^.]{0,20}(싸|저렴|낮)|단가\s*차이/i, seen9 = {};
+            var ML = MNY.filter(function (o) { if (seen9[o.th]) return false; return !MNY.some(function (z) { return z.th === o.th && z.t > o.t; }) && (seen9[o.th] = 1); }).map(function (o) {
+                var nx = near9(o, MNY, 5), C9 = code9(o).map(cn9), lo = LOST.filter(function (z) { return z.t >= o.t && (z.th === o.th || code9(z).map(cn9).some(function (c) { return C9.indexOf(c) >= 0; })); })[0];
+                return { o: o, w: (SV.test(o.P.core) ? (sv9 ? 40 : 2) : 0) + (lo ? -60 : 0) + (o.t - from) / day / 4, x: '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + o.nm + ': ' + one(o.P.core, 230) + end9(o) + (nx ? ' ▶ 뒤 메일 ' + dt(nx.t) + ' ' + one(nx.P.core, 150) : '') + (lo ? ' ⛔ 끝난 건: ' + dt(lo.t) + ' ' + one(lo.P.core, 110) : '') };
+            }).sort(function (a, c) { return c.w - a.w; }).slice(0, 26);
+            if (ML.length) out.push('[돈이 적힌 메일 줄기 — 견적·단가·비용, 줄기마다 마지막 것. ▶ 뒤 메일에서 냈거나 정해졌으면 안 끝난 일로 꼽지 마라. ⛔ 는 다른 회사로 정해졌거나 접은 건이라 안 끝난 일도 줄일 원가도 아니다. 열린 프로젝트의 재료비 표 하나로 전체를 말하지 마라]\n' + ML.map(function (z) { return z.x; }).join('\n'));
+        }
+        // 🔀 "정했다가 뒤집힌 결정" 을 '번복' 이라는 낱말로만 찾았다 → 앞에 정한 것과 바뀐 것이 같이 적힌 메일을 모은다
+        if (T.flipQ.test(s)) {
+            var FL = L.filter(function (o) { return T.flip.test(o.P.core); }), sn8 = {}; FL = FL.sort(function (a, c) { return c.t - a.t; }).filter(function (o) { if (sn8[o.th]) return false; return sn8[o.th] = 1; }).slice(0, 30);
+            if (FL.length) out.push('[앞에 정한 것이 바뀌었다고 적힌 메일 — 최신순. "번복" 이라는 낱말이 없어도 날짜·업체·방식·수량이 앞과 달라졌으면 뒤집힌 것이다. 무엇에서 무엇으로, 언제, 왜 바뀌었는지 둘 다 적힌 것만 골라라. 처음 정한 것이 없는 새 요청·오타 정정·치수 확인은 빼라. 영향이 큰 것부터 적어라]\n' + FL.map(function (o) { var k = o.P.core.search(T.flip); return '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + o.nm + ': ' + one(rel9(k > 170 ? '…' + o.P.core.slice(k - 110) : o.P.core, o.t), 260); }).join('\n'));
+        }
         // 자리가 모자라면 알맞은 것부터 싣고, 읽는 차례는 최신순
         var room = T.maxChars - out.join('\n\n').length - 200, SHOW = [];
-        pick.forEach(function (o) { if (room < 0) return; var nw = o.later(o.r), tb = tab9(o); o.x = '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + (o.other ? '〔간트에는 다른 고객사 프로젝트에 들어 있지만 메일 주소로 보아 ' + o.other + ' 건이다. 답에도 "' + o.other + ' 건" 이라고만 적어라〕 ' : '') + rel9(o.nm, o.t) + (o.P.from ? ' (' + one((who(o) && AB[(/[\w.\-+]+@[\w.\-]+/.exec(String(o.r._mailRaw.sender || '')) || [''])[0].toLowerCase()] || {}).n || o.P.from, 18) + (T.teamQ.test(s) && who(o) && who(o).d ? '/' + who(o).d : '') + '→' + one(o.P.to, 22) + ')' : '') + (o.n >= 3 ? ' {같은 제목 ' + o.n + '통}' : '') + ': ' + one(fix9(rel9(o.P.core, o.t), o), 290) + (o.P.issue ? ' / 문제: ' + one(fix9(rel9(o.P.issue, o.t), o), 100) : '') + tol9(o.P.core + ' ' + (o.P.issue || '')) + (nw ? ' ▶ ' + one(o.cln(nw), /^💬/.test(nw) ? 190 : 130) : '') + tb + concl(o) + cus9(o) + told(o); room -= o.x.length + 1; if (room >= 0) SHOW.push(o); });
+        pick.forEach(function (o) { if (room < 0) return; var nw = o.later(o.r), tb = tab9(o); o.x = '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + (o.other ? '〔간트에는 다른 고객사 프로젝트에 들어 있지만 메일 주소로 보아 ' + o.other + ' 건이다. 답에도 "' + o.other + ' 건" 이라고만 적어라〕 ' : '') + rel9(o.nm, o.t) + (o.P.from ? ' (' + one((who(o) && AB[(/[\w.\-+]+@[\w.\-]+/.exec(String(o.r._mailRaw.sender || '')) || [''])[0].toLowerCase()] || {}).n || o.P.from, 18) + (T.teamQ.test(s) && who(o) && who(o).d ? '/' + who(o).d : '') + '→' + one(o.P.to, 22) + ')' : '') + (o.n >= 3 ? ' {같은 제목 ' + o.n + '통}' : '') + ': ' + one(fix9(rel9(o.P.core, o.t), o), 290) + (o.P.issue ? ' / 문제: ' + one(fix9(rel9(o.P.issue, o.t), o), 100) : '') + tol9(o.P.core + ' ' + (o.P.issue || '')) + end9(o) + (nw ? ' ▶ ' + one(o.cln(nw), /^💬/.test(nw) ? 190 : 130) : '') + tb + concl(o) + cus9(o) + told(o); room -= o.x.length + 1; if (room >= 0) SHOW.push(o); });
         SHOW.sort(function (a, b) { return b.t - a.t; });
         out[0] = out[0].replace('{n}', SHOW.length);
         out.push('[메일 — 최신순. 날짜는 메일 받은 날이지 기한이 아니다. ▶ 뒤의 📦 는 그 뒤에 재고를 찾았거나 물건이 들어왔다는 소식이다 — 그 일을 아직 부족하다·못 만든다고 하지 마라. 💬 답 옴 은 부탁받은 쪽이 답한 것이다 — "회신이 없다" 고 하지 말고 그 답에 적힌 날짜·내용으로 말하라. ▶ 는 같은 줄기의 뒤 소식이니 그것으로 풀렸으면 지금 문제로 꼽지 마라. 📝 는 같은 일의 뒤 메일에 적힌 결론·원인이니, 그것이 있으면 앞 메일의 서로 다른 의견보다 먼저 쓰고 "합의가 없다" 고 하지 마라]\n' + SHOW.map(function (o) { return o.x; }).join('\n'));
