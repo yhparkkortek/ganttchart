@@ -295,14 +295,14 @@
     }
     // 📨 [2026-12-27 실측] '제일 골치 아픈 것' 에 이미 풀린 일을 꼽았다 — 막힌 일로 적힌 메일의 75%에 뒤 메일이 있다
     //    → 같은 메일 줄기에서 뒤에 온 소식을 붙인다. 풀렸다는 말이 든 것이 있으면 그것과 가장 최근 것 둘 다
-    // 🗓 [2026-12-28 실측] 지난주 메일의 "이번 주 생산 불가" 를 오늘의 이번 주로 읽었다 → 메일 글의 이번 주·내일 옆에 받은 날로 센 날짜를 적는다(낱말마다 처음 한 번)
+    // 🗓 [2026-12-28 실측] 지난주 메일의 "이번 주 생산 불가" 를 오늘의 이번 주로 읽었다 → 메일 글의 이번 주·내일 받은 날로 센 날짜로 바꿔 적는다(낱말마다 처음 한 번 — 낱말을 남겨 두면 AI 가 그 낱말을 그대로 옮겼다)
     window._qaRelDates = function (tx, t) {
         var d0 = new Date(t); if (isNaN(+d0)) return String(tx || ''); d0.setHours(0, 0, 0, 0);
         var at = function (n) { return new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + n); }, md = function (d) { return (d.getMonth() + 1) + '/' + d.getDate(); }, mon = -((d0.getDay() + 6) % 7), wk = function (k) { return md(at(mon + 7 * k)) + '~' + md(at(mon + 7 * k + 6)); };
         [[/이번\s*주(?!말|\s*\()|금주(?!\s*\()/, function () { return wk(0); }], [/다음\s*주(?!말|\s*\()|차주(?!\s*\()|내주(?=\s|에|까|부|중)/, function () { return wk(1); }], [/지난\s*주(?!말|\s*\()/, function () { return wk(-1); }],
          [/내일(?!\s*\()|명일(?!\s*\()/, function () { return md(at(1)); }], [/(?:^|(?<=[\s(,.]))(?:오늘|금일)(?!\s*\()/, function () { return md(d0); }],
          [/이번\s*달(?!\s*\()|금월(?!\s*\()/, function () { return (d0.getMonth() + 1) + '월'; }], [/다음\s*달(?!\s*\()|익월(?!\s*\()/, function () { return ((d0.getMonth() + 1) % 12 + 1) + '월'; }]
-        ].forEach(function (x) { tx = String(tx || '').replace(x[0], function (a) { return a + '(' + x[1]() + ')'; }); });
+        ].forEach(function (x) { tx = String(tx || '').replace(x[0], function (a) { var v = x[1](); return /~/.test(v) ? v + ' 주' : v; }); });
         return tx;
     };
     window._qaLaterNews = function (gd, ci, open) {
@@ -321,7 +321,7 @@
                 fx = fx && Object.assign({ got: 1 }, fx);
             }
             if (fx && fx.got && fx.i === L[0].i) fx = null;
-            return (fx && !fx.got ? '✔ ' : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
+            return (fx ? (fx.got ? '📦 ' : '✔ ') : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
         };
     };
     window._qaProjectHealthTool = async function (args) {
