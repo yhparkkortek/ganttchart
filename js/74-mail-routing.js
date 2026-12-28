@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28h';
+    var RULE_V = '2026-12-28i';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -1328,8 +1328,11 @@
     };
     function rootStale(e, cands) {
         if (e.how === 'human' || !e.routing) return false;
-        var m = /식별자 일치[^:]*:\s*([^()]+)$/.exec(String(e.routing.reason || '')); if (!m) return false;
         var c = (cands || []).filter(function (x) { return x && x.drive_file_id === e.fid; })[0]; if (!c) return false;
+        // 해상도 같은 말과 여러 프로젝트를 가진 고객의 이름만으로 들어간 뿌리면 답장이 따라가지 않는다(2026-12-28 실측: 옛 규칙의 '프로젝트 단어 일치')
+        var w = /프로젝트 단어 일치:\s*([^()]+)$/.exec(String(e.routing.reason || ''));
+        if (w && !/\b([a-z]{1,2}hd|[48]k|lcd|oled)\b/i.test(w[1])) return false; if (w) return w[1].split(',').every(function (t) { t = t.trim().toLowerCase(); return /^([a-z]{1,2}hd|[48]k|lcd|oled)$/.test(t) || cands.filter(function (o) { return o && String(o.customer || '').split('>')[0].trim().toLowerCase() === t; }).length > 1; });
+        var m = /식별자 일치[^:]*:\s*([^()]+)$/.exec(String(e.routing.reason || '')); if (!m) return false;
         var own = identsOf(c); return m[1].split(',').every(function (t) { var n = norm(t); return !n || !own[n]; });
     }
     window._mailRouteRootStale = rootStale;
