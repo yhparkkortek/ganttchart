@@ -958,7 +958,9 @@
                 if (vg) return { reply: vg, calls: [] };
                 var nb9 = null; if (window._qaNewbieIs(question) && /설명|소개|알려|정리|요약|말해/.test(question) && String(question).length < 200) { try { nb9 = await window._qaNewbiePack(question); } catch (e8) { nb9 = null; } }
                 if (nb9) { try { return await window._qaAgentLoop(nb9.q, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: nb9.ev })); } catch (e9) { console.warn('[신입 설명] 보통 길로:', e9 && e9.message); } }
-                var ev = ''; if (window._qaDeepQ(question) || (String(question || '').length < 300 && !window._qaWebQ(question))) { try { ev = await window._qaDeepPack(question) || await window._qaTeamPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
+                // [2026-12-28 실측] 앱이 덧붙인 지시 때문에 300자를 넘으면 자료를 안 모아 조회 16번·87초가 됐다 → 자료는 사람이 친 말(' — ' 앞)로 모은다
+                var sq9 = String(question || ''), hd9 = sq9.split(' — ')[0]; if (sq9.length >= 300 && hd9.length < 60 && !/^["“]/.test(hd9)) sq9 = hd9;
+                var ev = ''; if (window._qaDeepQ(sq9) || (sq9.length < 300 && !window._qaWebQ(sq9))) { try { ev = await window._qaDeepPack(sq9) || await window._qaTeamPack(sq9); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
                 try { var ra9 = window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? (window._qaReplyTarget9 ? await window._qaReplyTarget9(question) : '') || await window._qaRowAfter9(question) : ''; if (ra9) ev = ra9 + (ev ? '\n\n' + ev : ''); } catch (e5) { }
                 // 🧩 [2026-12-28 실측] 단종 안내 메일이 27인치 패널을 열려 있던 32인치 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
                 try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 저장된 부품표에서 찾은 프로젝트로 하고, 메일에만 이름이 나온 프로젝트는 쓰는지 확인되지 않은 곳이니 쓴다고 적지 말고 초안 밖에 "확인 필요" 로 알려라. 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
