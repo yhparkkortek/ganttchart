@@ -53,6 +53,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(!/3번 형식/.test(reqs[0].system) && /판단 지침/.test(reqs[0].system), '판단 지침 빌려 씀');
     ok(Array.isArray(reqs[1].messages[1].content) && reqs[1].messages[1].content[0].type === 'tool_use', '응답 내용 통째로 되돌림(thinking·tool_use 블록 그대로)');
     ok(reqs[0].betas && reqs[0].fallbacks === 'default', 'Sonnet 은 fallbacks');
+    ok(['이번 달 계획 세워줘', '이번 주 계획 세워줘', '다음 주 업무 계획 짜줘'].every(q => w.QA_CLAUDE_AGENT.synthRule.test(q)) && !w.QA_CLAUDE_AGENT.synthRule.test('이번 주 계획 보여줘'), '계획을 세워 달라는 말은 규칙이 먼저 받는다');
     // ①-2 재료를 다 준 계획: Haiku 만 생각을 끄고, 글자 한도에 걸리면 한 번만 다시
     { const pm = w._aiProviderPreferredModel, end = t => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: {} }), run = async (m, q, f) => { reqs.length = 0; w._aiProviderPreferredModel = () => m; w._qaClaudeAgentClient = fakeClient(f); return w._qaToolLoop(q, {}); };
       await run('claude-haiku-5-5', '계획 기간은 1/1 ~ 1/31. 화분 계획 분석', () => end('화분에 물 주기')); ok(reqs[0].thinking && reqs[0].thinking.type === 'disabled' && reqs[0].output_config.effort === 'low', 'Haiku 계획은 생각 끔');
