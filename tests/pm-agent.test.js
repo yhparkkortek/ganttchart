@@ -121,4 +121,18 @@ ok('안 본 자료를 봤다고 쓰지 않는다', I.gotIt('로그파일과 결�
 }
 ok('여러 건을 한 번에 건너뛰기', I.manySkip('2번 3번 건너뛰어').join() === '2,3' && I.manySkip('1번하고 4번은 모두 건너뛰어줘').join() === '1,4' && I.manySkip('2, 3번 건너뛰어').join() === '2,3' && !I.manySkip('3번 고쳐줘: 2번처럼').length);
 ok('메일을 보낸 본인에게는 넘기지 않는다', I.forward(FG, { ...FC, x: { b: '공유해 주세요', se: '홍길동 <a@kortek.co.kr>' } }, '홍길동').self === '홍길동' && /님께 넘기기/.test(I.forward(FG, FC, '홍길동').why));
+{   // 성적 — 종류와 숫자만
+  const h = I.howSent; ok('그대로·빈칸만 채움·고침을 가른다', h('가나다', '가나다').how === 'asis' && h('안녕\n[확인 필요: 일정]\n끝', '안녕\n1/5 입니다.\n끝').how === 'filled' && h('일정을 확인해 주세요', '수량을 확인해 주세요').how === 'edited');
+  ok('고친 비율은 많이 고칠수록 크다', h('일정을 확인해 주시기 바랍니다', '일정을 확인해 주시기 바랍니다!').pct < h('일정을 확인해 주시기 바랍니다', '도면 보냅니다').pct);
+  const t = I.score({ reply: { asis: 2, filled: 1, edited: 1, chg: 30, skip: 0 }, apv: { asis: 1, edited: 0, skip: 1 } }); ok('성적표 — 옛 기록도 셈이 된다', /답장 \| 4 \| 2 \| 1 \| 1 \| 30% \| 0 \| 75%/.test(t) && /결재 문의 \| 2 \| 1 \| 0 \| 0 \| - \| 1 \| 50%/.test(t) && !/NaN|undefined/.test(t));
+  ok('합칠 때 새 숫자도 남는다', I.merge({ seen: {}, cnt: { reply: { filled: 2, chg: 30 } }, style: [], at: 1 }, { seen: {}, cnt: { reply: { asis: 1 } }, style: [], at: 2 }).cnt.reply.filled === 2);
+}
+{   // 밖으로 나가는 글(회사 이름은 지어낸 것)
+  const G = { id: 'me', my: '홍길동', AD: { a: { 'x@samplecorp.com': 1 }, b: { 'y@otherfirm.com': 1 } } }, c = (to, body, x) => ({ kind: 'reply', to, cc: '', subject: 'RE: 견본', body, x: Object.assign({ se: to, to: 'me@kortek.co.kr', cc: '', b: '일정 알려 주세요', sj: '견본', t: Date.now() }, x) });
+  ok('사내 말·다른 회사 이름을 알린다', I.leak(G, c('x@samplecorp.com', '원가 때문에 Otherfirm 부품으로 바꿉니다')).join() === '원가,otherfirm');
+  ok('사내로 가는 글·상대가 먼저 쓴 말은 알리지 않는다', !I.leak(G, c('a1@kortek.co.kr', '원가 자료입니다')).length && !I.leak(G, c('x@samplecorp.com', '단가 회신드립니다', { b: '단가 부탁드립니다' })).length && !I.leak(G, c('x@samplecorp.com', '일정은 다음과 같습니다')).length);
+  ok('영어 — 근거 없는 확인 중 약속을 뺀다', I.enNo('Hi A,\nThank you.\nWe are checking again on our side and will update you.\nBest') === 'Hi A,\nThank you.\n\nBest' && I.enNo('안녕하십니까. We are checking it.') === '안녕하십니까. We are checking it.');
+  ok('영어 빈칸에 한국어 답을 넣지 않는다', !I.options('상태 | 출하했습니다. | 준비 중입니다.', 'Hi,\n[확인 필요: 상태]\nBest', '').length);
+  ok('순서로 부르는 말', I.norm9('첫 번째 보내기 전에 고쳐줘').replace(/\s+/g, ' ') === '1번 고쳐줘' && /^2번\s*건너뛰어/.test(I.norm9('두 번째 건너뛰어')) && I.norm9('더 짧게') === '더 짧게');
+}
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
