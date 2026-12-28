@@ -135,4 +135,14 @@ ok('메일을 보낸 본인에게는 넘기지 않는다', I.forward(FG, { ...FC
   ok('영어 빈칸에 한국어 답을 넣지 않는다', !I.options('상태 | 출하했습니다. | 준비 중입니다.', 'Hi,\n[확인 필요: 상태]\nBest', '').length);
   ok('순서로 부르는 말', I.norm9('첫 번째 보내기 전에 고쳐줘').replace(/\s+/g, ' ') === '1번 고쳐줘' && /^2번\s*건너뛰어/.test(I.norm9('두 번째 건너뛰어')) && I.norm9('더 짧게') === '더 짧게');
 }
+{   // 급한 순서와 되풀이(이름은 지어낸 것)
+  const g = { my: '홍길동', id: 'me', T: {}, R: {} }, c = (b, age, o) => ({ kind: 'reply', key: 'k' + b + age, age, work: ['', 0, 20], x: Object.assign({ b, se: 'a1@kortek.co.kr', to: 'me@kortek.co.kr, a2@kortek.co.kr', cc: '', w: '김하나' }, o) });
+  ok('이름을 부른 부탁이 그냥 온 것보다 앞', I.urge(g, c('홍길동 책임님, 확인 부탁드립니다.', 5)) > I.urge(g, c('확인 부탁드립니다.', 5)));
+  ok('같은 글이면 새 것이 앞 — 오래됐다고 올리지 않는다', I.urge(g, c('확인 부탁드립니다.', 1)) > I.urge(g, c('확인 부탁드립니다.', 10)) && I.urge(g, c('확인 부탁드립니다.', 10)) > I.urge(g, c('확인 부탁드립니다.', 20)));
+  ok('밖의 사람이 걸리면 앞', I.urge(g, c('확인 부탁드립니다.', 5, { cc: 'x@samplecorp.com' })) > I.urge(g, c('확인 부탁드립니다.', 5)));
+  const M = { shown: {} }, day = 864e5, k = { key: 'k1', score: 60 }; I.count([k])(M); I.count([k])(M); const id = Object.keys(M.shown)[0];
+  ok('하루에 여러 번 봐도 한 번, 열쇠에 제목이 안 남는다', M.shown[id].n === 1 && !/k1/.test(id));
+  M.shown[id].n = 3; ok('세 번 나온 것은 뒤로', I.stale({ key: 'k1', score: 60 }, M).score === 20 && I.stale({ key: 'k1', score: 60 }, M).many === 3);
+  ok('기한이 남은 것·계속 보기로 한 것은 그대로', I.stale({ key: 'k1', score: 60, dleft: 2 }, M).score === 60 && (M.shown[id].keep = 1) && I.stale({ key: 'k1', score: 60 }, M).score === 60);
+}
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
