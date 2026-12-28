@@ -43,4 +43,5 @@ const c9 = g9.indexOf('window.QA_CAR_ASK = '); vm.runInContext(g9.slice(c9, g9.i
 T(/8D/.test(w._qaCarSent9('Hello. Please send us an 8D for the broken pots.')) && !w._qaCarSent9('Please find attached our corrective actions.') && !w._qaCarSent9('The root cause seems to be the soil.') && !w._qaCarSent9('We will check the oven and submit the 8D report.') && !!w._qaCarSent9('재발 방지 대책 회신 부탁드립니다.') && !!w._qaCarSent9('Two pots cracked. Could you check your oven?', true), '대책을 달라고 한 문장만');
 say('1. 화분 견적 — 업체 가\n2. 씨앗 견적 — 업체 나'); base = { direct: '_qaQuotes9' }; T(/화분 견적/.test((R('1번 견적 금액이랑 조건 정리해줘') || {}).q || '') && (R('견적 금액 정리해줘') || {}).direct === '_qaQuotes9', '번호로 고른 견적은 그 줄만'); base = null;
 T(/다시 확인이 필요한 것만/.test((R('지금 견적 다시 확인해야 하는 거 뭐 있어?') || {}).q || ''), '다시 볼 견적만');
+say('1. **Broken pots** — 화분\n  - 요청한 사람: Ann <ann@client.example> · 3/9 "send 8D"'); base = { q: '"Broken pots" 메일에 보낼 답장 초안 써줘. 그 메일의 물음: x' }; r = R('1번 대책 회신 메일 써줘'); T(r.agent === 1 && /요청한 사람: Ann <ann@client\.example>/.test(r.q) && R(r.q) === null, '요청한 사람이 적힌 줄이면 그 사람에게'); base = null;
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
