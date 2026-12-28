@@ -1157,6 +1157,8 @@
         // [2026-12-11 실측] "STELLAR 이번 주 회의록 있어?" — 게시판에서 다른 프로젝트 회의록을 가져왔다. 같은 뜻 말은 하나만 맞아도 걸린다(데이터)
         syn: { '회의록': ['회의록', '회의', '미팅', 'minutes', 'meeting', 'weekly call', 'weekly meet'], '회의': ['회의록', '회의', '미팅', 'minutes', 'meeting'] }
     };
+    // 사람이 프로젝트를 안 적고 우리 일 전체를 물었으면(js/142 _qaTeamQ) 열린 것만 훑지 않는다
+    async function teamWide9(q) { var u = window._qaUserAsked, a = u && u.q && Date.now() - u.at < 120000 ? String(u.q) : ''; if (!a || !window._qaTeamQ || !window._qaTeamQ(a) || window._qaIsAllProjects(q) || !window._qaProjMentioned) return q; try { var m = await window._qaProjMentioned(a) || await window._qaProjMentioned(q); if (m && m.entries && m.entries.length) return q; } catch (e) { return q; } return '모든 프로젝트 ' + q; }
     window._qaTaskSearchTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_TASK_SEARCH;
         var words = String((args && args.keyword) || '').trim()
@@ -1174,7 +1176,7 @@
         }
         if (!words.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "VINA 관련 업무" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
         var mine = /내\s*(가\s*)?(프로젝트|담당)|내가\s*맡은/.test(q);
-        var got = mine && !window._qaIsAllProjects(q) ? (await ensureMine(), await mineSourcesFor(q)) : await sourcesFor(q);
+        var got = mine && !window._qaIsAllProjects(q) ? (await ensureMine(), await mineSourcesFor(q)) : await sourcesFor(await teamWide9(q));
         var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
         var rngD = perT ? rangeOf(perT.id, new Date()) : null, rng = rngD ? [rngD[0].getTime(), rngD[1].getTime()] : null;
         if (perT) words = words.filter(function (w) { return !perT.re.test(w); });
