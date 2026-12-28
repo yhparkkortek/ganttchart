@@ -359,7 +359,7 @@
         var one = function (l, full) {
             var G = l.match(/#G\d+/g); if (!G) return l; var R = [], m, x = l.replace(/#G\d+/g, ' '), re = /(?<![\d.,-])(\d{6})(?:\s*[~～]\s*(\d{6}))?(?![\d,]|\.\d|-\d)/g;
             while ((m = re.exec(x))) { if (/^2\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(m[1])) return l; R.push([+m[1], +(m[2] || m[1])]); } if (!R.length) return l;
-            var bad = G.every(function (g) { var r = gd[+g.slice(2)], b = r && r._mailRaw; if (!r) return false; var cut9 = b && (b.bodyRef || String(b.body2000 || '').length > 1900); if (cut9 && full && !F[g]) return false; var h = Array.prototype.join.call(r, ' ') + ' ' + (b ? (b.subject || '') + ' ' + (b.body2000 || '') + ' ' + (F[g] || '') : ''); return !(h.match(/\d{6}/g) || []).some(function (v) { return R.some(function (a) { return +v >= a[0] && +v <= a[1]; }); }); });
+            var bad = G.every(function (g) { var r = gd[+g.slice(2)], b = r && r._mailRaw; if (!r || !b) return false; /* 일정 줄에는 원래 품번이 없다 — 메일에서 온 행만 본다 */ var cut9 = b && (b.bodyRef || String(b.body2000 || '').length > 1900); if (cut9 && full && !F[g]) return false; var h = Array.prototype.join.call(r, ' ') + ' ' + (b ? (b.subject || '') + ' ' + (b.body2000 || '') + ' ' + (F[g] || '') : ''); return !(h.match(/\d{6}/g) || []).some(function (v) { return R.some(function (a) { return +v >= a[0] && +v <= a[1]; }); }); });
             if (!bad) return l; if (!full) return G; n += G.length; return l.replace(/\s*\(\s*#G\d+(?:\s*[,·、]\s*#G\d+)*\s*\)/g, '').replace(/\s*[,·]?\s*#G\d+/g, '');
         }, L = String(t || '').split('\n');
         // 앱에는 메일 앞부분만 있다 — 의심되는 행만 전문을 읽어 확인하고, 못 읽으면 번호를 그대로 둔다
