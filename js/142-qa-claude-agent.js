@@ -24,6 +24,7 @@
         // 🧭 [2026-12-22 실측] Claude 를 골라도 "비교표 만들고 추천해줘"·"원인 후보와 다음 시험 계획 제안해줘" 가 js/109 바로 답하기(사실 목록, AI 0회)에
         //    먼저 잡혀 묻지 않은 목록만 나왔다 → Claude 사용자의 **판단을 묻는 질문**은 바로 답하기를 건너뛰고 에이전트로. 단순 조회는 그대로 코드가.
         synthNot: /(이번\s*달|지난\s*달|\d\s*월|월간)[^#]{0,25}(정리|현황|상황|요약)\s*[^.]{0,6}메일\s*초안|(짧은|금방|후딱|간단한)\S*\s*[^.]{0,12}(일|업무|거)|(\d\s*월|다음\s*달)\S*\s*[^.]{0,8}팀\S*\s*[^.]{0,8}해야\s*할\s*일/,   // '짧은 일 추천' 은 받은 요청에서 코드가 고른다(js/109 _qaQuickToday)
+        synthRule: /^.{0,6}(이번|다음|이달|새)\s*달?\s*(의\s*)?(업무\s*)?계획/,
         synth: /제안|추천|비교\s*표|계획\s*(세워|짜)|전략|원인\s*(후보|추정)|어떻게\s*(해야|하면\s*좋|대응해야)|대책\s*(을|좀)?\s*(세워|제안)|우선\s*순위\s*(정해|매겨)|먼저\s*해야|분석해\s*줘|판단해|검토하면\s*좋|의견\s*(줘|있어)|시나리오|리스크\s*(분석|평가)|정리해서\s*.{0,12}(만들|써|보내)/
     };
 
@@ -426,7 +427,7 @@
         var f = window._qaFollowupResolve;
         if (typeof f !== 'function' || f._claudeSynth) return;
         var w = function (q) {
-            if (window._qaClaudeAgentSynth(q)) return null;
+            if (window._qaClaudeAgentSynth(q)) { if (!window.QA_CLAUDE_AGENT.synthRule.test(q)) return null; var r9 = f.apply(this, arguments); return r9 && r9.agent ? r9 : null; }   // 따로 정한 지시가 있는 물음(달 계획)만 그 지시로
             var r = f.apply(this, arguments);
             // 🧠 코드 답 위에 Haiku 요약 — 판정(이름)은 그대로 두고 고른 답 함수를 감싼다(두 질문 나누기처럼 이름을 보는 곳이 있다)
             if (r && r.direct && typeof window[r.direct] === 'function' && !window[r.direct]._polish) {

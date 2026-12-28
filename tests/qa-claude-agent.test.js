@@ -88,6 +88,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     delete store.gantt_qa_agent_off; resolved = 0;
     ok(w._qaFollowupResolve('OBSIDIAN 패널 대체품 비교표 만들고 추천해줘') === null && resolved === 0, '판단 질문은 바로 답하기 건너뜀');
     ok(w._qaFollowupResolve('STELLAR OQC 언제야').direct === '_qaX' && resolved === 1, '단순 조회는 그대로 코드 길');
+    w._qaFollowupResolve('이번 달 계획 세워줘'); ok(resolved === 2 && w._qaFollowupResolve('이번 달 계획 세워줘') === null, '달 계획만 정해 둔 지시를 먼저 본다(지시가 없으면 예전대로)');
     ok(w._qaFollowupResolve._planner === 1, '붙은 표시 유지');
     store.ai_provider = 'gemini'; ok(w._qaFollowupResolve('원인 후보 제안해줘').direct === '_qaX', '무료 제공사면 건너뛰지 않음');
     // ⑧ Gemini 어댑터 — 가짜는 fetch 경계(내용으로 분기: 마지막 contents 에 functionResponse 가 있나)
