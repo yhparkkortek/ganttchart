@@ -498,8 +498,11 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             }
             // 결재 답 뒤의 '그 사람' 은 지금 차례로 적힌 한 분이다
             var tnW = []; (txW.match(/지금\s*(?:차례)?\s*\**\s*[가-힣]{2,4}/g) || []).forEach(function (t) { var n = /([가-힣]{2,4})$/.exec(t)[1]; if (nmsW.indexOf(n) >= 0 && tnW.indexOf(n) < 0) tnW.push(n); });
+            // 여럿이어도 첫머리 굵은 글씨에 한 분만 있으면 그분이 답이다(표 머리의 번호·제목은 아님)
+            var hdT = (/^[^\n]{0,4}\*\*([^*\n]+)\*\*/.exec(txW.trim()) || [])[1] || '', hdN = nmsW.filter(function (n) { return hdT.indexOf(n) >= 0; });
             if (nmsW.length === 1) pick = nmsW[0];
             else if (tnW.length === 1 && /지금\s*차례/.test(txW)) { pick = tnW[0]; why = T('(앞 답에서 지금 차례인 ' + pick + ' 님으로 봤습니다)', '(current approver)'); }
+            else if (nmsW.length > 1 && hdN.length === 1) { pick = hdN[0]; why = T('(앞 답의 첫머리에 나온 ' + pick + ' 님으로 봤습니다)', '(the person named first)'); }
             else if (nmsW.length > 1) {
                 var lnPm = txW.split('\n').filter(function (l) { return /총괄|\bPM\b/.test(l); })[0] || '';
                 var pmN = nmsW.filter(function (n) { return lnPm.indexOf(n) >= 0; });
