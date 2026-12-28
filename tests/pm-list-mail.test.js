@@ -13,4 +13,5 @@ p = M.pick([m2], [{ t: t('2026-12-01T10:00'), title: '승인원[100001]' }, { t:
 const q = { t: t('2026-12-16T13:00'), sj: '금액 UPDATE 건(12/21 까지 회신)', from: '가', body }; T(new Date(M.dueOf(q.sj, q.t)).getDate() === 21, '제목의 기한'); T(new Date(M.dueOf('자료 (~1/8)', t('2026-12-28'))).getFullYear() === 2027, '해를 넘긴 기한');
 p = M.pick([q], [], [{ t: t('2026-12-18T10:00'), sj: 'RE: 금액 UPDATE 건(12/21 까지 회신)' }], '홍길동'); T(!!p[0].answered, '내가 답장했으면 표시');
 T(M.pick([Object.assign({}, q, { sj: '주간 자료 공유' })], [], [], '홍길동').length === 0, '부탁이 아닌 표는 안 봄');
+T(M.askOf('팀별로 상신 요청드립니다.\n1. 차이가 10% 이상인 경우\n감사합니다\n' + body).length === 2, '부탁·조건 문장만');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

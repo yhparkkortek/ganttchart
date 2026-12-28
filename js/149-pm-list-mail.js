@@ -24,6 +24,11 @@
         var head = R.filter(function (r) { return r.some(function (c) { return /담당|코드|자재|내역|품명|제품/.test(c); }) && !r.some(function (c) { return /^\d{5,}$/.test(c); }); })[0] || [];
         return { head: head, rows: mine, n: R.length };
     }
+    /** 표 밖에 적힌 부탁·조건 문장 — "두 가지 모두 해당할 때만" 같은 단서를 빼고 할 일이라고 하지 않게 */
+    function askOf(body) {
+        var b = String(body || '').split(/-{2,}\s*Original Message|\n\s*From\s*:|\n\s*보낸\s*사람\s*:/i)[0];
+        return b.split('\n').filter(function (l) { return l.indexOf('│') < 0; }).map(norm).filter(function (l) { return l.length > 6 && l.length < 160 && (/요청\s*드|부탁|바랍|주세요|주시|제출|상신/.test(l) || /경우|충족|해당\s*(사항|시)|이상|이하|예정인|제외/.test(l)); }).slice(0, 6);
+    }
     var codesOf = function (r) { var o = []; r.forEach(function (c) { (c.match(/(?<!\d)\d{6}(?!\d)/g) || []).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); }); return o; };
     /** 회신 기한 — 제목에 적힌 것만("12/21 까지"·"~12/21"). 해는 메일 날짜에서 */
     function dueOf(subject, t) {
@@ -41,11 +46,11 @@
                 return { cells: r, codes: C, code: C[0] || '', doc: d || null };
             });
             var ans = sent.filter(function (y) { return y.t > m.t + 6e4 && series(y.sj).indexOf(k) >= 0; })[0] || null;
-            return { key: k, t: m.t, sj: m.sj, from: m.from, due: dueOf(m.sj, m.t), head: x.head, rows: L, open: L.filter(function (r) { return !r.doc; }), answered: ans, m: m };
+            return { key: k, ask: askOf(m.body), t: m.t, sj: m.sj, from: m.from, due: dueOf(m.sj, m.t), head: x.head, rows: L, open: L.filter(function (r) { return !r.doc; }), answered: ans, m: m };
         }).filter(Boolean).sort(function (a, b) { return (a.due || 9e15) - (b.due || 9e15) || b.t - a.t; });
     }
-    if (typeof module !== 'undefined' && module.exports) { module.exports = { rowsOf: rowsOf, pick: pick, dueOf: dueOf, series: series }; return; }
-    root._pmListIn = { rowsOf: rowsOf, pick: pick, dueOf: dueOf, series: series };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = { rowsOf: rowsOf, askOf: askOf, pick: pick, dueOf: dueOf, series: series }; return; }
+    root._pmListIn = { rowsOf: rowsOf, askOf: askOf, pick: pick, dueOf: dueOf, series: series };
 
     var tOf = function (d) { return +new Date(String(d || '').replace(' ', 'T')) || 0; };
     var nmOf = function (s) { return norm(String(s || '').replace(/<[^>]*>/g, '').replace(/["']/g, '')); };
@@ -68,7 +73,7 @@
         try { var bx = root._qaBoxLater9 ? await root._qaBoxLater9(Date.now() - P.days * DAY) : []; (bx || []).forEach(function (y) { if (id && String(y.f).toLowerCase().indexOf(id + '@') >= 0 || nmOf(y.f).indexOf(me) >= 0) sent.push({ t: y.t, sj: y.sj }); }); } catch (e) { /* 답장 확인 없이 */ }
         return { items: pick(M, docs, sent, me), apvOk: ok === 3 };
     };
-    var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, cell = function (s) { return String(s || '').replace(/\|/g, '/').slice(0, 60); };
+    var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, cell = function (s, n) { return String(s || '').replace(/\|/g, '/').slice(0, n || 60); };
     /** 문답 답 — "명단에서 내 거 뭐 남았어"·"승인원 안 올린 자재 있어" */
     root._pmListAns = async function () {
         var r = await root._pmListItems(); if (r.noName) return '📑 로그인한 분의 이름을 몰라 명단에서 찾지 못했습니다 — 왼쪽 위에서 로그인해 주세요.';
@@ -78,11 +83,12 @@
         O.forEach(function (x, i) {
             var late = x.due ? Math.round((t0 - x.due) / DAY) : 0;
             h += '\n\n**' + (i + 1) + '. ' + cell(x.sj) + '** — ' + x.from + ', ' + md(x.t) + (x.due ? ' · 기한 ' + md(x.due) + (late > 0 ? ' (**' + late + '일 지남**)' : late === 0 ? ' (**오늘**)' : ' (' + -late + '일 남음)') : '');
+            if (x.ask.length) h += '\n' + x.ask.map(function (l) { return '> ' + cell(l, 150); }).join('\n') + '\n';
             x.open.slice(0, 10).forEach(function (y) { h += '\n- ' + (y.code ? '**' + y.code + '** ' : '') + cell(y.cells.filter(function (c) { return c !== y.code && /[가-힣A-Za-z]{2}/.test(c) && c.indexOf('팀') < 0; }).sort(function (a, b) { return b.length - a.length; })[0]); });
             if (x.open.length > 10) h += '\n- 외 ' + (x.open.length - 10) + '줄';
             if (x.rows.length > x.open.length) h += '\n- 이미 결재가 올라간 ' + (x.rows.length - x.open.length) + '줄은 뺐습니다';
         });
         if (D.length) h += '\n\n**끝난 것으로 보고 뺀 명단** ' + D.length + '건\n' + D.slice(0, 5).map(function (x) { var d = (x.rows.filter(function (y) { return y.doc; })[0] || {}).doc; return '- ' + md(x.t) + ' ' + cell(x.sj) + ' — ' + (d ? md(d.t) + ' 결재 "' + cell(d.title) + '" (' + d.who + ', ' + d.st + ')' : x.answered ? md(x.answered.t) + ' 답장함' : ''); }).join('\n');
-        return h + '\n\n표의 칸에 이름이 그대로 적힌 줄만 봅니다. 첨부 파일 안의 명단은 보지 못합니다.' + (r.apvOk ? '' : '\n⚠️ 결재 문서함을 다 읽지 못해, 이미 올린 것이 섞여 있을 수 있습니다.');
+        return h + '\n\n표의 칸에 이름이 그대로 적힌 줄만 봅니다. 첨부 파일 안의 명단은 보지 못하고, 메일에 적힌 조건에 해당하는지는 직접 보셔야 합니다.' + (r.apvOk ? '' : '\n⚠️ 결재 문서함을 다 읽지 못해, 이미 올린 것이 섞여 있을 수 있습니다.');
     };
 })(typeof window !== 'undefined' ? window : globalThis);
