@@ -290,7 +290,7 @@
     /** 남에게 보낼 글(메일·보고·공지)로 써 달라고 했으면 앱 안에서만 쓰는 #G 번호를 뗀다 — 규칙만으로는 26개가 남았다(2026-12-28 실측). 맨 아래 '같이 보면 좋은 것' 은 둔다 */
     window._qaReportNoRow9 = function (q, t) {
         if (!/(메일|보고|공지|안내문|회신|답장)[^?\n]{0,14}(써|작성|만들)/.test(String(q || '').split(' — ')[0]) || !window._qaDropRowNo9) return t;
-        var i = t.search(/\n+(?:💡|---\s*\n🛠|_🧠)/), a = i < 0 ? t : t.slice(0, i); return a.replace(/\s*\((?:\s*(?:간트\s*)?#G\d+\s*[,·\/]?)+\)/g, '').split('\n').map(function (l) { return window._qaDropRowNo9(l).replace(/[ \t]+$/, ''); }).join('\n') + (i < 0 ? '' : t.slice(i));
+        var i = t.search(/\n+(?:💡|---\s*\n🛠|_🧠)/), a = i < 0 ? t : t.slice(0, i); return a.replace(/\s*\((?:\s*(?:간트\s*)?#G\d+\s*[,·\/]?)+\)/g, '').split('\n').map(function (l) { return window._qaDropRowNo9(l).replace(/\(\s*(?:관련|업무)?\s*[,·]\s*/g, '(').replace(/\s*[,·]\s*\)/g, ')').replace(/\s*\(\s*(관련|업무)?\s*\)/g, '').replace(/[ \t]+$/, ''); }).join('\n') + (i < 0 ? '' : t.slice(i));
     };
     /** 글로만 보여 준 초안도 서명 바로 아래 넉 줄 안의 메모를 뺀다 — 발송 초안의 정리(js/41 _qaCleanMail9)를 서명 토막에 그대로 쓴다 */
     window._qaCleanReply9 = function (t, name) {
