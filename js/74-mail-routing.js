@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-29a';
+    var RULE_V = '2026-12-29b';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -145,6 +145,8 @@
     // 모델명 낱말 조각에서 식별자로 삼지 않는 범용어(소문자·정규화). 데이터 — 늘려도 코드는 그대로.
     window.MAIL_ROUTING_STOPWORDS = window.MAIL_ROUTING_STOPWORDS || [
         // [2026-12-28 실측] 프로젝트 이름의 흔한 영어 낱말이 고유 이름으로 걸려 다른 고객 메일이 들어왔다
+        // [2026-12-29 실측] 키워드 칸에 품번을 통째로 적으면 'REV A' 가 고유 낱말이 되어 다른 문서의 (Rev A) 에 걸렸다
+        'rev', 'reva', 'revb', 'revc', 'revd', 'reve', 'revision',
         'content', 'contents', 'developer', 'developers', 'development',
         'display', 'displays', 'series', 'model', 'project', 'board', 'panel', 'module', 'monitor', 'sample', 'system',
         'glass', 'touch', 'curved', 'flat', 'upright', 'topper', 'wheel', 'back', 'box', 'with', 'and', 'the', 'type',
@@ -322,7 +324,7 @@
         return out;
     }
     /** 사람이 정한 가족 설정(App_Config/MailRouting_Shared.json) — {families:{<famName>:{members:[fid], primary:fid}}} */
-    var _cfg = { families: {} };
+    var _cfg = { families: {} }, _cfgRead = false;   // 가족 설정을 읽기 전에 재판정하면 '형제 모두' 로 잘못 뿌린다
     function explicitFamilyOf(c) {
         var fid = c.drive_file_id || '';
         for (var name in _cfg.families) { var f = _cfg.families[name]; if (f && (f.members || []).indexOf(fid) !== -1) return name; }
@@ -625,7 +627,27 @@
     // [2026-12-03 사용자 지적 "제목에 AMUSNET 이라고 분명히 적혀 있는데 배치 못 한다"] 형제 모두(family_all)·적힌 형제(family_named)도
     //  제목으로 나왔으면 쓴다 — 빠져 있어서 'Re: Amusnet 55Series_E3 이관 점검 회의' 가 본문의 ICONIC 한 단어로 충돌 대기였다.
     var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, multi_named: 1, family_all: 1, family_named: 1 };
-    window.mailRouteJudge = function (mail, cands, aiTag) { return aiTag ? judgeOnce(mail, cands, aiTag) : broad(weakParts(judgeOnce(mail, cands, null), mail, cands), mail); };
+    /** 📋 [2026-12-29 실측] 저절로 배치하기에는 근거가 약한 두 가지 — 후보는 그대로 보여 주고 사람을 기다린다.
+     *  ① 이슈 목록 메일(제목 jira/이슈 + 본문에 이슈 코드가 두 종류 넘게) — 표에 여러 제품이 있는데 이름이 걸린 한 곳으로만 갔다
+     *  ② 제품 이름이 **옮겨 적은 옛 글에만** 있고 제목·이번에 쓴 글에는 없음 — "○○처럼 설계했다" 는 예로 든 이름이었다.
+     *     관리번호(5xxxxx 등)는 예로 드는 일이 거의 없어 그대로 둔다. */
+    function weakEvidence(j, mail) {
+        if (!j || j.decision !== 'auto' || !j.target || P.weakEvidenceWait === false) return j;
+        var sb = String((mail && mail.subject) || ''), bd = String((mail && mail.body) || ''), why = '';
+        if (/jira|이슈/i.test(sb)) { var K = {}; (bd.match(/\b[A-Z]{4,6}-\d{1,4}\b/g) || []).forEach(function (x) { K[x.split('-')[0]] = 1; }); if (Object.keys(K).length > 1) why = T('이슈 목록에 여러 제품이 함께 있음', 'issue list covers several products'); }
+        if (!why && j.basis === 'identifier') {
+            var cut = bd.search(P.quoteStartRe ? new RegExp(P.quoteStartRe, 'im') : /^\s*(?:-{2,}\s*(?:Original|원본)|From\s*:|보낸\s*사람\s*:|발신\s*:)/im);
+            // 같은 제목으로 이어 온 답장은 같은 일이다 — 옛 글의 제목이 지금 제목과 다를 때만 '예로 든 글' 로 본다
+            var qs = /(?:Subject|제목)\s*:\s*([^\n]+)/i.exec(cut > 0 ? bd.slice(cut) : ''), bare = function (x) { return norm(String(x || '').replace(/^(?:\s*(?:re|fw|fwd|답장|전달)\s*:)+/i, '')); };
+            if (cut > 0 && qs && bare(qs[1]).slice(0, 14) !== bare(sb).slice(0, 14)) {
+                var own = sb + '\n' + bd.slice(0, cut), hn = buildHay(own), hr = own.replace(/\s+/g, ' '), tk = String(j.reason || '').replace(/^[^:]*:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').split(/,\s*/).filter(Boolean);
+                if (tk.length && !tk.some(function (t) { return new RegExp(P.strongNumRe).test(t) || /\d/.test(t) || hit(hn, hr, t); })) why = T('제품 이름이 옮겨 적은 옛 글에만 있음', 'the product name appears only in the quoted text');
+            }
+        }
+        if (!why) return j;
+        return Object.assign({}, j, { decision: 'wait', target: null, extra: [], candidates: [j.target].concat((j.candidates || []).filter(function (c) { return c !== j.target; })), basis: 'weak_evidence', reason: why + ' — ' + j.reason });
+    }
+    window.mailRouteJudge = function (mail, cands, aiTag) { return weakEvidence(aiTag ? judgeOnce(mail, cands, aiTag) : broad(weakParts(judgeOnce(mail, cands, null), mail, cands), mail), mail); };
     function judgeOnce(mail, cands, aiTag) {
         // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
         var _drop = excludedByMail(mail, cands);
@@ -1282,7 +1304,7 @@
     window._mailRoutingCfgRel = CFG_REL;
     window.mailRoutingLoadConfig = async function () {
         if (!storageReady()) return _cfg;
-        try { var d = await window.nasAppFile.get(CFG_REL, { json: true }); if (d && typeof d === 'object') { _cfg = { families: d.families || {} }; _cfgVer++; } }
+        try { var d = await window.nasAppFile.get(CFG_REL, { json: true }); _cfgRead = true; if (d && typeof d === 'object') { _cfg = { families: d.families || {} }; _cfgVer++; } }
         catch (e) { console.warn('[메일 배분] 가족 설정 읽기 실패(기본값):', e && e.message); }
         return _cfg;
     };
@@ -1584,6 +1606,7 @@
         var res = { looked: 0, placed: 0, changed: 0, failed: 0, skipped: {} };
         if (off() || !window.TaskInbox) { res.skipped.off = 1; return res; }
         if (!(window.isAutoRegisterEnabled && window.isAutoRegisterEnabled()) && !opts.force) { res.skipped.mode_off = 1; return res; }
+        if (!_cfgRead && storageReady()) { await window.mailRoutingLoadConfig(); if (!_cfgRead) { res.skipped.no_config = 1; return res; } }
         var cands;
         try { cands = window._msFilterCandidateProjects(await window._msLoadProjectIndex()); } catch (e) { cands = []; }
         if (!cands || !cands.length) { res.skipped.no_candidates = 1; return res; }
