@@ -20,7 +20,7 @@ w._qaToolById = id => w.QA_TOOLS.find(t => t.id === id) || null;
 w._qaWriteToolById = id => w.QA_WRITE_TOOLS.find(t => t.id === id) || null;
 w._qaRunTool = async (id, a) => { ran.push(id); return { ok: true, id: id, args: a, count: 1, rows: [{ n: 'OQC #G12' }] }; };
 w._qaToolResultsText = s => s.map(x => '[' + x.id + '] ' + (x.ok ? JSON.stringify(x.rows || x.message) : '실패: ' + x.message)).join('\n');
-w._qaMakeWriteDraft = (id, a) => ({ id: id, args: a });
+w._qaMakeWriteDraft = (id, a, c) => ({ id: id, args: a, known: c && c._resolved });
 w._qaWriteDraftText = d => '✍️ 초안: ' + d.id;
 w._qaToolStepPrompt = () => '[오늘] 2026-12-22(월)\n이번 주 …\n판단 지침:\n- 규칙 하나(3번 형식)';
 w._gwEnsureLogin = async () => ({ ok: false, message: '그룹웨어 로그인 실패' });
@@ -65,6 +65,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     w._qaClaudeAgentClient = fakeClient(() => ({ stop_reason: 'tool_use', content: [{ type: 'text', text: '보낼게요' }, { type: 'tool_use', id: 'w', name: 'gw_mail_send', input: { to: 'a@b' } }], usage: {} }));
     r = await w._qaToolLoop('메일 보내줘', {});
     ok(r.draft && r.draft.id === 'gw_mail_send' && /초안/.test(r.reply), '실행 도구는 초안만');
+    r = await w._qaAgentLoop('답장 써줘', { provider: 'claude', evidence: '보낸 사람: <Buyer@client.example>' }); ok(r.draft && r.draft.known['buyer@client.example'], '앱이 준 자료의 주소는 아는 주소');
     // ④ 상한 — 끝없이 도구를 부르면 마지막 턴은 tool_choice none
     reqs.length = 0;
     w._qaClaudeAgentClient = fakeClient((q, h, l, req) => req.tool_choice.type === 'none'

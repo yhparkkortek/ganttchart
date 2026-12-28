@@ -241,7 +241,9 @@
             var w = r.uses.find(function (u) { return !window._qaToolById(u.name) && window._qaWriteToolById && window._qaWriteToolById(u.name); });
             if (w && window._qaMakeWriteDraft) {
                 var keep = window._qaPendingWrite;
-                var draft = window._qaMakeWriteDraft(w.name, w.input || {}, { steps: steps, question: question });
+                // 앱이 먼저 준 자료(답할 메일 원문 등)에 있는 주소도 조회로 본 주소다 — 안 넘기면 진짜 주소를 지어냈다고 막는다(2026-12-28 실측)
+                var evA = {}; (String(opts.evidence || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).forEach(function (x) { evA[x.toLowerCase()] = 1; });
+                var draft = window._qaMakeWriteDraft(w.name, w.input || {}, { steps: steps, question: question, _resolved: evA });
                 if (opts.compare) window._qaPendingWrite = keep;   // 비교에선 확인 대기로 남기지 않는다
                 return { draft: opts.compare ? null : draft, calls: calls, stat: stat(turn), reply: (r.text ? r.text + '\n\n' : '') + window._qaWriteDraftText(draft) };
             }
