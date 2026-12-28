@@ -246,6 +246,12 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const t0 = +new Date(2026, 11, 10, 9), x = { t: t0, w: '김하나', sj: '견본 전달' }, v = { s: '기판(777123) 변경 건은 차주 중 ECO 상신하도록 하겠습니다' }, d = (o) => Object.assign({ t: t0 + 6 * 864e5, w: '김하나', sj: '[ECO-1] 기판 수정', b: '대상 777123 버전 변경' }, o);
   ok('같은 사람이 그 뒤 같은 번호로 올린 결재가 있으면 지킨 약속', !!I.filed(x, v, [d()]) && !!I.filed(x, v, [d({ b: '', sj: '777123 수정' })]));
   ok('다른 사람·앞서 올린 것·다른 번호·결재 이야기가 아닌 약속은 아니다', !I.filed(x, v, [d({ w: '이두리' })]) && !I.filed(x, v, [d({ t: t0 - 5 * 864e5 })]) && !I.filed(x, v, [d({ b: '1777123' })]) && !I.filed(x, { s: '777123 은 차주에 보내겠습니다' }, [d()]) && !I.filed(x, { s: '차주 중 ECO 상신하겠습니다' }, [d()])); }
+{   // 자리 비울 때 넘기기
+  const H = (s) => A.hand.test(s);
+  ok('자리 비울 때 넘길 일을 묻는 말', ['나 다음 주에 자리 비우는데 누구한테 뭘 넘겨야 해?', '휴가 가기 전에 넘길 일 정리해줘', '출장 가는 동안 맡길 거 뭐 있어?', '업무 인수인계 준비해줘', '인계 글 써줘'].every(H));
+  ok('남의 출장·프로젝트 이관·보통 물음은 아니다', !['다음 주에 누가 자리 비워?', '김하나 책임님이 출장인데 뭘 넘겨받아?', '이 프로젝트 새 담당에게 인수인계 자료 만들어줘', '양산 이관하려면 뭐가 남았어?', '다음 주 출장 준비해줘', '휴가 신청해줘', '출장비 정산 넘겨줘', '1번 넘겨줘: 김하나'].some(H));
+  const T = +new Date(2026, 11, 23, 9), s = (o) => I.handSay(Object.assign({ who: '김하나', t: T, kind: 'nudge' }, o)).join(' ');
+  ok('건마다 지금 상태와 맡길 말', /12\/23 에 김하나 님께 부탁드렸고/.test(s()) && /차례에 있습니다/.test(s({ kind: 'apv' })) && /1\/12 까지 회신/.test(s({ kind: 'due', due: +new Date(2027, 0, 12) })) && /받은 메일/.test(s({ kind: 'reply' }))); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
