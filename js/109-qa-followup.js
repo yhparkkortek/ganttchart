@@ -9786,11 +9786,11 @@ window._qaDoer9 = function (row) {
 /** AI 에게 줄 글 전체에 — #G 가 처음 나오는 줄마다, 그 줄이 정말 열린 프로젝트의 그 메일 이야기일 때만(다른 프로젝트의 번호에 엉뚱한 이름을 붙이지 않게) */
 window._qaWhoAll9 = function (text) {
     var gd = window.globalData || [], ci = window.colIdx || {}, seen = {}, n = 0, nz = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9가-힣]/g, ''); };
-    return String(text || '').split('\n').map(function (l) {
+    return String(text || '').split(/(\n|\\n)/).map(function (l) {   // 조회 결과는 줄바꿈이 글자 \\n 으로 들어 있다
         var G = l.match(/#G\d+/g); if (!G || n >= 40 || l.length > 1500 || /〔/.test(l)) return l; var i = +G[0].slice(2), r = gd[i]; if (!r || !r._mailRaw || seen[i] || G.length > 2) return l;
         var z = nz(l), W = (String(r[ci.wbs] || '') + ' ' + String(r[ci.content] || '').slice(0, 300) + ' ' + r._mailRaw.subject).match(/[A-Za-z0-9]{4,}|[가-힣]{2,}/g) || [], hit = {}; W.forEach(function (w) { w = nz(w); if (w.length > 1 && z.indexOf(w) >= 0) hit[w] = 1; }); if (Object.keys(hit).length < 3) return l;
         var w = window._qaDoer9(r); if (!w) return l; seen[i] = 1; n++; return l + ' 〔' + w.slice(0, 220) + '〕';
-    }).join('\n');
+    }).join('');
 };
 /** 줄마다 부탁받은 분을 붙이고, 앱에서 완료로 닫은 부탁은 뺀다 */
 window._qaWhoLines9 = function (text, gd, ci, drop) {
