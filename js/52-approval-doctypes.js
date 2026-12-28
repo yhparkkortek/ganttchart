@@ -453,4 +453,15 @@
         return { ok: true, form: name, docNum: latest.docNum, subject: latest.subject, sameProject: !!latest.sameProject, candidates: latest.candidates || 0,
                  mapped: !!(window.APPROVAL_FIELD_SOURCES || {})[name] };
     };
+
+    /** 📋 이 프로젝트로 같은 양식을 벌써 올렸나 — 최근 90일. 이미 있는 기안을 또 만들었다. 제목의 품목 코드나 프로젝트 낱말로 가린다(읽기만) */
+    window._apvSame9 = function (docs, question, pm, now) {
+        pm = pm || window.projectMeta || {}; now = now || Date.now(); var up = function (x) { return String(x || '').toUpperCase().replace(/[^0-9A-Z가-힣]/g, ''); }, cu = up(String(pm.고객사 || '').split('>')[0]), q = String(question || '');
+        var ask = q.match(/(?<!\d)\d{6}(?!\d)/g) || [], W = ask.length ? ask : (pm.models || []).map(function (m) { return (String(m.KTKPN || '').match(/\d{6}/) || [])[0]; }).concat(String(pm.고객사 || '').split('>').slice(1), String(pm.프로젝트명 || '').split('>'), String(pm.메일키워드 || '').split(/\s*,\s*/)).map(up).filter(function (x) { return x && x.length >= 5 && x !== cu && !/^\d{7,}$/.test(x); });
+        return (docs || []).filter(function (d) { var t = Date.parse(d.draftedAt || '') || 0, h = up(d.title); return t && now - t < 90 * 864e5 && !/반려|삭제/.test(String(d.status || '') + d.apprStatus) && W.some(function (w) { return h.indexOf(w) >= 0; }); }).sort(function (a, b) { return Date.parse(b.draftedAt) - Date.parse(a.draftedAt); }).slice(0, 3);
+    };
+    window._apvSameNote9 = async function (form, question) {
+        if (!form) return ''; var j = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=all&searchtype=formName&limit=50&keyword=' + encodeURIComponent(form))).json(), L = window._apvSame9(((j && j.docs) || []).filter(function (d) { return d.formName === form; }), question);
+        return L.length ? '⚠️ 이 프로젝트로 같은 양식이 이미 있습니다: ' + L.map(function (d) { var t = new Date(d.draftedAt); return (t.getMonth() + 1) + '/' + t.getDate() + ' ' + (d.docNum || '번호 없음') + ' "' + String(d.title || '').slice(0, 50) + '" (' + (d.drafterName || '') + ', ' + (d.status || '') + ')'; }).join(' / ') + ' — 새로 만들 일인지 먼저 보세요' : '';
+    };
 })();
