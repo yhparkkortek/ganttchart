@@ -206,6 +206,9 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('번호의 글을 보여 달라는 말', ['1번 자세히 보여줘', '1번 자세히', '1번 내용 보여줘', '1번 메일 내용 좀 보여줘', '1번 다시 보여줘', '1번은 어떤 내용이야?', '1번 뭐야?', '첫 번째 거 자세히 보여줘'].every((q) => /^1번 보여줘$/.test(W._pmAgent._in.norm9(q).trim())) && ['1번 원문 보여줘', '1번 고쳐줘: 좀 더 자세히', '1번 좀 고쳐줘', '1번 건너뛰어', '1번 다시 써줘', '1번 자세히 써줘'].every((q) => !/^1번 보여줘$/.test(W._pmAgent._in.norm9(q).trim())));
   ok('답할 메일을 처리해 달라는 말', ['답할 메일 처리해줘', '내가 답해야 할 메일 처리해줘', '회신해야 하는 메일 초안 써줘', '답장할 메일 전부 답장 써줘', '오늘 답할 메일들 좀 처리해줘'].every((q) => A.mail.test(q)) && !['답해야 할 메일 뭐 있어', '답할 메일 보여줘', '답해야 할 메일 있어?', '3번 메일 답장 써줘', '고객한테 답할 메일 써줘'].some((q) => A.mail.test(q)));
 }
+{ const a = (sj, b, part) => I.askAgain({ sj, b, part });
+  ok('답장 제목에 남은 요청은 새 부탁이 아니다', !a('Re: 도면 확인 요청', '요청하신 파일 전달드립니다.') && !a('RE: 견적 검토 요청', '견적 회신드립니다. 업무 참고부탁드립니다.'));
+  ok('본문의 부탁과 첫 메일의 제목은 그대로 받는다', a('Re: 도면', '라벨이 빠졌습니다. ECO 요청드립니다.') && a('Re: 견적', '적용을 검토해 주셨으면 합니다.') && a('Re: 일정', '일정확인을부탁드립니다.') && a('Re: 납기', '2주 걸립니다. 문제없을까요') && a('도면 검토 요청', '첨부합니다.') && a('Re: 도면 확인 요청', '안녕하세요', 1)); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }

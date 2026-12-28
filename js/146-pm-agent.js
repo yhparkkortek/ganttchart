@@ -333,6 +333,11 @@
         var to = emails(x.to); if (!to.length || to.some(function (e) { return e.split('@')[0] === G.id; }) || (G.my && (x.to.indexOf(G.my) >= 0 || calledMe(G, x)))) return null;
         return L.filter(function (y) { return !y.mine && y.t > x.t && to.indexOf(emails(y.se)[0]) >= 0; })[0] || null;
     }
+    // 답장에 새 부탁이 있나 — Re: 제목에 남은 '요청' 은 첫 메일의 말이라 보지 않는다(88통 중 11통이 그 탓에 목록에 들었다). 본문이 잘렸으면 제목도 본다
+    function askAgain(x) {
+        var z = ((x.part || !/^\s*re\s*:/i.test(x.sj) ? x.sj + ' ' : '') + x.b).replace(/(참고|참조|양해)\s*(를|을)?\s*(부탁|바랍)\S*/g, '');
+        return /(개선|수정|검토|확인|회신|제출|공유)\s*(을|를)?\s*(요청|부탁|바랍|필요)|(부탁|요청)\s*드립니다|주세요|주십시오|주셨으면|까요|[?？]|please|could you/i.test(z);
+    }
     function toMe(G, y) { return emails(y.to + ',' + y.cc).some(function (e) { return e.split('@')[0] === G.id; }) || (!!G.my && y.to.indexOf(G.my) >= 0); }
     // 나에게 한 말인가 — 참조로만 받았거나 글머리에서 다른 사람을 부르면 아니다
     function forMe(G, x) {
@@ -416,7 +421,7 @@
         // 내가 보낸 말에 상대가 새 부탁을 달아 답한 것 — 받는 사람 칸에 내가 없어도 내 줄기다
         Object.keys(G.T).forEach(function (k) {
             var L = rel(G, k), x = L[L.length - 1]; if (G.T[k].indexOf(x) < 0 || x.mine || now - x.t > 10 * DAY) return; var m = L.filter(function (y) { return y.mine; }).pop(); if (!m || x.t - m.t > 14 * DAY) return;
-            var z = x.sj + ' ' + x.b; if (!/(개선|수정|검토|확인|회신|제출|공유)\s*(요청|부탁|바랍|필요)|주세요|주십시오|[?？]|please|could you/i.test(z)) return;
+            if (!askAgain(x)) return;
             add({ kind: 'reply', key: 'r|' + k + '|' + Math.round(x.t / 6e4), k: k, x: x, sj: x.sj, txt: x.b, f: x.ps[0] || m.ps[0] || '', who: bookName(emails(x.se)[0]) || x.w, to: emails(x.se)[0] || mailOf(G, x.w), t: x.t, age: Math.max(0, Math.ceil((t0 - x.t) / DAY)), part: x.part && !x.m });
         });
         // 📥 보관함에 멈춘 메일 중 나에게 묻거나 부탁한 것
@@ -991,7 +996,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, owns: owns, mails: mails, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { VERB: VERB, theirs: theirs, privSe: privSe, pokeSeg: pokeSeg, pokeOf: pokeOf, mailsIn: mailsIn, awayOf: awayOf, awayText: awayText, formAsks: formAsks, hid: hid, manyLater: manyLater, sentList: sentList, attSay: attSay, attFiles: attFiles, vowed: vowed, gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
+    window._pmAgent = { run: run, owns: owns, mails: mails, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { VERB: VERB, theirs: theirs, askAgain: askAgain, privSe: privSe, pokeSeg: pokeSeg, pokeOf: pokeOf, mailsIn: mailsIn, awayOf: awayOf, awayText: awayText, formAsks: formAsks, hid: hid, manyLater: manyLater, sentList: sentList, attSay: attSay, attFiles: attFiles, vowed: vowed, gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();
