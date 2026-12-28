@@ -1925,6 +1925,8 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             var inp = document.getElementById('gantt-qa-input');
             var q = inp ? inp.value.trim() : '';
             window._qaUserAsked = q ? { q: q, at: Date.now() } : null;   // [2026-12-27] 여기서 바로 답하면 안쪽 입구를 안 지나 앞 질문이 AI 자료에 섞였다
+            // 🧑‍💼 [2026-12-28] 할 일 목록(js/146)을 띄운 뒤 "1번 문의 메일 써줘" 를 여기서 먼저 받아 목록이 없다고 했다 → 그 목록의 번호를 가리키는 말이면 그대로 넘긴다
+            try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q)) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
             if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q)) && !(window._qaHardQ && window._qaHardQ(q))) {   /* 🧩 붙여 넣은 긴 글·답장 써 달라는 말은 코드 답을 건너뛰고 AI 로(js/142 _qaHardQ) */
@@ -9398,14 +9400,21 @@ window._qaRecurAns = async function (q) {
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:/.test(s)) return null;
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
-            return { q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꿔라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };
+            return { q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꾸고, 본문에서 앞 받는 사람에게만 맞는 말(예: "책임님 차례", "보내 주신 메일")은 앞사람을 이름으로 가리키는 말로 고쳐라(예: "○○ 책임님 차례"). 새 받는 사람에게 무엇을 부탁하는지 앞 글로 알 수 없으면 지어내지 말고 그 자리를 [ ] 로 비워 둬라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };
         var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null; if (x) pick = { t: x.t, at: Date.now() };
+        var rest = m ? s.slice(m[0].length).trim() : s, ABT = function (l) { return ' — 무엇에 대한 것인지(앞 답에서 고른 줄): ' + l.slice(0, 300); };
+        if (!n && pick && /[A-Za-z]{4,}|#G\d/.test(s)) pick = null;   // 다른 것을 이름으로 부르면 앞에서 고른 줄은 끝
+        // [2026-12-28 실측] "1번 원인·대책 요청 메일 써줘" 에 원문만 보이고, 1번을 고른 뒤 "구매팀에 물어볼 메일 써줘"·"팀에도 알려줘" 에 무슨 건인지 되물었다
+        if (x && /메일|안내\s*글|공지/.test(rest) && /써|작성|초안|만들/.test(rest) && !/답장|회신|원문/.test(rest)) return { q: rest + ABT(x.t) };
+        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 45 && !/^(그|이)\s*(건|문제|일|이슈|메일)/.test(s) && !/원문|보여|목록|몇|누가|누구|언제|\?/.test(s) && (/(메일|초안|안내\s*글|공지)\S*\s*(도\s*|좀\s*)?(써|작성|만들)/.test(s) || /^\S{1,8}(한테|에게|에|팀에)(도)?\s*(알려|공유|전달|보내)\s*(줘|주라|주세요)/.test(s))) { pick.at = Date.now(); return { q: s + ABT(pick.t) + ' (바로 앞 답에 적힌 필요한 값·날짜·할 일도 쓴다. 글은 초안까지만)' }; }
         // '그 건' 을 앞 질문 글("1번이랑 같은 …")로 바꿔 넣어 번호 목록이 없다고 하던 것
         if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 60 && /^(그|이)\s*(건|문제|일|이슈|메일)\S*\s/.test(s) && /써\s*줘|작성|초안/.test(s)) return { q: s.replace(/^(그|이)\s*(건|문제|일|이슈|메일)\S*\s+/, '') + ' — 무엇에 대한 것인지: ' + pick.t.slice(0, 300) };
         if (x && /^(이?랑|하고|과|와|처럼)?\s*(같은|비슷한|똑같은)\s*(문제|이슈|불량|증상|현상|사례)/.test(s.slice(m[0].length).trim()))
             return { q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.replace(/#G\d+\s*/g, '').replace(/\b[A-Z]{4,7}-\d+\b\s*·?\s*/g, '').slice(0, 300) };
         if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
         var r = o.apply(this, arguments);
+        // "1번이 밀리면 어느 단계가…" 에 1번이 다른 프로젝트인데 열린 프로젝트의 단계를 답했고, "1번 견적 내려면 뭐가 필요해" 에 '필요해' 라는 낱말로 상관없는 메일이 붙었다
+        if (x && r && !r.q && /^_qa(AnyTopic|StageNow|TopicAll|TopicIssue|LeadTime|LeadAll|Progress|NextStage)$/.test(r.direct || '')) return { q: '"' + x.t.slice(0, 280) + '" — 앞 답의 이 줄에 대해: ' + rest + ' (이 줄에 적힌 프로젝트로 찾고, 지금 열려 있는 프로젝트라고 짐작하지 마라. 자료에 없으면 없다고 해라)' };
         if (!r && x && x.dot && !/\d{1,2}\s*번/.test(s.slice(m[0].length))) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
         // [2026-12-28 실측] "답 안 한 메일 마무리하자" 를 AI 가 고르니 9통 중 8통이 참조로만 받은 것이었다 → 받는 사람·동료의 답까지 보는 답으로
         if (!r && !/^\s*\S{0,2}\d/.test(s) && s.length < 40 && /(답|답장|답변|회신)\s*(을|를)?\s*(안|못)\s*(한|했던|보낸)\s*(내\s*)?(메일|거|것)|(밀린|남은)\s*(답장|회신)/.test(s) && !/고객|거래선|업체|우리|팀|누가|몇|중에|만\s*$|만\s|[A-Za-z]{3,}|써\s*줘/.test(s) && !/^[가-힣]{2,4}\s*(책임|선임|매니저|수석|님|이|가)\s/.test(s)) return { direct: '_qaReplyDue' };

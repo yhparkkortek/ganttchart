@@ -176,6 +176,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     w._qaPartUse9 = async function () { return '쓰는곳-표시'; }; reqs.length = 0; try { await w._qaToolLoop('AB270QUM-N50 단종 건으로 고객한테 보낼 안내 메일 써줘', {}); } catch (e) { }
     ok(reqs[0] && /쓰는곳-표시/.test(JSON.stringify(reqs[0].system)), '그 프로젝트가 AI 에게 넘어감');
     ok(/최근 2건 안에는 없다/.test(w._qaCapNote9({ args: { limit: 2 }, rows: [1, 2] })) && !w._qaCapNote9({ args: { limit: 5 }, rows: [1, 2] }) && !w._qaCapNote9({ args: {}, rows: [1] }), '상한만큼 꽉 찬 조회는 없다고 단정하지 않게 적어 줌');
+    ok(/꼭 확인/.test(w._qaSentClaim9('자료는 12/22에 이미 공유드렸습니다.')) && /꼭 확인/.test(w._qaSentClaim9('We have already shared the file.')) && !w._qaSentClaim9('확인 후 공유드리겠습니다.'), '이미 보냈다는 말에 확인 안내');
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();

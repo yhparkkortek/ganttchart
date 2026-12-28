@@ -211,6 +211,7 @@
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
+        if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE;
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
@@ -231,6 +232,7 @@
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
+                if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) g += window._qaSentClaim9(g);
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
@@ -275,6 +277,15 @@
             A.pushResults(st, results);
         }
         throw new Error('턴 상한');
+    };
+    // ✉️ [2026-12-28 실측] 고객 회신 초안에 "그 자료는 이미 공유했습니다" 라고 적었는데 사내 영업에게만 보낸 메일이었다. 문의 초안엔 자료에 없는 사정("시료 준비에 영향")을 지어 넣었다
+    window.QA_MAIL_WRITE_RULE = window.QA_MAIL_WRITE_RULE || '[메일 초안 규칙]\n- "이미 보냈다·공유했다·전달했다(already sent/shared)" 는 받는 사람이나 참조 칸에 **그 상대의 주소가 있는** 메일을 자료에서 봤을 때만 쓴다. 사내끼리 보낸 것은 상대에게 간 것이 아니다. 모르면 "[보냈는지 확인]" 으로 비워 둔다.\n- 자료에 없는 까닭·사정·영향·약속을 지어 넣지 마라. 급한 이유를 모르면 이유 없이 부탁만 적는다.\n- 뒤에 온 메일이 앞의 부탁을 취소하거나 바꿨으면 뒤의 것을 따른다.\n- 날짜·수량·값을 모르면 [ ] 로 비운다.';
+    window._qaSentClaim9 = function (t) { var m = /[^\n.]*(이미|앞서|지난번에)\s*[^\n.]{0,30}(공유|전달|송부|발송|보내)\s*(드렸|했|드린|한\s*바|렸)[^\n.]*|[^\n.]*\b(already|previously)\s+(been\s+)?(shared|sent|provided|forwarded)\b[^\n.]*/i.exec(String(t || '')); return m ? '\n\n⚠️ 초안에 이미 보냈다는 말이 있습니다: "' + m[0].trim().slice(0, 120) + '" — 그 메일의 받는 사람에 상대가 들어 있었는지 꼭 확인해 주세요.' : ''; };
+    /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
+    window._qaRowAfter9 = async function (q) {
+        var m = /#G(\d+)/.exec(String(q || '')), row = m && (window.globalData || [])[+m[1]], mr = row && row._mailRaw; if (!mr || !mr.subject || !window._qaBoxLater9 || !window._qaBoxAfter8) return '';
+        var L = window._qaBoxAfter8(await window._qaBoxLater9(Date.now() - 14 * 864e5), mr.subject, Date.parse(mr.date || '') || row._calcStartTs || 0), hd = '[#G' + m[1] + ' 의 원문 메일] 제목: ' + mr.subject + ' · 보낸 사람: ' + (mr.sender || '') + ' · 받는 사람: ' + (mr.to || '') + ' · ' + (mr.date || '') + '\n' + String(mr.body2000 || '').slice(0, 900);
+        return hd + (L.length ? '\n[그 뒤 같은 제목으로 오간 메일 — 앞의 부탁을 취소하거나 바꿨으면 이것을 따른다]\n' + L.map(function (y) { return '- ' + new Date(y.t).toLocaleString('sv').slice(5, 16) + ' ' + y.w + ' → ' + String(y.to || '').slice(0, 120) + ': ' + String(y.c || '').slice(0, 400); }).join('\n') : '');
     };
     // 📏 [2026-12-28 실측] 결재 40건만 받고 "두 달 넘은 것은 없습니다" 라고 단정했다(실제 1건) → 상한만큼 꽉 차서 왔으면 더 있을 수 있다고 AI 에게 적어 준다
     window._qaCapNote9 = function (step) { var L = step && step.args && +step.args.limit, n = step && Array.isArray(step.rows) ? step.rows.length : 0; return L && n >= L ? '\n⚠️ 최근 ' + n + '건까지만 받았다(상한). 더 오래된 것이 있을 수 있으니 "없다" 고 하지 말고 "최근 ' + n + '건 안에는 없다" 고 하거나, 기간·검색어를 바꿔 한 번 더 찾아라.' : ''; };
@@ -918,6 +929,7 @@
                 var nb9 = null; if (window._qaNewbieIs(question) && /설명|소개|알려|정리|요약|말해/.test(question) && String(question).length < 200) { try { nb9 = await window._qaNewbiePack(question); } catch (e8) { nb9 = null; } }
                 if (nb9) { try { return await window._qaAgentLoop(nb9.q, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: nb9.ev })); } catch (e9) { console.warn('[신입 설명] 보통 길로:', e9 && e9.message); } }
                 var ev = ''; if (window._qaDeepQ(question) || (String(question || '').length < 300 && !window._qaWebQ(question))) { try { ev = await window._qaDeepPack(question) || await window._qaTeamPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
+                try { var ra9 = window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? await window._qaRowAfter9(question) : ''; if (ra9) ev = ra9 + (ev ? '\n\n' + ev : ''); } catch (e5) { }
                 // 🧩 [2026-12-28 실측] 단종 안내 메일이 27인치 패널을 열려 있던 32인치 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
                 try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 여기 적힌 프로젝트로 하고, 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
                 try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }

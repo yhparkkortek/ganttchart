@@ -744,6 +744,7 @@
             lines.push('🚧 ' + window._t('이 기능은 아직 **실행할 수 없습니다**.', 'This action is not executable yet.'));
             lines.push('> ' + (t.pendingWhy || '요청 본문이 미확정입니다.'));
         } else {
+            if (t.id === 'gw_mail_send' && window._qaSentClaim9) { var sc9 = window._qaSentClaim9(draft.args.body); if (sc9) lines.push(sc9.trim()); }
             lines.push('되돌리기: ' + (t.undoNote || '정보 없음'));
             if (t.confirmPhrase) {
                 lines.push('');
