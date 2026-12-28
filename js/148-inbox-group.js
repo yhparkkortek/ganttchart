@@ -198,6 +198,11 @@
                 var h0 = hm[0]; if (!why[h0.c.drive_file_id]) why[h0.c.drive_file_id] = T('제목의 번호 ' + h0.code + ' 이(가) 적힌 업무 ' + h0.of + '건 중 ' + h0.n + '건이 여기 있습니다', h0.n + ' of ' + h0.of + ' tasks with ' + h0.code + ' are here');
                 chips = [h0.c].concat(chips.filter(function (c) { return c.drive_file_id !== h0.c.drive_file_id; })).slice(0, P.chipMax); if (kind !== 'pick') { kind = 'pick'; real = []; }
             }
+            // 🔢 제목에 단서가 없으면 본문의 번호로도 — 답장 글에 적힌 번호가 한 프로젝트에만 몰려 있을 때(사람·자동 배치와 맞춰 보니 41건 중 38건이 맞았다). 추천만 한다
+            if (kind === 'pick' && !nm.length && !Object.keys(why).length) {
+                var bt9 = L.map(function (it) { var b = (it.mailRaw || {}).body2000 || ''; return (window._qaMailOwn && window._qaMailOwn(b)) || ''; }).join(' '), bh9 = bt9 ? window._inboxCodeHome(bt9, cands) : [];
+                if (bh9.length === 1 && !(tpr9 && inchOf(bh9[0].c) && Math.abs(inchOf(bh9[0].c) - tpr9) >= 0.6)) { why[bh9[0].c.drive_file_id] = T('본문의 번호 ' + bh9[0].code + ' 이(가) 적힌 업무 ' + bh9[0].of + '건 중 ' + bh9[0].n + '건이 여기 있습니다', bh9[0].n + ' of ' + bh9[0].of + ' tasks with ' + bh9[0].code); chips = [bh9[0].c].concat(chips.filter(function (c) { return c.drive_file_id !== bh9[0].c.drive_file_id; })).slice(0, P.chipMax); }
+            }
             var sz = kind === 'out' ? null : sized(s0, nm); if (sz && !Object.keys(why).length) { chips = sz.slice(0, P.chipMax); if (sz.length === 1) { why[sz[0].drive_file_id] = T('제목의 제품 이름과 크기가 같습니다', 'Name and size in the subject match'); kind = 'pick'; real = []; } }
             // 형제 제품이 둘 이상 맞는데 크기가 안 적혔으면, 번호가 거의 한쪽에만 있을 때만 권한다(두 제품에 같이 쓰는 라벨을 80% 로 한쪽에 권했다)
             // 본문에 다른 제품의 관리번호도 적혀 있으면 한 곳만 추천하지 않는다(두 제품에 같이 쓰는 라벨을 한쪽으로 권했다)
