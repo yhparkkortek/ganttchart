@@ -159,4 +159,8 @@ ok('본문 그림은 첨부가 아니다', I.attFiles([{ name: 'image001.png' },
   ok('묻는 말·노트·회의는 가로채지 않는다', !['퇴근 시간이 언제야?', '오늘 마무리 회의 준비해줘', '하루 정리 노트 써줘'].some((q) => A.close.test(q)) && !['답 안 한 메일 있어?', '답장 안 한 메일 보여줘'].some((q) => A.mail.test(q)) && !['내일 할 일 뭐야?', '내일 첫 회의 몇 시야?'].some((q) => A.first.test(q)));
   const s = I.sentList([{ mine: 1, t: 200, to: 'a@sample.com', sj: '하나' }, { mine: 1, t: 210, to: 'a@sample.com', sj: '하나' }, { mine: 1, t: 50, to: 'a@sample.com', sj: '어제' }, { t: 300, to: 'b@sample.com', sj: '받은 것' }], null, 100);
   ok('오늘 보낸 것만, 못 읽은 것은 못 읽었다고', /보낸 메일 1 · 올린 결재 확인 못 함/.test(s) && /하나/.test(s) && !/어제|받은 것/.test(s)); }
+ok('멈춘 결재·팀 취합 말', ['내가 올린 결재 어디서 멈췄어?', '내가 올린 결재 현황 알려줘', '두 달 넘은 결재는 어떻게 할까?'].every((q) => A.apv.test(q)) && ['팀에 부탁한 자료 누가 냈어?', '취합 현황 알려줘'].every((q) => A.team.test(q)) && A.again.test('안 낸 사람한테 다시 물어봐줘') && A.sheet.test('모인 답 한 장으로 정리해줘'));
+ok('기안 작성·남의 결재·다른 자료는 가로채지 않는다', !['내가 올린 결재 현황 기안 써줘', '결재할 문서 있어?', '결재 올려줘'].some((q) => A.apv.test(q)) && !['고객에게 부탁한 자료 누가 냈어?', '팀 일정 알려줘'].some((q) => A.team.test(q)));
+ok('미루는 말의 번호', I.manyLater('2번 3번은 내일 할게').join() === '2,3' && I.manyLater('1번 다음 주로 미뤄줘').join() === '1' && !I.manyLater('내일 2시 회의 잡아줘').length && !I.manyLater('2번 메일 내일까지 답장 써줘').length);
+ok('미룬 것은 그날 다시, 건너뛴 것은 이레 뒤', I.hid({ how: 'later', at: 1, until: 100 }, 50) && !I.hid({ how: 'later', at: 1, until: 100 }, 100) && I.hid({ how: 'asis', at: 1 }, 9e12) && !I.hid({ how: 'skip', at: 0 }, 9e12) && !I.hid(undefined, 1));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
