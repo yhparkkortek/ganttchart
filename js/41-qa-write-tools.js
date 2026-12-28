@@ -576,6 +576,11 @@
         if (i < 0) return t; return L.slice(0, i + 1).concat(L.slice(i + 1).map(function (l) { var m = /^\s*\S+\s*\/\s*([\w.+-]+@[\w.-]+)\s*$/.exec(l); return m ? m[1] : l; }).filter(function (l) { return !/참조|대신|메일\s*(기준|확인|에서)|확인\s*(후|필요)/.test(l); })).join('\n').replace(/\s+$/, '');
     };
     window._qaOutSubject9 = function (t, body) { if (body && (String(body).match(/[가-힣]/g) || []).length < 20) { var sg = String(t || '').split(/\s*>\s*/), en = sg.filter(function (z) { return !/[가-힣]/.test(z); }).join(' > '); if (en.length > 9 && en !== t) t = en; } return String(t || '').replace(/\[[^\]]*(\d\s*팀|내부|사내|의견|회신\s*\d*)[^\]]*\]\s*/g, '').replace(/\s{2,}/g, ' ').trim() || String(t || ''); };
+    /** 고객에게 보내 달라는 말인가 — 사람이 방금 친 말이 있으면 그것만 본다 */
+    window._qaToCustomer9 = function (q) {
+        var u = window._qaUserAsked, t = u && Date.now() - u.at < 3e5 && u.q ? String(u.q) : String(q || '');
+        return /고객\s*(사)?\s*(한테|에게|께|에|쪽|측)|customer|바이어|buyer/i.test(t) && !/사내|팀장|우리\s*팀|담당자?\s*(한테|에게|께)/.test(t.split(/고객\s*(?:사)?\s*(?:한테|에게|께)/)[1] || '') && !/^(사내|팀장)/.test(t.trim());
+    };
     window._qaMakeWriteDraft = function (id, rawArgs, context) {
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
@@ -619,7 +624,8 @@
         }
         // 🏢 [2026-12-14 실측] "STELLAR UL 인증 진행 상황 **고객한테** 보낼 메일 초안" — 받는 사람이 포장 협력사(hanmail) 주소였다.
         //    '고객(사)한테·에게' 면 받는 사람 도메인이 그 프로젝트 고객사 이름을 담거나(js/99 QA_PROJECT_MAIL.customerDomains 와 같은 규칙) 막는다
-        if (tool.id === 'gw_mail_send' && context && /고객\s*(사)?\s*(한테|에게|께|에|쪽|측)|customer|바이어|buyer/i.test(String(context.question || ''))) {
+        //    [2026-12-28 실측] 사내 부탁·팀장 보고도 앱이 덧붙인 지시문의 '고객에게' 때문에 막혔다 → 사람이 친 말로만 가리고, 사내·팀장에게 보내는 말이면 안 본다
+        if (tool.id === 'gw_mail_send' && context && window._qaToCustomer9(String(context.question || ''))) {
             var pmK = window.projectMeta || {}, cuNm = String(pmK.고객사 || '').split('>')[0].trim(), cuTk = cuNm.toLowerCase().replace(/[^a-z0-9]/g, '');
             var cuDm = (((window.QA_PROJECT_MAIL || {}).customerDomains || {})[cuNm] || []).map(function (x) { return String(x).toLowerCase(); });
             var notCust = String(v.args.to || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean).filter(function (x) {
