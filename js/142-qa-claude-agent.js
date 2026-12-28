@@ -932,14 +932,14 @@
     //    앱 안에서 다시 부르는 것(버튼·다리·확인 단계)은 그대로 지나간다 — 기다리면 서로를 기다리다 멈춘다. 끄기 gantt_qa_queue_off=1
     window._qaQueue9 = function (orig, ev, maxMs, live) {
         // 사람이 고르기를 기다리는 단계면 줄을 세우지 않는다 — 만드는 중 표시가 있을 때만
-        live = live || function () { var H = window._ganttQaHistory || [], a = H[H.length - 1]; return !!window._ganttQaSending || !!(a && a.role !== 'user' && (a.pending || /중\s*(…|\.\.\.)/.test(String(a.text || '').slice(0, 200)))) || !!(a && a.role === 'user'); };
+        live = live || function (b) { var H = window._ganttQaHistory || [], a = H[H.length - 1]; if (b && (H.length === b.len || Date.now() - b.at < 8e3)) return true;   /* 아직 아무것도 안 보인 때(찾는 중 2~3초)도 만드는 중이다 */ return !!window._ganttQaSending || !!(a && a.role !== 'user' && (a.pending || /중\s*(…|\.\.\.)/.test(String(a.text || '').slice(0, 200)))) || !!(a && a.role === 'user'); };
         var busy = null, wait = [];
-        var run = function (self, args) { var p; try { p = Promise.resolve(orig.apply(self, args)); } catch (e) { p = Promise.reject(e); } var mine = busy = { at: Date.now() }; p.catch(function () { }).then(function () { if (busy === mine) busy = null; next(); }); return p; };
+        var run = function (self, args) { busy = { at: Date.now(), len: (window._ganttQaHistory || []).length }; var p; try { p = Promise.resolve(orig.apply(self, args)); } catch (e) { p = Promise.reject(e); } var mine = busy; p.catch(function () { }).then(function () { if (busy === mine) busy = null; next(); }); return p; };
         var next = function () { if (busy || !wait.length) return; var x = wait.shift(), inp = document.getElementById('gantt-qa-input'), keep = inp ? inp.value : ''; if (inp) inp.value = x.q; run(null, []); if (inp && keep && !inp.value) inp.value = keep; x.ok(); };
         var w = function () {
             var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '', e = ev(), hand = !!(e && e.isTrusted);
             if (busy && Date.now() - busy.at > (maxMs || 12e4)) busy = null;
-            if (!busy || !hand || !q || !live() || /^(취소|그만|중지|멈춰|stop)/i.test(q) || localStorage.getItem('gantt_qa_queue_off') === '1') return busy ? orig.apply(this, arguments) : run(this, arguments);
+            if (!busy || !hand || !q || !live(busy) || /^(취소|그만|중지|멈춰|stop)/i.test(q) || localStorage.getItem('gantt_qa_queue_off') === '1') return busy ? orig.apply(this, arguments) : run(this, arguments);
             inp.value = ''; if (wait.length >= 3) { inp.value = q; if (window.showToast) window.showToast('앞 질문이 아직 끝나지 않았습니다. 잠시 뒤에 다시 보내 주세요.', 'info'); return Promise.resolve(); }
             if (window.showToast) window.showToast('앞 답이 끝나면 이어서 답하겠습니다: ' + q.slice(0, 40), 'info'); return new Promise(function (ok) { wait.push({ q: q, ok: ok }); });
         };
@@ -989,7 +989,7 @@
                 var sq9 = String(question || ''), hd9 = sq9.split(' — ')[0]; if (sq9.length >= 300 && hd9.length < 60 && !/^["“]/.test(hd9)) sq9 = hd9;
                 var ev = ''; if (window._qaDeepQ(sq9) || (sq9.length < 300 && !window._qaWebQ(sq9))) { try { ev = await window._qaDeepPack(sq9) || await window._qaTeamPack(sq9); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
                 try { var ra9 = window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? (window._qaReplyTarget9 ? await window._qaReplyTarget9(question) : '') || await window._qaRowAfter9(question) : ''; if (ra9) ev = ra9 + (ev ? '\n\n' + ev : ''); } catch (e5) { }
-                // 🧩 [2026-12-28 실측] 단종 안내 메일이 27인치 패널을 열려 있던 32인치 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
+                // 🧩 [2026-12-28 실측] 단종 안내 메일이 다른 제품의 부품을 열려 있던 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
                 try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 저장된 부품표에서 찾은 프로젝트로 하고, 메일에만 이름이 나온 프로젝트는 쓰는지 확인되지 않은 곳이니 쓴다고 적지 말고 초안 밖에 "확인 필요" 로 알려라. 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
                 var la9 = window._qaPrevFull9(question, opts && opts.priorHistory); if (la9) ev = la9 + (ev ? '\n\n' + ev : '');
                 try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }

@@ -11,6 +11,9 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
     T(log.join() === '시작 하나,끝 하나,시작 둘,끝 둘', '앞 답이 끝난 뒤 차례로');
     log.length = 0; ev = null; inp.value = '안에서'; await Promise.race([send(), sleep(300)]); T(log.join() === '시작 안에서,시작 속,끝 속,끝 안에서', '앱 안에서 다시 부르는 것은 기다리지 않는다');
     ev = { isTrusted: true }; const o2 = w._qaQueue9(async () => { throw new Error('x'); }, () => ev); inp.value = 'a'; await o2().catch(() => {}); await sleep(5); inp.value = 'b'; let hit = 0; await o2().catch(() => { hit = 1; }); T(hit === 1, '앞 것이 실패해도 다음 말은 나간다');
+    // 기본 판정: 첫 질문이 아직 화면에 아무것도 안 낸 때에도 기다리는지(진짜로 샌 경우)
+    const H = w._ganttQaHistory = [], seq = []; const o3 = w._qaQueue9(async () => { const q = inp.value; inp.value = ''; seq.push('+' + q); await sleep(25); H.push({ role: 'user', text: q }, { role: 'ai', text: '답' }); seq.push('-' + q); }, () => ev);
+    inp.value = 'ㄱ'; const x1 = o3(); await sleep(5); inp.value = 'ㄴ'; const x2 = o3(); await x1; await x2; await sleep(60); T(seq.join() === '+ㄱ,-ㄱ,+ㄴ,-ㄴ' && H.map(m => m.text).join() === 'ㄱ,답,ㄴ,답', '아무 표시가 없는 동안에도 차례를 지킨다');
     T(w._qaReportNoRow9('팀장님께 보낼 주간 보고로 써줘', '- 견적 확인 (#G12, #G13)\n- 시험 #G14 완료\n\n💡 #G12 원문') === '- 견적 확인\n- 시험 완료\n\n💡 #G12 원문' && /#G12/.test(w._qaReportNoRow9('지난주 한 일 정리해줘', '#G12')), '보고 글에서 업무 번호를 뗀다');
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();
