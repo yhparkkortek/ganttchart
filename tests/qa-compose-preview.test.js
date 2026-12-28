@@ -10,4 +10,8 @@ T(d.ok && /양식: \*\*샘플 의뢰서/.test(t) && /지난 의뢰서/.test(t), 
 T(/양식: \*\*샘플 의뢰서/.test(w._qaComposePreview({ docNum: 'AB1-9' }, [{ result: '- 다른 양식 1건 AB1-8\n- 샘플 의뢰서 3건 · 최근 AB1-9' }]).join()), '글로 온 조회 결과에서도 양식을 찾음');
 T(/양식: \*\*샘플 의뢰서/.test(w._qaComposePreview({ docNum: 'ZZ-1' }, [], '샘플 의뢰서 기안 준비해줘').join()), '질문에 적힌 양식');
 T(/아직 배우지 않았습니다/.test(w._qaComposePreview({ docNum: 'ZZ-1' }, []).join()), '모르는 양식은 모른다고 말함');
+// ✉️ 메일 초안 — 이미 통과한 주소는 다음 초안에서도 알고, 업무 번호는 뺀다
+const mk = (to, steps, q) => w._qaMakeWriteDraft('gw_mail_send', { to, subject: '#G12 확인', body: '- 관련: 간트 #G12 "가공"\n- 도면(#G3) 확인' }, { steps: steps || [], question: q || '초안 만들어줘' });
+T(!mk('lee@parts.example').ok, '조회에 없는 주소는 막음'); const d1 = mk('kim@parts.example', [{ ok: true, data: { summary: '보낸 사람: <kim@parts.example>' } }]);
+T(d1.ok && !/#G/.test(d1.args.subject + d1.args.body) && /관련: "가공"\n- 도면 확인/.test(d1.args.body), '나가는 글에서 업무 번호를 뺌'); T(mk('kim@parts.example').ok && !mk('lee@parts.example').ok, '통과한 주소는 다음 초안에서도 앎');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);

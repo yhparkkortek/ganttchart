@@ -567,6 +567,8 @@
         return L;
     }
     window._qaComposePreview = composePreview;
+    var _okAddr = { at: 0, m: {} };
+    window._qaDropRowNo9 = function (t) { return String(t).replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
     window._qaMakeWriteDraft = function (id, rawArgs, context) {
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
@@ -638,6 +640,8 @@
         if (tool.id === 'gw_mail_send' && context) {
             var known = _qaCollectKnownEmails(context.steps, context.question);
             Object.keys(context._resolved || {}).forEach(function (k) { known[k] = 1; });   // 이름으로 주소록에서 푼 주소
+            // [2026-12-28 실측] 방금 확인된 초안을 "이대로 다시" 라고 하니 그 주소를 모르는 주소라고 막았다 → 이미 통과한 초안의 주소는 30분 동안 안다
+            if (_okAddr.at && Date.now() - _okAddr.at < 18e5) Object.keys(_okAddr.m).forEach(function (k) { known[k] = 1; });
             var bad = _qaUnknownEmails(v.args.to, known).concat(_qaUnknownEmails(v.args.cc, known));
             if (bad.length) {
                 return { ok: false, tool: tool,
@@ -645,6 +649,9 @@
                         + '없습니다(AI가 지어냈을 수 있습니다). 주소록에서 다시 찾아달라고 하거나 '
                         + '정확한 주소를 알려주세요. 보내지 않았습니다.' };
             }
+            _okAddr = { at: Date.now(), m: {} }; (String(v.args.to || '') + ' ' + String(v.args.cc || '')).toLowerCase().split(/[\s,;<>]+/).forEach(function (x) { if (/@/.test(x)) _okAddr.m[x] = 1; });
+            // 앱 안에서만 쓰는 업무 번호는 받는 사람이 모른다 — 나가는 글에서 뺀다
+            ['subject', 'body'].forEach(function (k) { if (v.args[k]) v.args[k] = window._qaDropRowNo9(v.args[k]); });
         }
 
         if (tool.exec === 'jiraAssign') {
