@@ -32,4 +32,5 @@ T((R('내가 보내주기로 한 것 뭐 있어?') || {}).direct === '_qaMyVow9'
 say('1. 자재 하나 — 늦음'); R('1번 자세히 알려줘'); const real = Date.now; const D = d => vm.runInContext('Date.now = () => ' + (real() + d), w); D(20000); R('지금 막힌 거 뭐야'); T(!R('고객한테 알릴 메일 써줘'), '다른 이야기를 하면 고른 줄은 끝');
 const g9 = src('109-qa-followup.js'), j9 = g9.indexOf('window._qaVowSents9 = '); vm.runInContext(g9.slice(j9, g9.indexOf('\n', j9)), w);
 T(w._qaVowSents9('안녕하세요. 내일까지 도면을 보내드리겠습니다. 확인 부탁드립니다.').length === 1 && w._qaVowSents9('수량을 알려주시면 회신드리겠습니다.').length === 0 && w._qaVowSents9("We will send the samples on Friday.").length === 1, '하겠다고 쓴 문장만');
+T(/팀에서 답할 것/.test((R('최근에 품질 문제로 대책 회신해야 하는 거 뭐 있어?') || {}).q) && !/팀에서 답할 것/.test((R('품질 문제 대책 회신 메일 써줘') || {}).q || ''), '품질 대책 회신은 답장 목록이 아니라 품질 메일을 찾는다');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
