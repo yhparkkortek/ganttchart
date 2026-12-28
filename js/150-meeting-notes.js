@@ -122,7 +122,7 @@
     function grounded(t, src) { var z = src.replace(/,/g, ''); return nums(t).every(function (n) { n = n.replace(/,/g, '').replace(/[.]$/, ''); return n.length < 2 || z.indexOf(n) >= 0; }); }
     async function answer(s, r, E) {
         var ours = r.ours.slice(0, P.itemMax), news = r.news.slice(0, 40);
-        var sys = '너는 카지노 디스플레이 개발 PM 의 비서다. 고객과의 주간 회의를 준비한다. JSON 만 적어라: {"items":[{"n":번호,"ko":"우리가 할 일 한국어 한 문장","say":"회의에서 할 영어 한두 문장","ref":[메일번호]}],"news":[{"ko":"이번 주에 새로 적힌 것 한국어 한 문장","ref":[새말번호]}]}\n규칙: 짧게 쓴다. items 에는 모든 번호를 적는다. say 는 [메일]에 그 일의 진행이 실제로 적혀 있을 때만 쓰고 그 메일 번호를 ref 에 적는다. 없으면 say 는 빈 글, ref 는 빈 배열. 짐작·약속·새 날짜 금지. news 는 중요한 것부터 최대 6개, 비슷한 것은 묶고, 반드시 새말 번호를 적는다. 제품 이름과 사람 이름은 원문 그대로.';
+        var sys = '너는 카지노 디스플레이 개발 PM 의 비서다. 고객과의 주간 회의를 준비한다. JSON 만 적어라: {"items":[{"n":번호,"ko":"우리가 할 일 한국어 한 문장","say":"회의에서 할 영어 한두 문장","ref":[메일번호]}],"news":[{"ko":"이번 주에 새로 적힌 것 한국어 한 문장","ref":[새말번호]}]}\n규칙: 짧게 쓴다. items 에는 모든 번호를 적는다. say 는 [메일]에 그 일의 진행이 실제로 적혀 있을 때만 쓰고 그 메일 번호를 ref 에 적는다. 없으면 say 는 빈 글, ref 는 빈 배열. 짐작·약속·새 날짜 금지. news 는 중요한 것부터 최대 6개, 같은 제품의 같은 일만 묶고(다른 표의 날짜·수량을 한 문장에 섞지 마라), 반드시 새말 번호를 적는다. 제품 이름과 사람 이름은 원문 그대로.';
         var tx = '[우리 할 일]\n' + ours.map(function (o, i) { return (i + 1) + '. (' + o.h + ') ' + (o.ctx ? o.ctx.slice(0, 120) + ' → ' : '') + o.x.slice(0, 300); }).join('\n') + '\n\n[새말]\n' + news.map(function (o, i) { return (i + 1) + '. (' + o.h + ') ' + o.x.slice(0, 260); }).join('\n') + '\n\n[메일 — 노트 뒤에 온 것]\n' + (E.map(function (e, i) { return (i + 1) + '. ' + md(e.m.t) + ' ' + nm(e.m.sender) + ': ' + e.x.slice(0, 420); }).join('\n') || '없음');
         var out = await root._qaPlainAi9(sys, tx, 8000); if (!out) throw new Error('AI 답이 비었습니다'); var j = JSON.parse((/\{[\s\S]*\}/.exec(out) || ['{}'])[0]), R = { items: {}, news: [] };
         (j.items || []).forEach(function (x) { var o = ours[x.n - 1]; if (!o) return; var ref = (x.ref || []).filter(function (k) { return E[k - 1]; }), src = o.x + ' ' + o.ctx + ' ' + o.h + ' ' + ref.map(function (k) { return E[k - 1].x + ' ' + md(E[k - 1].m.t); }).join(' '); R.items[x.n - 1] = { ko: grounded(x.ko, src) ? one(x.ko) : '', say: ref.length && x.say && grounded(x.say, src) ? one(x.say) : '', ref: ref.map(function (k) { return E[k - 1].m; }) }; });
@@ -134,12 +134,17 @@
     root._meetAns = async function () {
         var M = await gather(), S = await load(M); if (!S.length) return '🗓 최근 ' + P.lookDays + '일 메일에서 매주 이어 쓰는 회의 노트를 찾지 못했습니다(같은 제목으로 ' + P.minTimes + '번 넘게 오고, 글이 앞 노트와 겹치는 메일).';
         var s = S[0], c = s.L[0], p = s.L[1], r = compare(c.txt, p.txt, people(c), c.t), E = after(M, s, r.ours), ai = null, err = ''; LAST = { s: s, r: r, E: E };
+        // 앱에 아직 안 들어온 메일(편지함) — 제목만 알 수 있다. 여기서 이미 끝났을 수 있으니 꼭 알린다
+        var had = {}, BX = []; M.forEach(function (m) { had[nz(m.sj).slice(0, 60) + '|' + Math.floor(m.t / 6e4)] = 1; });
+        try { BX = ((root._qaBoxLater9 && await root._qaBoxLater9(c.t)) || []).filter(function (y) { return y.t > c.t && series(y.sj) !== s.key && !had[nz(y.sj).slice(0, 60) + '|' + Math.floor(y.t / 6e4)]; }); } catch (e) { /* 편지함 없이 */ }
+        var boxOf = function (o) { var W = (o.h.replace(/\(.*/, '').match(/[A-Za-z]{4,}/g) || []).map(function (w) { return w.toLowerCase(); }); return W.length ? BX.filter(function (y) { var z = y.sj.toLowerCase(); return W.every(function (w) { return z.indexOf(w) >= 0; }); }).sort(function (a, b) { return b.t - a.t; }).slice(0, 2) : []; };
+        var inner = function (m) { return (String([m.sender, m.to, m.cc].join(' ')).match(/@[\w.-]+/g) || []).every(function (d) { return P.own.test(d); }); };
         if (r.ours.length + r.news.length && root._qaPlainAi9) try { ai = await answer(s, r, E); } catch (e) { err = String(e && e.message || e).slice(0, 80); } LAST.ai = ai;
         var t0 = new Date(); t0 = +new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()); var due = function (o) { if (!o.due) return ''; var d = Math.round((o.due - t0) / DAY); return ' · 기한 ' + md(o.due) + (d < 0 ? ' (**' + -d + '일 지남**)' : d === 0 ? ' (**오늘**)' : ' (' + d + '일 남음)'); };
         var row = function (o, i) {
             var a = ai && ai.items[i] || {}, t = '\n' + (i + 1) + '. **' + cut(a.ko || o.x, 170) + '**' + due(o) + (o.h ? ' — ' + cut(o.h.replace(/\(.*/, ''), 40) : '');
             if (a.ko) t += '\n   - 원문: ' + cut(o.x, 220);
-            return t + (a.say ? '\n   - 회의에서 할 말: *' + cut(a.say, 320) + '*\n   - 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') : o.isNew ? '\n   - 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요' : '');
+            return t + (a.say ? '\n   - 회의에서 할 말: *' + cut(a.say, 320) + '*\n   - 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') + (a.ref.every(inner) ? '\n   - ⚠️ 근거가 사내 메일입니다 — 고객에게 말해도 되는 내용인지 먼저 확인해 주세요' : '') : !o.isNew ? '' : boxOf(o).length ? '\n   - 앱에는 없지만 편지함에 뒤에 온 메일이 있습니다. 여기서 처리됐는지 열어 확인해 주세요: ' + boxOf(o).map(function (y) { return md(y.t) + ' ' + nm(y.f) + ' "' + cut(y.sj, 80) + '"'; }).join(' · ') : '\n   - 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요' : '');
         };
         var N = r.ours.slice(0, P.itemMax), a1 = N.filter(function (o) { return o.isNew; }), a2 = N.filter(function (o) { return !o.isNew; });
         var h = '🔖 🗓 **고객 주간 회의 준비** — ' + md(c.t) + ' 노트를 ' + md(p.t) + ' 노트와 견줬습니다. 이번에 새로 적힌 말 ' + r.news.length + '줄 · 우리 할 일 ' + r.ours.length + '건 · 고객 차례 ' + r.theirs.length + '건\n"' + cut(c.sj, 80) + '" (' + nm(c.sender) + ')';
