@@ -200,8 +200,15 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         // 같은 메일이 두 곳에 · 이미 갈 곳에도 있음 · 품번이 다른 프로젝트 것
         var two = M('BRAVOTWO 500222 원판 수량', 'dupK'), mk = function (file, mail) { return { file: file, gd: [row('t', mail, 1)] }; };
         var fd = await window._qaPairScan([mk('ACME_ALPHAONE_32', two), mk('ZETA_BRAVOTWO_55', two)]);
-        ok(fd.length === 1 && fd[0].there === true && fd[0].src === 'ACME_ALPHAONE_32' && fd[0].spots.length === 1, '갈 곳에도 있으면 한 줄 · 빼기만 · 갈 곳은 손대지 않음: ' + fd.length);
+        ok(fd.length === 1 && fd[0].there === true && fd[0].tier === 'there' && fd[0].src === 'ACME_ALPHAONE_32' && fd[0].spots.length === 1, '갈 곳에도 있으면 한 줄 · 빼기만 · 갈 곳은 손대지 않음: ' + fd.length);
         ok(await tierOf('BRAVOTWO 견적 문의', '첨부는 500111 도면입니다') === 'check', '본문 품번이 다른 프로젝트 것이면 확인 필요');
+
+        ok(await tierOf('BRAVOTWO Series 500222 샘플 발주') === 'check' && await tierOf('BRAVOTWO wheel 500222 출고') === 'hold', '시리즈는 확인 필요, 휠 제목은 보류');
+        reset(); there.push({ key: 'key1', r: row('이미', M('BRAVOTWO 500222 케이블 승인 요청', 'key1')) });
+        window._ganttQaHistory = []; document.getElementById('gantt-qa-input').value = '잘못 배치된 메일 정리해줘'; await window.sendGanttQaMessage();
+        document.getElementById('chat').innerHTML = (window._ganttQaHistory.slice(-1)[0] || {}).text;
+        var fold = document.querySelector('[data-pair-there]');
+        ok(!!fold && !fold.open && /갈 곳에도 있음[^·]*· 1통/.test(fold.querySelector('summary').textContent) && /선택 여기서 빼기/.test(fold.textContent) && /다른 곳으로 보이는 메일 1통/.test(document.getElementById('chat').textContent), '갈 곳에도 있는 것은 접어서 건수만');
 
         // 옮기기 → 저쪽에 상세내용·원문·담당구분 그대로, 되돌리면 행이 원래 자리로
         reset(); window._ganttQaHistory = []; document.getElementById('gantt-qa-input').value = '잘못 배치된 메일 정리해줘'; await window.sendGanttQaMessage();

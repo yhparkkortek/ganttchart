@@ -688,12 +688,12 @@
     C.pairHold = C.pairHold || /wheel|휠/i;
     C.pairRows = C.pairRows || 40;
     // 여러 제품이 한 메일에 적히는 글(회의록·주간·취합·인증 준비…)과 제품을 더해 적은 제목(A + B)은 이름이 맞아도 '확실' 이 아니다
-    C.pairMulti = C.pairMulti || /회의록|minutes|weekly|주간|취합|인증\s*준비|과제\s*실적|roadmap|로드맵|\s\+\s|[A-Za-z]{4,}\s*[\/,]\s*[A-Za-z]{4,}|\d["”]?\s*\/\s*\d+(\.\d)?["”]/i;
+    C.pairMulti = C.pairMulti || /회의록|minutes|weekly|주간|취합|인증\s*준비|과제\s*실적|roadmap|로드맵|series|시리즈|\s\+\s|[A-Za-z]{4,}\s*[\/,]\s*[A-Za-z]{4,}|\d["”]?\s*\/\s*\d+(\.\d)?["”]/i;
     // 제품 일반 낱말만 맞은 것은 갈 곳 이름의 다른 낱말도 제목에 있어야 확실
     C.pairGeneric = C.pairGeneric || /^(marquee|console|button|btn|monitor|display|topper|upright|profile|dual|slim|flat|curved)$/i;
     var _pairMemo = { sig: '', map: {} };   // 판정은 메일당 한 번 — 후보·배치 기록이 바뀌면 버린다
     var pairTier = function (tokens, to, subject, fromSubject, names) {
-        if (tokens.some(function (t) { return C.pairHold.test(t); })) return 'hold';
+        if (C.pairHold.test(subject || '') || tokens.some(function (t) { return C.pairHold.test(t); })) return 'hold';
         if (!to || !fromSubject || C.pairMulti.test(subject || '') || names > 1) return 'check';   // 이름이 본문에만 있거나 여러 제품이 적힌 메일
         var name = norm(fileNameOf(to) + ' ' + (to.model || ''));
         var others = (fileNameOf(to) + ' ' + (to.model || '')).split(/[^A-Za-z가-힣]+/).filter(function (w) { return w.length >= 4 && !C.pairGeneric.test(w); });
@@ -745,13 +745,15 @@
             }
             out.push({ row: spots[0].row, src: spots.map(function (a) { return a.src; }).join(' + '), fid: spots[0].fid, spots: spots, there: there9, key: x.key, n: x.n, subject: m.subject, date: m.date, level: 'doubt', kind: 'P', cands: [], tokens: tokens,
                 why: [String(v.reason || '')], toFid: one ? one.drive_file_id : '', toFile: one ? one.file_name : '', toName: to.map(fileNameOf).join(' + '),
-                tier: other && !tokens.some(function (t) { return C.pairHold.test(t); }) ? 'check' : pairTier(tokens, one, m.subject, /^subject_/.test(String(v.basis || '')) || /^제목:/.test(String(v.reason || '')), names) });
+                tier: pairTier(tokens, one, m.subject, /^subject_/.test(String(v.basis || '')) || /^제목:/.test(String(v.reason || '')), names) });
+            var o9 = out[out.length - 1];
+            if (o9.tier !== 'hold') o9.tier = there9 ? 'there' : (other ? 'check' : o9.tier);   // 갈 곳에도 있는 것은 따로 — 여기서 빼면 한쪽에서 사라진다
         }
         return out;
     }
     window._qaPairScan = pairScan;
     function pairGroups(found) {
-        var by = {}, L = [], rank = { sure: 0, check: 1, hold: 2 };
+        var by = {}, L = [], rank = { sure: 0, check: 1, hold: 2, there: 3 };
         found.forEach(function (f) {
             var k = f.tier + '|' + f.src + '|' + f.toName, p = by[k];
             if (!p) L.push(p = by[k] = { tier: f.tier, src: f.src, fid: f.fid, to: f.toName, movable: !!f.toFid, rows: [] });
@@ -760,24 +762,26 @@
         L.forEach(function (p) { p.rows.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); }); });
         return L.sort(function (a, b) { return rank[a.tier] - rank[b.tier] || b.rows.length - a.rows.length; });
     }
-    var TIER = { sure: ['가능성이 큰 쌍', 'likely right'], check: ['확인 필요 — 근거가 부품 번호·업체·공용 자료 이름', 'check first'], hold: ['물어보는 중 — 권하지 않음', 'on hold — not recommended'] };
+    var TIER = { sure: ['가능성이 큰 쌍', 'likely right'], check: ['확인 필요 — 근거가 부품 번호·업체·공용 자료 이름', 'check first'], hold: ['물어보는 중 — 권하지 않음', 'on hold — not recommended'], there: ['갈 곳에도 있음 — 빼기 전에 두 곳 다 필요한지 확인', 'also at destination — check before removing'] };
     var pbtn = function (label, act, sid, i) { return '<button type="button" onclick="window._qaPairAct(\'' + act + '\',\'' + sid + '\',' + i + ')" style="font-family:inherit;font-size:11px;height:22px;padding:0 9px;margin:2px 4px 0 0;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">' + label + '</button>'; };
     function pairCard(found) {
         var sid = 'q' + (++_seq), P = pairGroups(found), tier = '', nSure = P.filter(function (p) { return p.tier === 'sure'; }).length, top = P[0];
-        var line = found.length + '통 · 가능성이 큰 쌍 ' + nSure + '개' + (top ? ' · 먼저 볼 쌍: ' + top.src.replace(/_[\d.]+$/, '') + ' → ' + top.to.replace(/_[\d.]+$/, '') + ' ' + top.rows.length + '통' : '');
+        var line = (found.length - found.filter(function (f) { return f.tier === 'there'; }).length) + '통 · 가능성이 큰 쌍 ' + nSure + '개' + (top ? ' · 먼저 볼 쌍: ' + top.src.replace(/_[\d.]+$/, '') + ' → ' + top.to.replace(/_[\d.]+$/, '') + ' ' + top.rows.length + '통' : '');
         var h = '<div style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;">🧫 ' + T('다른 곳으로 보이는 메일 ' + line, found.length + ' mails · ' + nSure + ' likely pairs') + '</div>'
             + '<div style="color:#888;font-size:11px;margin-bottom:4px;">' + T('아무것도 골라 두지 않았습니다. 쌍을 펼쳐 옮길 줄만 고른 뒤 [선택 옮기기] 를 누르세요(지금 있는 프로젝트를 열어야 합니다). 판정이 틀릴 수 있습니다.', 'Nothing is preselected. Open a pair, tick rows, then move.') + '</div>';
         _sets[sid] = { pairs: P };
+        var nThere = found.filter(function (f) { return f.tier === 'there'; }).length, folded = false;
         P.forEach(function (p, i) {
+            if (p.tier === 'there' && !folded) { folded = true; tier = p.tier; h += '<details data-pair-there style="margin-top:6px;"><summary style="cursor:pointer;font-weight:600;font-size:12px;color:#555;">' + T.apply(null, TIER.there) + ' · ' + nThere + T('통', '') + '</summary>'; }
             if (p.tier !== tier) { tier = p.tier; h += '<div style="margin-top:6px;font-weight:600;font-size:12px;color:#555;">' + T.apply(null, TIER[tier]) + '</div>'; }
             var ex = p.rows.slice(0, 3).map(function (f) { return '· ' + esc(String(f.subject).slice(0, 60)) + ' <span style="color:#888;">— ' + esc(String(f.why[0]).slice(0, 60)) + '</span>'; }).join('<br>');
             h += '<details style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:4px 0;"><summary style="cursor:pointer;"><b>' + esc(p.src) + ' → ' + esc(p.to) + '</b> · ' + p.rows.length + T('통', '') + '<div style="font-size:11.5px;color:#555;padding-left:14px;">' + ex + '</div></summary><div data-pair-rows="' + sid + '-' + i + '">'
-                + p.rows.slice(0, C.pairRows).map(function (f, j) { return '<label style="display:flex;gap:5px;align-items:flex-start;font-size:11.5px;"><input type="checkbox" data-pair-pick="' + sid + '-' + i + '" value="' + j + '" style="width:14px;height:14px;margin:2px 0 0;flex:none;"><span style="min-width:0;">' + esc(String(f.date || '').slice(5, 10)) + ' ' + esc(f.subject) + (f.there ? ' <b style="color:#b06000;">' + T('— 갈 곳에 이미 있음, 빼기만 하면 됨', '— already there, remove only') + '</b>' : '') + '</span></label>'; }).join('')
+                + p.rows.slice(0, C.pairRows).map(function (f, j) { return '<label style="display:flex;gap:5px;align-items:flex-start;font-size:11.5px;"><input type="checkbox" data-pair-pick="' + sid + '-' + i + '" value="' + j + '" style="width:14px;height:14px;margin:2px 0 0;flex:none;"><span style="min-width:0;">' + esc(String(f.date || '').slice(5, 10)) + ' ' + esc(f.subject) + (f.there ? ' <b style="color:#b06000;">' + T('— 갈 곳에도 있음', '— also there') + '</b>' : '') + '</span></label>'; }).join('')
                 + (p.rows.length > C.pairRows ? '<div style="color:#888;font-size:11px;">' + T('…외 ' + (p.rows.length - C.pairRows) + '통 — 처리한 뒤 다시 물어 보세요', (p.rows.length - C.pairRows) + ' more') + '</div>' : '')
-                + '</div><div>' + (p.movable ? pbtn(T('선택 옮기기', 'move checked'), 'move', sid, i) + (p.rows.some(function (f) { return f.there; }) ? '<span style="color:#888;font-size:11px;">' + T('(이미 있는 것은 여기서 빼기만) ', '') + '</span>' : '') : '<span style="color:#888;font-size:11px;">' + T('갈 곳이 여럿이라 여기서 옮기지 않습니다 ', 'several targets ') + '</span>') + pbtn(T('선택은 여기 맞음', 'checked belong here'), 'keep', sid, i)
+                + '</div><div>' + (p.movable ? pbtn(p.rows.every(function (f) { return f.there; }) ? T('선택 여기서 빼기', 'remove checked here') : T('선택 옮기기', 'move checked'), 'move', sid, i) : '<span style="color:#888;font-size:11px;">' + T('갈 곳이 여럿이라 여기서 옮기지 않습니다 ', 'several targets ') + '</span>') + pbtn(T('선택은 여기 맞음', 'checked belong here'), 'keep', sid, i)
                 + (String(window.currentDriveFileId || '') === p.fid ? '' : pbtn(T('이 프로젝트 열기', 'open'), 'open', sid, i)) + pbtn(T('↩ 되돌리기', 'undo'), 'undo', sid, i) + ' <span data-pair-note="' + sid + '-' + i + '" style="color:#888;font-size:11px;"></span></div></details>';
         });
-        return h + '</div>';
+        return h + (folded ? '</details>' : '') + '</div>';
     }
     var pairNote = function (sid, i, t) { var el = document.querySelector('[data-pair-note="' + sid + '-' + i + '"]'); if (el) el.textContent = t; };
     window._qaPairAct = async function (act, sid, i) {
