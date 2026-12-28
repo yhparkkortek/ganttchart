@@ -2384,6 +2384,9 @@
                     if (x.done || seen[k]) return false;
                     seen[k] = 1; return true;
                 });
+                // 'DISPLAY MODULE*' 처럼 이름만 있는 일정 틀 줄을 이번 주 할 일로 적었다(2026-12-29 실측) → 건수만 알린다
+                var tm9 = rows.filter(function (x) { var rw = (src.gd || [])[x.g] || {}; return /\*\s*$/.test(String(x.name)) && !(window._ganttRowIsMail && window._ganttRowIsMail(rw, src.ci || {})) && !String(rw[(src.ci || {}).content] || '').trim(); });
+                if (tm9.length) { rows = rows.filter(function (x) { return tm9.indexOf(x) < 0; }); L.push('', '[' + g.ko + ' — 이름만 있는 일정 틀 ' + tm9.length + '건] 새 프로젝트를 만들 때 생긴 줄이라 할 일로 적지 마라'); }
                 if (!rows.length) return;
                 total += rows.length; 
                 // [2026-12-28 실측] 간트에는 할 일인데 글에 문제가 적혔을 뿐인 줄까지 "막힌 일" 이라 말했다 → 건수와 이름을 나눈다
