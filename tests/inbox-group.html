@@ -59,6 +59,8 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(!put.length && !window.TaskInbox.load().some(function (x) { return x.uid === 'u6'; }), '모두 치우기 = 프로젝트에 안 넣고 보관함에서만 뺌');
         await window._tiUndoBulkDelete(); await sleep(50); ok(window.TaskInbox.load().some(function (x) { return x.uid === 'u6'; }), '↩ 삭제 취소로 돌아옴');
         G.drive_file_id = 'fBAD'; btn(st(/튜닝/), /공통으로/).click(); await sleep(100); ok(window.TaskInbox.load().filter(function (x) { return x.uid === 'u5'; })[0].status === '대기', '쓰기가 실패하면 대기로 남음');
+        var S9 = window._inboxStories(['Acme weekly call minutes > KTK > updates 2', 'Acme weekly call minutes_17DEC25 > KTK > New part', 'Acme weekly call minutes > KTK > updates 3', 'ACME>Alpha>label', 'ACME>Alpha>panel'].map(function (s, i) { return { uid: 'h' + i, status: '대기', mailRaw: { subject: s }, matchedProject: {} }; }), [A, B]);
+        ok(S9.length === 3, '머리말이 긴 정기 회의록만 한 줄로, 짧은 고객>제품 제목은 따로: ' + S9.length);
         window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length >= 5, '카드로 보기로 돌아감');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });

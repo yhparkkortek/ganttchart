@@ -11,7 +11,7 @@
         notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
             'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식'],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
-        chipMax: 4, keepDismissed: 300, parallel: 4,
+        chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 4,
         // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
         common: ['display', 'monitor', 'main', 'proto', 'sample', 'request', 'update', 'label', 'board', 'panel', 'touch', 'test', 'weekly', 'call', 'minutes', 'the', 'for', 'and', 'new', 'btn', 'tpr', 'mvd', 'tvd', 'dual']
     };
@@ -49,6 +49,11 @@
         order = order.filter(function (k) {
             var b = k; while (b.lastIndexOf('>') > 5) { b = b.slice(0, b.lastIndexOf('>')).trim(); if (G[b]) { G[b] = G[b].concat(G[k]); return false; } }
             return true;
+        });
+        // 머리말이 같고 뒤만 바뀌는 제목("주간 회의록 > 소식 2" · "주간 회의록_12월 > 새 부품")도 한 이야기 — 머리말이 길 때만(짧은 "고객>제품>" 은 다른 이야기다)
+        var H = {}; order = order.filter(function (k) {
+            var i = k.indexOf('>'), h = i > 0 ? k.slice(0, i).replace(/\d{2,}[a-z]{3}\d{2,}|\d+/g, '').trim() : k.replace(/\d+/g, '').trim(); if (h.length < P.headMin || (i < 0 && !H[h])) return true;
+            if (H[h]) { G[H[h]] = G[H[h]].concat(G[k]); return false; } H[h] = k; return true;
         });
         return order.map(function (k) {
             var L = G[k], s0 = subjOf(L[0]), by = {}, cs = [], bases = {};

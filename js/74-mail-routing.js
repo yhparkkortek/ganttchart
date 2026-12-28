@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28a';
+    var RULE_V = '2026-12-28b';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -600,7 +600,7 @@
                 return full.decision === 'auto' && !(full.extra || []).length ? full : sg;
             }
         }
-        return customerGuard(sizeGuard(commonToCustomer(judgeCore(mail, cands, aiTag), mail, cands), mail), mail, cands);
+        return customerGuard(sizeGuard(nameAndSize(commonToCustomer(judgeCore(mail, cands, aiTag), mail, cands), mail, cands), mail), mail, cands);
     };
     /** 📐 [2026-11-25 실측] 제목에 크기가 적혀 있는데 자동 대상의 크기와 하나도 안 맞으면 대기 — 결재 가져오기(js/75)에만 있던
      *  크기 가드를 판정기 자체에 둔다. 배경 재판정은 이 함수만 거치므로, 없으면 'KONAMI>75" C Curved' 결재가
@@ -609,6 +609,31 @@
         var out = [], m, re = /(?:^|[^0-9A-Za-z.])(\d{2}(?:\.\d)?)\s?(?:tpr|mvd|tvd|btn)(?![a-z])|(?:tpr|mvd|tvd|btn)(?:-[a-z])?\s?\(\s?(\d{2}(?:\.\d)?)\s?\)/ig;
         while ((m = re.exec(String(t || '')))) out.push(parseFloat(m[1] || m[2]));
         return out;
+    }
+    /** 📛 [2026-12-28 실측] 제목에 제품 이름과 크기가 **떨어져** 적힌 것('○○○ V75') — 이름만으로는 형제가 여럿이고 크기 칸도 비어 있어 대기였다.
+     *  이름(5자 이상, 7자 이상은 한 글자 빠진 오타까지)과 크기가 둘 다 맞는 프로젝트가 **하나**일 때만. 제목에 다른 고객·다른 제품 이름이나
+     *  그 프로젝트가 모르는 관리번호(50xxxx)가 있으면 안 한다. 배치된 메일 4,967통 + 대기 214장으로 재니 30통이 새로 정해졌고 모두 제목이 가리키는 제품이었다. */
+    function candSizes(c) {
+        var v = parseFloat(c.inch); if (v > 2) return [v];
+        return (([c.model, String(c.customer || '').split('>').slice(1).join(' ')].join(' ').match(/(?<![\d.])\d{2}(?:\.\d)?(?![\d.])/g)) || []).map(Number).filter(function (n) { return n >= 10 && n <= 100; });
+    }
+    function candWords(c) { return ([String(c.customer || '').split('>').slice(1).join(' '), c.model].join(' ').toLowerCase().match(/[a-z]{5,}/g) || []); }
+    function nearWord(a, b) {
+        if (a === b) return true; if (Math.abs(a.length - b.length) !== 1 || Math.min(a.length, b.length) < 7) return false;
+        var l = a.length > b.length ? a : b, s = l === a ? b : a; for (var i = 0; i < l.length; i++) if (l.slice(0, i) + l.slice(i + 1) === s) return true; return false;
+    }
+    function nameAndSize(j, mail, cands) {
+        if (!j || j.decision !== 'wait' || !COMMON_FROM[j.basis] || P.nameAndSize === false) return j;
+        var t = String((mail && mail.subject) || '').toLowerCase(), W = t.match(/[a-z]{5,}/g) || [], real = (cands || []).filter(function (c) { return c && c.drive_file_id && !isCatchAll(c); });
+        var N = (t.replace(/\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}|\d{1,2}\/\d{1,2}/g, ' ').match(/(?<![\d.#])\d{1,2}(?:\.\d{1,2})?(?![\d.]|\s*(?:ea|pcs|set|대|월|일|주|차|종|%))/g) || []).map(Number); if (!W.length || !N.length) return j;
+        var has = function (c) { return candWords(c).some(function (w) { return W.some(function (x) { return nearWord(w, x); }); }); }, named = real.filter(has);
+        var L = named.filter(function (c) { return candSizes(c).some(function (z) { return N.some(function (n) { return Math.abs(n - z) < 0.35; }); }); }); if (L.length !== 1) return j;
+        var c = L[0], own = candWords(c), root = customerRoot(c.customer), sp = ' ' + t.replace(/[^a-z0-9가-힣]+/g, ' ') + ' ';
+        var same = function (a, b) { return a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0; };
+        if (real.some(function (o) { var x = customerRoot(o.customer); return x && x.length >= 3 && !SELF[x] && !same(x, root) && sp.indexOf(' ' + x + ' ') >= 0; })) return j;                                    // 다른 고객
+        if (named.some(function (o) { return candWords(o).some(function (w) { return !own.some(function (y) { return nearWord(y, w); }) && W.some(function (x) { return nearWord(w, x); }); }); })) return j;   // 다른 제품 이름
+        var kw = (c.keywords || []).join(' ') + ' ' + (c.file_name || ''); if ((t.match(/(?<!\d)50\d{4}(?!\d)/g) || []).some(function (x) { return kw.indexOf(x) < 0; })) return j;
+        return { decision: 'auto', target: c, candidates: [c], basis: 'name_size', family: j.family || null, hits: j.hits, reason: T('제목의 제품 이름과 크기가 함께 맞는 프로젝트가 하나', 'product name and size in the subject match one project') };
     }
     function sizeGuard(j, mail) {
         if (!j || j.decision !== 'auto' || !j.target || P.sizeGuard === false) return j;
@@ -684,7 +709,7 @@
     /** 🧭 [2026-11-23 사용자 지시 "결정론 판정 먼저 하고 AI 는 업무 정리만"] AI 호출 **전에** 부른다(js/15c msCallGemini).
      *  AI 없이(aiTag=null) 판정해 결정론 근거로 한 곳이 확정되면 {target, basis, reason, family}, 아니면 null.
      *  null 이면 호출부가 예전처럼 후보 목록을 주고 AI 에게 고르게 한다. 끄기: P.deterministicFirst=false 또는 offKey. */
-    var PRE_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, thread: 1, family_all: 1, family_named: 1, multi_named: 1, common_customer: 1, common_identifier: 1, customer_inch: 1 };
+    var PRE_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, thread: 1, family_all: 1, family_named: 1, multi_named: 1, common_customer: 1, common_identifier: 1, customer_inch: 1, name_size: 1 };
     window.mailRoutePreJudge = function (mail, cands) {
         if (off() || P.deterministicFirst === false || !cands || !cands.length || !mail) return null;
         var j = window.mailRouteJudge(mail, cands, null);

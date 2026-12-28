@@ -18,4 +18,10 @@ const D = [P('k', 'KILO75', 'KILO', [], '75'), P('m', 'MIKE>MVD-C(49)', 'MIKE>MI
 const K = s => w.mailRouteJudge({ subject: s, body: '', sender: '', refs: [] }, D, null);
 T(K('KILO>32TPR 전환 요청').decision === 'wait', '32TPR 은 75 인치 프로젝트로 안 감'); T(K('MIKE>MIKELIMA>BTN(15.6) 등록').decision === 'wait', 'BTN(15.6) 은 49 인치 프로젝트로 안 감');
 T(K('KILO 75 점검').decision === 'auto', '크기가 없으면 그대로 배치');
+const E = [P('t4', 'TANGOLINE', 'ACME>TANGOLINE', ['502911'], '4.3'), P('t3', 'TANGOLINE', 'ACME>TANGOLINE', ['502912'], '3'), P('h7', 'HOTELVIEW75', 'ACME>HOTELVIEW', []), P('h2', 'HOTELVIEW 23.8 BTN', 'ACME>HOTELVIEW 23.8 BTN', []), P('h3', 'HOTELVIEW 32', 'ACME>HOTELVIEW 32', []), P('h4', 'HOTELVIEW 49', 'ACME>HOTELVIEW 49', []), P('z', 'YANKEEBOX', 'ZETA>YANKEEBOX', [], '43')];
+const X = s => { const q = w.mailRouteJudge({ subject: s, body: '', sender: '', refs: [] }, E, null); return q.basis === 'name_size' ? q.target.drive_file_id : q.decision + ':' + q.basis; };   // 이 규칙이 나섰을 때만 id
+T(X('ACME Tangolne 4.3" 보드 전원 확인') === 't4', '이름(한 글자 빠짐)+크기가 한 곳: ' + X('ACME Tangolne 4.3" 보드 전원 확인'));
+T(X('ACME Hotelview V75 - Parts request') === 'h7', '크기 칸이 비어도 모델 이름의 크기로: ' + X('ACME Hotelview V75 - Parts request'));
+T(/^wait/.test(X('ACME Hotelview 12/23 일정')), '날짜는 크기가 아님: ' + X('ACME Hotelview 12/23 일정')); T(X('ACME Hotelview V75 / ZETA 43 점검') !== 'h7', '다른 고객이 같이 적히면 안 함');
+T(!/^(t4|h7)$/.test(X('ACME Tangoline 4.3 / Hotelview V75 라벨')), '제품 이름이 둘이면 안 함'); T(X('ACME Hotelview V75 502999 요청') !== 'h7', '모르는 관리번호가 있으면 안 함');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
