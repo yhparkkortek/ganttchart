@@ -592,6 +592,11 @@
     };
     /** [[마감표]] 를 코드가 만든 줄로 바꾼다 — AI 가 38줄을 다시 쓰느라 1~2분 걸렸다(2026-12-29 실측) */
     window._qaDueFill9 = function (t) { var D = window._qaDueTbl9; if (!(D && Date.now() - D.at < 36e5)) return String(t || '').replace(/(?:^|\n)[^\n]*(?:계획|마감)[^\n]*\n+\s*[-•]?\s*`?\[\[\s*마감표\s*\]\]`?[ \t]*/g, '').replace(/\n?[^\n]*\[\[\s*마감표\s*\]\][^\n]*/g, ''); /* 읽지 못한 표의 자리는 제목째 뺀다 — '(읽지 못했습니다)' 가 메일 본문에 남았다 */ return String(t || '').replace(/`?\[\[\s*마감표\s*\]\]`?/g, function () { return D && Date.now() - D.at < 36e5 ? D.t : '(마감 줄을 읽지 못했습니다)'; }); };
+    /** ⏰ 재촉할 것 — 돌릴 때마다 후보와 순서가 바뀌어 "1번" 의 뜻이 달라졌다(2026-12-29 실측). 코드가 기한이 오래 지난 순으로 정한다 */
+    window._qaChase9 = async function (L) {
+        if (!L) { await window._qaLead9(); L = (LD9 && LD9.L) || []; } var Y = new Date(), dt = function (a, b) { var t = +new Date(Y.getFullYear(), a - 1, +b); return t > Date.now() + 200 * 864e5 ? +new Date(Y.getFullYear() - 1, a - 1, +b) : t; };
+        return L.map(function (l) { var m = /\[받을 것 · 기한 (\d+)\/(\d+) 지남\]/.exec(l) || /^- (\d+)\/(\d+) 예정 /.exec(l); if (!m) return null; var t = dt(m[1], m[2]); return t < Date.now() ? { t: t, x: l.replace(/^- /, '') } : null; }).filter(Boolean).sort(function (a, b) { return a.t - b.t || (a.x < b.x ? -1 : 1); }).slice(0, 8).map(function (o, i) { return (i + 1) + '. ' + o.x; }).join('\n');
+    };
     /** 먼저 볼 것 가운데 답에 안 나온 줄 — 넣어 줘도 돌릴 때마다 다른 것이 빠졌다 */
     window._qaLeadMiss9 = function (t, L) {
         L = L || (LD9 && Date.now() - LD9.at < 6e5 && LD9.L) || []; var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t);
