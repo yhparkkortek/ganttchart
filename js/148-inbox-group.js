@@ -62,6 +62,19 @@
         return { due: due, mine: mine && (!dt || mine > dt) ? mine : 0 };
     }
     window._inboxStateOf = stateOf;
+    /** 📬 [2026-12-28 실측] 내가 보낸 회신은 다른 프로젝트에 들어가 있거나 아직 안 들어와서 보관함만 보면 "기한 남음" 으로 잘못 알렸다
+     *  → 기한이 적힌 줄만 편지함(보낸 편지함 포함)에서 같은 제목의 내 회신을 찾아 둔다. 편지함을 못 읽으면 그대로(모름) */
+    var _box = {}, _boxAt = 0;
+    async function boxFill(S) {
+        var me = String(window._appUserKey || window._nasAccount || '').toLowerCase(), D = S.filter(function (s) { return s.due && !s.mine; }); if (!me || !D.length || !window._qaBoxLater9) return true;
+        var at = function (s) { return Math.min.apply(null, s.items.map(tsOf)); }, L = await window._qaBoxLater9(Math.max(Math.min.apply(null, D.map(at)), Date.now() - 45 * 864e5)); if (!L) return false;
+        D.forEach(function (s) {
+            L.forEach(function (y) { if (y.t > at(s) && String((y.f || '') + ' ' + (y.w || '')).toLowerCase().indexOf(me + '@') >= 0 && storyKey({ uid: '', mailRaw: { subject: y.sj } }).indexOf(s.key) === 0) { _box[s.key] = Math.max(_box[s.key] || 0, y.t); } });
+            if (_box[s.key]) s.mine = _box[s.key];
+        });
+        return true;
+    }
+    window._inboxBoxFill = boxFill;
     /** 순수 함수 — 대기 카드들을 이야기로 묶고 까닭별로 나눈다 */
     window._inboxStories = function (items, cands) {
         var G = {}, order = [], D = dismissed();
@@ -105,7 +118,7 @@
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
             var st = stateOf(L);
-            return { key: k, kind: kind, why: why, due: st.due, mine: st.mine, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
+            return { key: k, kind: kind, why: why, due: st.due, mine: st.mine || _box[k] || 0, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
     /** 🤖 [2026-12-28] 특정 제품 일이 아닌 줄을 AI 가 골라 묶음만 옮긴다(배치는 사람이 한 번 누른다). 사람이 직접 정한 62통으로 재니 제품까지
@@ -164,6 +177,7 @@
         var S = window._inboxStories(W.filter(function (x) { return !auto[x.uid]; }), _cands), err = '', nA = Object.keys(auto).length;
         try { await aiFill(S.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team'; })); } catch (e) { err = e.message || String(e); }
         S.forEach(function (s) { var a = _ai[s.key]; if (a) s.kind = a.k; });
+        var boxOk = true; try { boxOk = await boxFill(S); } catch (e) { boxOk = false; }
         var of = function (k) { return S.filter(function (s) { return s.kind === k; }); }, mails = function (L) { return L.reduce(function (a, s) { return a + s.items.length; }, 0); };
         var D = S.filter(function (s) { return s.due && !s.mine && s.due + 864e5 > Date.now(); }).sort(function (a, b) { return a.due - b.due; }).slice(0, 5), left = of('pick').concat(of('multi'), of('none'));
         var go = function (k, t) { return pill(t, 'onclick="window._inboxOpenAt(\'' + k + '\')"', T('보관함을 열어 이 묶음을 보여 줍니다', 'Open this group in the inbox')); };
@@ -171,7 +185,7 @@
         var tx = '📥 업무 보관함 대기 ' + W.length + '통\n' + (nA ? '- 앱이 스스로 배치할 것 ' + nA + '통\n' : '') + '- 개발팀 공통 ' + of('team').length + '줄 · 업무 아님 ' + of('out').length + '줄 · 직접 고를 것 ' + left.length + '줄' + (D.length ? '\n회신 기한이 남은 것\n' + D.map(function (s) { return '- ' + mdOf(s.due) + ' ' + s.subject.slice(0, 80); }).join('\n') : '');
         return { text: tx, html: '<div class="ig-tidy" style="font-size:12.5px; line-height:1.6;"><div style="font-weight:600;">' + T('📥 대기 메일 ' + W.length + '통을 나눠 봤습니다 — 하나씩 보실 것은 ' + left.length + '줄입니다', '📥 ' + W.length + ' waiting mails sorted — ' + left.length + ' rows need you') + '</div>'
             + '<div style="color:#888;">' + T('아직 아무것도 배치하거나 치우지 않았습니다.', 'Nothing has been placed or removed.') + '</div>'
-            + (D.length ? '<div style="margin-top:8px;"><b>' + T('회신 기한이 남은 것', 'Replies due') + '</b>' + D.map(function (s) { return '<div>' + stateHtml(s) + ' ' + esc(s.subject.slice(0, 90)) + '</div>'; }).join('') + '</div>' : '')
+            + (D.length ? '<div style="margin-top:8px;"><b>' + T('회신 기한이 남은 것', 'Replies due') + '</b>' + (boxOk ? '' : ' <span style="color:#888;">' + T('(편지함을 못 읽어 이미 회신하셨는지는 모릅니다)', '(mailbox not read — may already be answered)') + '</span>') + D.map(function (s) { return '<div>' + stateHtml(s) + ' ' + esc(s.subject.slice(0, 90)) + '</div>'; }).join('') + '</div>' : '')
             + sec('team', T('개발팀 공통', 'Team-wide'), T('훑어보고 [모두 개발팀 공통으로] 를 한 번 누르면 끝납니다.', 'Check, then place all.'), T('보관함에서 보기', 'Open'))
             + sec('out', T('업무 메일 아님', 'Not project mail'), T('[모두 치우기] 를 누르면 보관함에서 빠집니다(되돌릴 수 있음).', 'Clear all (undo available).'), T('보관함에서 보기', 'Open'))
             + (left.length ? '<div style="margin-top:8px;"><b>' + T('직접 고르실 것 ', 'Yours to pick ') + left.length + T('줄', ' rows') + '</b> ' + go('pick', T('보관함에서 보기', 'Open')) + '<div style="color:#555;">' + T('모델만 고르기 ' + of('pick').length + ' · 여러 프로젝트 ' + of('multi').length + ' · 적혀 있지 않음 ' + of('none').length, 'model ' + of('pick').length + ' · several ' + of('multi').length + ' · none ' + of('none').length) + '</div></div>' : '')
@@ -346,6 +360,8 @@
         try {
             if (!off() && !window._tiRenderStale) {
                 paint();
+                // 이미 로그인돼 있을 때만 조용히 편지함을 본다(여기서 로그인을 시도하지 않는다)
+                if (Date.now() - _boxAt > 6e5 && _stories.some(function (s) { return s.due && !s.mine; })) { _boxAt = Date.now(); Promise.resolve(fetch('http://127.0.0.1:5000/gw/status')).then(function (x) { return x.json(); }).then(function (g) { return g && g.ok ? boxFill(_stories.slice()) : false; }).then(function (ok) { if (ok && Object.keys(_box).length && !window._tiRenderStale) paint(); }).catch(function () { /* 편지함 없이 */ }); }
                 if (!_cands.length && window._msLoadProjectIndex && window._msFilterCandidateProjects) Promise.resolve(window._msLoadProjectIndex()).then(function (ix) { _cands = window._msFilterCandidateProjects(ix) || []; if (_cands.length) window.renderTaskInbox(); }).catch(function () { /* 카드에 든 후보만으로 보인다 */ });
             }
         } catch (e) { console.warn('[보관함 묶어 보기] 그리기 실패 — 카드로 보입니다:', e && e.message); }

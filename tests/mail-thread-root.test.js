@@ -20,5 +20,13 @@ const E = (fid, basis, reason, how, key) => ({ type: 'placed', key: key || 'k' +
     T(await go([E('fA', 'identifier', '식별자 일치: content'), E('fB', 'identifier', '식별자 일치: whiskey')]) === 'fB thread', '제대로 된 뿌리가 다른 곳에 있으면 그쪽');
     T(await go([E('fB', 'thread', '같은 제목')]) === 'fB thread', '뿌리 기록이 없는 옛 줄기는 예전처럼');
     T(await go([E('fA', 'subject_identifier', '제목: 식별자 일치: 502901, content')]) === 'fA thread', '관리번호가 하나라도 맞으면 유효');
+    T(!/^fB/.test(await go([E('fB', 'identifier', '식별자 일치: whiskey'), Object.assign(E('fA', 'identifier', '식별자 일치: 502901'), { subj: subj + '3팀회신' })])), '덧붙인 제목이 다른 프로젝트로 갔으면 여러 제품이 걸린 줄기 → 안 따라감');
+    const w = await load([]), J = (s, b) => w.mailRouteJudge({ subject: s, body: b, sender: '', refs: [] }, C, null);
+    T(J('사양 변경 요청', '502902 건입니다').decision === 'auto', '본문에 관리번호 하나면 배치');
+    T(J('사양 변경 요청', '전 모델에 대한 변경 요청입니다. 502902').basis === 'broad', '전 모델 대상이면 사람에게');
+    T(J('이슈 확인 요청', 'A 502902 │ GAAAA-1 │ x │\nGABBB-2 │ y │\nGACCC-3 │ z │').basis === 'broad', '여러 프로젝트 이슈 목록이면 사람에게');
+    T(J('확인 요청', '502902 입니다.\n--- Original Message ---\n전 모델 대상').decision === 'auto', '인용된 옛 글의 전 모델은 안 봄');
+    T(J('WHISKEY 사양 변경', '전 모델 적용').decision === 'auto', '제목이 제품을 가리키면 그대로');
+    T(J('사양 변경 요청', '502902 완전 제품입니다').decision === 'auto', '낱말 속 글자는 안 걸림');
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();

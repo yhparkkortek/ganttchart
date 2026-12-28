@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28e';
+    var RULE_V = '2026-12-28f';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -261,6 +261,16 @@
         if (b.decision === 'auto') return a.decision === 'auto' && [a.target].concat(a.extra || []).some(function (c) { return c && b.target && c.drive_file_id === b.target.drive_file_id; }) && (a.extra || []).length >= (b.extra || []).length ? a : b;
         if (a.decision !== 'auto' || /^subject_/.test(a.basis || '') || b.decision !== 'wait') return a;
         b.reason = (b.reason || '') + T(' · 보드 이름만 맞는 프로젝트는 빼고 봄', ' · board-name-only match ignored'); return b;
+    }
+    /** 🌐 [2026-12-28 실측] 이번에 쓴 글이 '전 모델·전 제품' 대상이라고 말하거나 여러 JIRA 프로젝트의 이슈를 모아 놓은 것이면, 본문에서 우연히 걸린
+     *  제품 하나로 보내지 않고 사람에게 — 전 모델 사양 변경 요청 한 통이 서류번호 꼬리 때문에 제품 하나로 가려 했다. 제목이 제품을 가리키거나 줄기를 따라간 것은 그대로. */
+    var BROAD_ALL = /(?:^|[^가-힣])(?:전|전체|모든)\s*(?:제품|모델)(?![가-힣]*\s*(?:명|별))|\ball\s+(?:models|products)\b/i;
+    function broad(j, mail) {
+        if (P.broadGuard === false || !j || j.decision !== 'auto' || !/^(identifier|family|customer)/.test(j.basis || '')) return j;
+        var t = String((mail && mail.body) || '').split(/-{2,}\s*Original Message|\n\s*From\s*:|보낸\s*사람\s*:/i)[0], K = {};
+        (t.match(/\b[A-Z]{4,6}-\d{1,4}\b(?=\s*(?:│|\||\t|\n))/g) || []).forEach(function (k) { K[k.split('-')[0]] = 1; });
+        var why = BROAD_ALL.test(String((mail && mail.subject) || '') + '\n' + t.slice(0, 1200)) ? T('전 모델·전 제품 대상이라고 적힌 메일', 'covers all models') : Object.keys(K).length >= 3 ? T('여러 프로젝트의 이슈를 모은 목록', 'issue list across projects') : '';
+        return why ? Object.assign({}, j, { decision: 'wait', basis: 'broad', extra: [], reason: why }) : j;
     }
     /** 후보 1개의 식별자 토큰(정규화) — 모델·고객모델명·코드류 keywords(+낱말·연속 두 낱말 조각).
      *  사람 이름·자재내역·범용어·짧은 것 제외. 고유한지(다른 후보에 없는지)는 부르는 쪽이 가른다. */
@@ -612,7 +622,7 @@
     // [2026-12-03 사용자 지적 "제목에 AMUSNET 이라고 분명히 적혀 있는데 배치 못 한다"] 형제 모두(family_all)·적힌 형제(family_named)도
     //  제목으로 나왔으면 쓴다 — 빠져 있어서 'Re: Amusnet 55Series_E3 이관 점검 회의' 가 본문의 ICONIC 한 단어로 충돌 대기였다.
     var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, multi_named: 1, family_all: 1, family_named: 1 };
-    window.mailRouteJudge = function (mail, cands, aiTag) { return aiTag ? judgeOnce(mail, cands, aiTag) : weakParts(judgeOnce(mail, cands, null), mail, cands); };
+    window.mailRouteJudge = function (mail, cands, aiTag) { return aiTag ? judgeOnce(mail, cands, aiTag) : broad(weakParts(judgeOnce(mail, cands, null), mail, cands), mail); };
     function judgeOnce(mail, cands, aiTag) {
         // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
         var _drop = excludedByMail(mail, cands);
@@ -1318,6 +1328,8 @@
         // 뿌리가 무효이고 다른 뿌리가 없으면, 그 뒤를 따라간 것들도 표가 아니다
         var fids = Object.keys(votes).filter(function (f) { return !bad[f] && !(stale[f] && !root[f]); });
         if (fids.length !== 1) return null;
+        // 제목 뒤에 회신 내용을 덧붙인 같은 이야기('… 송부 > ○○팀 회신')가 제 근거로 **다른** 프로젝트에 갔으면 여러 제품이 걸린 줄기다 → 따라가지 않는다
+        if (bySubject && _routes.entries.some(function (e) { return e && e.type === 'placed' && e.fid && e.fid !== fids[0] && e.subj && e.subj.length > sn.length && e.subj.indexOf(sn) === 0 && Date.parse(e.at || 0) >= since && trustedPlacement(e) && !/thread$/.test(String((e.routing || {}).basis || '')) && !rootStale(e, cands) && !catchAllFid(e.fid, e.fname, cands); })) return null;
         var cand = cands.filter(function (c) { return c.drive_file_id === fids[0]; })[0];
         return cand ? { cand: cand, n: votes[fids[0]] } : null;
     }

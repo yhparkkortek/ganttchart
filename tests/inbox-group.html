@@ -95,6 +95,12 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(['보관함 정리해줘', '대기 메일 나눠줘', '업무 보관함 좀 정리해'].every(window._inboxTidyAsks) && !['자재 보관함 정리해줘', '보관함에 대기 몇 개야', '보관함 정리 방법', '메일 정리해줘'].some(window._inboxTidyAsks), '정리해 달라는 말만 받음');
         put = []; var td = await window._inboxTidyAns(); var tb = document.createElement('div'); tb.innerHTML = td.html;
         ok(/대기 메일 3통/.test(tb.textContent) && /개발팀 공통 1줄/.test(tb.textContent) && /직접 고르실 것 2줄/.test(tb.textContent) && !put.length && /직접 고를 것 2줄/.test(td.text), '묶음마다 몇 줄인지 답하고 아무것도 안 바꿈: ' + tb.textContent.slice(0, 60));
+        // 📬 기한 있는 줄에 내가 이미 회신했는지는 편지함에서 본다
+        var T0 = Date.now() - 864e5, sd = function (k) { return { key: k, due: Date.now() + 5 * 864e5, mine: 0, items: [{ mailRaw: { date: new Date(T0).toISOString() } }] }; };
+        window._qaBoxLater9 = async function () { return [{ t: T0 + 36e5, sj: 'RE: 현황 조사 요청', w: 'me@x.kr', f: 'me@x.kr' }, { t: T0 + 36e5, sj: 'RE: 자료 취합 요청', w: 'you@x.kr', f: 'you@x.kr' }, { t: T0 - 36e5, sj: '예전 회신 요청', w: 'me@x.kr', f: 'me@x.kr' }]; };
+        var bs = [sd('현황 조사 요청'), sd('자료 취합 요청'), sd('예전 회신 요청')], bf = await window._inboxBoxFill(bs);
+        ok(bf && bs[0].mine === T0 + 36e5 && !bs[1].mine && !bs[2].mine, '내 회신만, 받은 뒤의 것만 회신함으로: ' + bs.map(function (x) { return x.mine ? 1 : 0; }).join(''));
+        window._qaBoxLater9 = async function () { return null; }; ok(await window._inboxBoxFill([sd('다른 요청 건')]) === false, '편지함을 못 읽으면 모른다고 알림'); delete window._qaBoxLater9;
         window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length === window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }).length && window.TaskInbox.load().length > 0, '카드로 보기로 돌아감');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });
