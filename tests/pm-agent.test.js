@@ -66,4 +66,23 @@ ok('모임·인사말은 여전히 아님', ['마무리 모임 관련', '점심 
 ok('근무일 — 주말은 안 센다', I.wdays('2026-12-18T17:00', '2026-12-21T09:00') === 1 && I.wdays('2026-12-21T19:00', '2026-12-24T09:00') === 3 && I.wdays('2026-12-21', '2026-12-21') === 0);
 ok('같은 양식이 보통 걸린 날', JSON.stringify(I.usual([3, 2, -1, 4])) === '{"med":3,"lo":2,"hi":4,"n":3}' && I.usual([3]) === null);
 ok('이름이 조금 바뀐 같은 양식', I.sameForm('견본 시험 의뢰서', '견본 검토/시험 의뢰서') && !I.sameForm('기안서', '기안서 부속') && !I.sameForm('환경 대응 의뢰서', '견본 시험 의뢰서'));
+const T1 = +new Date('2026-12-23T09:00'), md9 = t => t ? (new Date(t).getMonth() + 1) + '/' + new Date(t).getDate() : 0;
+ok('기한 — 회신하라는 말에 붙은 날짜만', md9(I.dueAsk('[자료 요청] 견본 자료', '담당 항목을 작성하여 1월 12일(화)까지 영업팀으로 회신 부탁드립니다.', T1)) === '1/12' && md9(I.dueAsk('[회신 必] 견본 실적 (기한 : ~ 12/29(수) 16시)', '업데이트하여 주시기 바랍니다', T1)) === '12/29');
+ok('입고 예정·출장 기간·공지는 기한이 아니다', !I.dueAsk('견적서 송부', '발주서 회신 부탁드립니다. 샘플은 12/24일까지 입고 예정', T1) && !I.dueAsk('협조 요청', '1/4~1/12일까지 출장 예정입니다. 회신 부탁', T1) && !I.dueAsk('[공지] 마감 일정 (12/24 까지)', '제출 부탁드립니다', T1));
+ok('적어 달라고 한 항목', I.dueItems('아래 항목을 작성\n■ 조사 항목 1. 프로그램명 2. 개발 목적 3. 담당자\n■ 작성 예시 NO').join() === '프로그램명,개발 목적,담당자' && !I.dueItems('1. 하나 2. 둘').length);
+{   // 답한 것·팀에 부탁한 것·안 답한 것(이름은 지어낸 것)
+  const mk = (t, se, to, b, mine, sj) => ({ t, sj: sj || '[자료 요청] 견본 준비', se: se + ' <' + se + '@kortek.co.kr>', to, cc: '', w: se, mine: !!mine, ps: [], m: { body2000: b }, b });
+  W.tabData = { addressBook: [{ name: '홍길동', email: 'me@kortek.co.kr', dept: '견본팀' }, { name: '김하나', email: 'a1@kortek.co.kr', dept: '견본팀' }, { name: '이두리', email: 'a2@kortek.co.kr', dept: '견본팀' }, { name: '견본팀', email: 'team@kortek.co.kr', dept: '견본팀' }, { name: '박요청', email: 'ask@kortek.co.kr', dept: '다른팀' }] };
+  const n0 = Date.now(), nx = new Date(n0 + 6 * 864e5), rq = '자료를 ' + (nx.getMonth() + 1) + '/' + nx.getDate() + '까지 회신 부탁드립니다.', q0 = mk(n0 - 4 * 864e5, 'ask', 'me@kortek.co.kr', rq);
+  const go9 = L => { const fin = [], D = I.dues({ T: { k: L }, R: {}, id: 'me', my: '홍길동', S: [], AD: {}, F: {} }, new Date(new Date().setHours(0, 0, 0, 0)).getTime(), { seen: {} }, { done: 0 }, fin); return { D, fin }; };
+  const r1 = go9([q0]), r2 = go9([q0, mk(n0 - 3 * 864e5, 'me', 'ask@kortek.co.kr', '하기 회신 드립니다', 1)]), r3 = go9([q0, mk(n0 - 3 * 864e5, 'me', 'team@kortek.co.kr', '업데이트 부탁드립니다', 1), mk(n0 - 2 * 864e5, 'a1', 'me@kortek.co.kr', '수정 사항 없습니다')]);
+  ok('기한 있는 요청은 프로젝트를 몰라도 든다', r1.D.length === 1 && r1.D[0].to === 'ask@kortek.co.kr' && /확인 필요/.test(r1.D[0].body));
+  ok('이미 회신한 요청은 까닭과 함께 빠진다', r2.D.length === 0 && /이미 회신함/.test(r2.fin[0].no));
+  ok('팀에 부탁한 것은 답한 사람·남은 사람', r3.D.length === 1 && r3.D[0].deleg.ans[0].n === '김하나' && r3.D[0].deleg.miss.join() === '이두리' && r3.D[0].to === 'a2@kortek.co.kr');
+}
+const CX = { kind: 'reply', to: 'ask@kortek.co.kr', x: { se: 'ask@kortek.co.kr', to: 'me@kortek.co.kr, a1@kortek.co.kr', cc: 'c1@out.com', t: T1, sj: '견본', b: '본문', m: { body2000: '본문입니다\n****************\n보안 문구' } } };
+ok('답장은 원래 받는 사람·참조를 남긴다(나와 보낸 분은 뺌)', I.ccOf({ id: 'me' }, CX).join() === 'a1@kortek.co.kr,c1@out.com');
+ok('다 못 실으면 몇 명만 남기지 않고 비운다', I.fitCc(Array.from({ length: 30 }, (_, i) => 'user' + i + '@kortek.co.kr')).length === 0 && I.fitCc(['a@b.co']).length === 1);
+ok('원래 메일을 아래에 붙인다(보안 문구는 뺌)', /Original Message[\s\S]*본문입니다$/.test(I.quote(CX)) && I.quote({ kind: 'apv' }) === '');
+ok('오늘 한 일 — 사람 이름이 붙은 물음은 안 가로챈다', A.done.test('오늘 한 일') && A.done.test('에이전트가 한 일 보여줘') && !A.done.test('홍길동 오늘 한 일') && !A.done.test('오늘 할 일 준비해줘'));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
