@@ -9406,7 +9406,9 @@ window._qaRecurAns = async function (q) {
             return { q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.replace(/#G\d+\s*/g, '').replace(/\b[A-Z]{4,7}-\d+\b\s*·?\s*/g, '').slice(0, 300) };
         if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
         var r = o.apply(this, arguments);
-        if (!r && x && x.dot) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
+        if (!r && x && x.dot && !/\d{1,2}\s*번/.test(s.slice(m[0].length))) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
+        // "2번 3번은 내일 할게" — 여러 줄을 한 번에 부르면 줄 글을 붙여 AI 에게 넘긴다(점 목록엔 번호가 안 보여 AI 도 못 센다)
+        if (!r && s.length < 60) { var N9 = (s.match(/\d{1,2}(?=\s*번(?!\d))/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i; }), LL = N9.length > 1 ? N9.map(function (k) { return { k: k, x: window._qaNthLine9(last(), +k) }; }) : []; if (LL.length && LL.every(function (y) { return y.x; })) return { q: s + '\n(앞 답의 줄: ' + LL.map(function (y) { return y.k + ' = "' + y.x.t.slice(0, 160) + '"'; }).join(' / ') + ')' }; }
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._tc9 = 1; window._qaFollowupResolve = w;

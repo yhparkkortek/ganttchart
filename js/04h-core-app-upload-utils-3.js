@@ -1409,6 +1409,8 @@
             }
         } else {
             for (let j = hist.length - 1; j >= 0 && !tableId; j--) tableId = tableIdIn(hist[j]);
+            // 표가 아니라 글 목록(번호·점)으로 답한 뒤면 AI 가 앞 답을 보고 알아듣는다 — "목록이 없다" 고 막지 않는다(2026-12-28 실측)
+            if (!tableId && hist.filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.error; }).slice(-3).some(function (m) { return (String(m.text || '').match(/^\s{0,1}(\d{1,2}[.)]|[-*•])\s+\S/gm) || []).length >= 2; })) return null;
             if (!tableId) {
                 return { found: false, message: '⚠️ ' + window._t('아직 번호 매긴 목록을 보여드린 적이 없습니다.',
                                                                     'No numbered list has been shown yet.') };
@@ -9488,7 +9490,8 @@ ${docsJson}`;
                         ? window._qaToolCallsFooter(_toolRes.calls) : '') });
                 // 🔗 [2026-10-28] 목록형 도구 결과는 행 클릭 칩 표를 별도 말풍선으로 덧붙인다 —
                 //    AI의 번호 매긴 설명과, 사람이 정확한 식별자로 바로 이어갈 수 있는 표를 같이 둔다.
-                window._qaAttachRowChips(_toolRes.calls);
+                // ✉️ [2026-12-28 실측] 영문 메일 초안 바로 뒤에 조회한 메일 표가 붙어 초안이 묻혔다 — 글을 써 달라는 말이면 조회 표는 안 붙인다(조회 기록 줄은 그대로)
+                if (!(window._qaIsReplyAsk && window._qaIsReplyAsk(((window._qaUserAsked || {}).q || '') || question))) window._qaAttachRowChips(_toolRes.calls);
                 window._ganttQaSending = false;
                 input.disabled = false;
                 if (sendBtn) {

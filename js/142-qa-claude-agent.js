@@ -270,12 +270,14 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step), ok: !!step.ok });
+                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + window._qaCapNote9(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }
         throw new Error('턴 상한');
     };
+    // 📏 [2026-12-28 실측] 결재 40건만 받고 "두 달 넘은 것은 없습니다" 라고 단정했다(실제 1건) → 상한만큼 꽉 차서 왔으면 더 있을 수 있다고 AI 에게 적어 준다
+    window._qaCapNote9 = function (step) { var L = step && step.args && +step.args.limit, n = step && Array.isArray(step.rows) ? step.rows.length : 0; return L && n >= L ? '\n⚠️ 최근 ' + n + '건까지만 받았다(상한). 더 오래된 것이 있을 수 있으니 "없다" 고 하지 말고 "최근 ' + n + '건 안에는 없다" 고 하거나, 기간·검색어를 바꿔 한 번 더 찾아라.' : ''; };
     window._qaClaudeAgentLoop = function (question, opts) { return window._qaAgentLoop(question, Object.assign({}, opts, { provider: 'claude' })); };
 
     // ⚖️ "에이전트 비교: 질문" — 같은 질문을 Claude·Gemini 에이전트에 동시에, 결과를 나란히(사람이 부를 때만 — 두 쪽 다 호출이 나간다)
