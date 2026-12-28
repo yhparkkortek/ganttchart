@@ -46,8 +46,8 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(/대기 10장 · 이야기 7가지/.test(pn().textContent) && /메일 2통/.test(st(/재고/).textContent), '10장이 7가지로(덧붙인 제목은 같은 줄, 짧은 제목은 안 묶음)');
         var br = st(/Bravo V75/); ok(/메일 3통/.test(br.textContent), '답장 셋이 한 줄');
         ok(btn(br, /BRAVO75/) && !btn(br, /ALPHA32/), '제목에 이름이 나온 프로젝트만 단추로(고객사만 같은 것은 아님)');
-        ok(br.querySelectorAll('[id^="inbox-detail-"]').length === 3, '원래 카드 3장이 그 줄 안에 그대로');
-        br.querySelector('div').click(); ok(br.querySelector('.ig-cards').style.display === '', '줄을 누르면 카드가 펼쳐짐');
+        ok(br.querySelectorAll('[id^="inbox-detail-"]').length === 0, '펼치기 전엔 카드가 화면에 없음');
+        br.querySelector('div').click(); ok(br.querySelector('.ig-cards').style.display === '' && br.querySelectorAll('[id^="inbox-detail-"]').length === 3, '줄을 누르면 원래 카드 3장이 펼쳐짐');
         await sleep(300); ok(btn(st(/Alpha32 and Zulu/), /적힌 2곳 모두/), '여러 프로젝트가 적힌 것 → 모두 단추');
         var sel = br.querySelector('select'); sel.onfocus(); ok(sel.options.length === 4 && /ACME/.test(sel.options[1].textContent), '고르기 목록은 누를 때 채우고 같은 고객사가 위');
         var t = pn().textContent; ok(t.indexOf('사무용품') > t.indexOf('개발 프로젝트 메일이 아닌 것') && t.indexOf('튜닝') < t.indexOf('개발 프로젝트 메일이 아닌 것'), '사무용품은 프로젝트 메일 아님, 튜닝 현황은 팀 공통');

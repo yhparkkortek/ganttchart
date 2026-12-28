@@ -336,8 +336,9 @@
         box.innerHTML = h; list.insertBefore(box, list.firstChild);
         if (on) S.forEach(function (s, i) {
             var el = box.querySelector('[data-ig="' + i + '"]'), into = el && el.querySelector('.ig-cards'); if (!into) return;
-            s.items.forEach(function (it) { if (cardOf[it.uid]) into.appendChild(cardOf[it.uid]); });
-            if (_open[s.key]) { into.style.display = ''; el.querySelector('.ig-arrow').textContent = '▾'; }
+            // ⚡ [2026-12-28 실측] 안 보이는 카드 200여 장이 화면 요소 18,700개였다 → 펼친 줄의 카드만 화면에 두고, 나머지는 떼어 들고 있다가 펼칠 때 붙인다
+            s.cards = s.items.map(function (it) { return cardOf[it.uid]; }).filter(Boolean); s.cards.forEach(function (c) { c.remove(); });
+            if (_open[s.key]) { s.cards.forEach(function (c) { into.appendChild(c); }); into.style.display = ''; el.querySelector('.ig-arrow').textContent = '▾'; }
             var sel = el.querySelector('select'); sel.onfocus = sel.onmousedown = function () { fill(sel, s); };
         });
         if (on) bar();
@@ -417,7 +418,7 @@
     var team = function () { return _cands.filter(isCatch).slice(0, 1); };
     window._inboxGroupDo = function (i, act) {
         var s = _stories[i]; if (!s) return;
-        if (act === 'open') { var el = document.querySelector('#ig-panel [data-ig="' + i + '"]'), b = el.querySelector('.ig-cards'), show = b.style.display === 'none'; _open[s.key] = show; b.style.display = show ? '' : 'none'; el.querySelector('.ig-arrow').textContent = show ? '▾' : '▸'; return; }
+        if (act === 'open') { var el = document.querySelector('#ig-panel [data-ig="' + i + '"]'), b = el.querySelector('.ig-cards'), show = b.style.display === 'none'; if (show) (s.cards || []).forEach(function (c) { if (c.parentNode !== b) b.appendChild(c); }); _open[s.key] = show; b.style.display = show ? '' : 'none'; el.querySelector('.ig-arrow').textContent = show ? '▾' : '▸'; return; }
         if (act === 'out') return clear([s]);
         if (act === 'all') return place([s], s.all);
         if (act === 'prev') return s.prev && place([s], s.prev.targets);
