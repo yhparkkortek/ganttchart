@@ -1060,6 +1060,8 @@ window._aiUsageSummaryText = function() {
 // 🧪 [2026-12-14 사용자 결정 "A안 Groq로"] 평가셋 리플레이(js/110)처럼 **메일 분석 한도를 안 쓰려고 제공사를 골라** 부를 때 —
 //    그 제공사 키가 없으면 실패로 돌려준다(다른 제공사로 넘어가지 않는다: 넘어가면 Gemini 하루 20회를 몰래 쓴다)
 window._aiCallProvider = async function(pk, prompt, opts) {
+    // [2026-12-28 실측] 글을 자르다 이모지가 반쪽만 남으면 요청이 통째로 400 으로 거절된다
+    if (typeof prompt === 'string' && prompt.toWellFormed) prompt = prompt.toWellFormed();
     const cfg = window.AI_PROVIDERS && window.AI_PROVIDERS[pk];
     const key = cfg && localStorage.getItem(cfg.keyName);
     if (!key) return { ok: false, error: new Error(window._t((cfg ? cfg.label.split(' (')[0] : pk) + ' 키가 없습니다 — [AI 도구 → 설정 → AI 분석 설정]에서 등록해 주세요.', 'No ' + pk + ' key saved.')) };
