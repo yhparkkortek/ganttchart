@@ -162,7 +162,7 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         window._ganttQaHistory = []; reset(); await ask(); ok(!/보관함으로/.test(card(/케이블/).textContent), '확실하고 옮길 곳이 있으면 보관함 단추 없음');
         // 팀 공통 일 제목 어휘(의심이면 옮길 곳을 대지 않는다)
         var TW = window.QA_CONTAM.teamWords;
-        ok(['월간 정리대상 송부', '9월 마감자료 미 전달', 'calendar 9~10월 파일', '과제 실적 업데이트', '주간업무보고', '양산 제품 List 요청'].every(function (x) { return TW.test(x); }) && ['케이블 승인 요청', '패널 수급 확인', 'FA 샘플 출고 문의'].every(function (x) { return !TW.test(x); }), '팀 공통 어휘: 걸릴 것만 걸림');
+        ok(['월간 정리대상 송부', '9월 마감자료 미 전달', 'calendar 9~10월 파일', '과제 실적 업데이트', '주간업무보고', '비품 List 요청'].every(function (x) { return TW.test(x); }) && ['케이블 승인 요청', '패널 수급 확인', 'FA 샘플 출고 문의'].every(function (x) { return !TW.test(x); }), '팀 공통 어휘: 걸릴 것만 걸림');
         // 전체로 물으면 프로젝트마다 몇 건인지부터
         reset(); window._ganttQaHistory = [];
         document.getElementById('gantt-qa-input').value = '모든 프로젝트 섞인 메일 찾아줘'; await window.sendGanttQaMessage();

@@ -35,7 +35,7 @@
         var D = T.map(function (t) { return Math.floor(t / DAY); }).sort(function (a, b) { return a - b; }).filter(function (d, i, a) { return !i || d - a[i - 1] > 1; }), g = D.slice(1).map(function (d, i) { return d - D[i]; }).sort(function (a, b) { return a - b; });
         if (D.length < P.minTimes) return false; var md = g[Math.floor(g.length / 2)]; return md >= P.gap[0] && md <= P.gap[1];
     }
-    /** 한 줄에 붙어 버린 글을 가른다: 줄바꿈 · " -다음 말" · 문장 끝 · "...unitsProto" 처럼 붙은 자리 */
+    /** 한 줄에 붙어 버린 글을 가른다: 줄바꿈 · " -다음 말" · 문장 끝 · "...itemsNext" 처럼 붙은 자리 */
     function lines(t) {
         return t.replace(/([a-z)\d:.])(?=[A-Z][a-z]+[\s:\/])/g, function (m, a, i, s) { return /\s/.test(s[i + 1]) ? m : m + '\n'; }).replace(/([a-z)]|\d[.:]|[a-z]\.)(?=[A-Z]{3,}\b)/g, '$1\n').replace(/([a-z]{2}[.!?])(?=[A-Z])/g, '$1\n').replace(/([a-z)])\.(?=x\d)/g, '$1.\n').split('\n').map(one).filter(function (l) { return l.length > 3; });
     }
