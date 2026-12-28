@@ -6396,6 +6396,30 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if ((me1 || (to1 && ask && known)) && !(oth.length && !me1)) { seen[y.k] = 1; A.push(y); } else if (!oth.length && /회신\s*(을\s*)?(부탁|요청|바랍|드립|주)|확인\s*(및|후)\s*회신/.test(c) && !/^\s*(re|fw|fwd)\s*:/i.test(y.sj)) { seen[y.k] = 1; B.push(y); }
         }); var F = A.filter(function (y) { var c = y.c.slice(0, 260); return /(완료|반영|등록|수정)\S*\s*(되었|했|하였|됐)|(사항|이상|문제)\s*(은|이)?\s*없습니다|참[조고]\s*(하시기|하여)?\s*(바랍|부탁|하시)/.test(c) && !/회신\s*(부탁|요청|바랍|주)|요청\s*드|검토\s*(부탁|바랍|요청)|확인\s*(부탁|바랍|요청)|[?？]|[까나]요/.test(c); }); return { A: A.filter(function (y) { return F.indexOf(y) < 0; }), B: B, F: F, lm: lm };
     };
+    // 🔎 [2026-12-28 실측] "샘플 요청 메일 보여줘" 에 '샘플' 을 버리고 오늘 온 메일을 전부 보였다 → 주제 낱말이 든 메일을 앱과 편지함에서 이야기로 묶어, 누가 부탁한 것인지로 나눠서
+    window._qaTopicWords9 = function (q) {
+        return String(q || '').replace(/메일(함|들)?(을|은|이|좀|에|에서)?/g, ' ').replace(/(보여|찾아|알려|정리해|검색해|확인해|뽑아)\s*(줘|주세요|줄래|봐|봐줘)?|(뭐|어떤|몇)\s*(가|게|거|것|개|통)?\s*(있어|있지|있나|왔어|왔지|왔나)?|있(어|지|나|니)\S*|[?!.~"'“”]/g, ' ')
+            .split(/\s+/).map(function (w) { return w.replace(/(한|하는|해\s*달라는|달라고|이라고|라고|에\s*대한|관한)$/, '').replace(/([가-힣]{2,})(을|를|은|는|이|가|의|로|과|와)$/, '$1'); })
+            .filter(function (w) { return w.length > 1 && !/^(관련|관련된|대한|들어간|받은|보낸|온|최근|요즘|오늘|어제|그제|이번|지난|이번주|지난주|금주|전체|모든|모두|전부|목록|리스트|내가|나한테|우리|우리가|새|새로|안읽은|읽은|중요|스팸|휴지통|주|달|거|것|건|다|좀|줘|고객이|업체가)$/.test(w) && !/^\d+(일|주|월|달|통|개|건)?$/.test(w); });
+    };
+    window._qaMailTopicAsks9 = function (s) { return s.length < 40 && (/메일/.test(s) && /보여|찾아|검색|목록/.test(s) || /(요청|문의)\S*\s*(받은|들어온|온)\s*(거|것|게|건)/.test(s)) && !/써\s*줘|초안|답장|답변|회신|원문|번째|\d\s*번|몇\s*통|#G|\d{6}|섞인|보관함|첨부|주소|읽|스팸|광고|중요|급한|요약|정리|이슈|히스토리|명단|JIRA|지라|결재|기안|어디까지|왜|언제|못\s*(보|읽)|놓친|안\s*(한|본|온|읽)|밀린|처리|관련|내역|이력/i.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(s)) && !namesIn(s).length && window._qaTopicWords9(s).length > 0; };
+    window._qaMailTopic9 = async function (q) {
+        await ident(); var W = window._qaTopicWords9(q).map(function (w) { return w.toLowerCase(); }), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!W.length || !g) return null; var days = 45, from = t00() - days * DAY, id = String(window._qaMailId9(meKey()) || '').toLowerCase();
+        var A = sumMails(g, from, t00() + DAY).map(function (o) { return { t: o.t, sj: o.sj, se: o.se, w: o.w, to: o.to, c: o.c, x: (o.m || {}).body2000 || '', p: (o.ps || [o.p])[0], m: o.m }; }), had = {}; A.forEach(function (o) { had[THK(o.sj) + '|' + Math.round(o.t / 6e5)] = 1; });
+        var BX = []; try { BX = (await window._qaBoxLater9(from)) || null; } catch (e) { BX = null; } (BX || []).forEach(function (y) { if (!had[THK(y.sj) + '|' + Math.round(y.t / 6e5)]) A.push({ t: y.t, sj: y.sj, se: y.f, w: y.w, to: y.to, c: y.c, x: '', p: '' }); });
+        var hit = function (t) { t = String(t || '').toLowerCase().replace(/\s+/g, ''); return W.every(function (w) { return t.indexOf(w) >= 0; }); }, T = {}, own = function (a) { return !/@/.test(a) || /@kortek\./i.test(a); }, only = /받은|(한테|에게)?\s*온\s/.test(q) && !/보낸/.test(q) ? 'in' : /보낸|우리가|내가\s/.test(q) ? 'out' : '';
+        A.forEach(function (o) { var k = THK(o.sj); (T[k] = T[k] || []).push(o); });
+        var R = Object.keys(T).map(function (k) { var L = T[k].sort(function (a, b) { return a.t - b.t; }), a = L[0], z = L[L.length - 1], sj = hit(a.sj), bd = !sj && L.filter(function (o) { return hit(o.sj + ' ' + o.c + ' ' + String(o.x).split(/-{2,}\s*Original|\n\s*From\s*:/)[0].slice(0, 700)); })[0]; if (!sj && !bd) return null;
+            var out = own(a.se) && /@(?!kortek)[\w\-]+\./i.test(a.to) && !/^\s*(re|fw|fwd|답장|회신)\s*:/i.test(a.sj); return { a: a, z: z, n: L.length, sj: sj, dir: !own(a.se) ? 'cust' : out ? 'vend' : 'own', mine: id && z.se.toLowerCase().indexOf(id + '@') >= 0, tome: id && z.to.toLowerCase().indexOf(id + '@') >= 0 }; }).filter(Boolean);
+        if (only === 'in') R = R.filter(function (x) { return x.dir !== 'vend' && !(id && x.a.se.toLowerCase().indexOf(id + '@') >= 0); }); if (only === 'out') R = R.filter(function (x) { return id && x.a.se.toLowerCase().indexOf(id + '@') >= 0; });
+        var all = R.length, bySj = R.filter(function (x) { return x.sj; }); if (bySj.length >= 3) R = bySj; R.sort(function (a, b) { return b.z.t - a.z.t; }); var nm = '"' + W.join(' ') + '"', miss = BX === null ? '\n\n편지함을 읽지 못해 앱에 들어온 메일만 봤습니다.' : '';
+        if (!R.length) return '🔎 **최근 ' + days + '일 메일에 ' + nm + ' 이(가) 든 것이 없습니다**' + (only ? '\n\n' + (only === 'in' ? '받은' : '내가 보낸') + ' 것만 찾았습니다.' : '') + miss;
+        var G = [['cust', '밖에서 우리에게 온 것'], ['own', '사내에서 주고받은 것'], ['vend', '우리가 밖에 보낸 것']], S = [], out = '';
+        G.forEach(function (x) { var L = R.filter(function (r) { return r.dir === x[0]; }).slice(0, 7); if (!L.length) return; out += '\n\n### ' + x[1] + ' ' + R.filter(function (r) { return r.dir === x[0]; }).length + '건'; L.forEach(function (r) { S.push(r); out += '\n' + S.length + '. **' + cut(r.a.sj.replace(/^((re|fw|fwd)\s*:\s*)+/i, ''), 80) + '** — ' + md(r.a.t) + ' ' + r.a.w + (r.n > 1 ? ', 마지막 ' + md(r.z.t) + ' ' + (r.mine ? '내가 보냄' : r.z.w) + ' (' + r.n + '통)' : '') + (r.z.p || r.a.p ? ' · ' + (r.z.p || r.a.p) : '') + (r.tome && !r.mine ? ' · 나에게 온 채로 멈춤' : '') + '\n   - ' + cut(r.z.c || r.a.c, 130); }); });
+        var h = '🔎 **' + nm + ' 메일은 ' + R.length + '가지 이야기입니다** (최근 ' + days + '일' + (all > R.length ? ', 제목에 든 것만 — 본문까지 보면 ' + all + '가지' : '') + ')';
+        regList(h, S.map(function (r) { return { t: r.z.t, w: r.z.w, n: r.a.sj, p: r.z.p || r.a.p || '메일함', c: r.z.c || r.a.c, sj: r.z.sj, m: r.z.m, se: r.z.se, to: r.z.to }; }), function (o) { return o.c; });
+        return h + out + miss + '\n\n번호로 이어서 말할 수 있습니다: "1번 원문 보여줘" · "1번에 답장 써줘"';
+    };
     // 🧑 [2026-12-28 실측] 다른 부서 사람의 "지난주 업무 정리" 에 열린 프로젝트의 간트 한 줄만 답했다 → 그 사람이 직접 쓴 메일과 JIRA 글로
     window._qaPersonOut9 = async function (q) { var N = namesIn(q), w = dayRange(q, true) || week(q); return N.length === 1 && w ? window._qaPersonDid9(N[0], w[0], w[1], w[2]) : null; };
     window._qaOutName9 = function (s) { var R = {}; roster().forEach(function (r) { if (r && r.name) R[r.name] = 1; }); var N = namesIn(s); return N.length === 1 && !R[N[0]]; };
@@ -9318,6 +9342,9 @@ window._qaRecurAns = async function (q) {
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._rg9 = 1; window._qaFollowupResolve = w;
+    // 🔎 [2026-12-28] 주제가 든 메일 목록("샘플 요청 메일 보여줘") — 다른 규칙이 모두 비켜 갔을 때만
+    var tp9 = window._qaFollowupResolve, tw9 = function (q) { return tp9.apply(this, arguments) || (window._qaMailTopicAsks9 && window._qaMailTopicAsks9(String(q || '').trim()) ? { direct: '_qaMailTopic9' } : null); };
+    Object.keys(tp9).forEach(function (k) { tw9[k] = tp9[k]; }); tw9._tp9 = 1; window._qaFollowupResolve = tw9;
 })();
 // 🧑‍💼 [2026-12-28 실측] 일일 노트에 한 일이 0건이면 "한 것이 없다" 로 읽혔다 → 그 사람이 그 기간에 직접 보낸 메일을 아래에 붙인다
 (function prSent9() {

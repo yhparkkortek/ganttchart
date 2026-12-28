@@ -39,7 +39,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         var put = []; window._msAutoRegisterToProject = async function (uid, task, fid, fn, raw, x, al, o) { put.push([uid, fid, !!(o && o.byHuman)].join('>')); await sleep(5); return fid === 'fBAD' ? { ok: false, reason: 'x' } : { ok: true }; };
         window.TaskInbox.syncNow = async function () { return 'ok'; };
         var nmd = []; window.mailRouteNamedIn = function (m, c) { return /Alpha32/.test(m.subject) ? c.filter(function (x) { return nmd.indexOf(x.model) >= 0; }) : []; };
-        window.renderTaskInbox({ force: true }); await sleep(100); window.renderTaskInbox({ force: true });
+        window.renderTaskInbox({ force: true }); await sleep(250); window.renderTaskInbox({ force: true });
         ok(![].some.call(document.querySelectorAll('#ig-panel button'), function (b) { return /적힌 .곳 모두/.test(b.textContent); }), '분명히 적힌 곳이 없으면 모두 단추가 없음'); nmd = ['ALPHA32', 'Zulu']; window.mailRouteNamedIn = window.mailRouteNamedIn.bind(null); window.renderTaskInbox({ force: true });
         var pn = function () { return document.getElementById('ig-panel'); }, st = function (re) { return [].filter.call(pn().querySelectorAll('.ig-story'), function (e) { return re.test(e.textContent); })[0]; };
         var btn = function (el, re) { return [].filter.call(el.querySelectorAll('button'), function (b) { return re.test(b.textContent); })[0]; };

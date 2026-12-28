@@ -600,7 +600,13 @@
                 hits.push({ g: i, src: src, row: row, mr: mr, c: c, subj: subj, score: score, ts: row._calcStartTs || 0, ci: ci });
             }
         });
+        // ↔ [2026-12-28 실측] "샘플 요청한 분께 답장" 에 우리가 샘플을 부탁한 업체의 회신을 골라 거꾸로 썼다 → 줄기를 누가 시작했는지 보고, 우리가 부탁한 것은 뒤로 + 방향을 적어 준다
+        var isOwn = function (a) { return /@kortek\./i.test(String(a || '')); }, base = function (t) { return String(t || '').replace(/^\s*((re|fw|fwd|답장|회신)\s*:\s*)+/i, '').replace(/\s+/g, '').toLowerCase(); }, began = {};
+        srcs.forEach(function (src) { (src.gd || []).forEach(function (row) { var m = row && row._mailRaw, t = m && Date.parse(m.date || ''); if (!m || !m.subject || !t) return; var b = base(m.subject); if (!began[b] || t < began[b].t) began[b] = { t: t, own: isOwn(m.sender), ext: /@(?!kortek\.)[\w\-]+\./i.test(String(m.to || '')), re: /^\s*(re|답장|회신)\s*:/i.test(m.subject) }; }); });
+        var asker = /(요청|부탁|문의|물어)\S*\s*(하신\s*|한\s*)?(분|사람|쪽|곳|고객|업체)|(요청|문의)\s*(온|받은|들어온)/.test(q + ' ' + String((window._ganttQaHistory || []).filter(function (h) { return h.role === 'user'; }).slice(-1).map(function (h) { return h.text; })));
+        hits.forEach(function (h) { var b = began[base(h.subj)]; h.weAsked = !!b && (b.own && b.ext || !isOwn(h.mr.sender) && !b.own && b.re); if (asker && h.weAsked) h.score -= 100; });
         hits.sort(function (a, b) { return (b.score - a.score) || (b.ts - a.ts); });
+        if (asker && hits.length && hits.every(function (h) { return h.weAsked; })) return { count: 0, summary: '"' + toks.join(' ') + '" 메일은 있지만 모두 **우리가 밖에 부탁한 것**이고(예: ' + hits[0].subj + ' — ' + (hits[0].mr.sender || '') + '), 우리에게 요청한 분의 메일은 찾지 못했다. 답장 초안을 만들지 말고 누구에게 답할 것인지 물어라.' };
         var top = hits.slice(0, toks.length ? 3 : 5);
         if (!top.length) return { summary: '프로젝트 간트의 메일 업무에서 "' + toks.join(' ') + '" 가 든 메일을 찾지 못했다(훑은 프로젝트: ' + srcs.map(function (s) { return s.label; }).join(', ') + '). 아직 간트에 안 들어온 메일일 수 있다 — gw_mail(keyword)로 받은편지함을 찾아라(본문은 발췌만).' };
         var who = function (h) {
@@ -628,6 +634,7 @@
             L.push('', '■ [' + (h.src.label || '') + (h.src.open ? '' : ', 그 프로젝트 파일') + '] ' + (h.src.open ? '#G' + h.g + ' ' : '') + String(name || '').replace(/\s*＊AI📧?\s*$/, '') + ' [' + (window._ganttStatusLabel ? window._ganttStatusLabel(st) : st) + '] · 담당 구분 ' + (h.row._담당구분 || '-'));
             L.push('  메일 제목: ' + h.subj);
             L.push('  보낸 사람: ' + (h.mr.sender || '-') + ' · 받는 사람: ' + (h.mr.to || '-') + (h.mr.cc ? ' · 참조: ' + h.mr.cc : '') + ' · 날짜: ' + (h.mr.date || '-'));
+            if (h.weAsked) L.push('  ↔ 방향: 우리가 이 회사에 부탁한 일이다' + (isOwn(h.mr.sender) ? '(우리가 보낸 메일).' : ' — 이 메일은 그 회사의 답이다(이 사람이 우리에게 요청한 것이 아니다).'));
             var owners = who(h);
             L.push('  업무 담당자: ' + (owners.length ? owners.map(addr).join(', ') : '(담당 구분·담당자 없음)'));
             // 본문·요약에 나온 사람(이름+직함) — 주소록에서 찾은 메일 주소만 쓴다(지어내지 않게)

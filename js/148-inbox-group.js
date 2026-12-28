@@ -110,9 +110,10 @@
         var T0 = (cands || []).filter(function (c) { return o.f[c.drive_file_id]; }); return T0.length ? { at: o.at, mine: o.by === me, by: o.by, targets: T0 } : null;
     }
     /** 카드 한 장에 분명히 적힌 프로젝트 — 그릴 때마다 다시 찾으면 0.7초라 후보 목록이 같은 동안 기억한다 */
-    var _nm = null;
+    var _nm = null, _lazy = null;   // _lazy 가 배열이면 아직 모르는 것은 적어만 두고 넘어간다(화면을 먼저 보인다)
     function namedIn(it, m, cands) {
         if (!_nm || _nm.c !== cands || _nm.f !== window.mailRouteNamedIn || Date.now() - _nm.t > 6e5) _nm = { c: cands, f: window.mailRouteNamedIn, t: Date.now(), m: {} };
+        if (!_nm.m[it.uid] && _lazy) { _lazy.push([it, m]); return null; }
         return _nm.m[it.uid] = _nm.m[it.uid] || window.mailRouteNamedIn({ subject: subjOf(it), sender: m.sender || '', body: m.body2000 || '', refs: [] }, cands);
     }
     function humanRoutes() { var bad = {}, E = (window._mailRoutes && window._mailRoutes()) || []; E.forEach(function (e) { if (e && (e.type === 'correct' || e.type === 'undo')) bad[(e.key || e.subj) + '|' + e.fid] = 1; }); return E.filter(function (e) { return e && e.type === 'placed' && e.how === 'human' && e.fid && !bad[(e.key || e.subj) + '|' + e.fid]; }); }
@@ -154,7 +155,7 @@
             // 여러 프로젝트가 적힌 메일 — 관리번호나 이름이 분명히 적힌 곳만(판정 후보에는 스쳐 간 말로 걸린 곳도 섞여 있다)
             var ask = kind === 'multi' && window.mailRouteNamedIn && (cands || []).length, sure = [], got = {};
             if (ask) {
-                L.forEach(function (it) { var m = it.mailRaw || {}; namedIn(it, m, cands).forEach(function (c) { if (!isCatch(c) && !got[c.drive_file_id]) { got[c.drive_file_id] = 1; sure.push(c); } }); });
+                L.forEach(function (it) { var m = it.mailRaw || {}; (namedIn(it, m, cands) || []).forEach(function (c) { if (!isCatch(c) && !got[c.drive_file_id]) { got[c.drive_file_id] = 1; sure.push(c); } }); });
                 real = sure;   // 분명히 적힌 곳이 없으면 '모두' 단추도 없다
                 if (sure.length) chips = nm.concat(sure).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax);
             }
@@ -235,6 +236,10 @@
             + (D.length ? '<div style="margin-top:8px;"><b>' + T('회신 기한이 남은 것', 'Replies due') + '</b>' + (boxOk ? '' : ' <span style="color:#888;">' + T('(편지함을 못 읽어 이미 회신하셨는지는 모릅니다)', '(mailbox not read — may already be answered)') + '</span>') + D.map(function (s) { return '<div>' + stateHtml(s) + ' ' + esc(s.subject.slice(0, 90)) + '</div>'; }).join('') + '</div>' : '')
             + sec('team', T('개발팀 공통', 'Team-wide'), T('훑어보고 [모두 개발팀 공통으로] 를 한 번 누르면 끝납니다.', 'Check, then place all.'), T('보관함에서 보기', 'Open'))
             + sec('out', T('업무 메일 아님', 'Not project mail'), T('[모두 치우기] 를 누르면 보관함에서 빠집니다(되돌릴 수 있음).', 'Clear all (undo available).'), T('보관함에서 보기', 'Open'))
+            + (function () {
+                var B = left.filter(function (s) { return s.prev; }); if (!B.length) return '';
+                return '<div style="margin-top:8px;"><b>' + T('지난번에 정하신 곳이 있는 것 ' + B.length + '줄', B.length + ' rows with a previous choice') + '</b> ' + go(B[0].kind, T('보관함에서 [🕘 지난번처럼]', 'Open')) + B.map(function (s) { return '<div style="padding-left:10px;">· ' + esc(s.subject.slice(0, 70)) + ' → ' + esc(s.prev.targets.length > 2 ? s.prev.targets.length + T('곳', '') : s.prev.targets.map(nameOf).join(', ')) + ' <span style="color:#888;">(' + mdOf(Date.parse(s.prev.at)) + (s.prev.mine ? '' : ' ' + esc(s.prev.by)) + ')</span></div>'; }).join('') + '</div>';
+            })()
             + (left.length ? '<div style="margin-top:8px;"><b>' + T('직접 고르실 것 ', 'Yours to pick ') + left.length + T('줄', ' rows') + '</b> ' + go('pick', T('보관함에서 보기', 'Open')) + '<div style="color:#555;">' + (left.some(function (s) { return s.prev; }) ? T('이 가운데 ' + left.filter(function (s) { return s.prev; }).length + '줄은 [🕘 지난번처럼] 한 번으로 끝납니다. ', left.filter(function (s) { return s.prev; }).length + ' rows have a previous choice. ') : '') + T('모델만 고르기 ' + of('pick').length + ' · 여러 프로젝트 ' + of('multi').length + ' · 적혀 있지 않음 ' + of('none').length, 'model ' + of('pick').length + ' · several ' + of('multi').length + ' · none ' + of('none').length) + '</div></div>' : '')
             + (nA ? '<div style="margin-top:8px; color:#555;">' + T('나머지 ' + nA + '통은 앱이 열려 있는 동안 스스로 배치합니다.', nA + ' mails will be placed by the app itself.') + '</div>' : '')
             + (err ? '<div style="color:#b35c00;">' + esc(T('AI 로 나누지 못해 규칙으로만 나눴습니다 — ', 'AI failed, rules only — ') + err.slice(0, 120)) + '</div>' : '') + '</div>' };
@@ -302,13 +307,23 @@
         }
         _auBusy = false; if (any && _au === A && !_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
     }
+    /** 첫 화면을 먼저 보이고, 여러 제품이 적힌 카드 찾기는 조금씩 나눠서 한 뒤 다시 그린다(한꺼번에 하면 0.7초 멈춘다) */
+    var _named0 = false, _nameBusy = false;
+    async function nameFill(L, cands) {
+        if (_nameBusy) return; _nameBusy = true; var t = Date.now();
+        for (var i = 0; i < L.length; i++) { try { namedIn(L[i][0], L[i][1], cands); } catch (e) { /* 그 카드만 모름 */ } if (Date.now() - t > 40) { await new Promise(function (r) { setTimeout(r, 0); }); t = Date.now(); } }
+        _nameBusy = false; _named0 = true; if (!_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
+    }
     function paint() {
         var list = document.getElementById('inbox-list'); if (!list || off()) return;
         var old = document.getElementById('ig-panel'); if (old) old.remove();
         var cardOf = {}; Array.prototype.forEach.call(list.children, function (el) { var d = el.querySelector && el.querySelector('[id^="inbox-detail-"]'); if (d) cardOf[d.id.slice(13)] = el; });
         var items = window.TaskInbox.load().filter(function (it) { return cardOf[it.uid]; });
         var au = {}; if (_cands.length) { items.forEach(function (it) { if (isAuto(it)) au[it.uid] = 1; }); setTimeout(function () { autoFill(items); }, 0); }
-        var S = _stories = window._inboxStories(items.filter(function (it) { return !au[it.uid]; }), _cands).concat(window._inboxStories(items.filter(function (it) { return au[it.uid]; }), _cands).map(function (s) { s.key = 'auto:' + s.key; s.kind = 'auto'; return s; })); S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
+        _lazy = _named0 ? null : []; var later = null; try {
+        var S = _stories = window._inboxStories(items.filter(function (it) { return !au[it.uid]; }), _cands).concat(window._inboxStories(items.filter(function (it) { return au[it.uid]; }), _cands).map(function (s) { s.key = 'auto:' + s.key; s.kind = 'auto'; return s; })); } finally { later = _lazy; _lazy = null; }
+        if (later && later.length) nameFill(later, _cands); else _named0 = true;
+        S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
         var on = grouped(), box = document.createElement('div'); box.id = 'ig-panel';
         var h = '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; font-size:11px; color:#555;">'
             + '<button type="button" onclick="window._inboxGroupView(\'group\')" style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + T('묶어 보기', 'Grouped') + '</button>'
