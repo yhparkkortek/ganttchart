@@ -25,4 +25,12 @@ T(X('ACME Hotelview V75 - Parts request') === 'h7', '크기 칸이 비어도 모
 T(X('ACME Tangoline E2 > E3 전환 2종, 3D 파일') !== 't3', 'E3·3D 의 3 은 크기가 아님');
 T(/^wait/.test(X('ACME Hotelview 12/23 일정')), '날짜는 크기가 아님: ' + X('ACME Hotelview 12/23 일정')); T(X('ACME Hotelview V75 / ZETA 43 점검') !== 'h7', '다른 고객이 같이 적히면 안 함');
 T(!/^(t4|h7)$/.test(X('ACME Tangoline 4.3 / Hotelview V75 라벨')), '제품 이름이 둘이면 안 함'); T(X('ACME Hotelview V75 502999 요청') !== 'h7', '모르는 관리번호가 있으면 안 함');
+// 보드 이름은 약한 단서 — 고객·제품 단서가 있으면 그쪽, 보드 이름뿐이면 보드 프로젝트로
+const words = w._mailRoutePartWords([{ specs: { 'Part Name': 'ORCHIDA-8LP' } }, { specs: { 'Part Name': 'PBA-AD>MARIGOLD-DP,R1' } }, { specs: {} }]); T(words.includes('orchida') && words.includes('marigold') && !words.includes('dp'), '라이브러리에서 보드 이름을 읽음: ' + words.join());
+const F = [P('bd', 'Scaler ORCHIDA', 'ACME>Scaler ORCHIDA', ['ORCHIDA']), P('za', 'WHISKEY', 'ZETA>WHISKEY', ['502921'])], B = (s, b) => { const q = w.mailRouteJudge({ subject: s, body: b || '', sender: '', refs: [] }, F, null); return q.decision === 'auto' ? q.target.drive_file_id : q.decision; };
+const old = B('ZETA Whiskey 펌웨어 확인', 'ORCHIDA 보드 적용'); st.gantt_part_names_v1 = JSON.stringify({ at: Date.now(), n: words });
+const w2 = Object.assign({}, w); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', '74-mail-routing.js'), 'utf8'), w);   // 이름표를 읽은 새 화면
+T(B('ZETA Whiskey 펌웨어 확인', 'ORCHIDA 보드 적용') === 'za', '다른 고객 제품이 적혀 있으면 그 제품으로(전엔 ' + old + '): ' + B('ZETA Whiskey 펌웨어 확인', 'ORCHIDA 보드 적용'));
+T(B('ORCHIDA-8LP 샘플 제작') === 'bd', '제목에 보드 이름뿐이면 예전처럼 보드 프로젝트로: ' + B('ORCHIDA-8LP 샘플 제작'));
+T(B('ZETA 라벨 요청', 'ORCHIDA 보드 적용') !== 'bd', '본문의 보드 이름 하나로 다른 고객 메일을 끌고 가지 않음: ' + B('ZETA 라벨 요청', 'ORCHIDA 보드 적용'));
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

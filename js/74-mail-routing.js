@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28c';
+    var RULE_V = '2026-12-28d';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -225,6 +225,43 @@
     }
     window._mailRouteIsCatchAllRecord = catchAllFid;
 
+    /** 🧩 [2026-12-28 실측] AD 보드 이름(주요부품 라이브러리)은 여러 제품이 같이 쓴다 — 보드 개발 프로젝트의 고유 이름으로 걸려 다른 고객 메일
+     *  수십 통이 그리로 갔다. 통째로 빼면 제목에 보드 이름뿐인 메일 40여 통이 갈 곳을 잃으므로 **약한 단서**로만 쓴다(weakParts).
+     *  이름은 목록을 박지 않고 라이브러리에서 읽어 하루 한 번 이 PC 에 적어 둔다. */
+    var PART_KEY = 'gantt_part_names_v1', _parts = null;
+    function partNames() {
+        if (_parts) return _parts; _parts = {};
+        try { ((JSON.parse(localStorage.getItem(PART_KEY) || '{}') || {}).n || []).forEach(function (x) { _parts[x] = 1; }); } catch (e) { /* 없으면 예전대로 */ }
+        return _parts;
+    }
+    /** 순수 함수 — 라이브러리 항목 → 이름 낱말(첫 낱말 · 첫 두 낱말 · 전체) */
+    window._mailRoutePartWords = function (items) {
+        var o = {}; (items || []).forEach(function (it) {
+            var s = String((it && it.specs && it.specs['Part Name']) || '').replace(/^PBA[^>]*>/, '').split(/[,(]/)[0].trim(), w = (/^[A-Za-z]{4,}/.exec(s) || [])[0]; if (!w) return;
+            var t = s.split(/[^0-9A-Za-z.]+/); [w, t.slice(0, 2).join(''), s].forEach(function (x) { var n = norm(x); if (n.length >= 4 && !STOP[n]) o[n] = 1; });
+        }); return Object.keys(o);
+    };
+    async function loadPartNames() {
+        try {
+            var c = JSON.parse(localStorage.getItem(PART_KEY) || '{}') || {}; if (c.at && Date.now() - c.at < 864e5) return;
+            var lib = window.loadElecPartLibrary ? await window.loadElecPartLibrary('adbd') : null, L = window._mailRoutePartWords((lib && lib.items) || []); if (!L.length) return;
+            localStorage.setItem(PART_KEY, JSON.stringify({ at: Date.now(), n: L })); _parts = null; _npCands = null;
+        } catch (e) { /* 다음에 */ }
+    }
+    try { setTimeout(loadPartNames, 25000); } catch (e) { /* 무시 */ }
+    var _npCands = null;
+    /** 보드 이름이 적힌 메일은 그 이름을 뺀 판정과 견준다: 뺀 쪽이 정하면 그쪽, 본문에만 있던 이름인데 고객·다른 제품 단서가 있으면 사람에게 */
+    function weakParts(a, mail, cands) {
+        if (P.weakParts === false || (mail && mail._np)) return a;
+        var N = partNames(), txt = norm(String((mail && mail.subject) || '') + ' ' + String((mail && mail.body) || '')); if (!Object.keys(N).some(function (n) { return txt.indexOf(n) >= 0; })) return a;
+        if (!_npCands || _npCands.src !== cands) _npCands = { src: cands, L: (cands || []).map(function (c) { return Object.assign({}, c, { _noParts: true }); }) };
+        var b = window.mailRouteJudge(Object.assign({}, mail, { _np: 1 }), _npCands.L, null), back = function (c) { return c && (cands || []).filter(function (x) { return x.drive_file_id === c.drive_file_id; })[0] || c; };
+        b = Object.assign({}, b, { target: back(b.target), extra: (b.extra || []).map(back), candidates: (b.candidates || []).map(back) });
+        // 같은 곳이거나, 원래 여러 곳 가운데 하나로 줄어드는 것뿐이면 원래 판정 그대로
+        if (b.decision === 'auto') return a.decision === 'auto' && [a.target].concat(a.extra || []).some(function (c) { return c && b.target && c.drive_file_id === b.target.drive_file_id; }) && (a.extra || []).length >= (b.extra || []).length ? a : b;
+        if (a.decision !== 'auto' || /^subject_/.test(a.basis || '') || b.decision !== 'wait') return a;
+        b.reason = (b.reason || '') + T(' · 보드 이름만 맞는 프로젝트는 빼고 봄', ' · board-name-only match ignored'); return b;
+    }
     /** 후보 1개의 식별자 토큰(정규화) — 모델·고객모델명·코드류 keywords(+낱말·연속 두 낱말 조각).
      *  사람 이름·자재내역·범용어·짧은 것 제외. 고유한지(다른 후보에 없는지)는 부르는 쪽이 가른다. */
     function identsOf(c) {
@@ -241,6 +278,7 @@
             // [2026-11-24] 'K43'·'K27' 처럼 영문 1~2자+숫자 2자 이상인 모델 코드는 3자라도 식별자 — 4자 규칙에 걸려
             //  'LNW K43 Main (HQ#501823)' 메일이 K43 프로젝트를 못 찾고 '고객만 확정'으로 대기했다(실측). 숫자 뒤 경계는 hit() 가 본다.
             if (n.length < P.identMinLen && !(P.shortModelCode !== false && /^[a-z]{1,2}\d{2,}$/.test(n))) return;
+            if (c._noParts && partNames()[n]) return;        // 보드 이름은 약한 단서 — weakParts 의 두 번째 판정에서만 뺀다
             if (n === root || STOP[n] || SELF[n]) return;    // 고객사명 자체는 가족 토큰(아래) · 우리 회사 이름은 단서 아님
             if (/^\d+$/.test(n) && n.length < 5) return;     // "4.3"·"2026" 류
             out[n] = src;
@@ -574,7 +612,8 @@
     // [2026-12-03 사용자 지적 "제목에 AMUSNET 이라고 분명히 적혀 있는데 배치 못 한다"] 형제 모두(family_all)·적힌 형제(family_named)도
     //  제목으로 나왔으면 쓴다 — 빠져 있어서 'Re: Amusnet 55Series_E3 이관 점검 회의' 가 본문의 ICONIC 한 단어로 충돌 대기였다.
     var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, multi_named: 1, family_all: 1, family_named: 1 };
-    window.mailRouteJudge = function (mail, cands, aiTag) {
+    window.mailRouteJudge = function (mail, cands, aiTag) { return aiTag ? judgeOnce(mail, cands, aiTag) : weakParts(judgeOnce(mail, cands, null), mail, cands); };
+    function judgeOnce(mail, cands, aiTag) {
         // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
         var _drop = excludedByMail(mail, cands);
         if (Object.keys(_drop).length) {
