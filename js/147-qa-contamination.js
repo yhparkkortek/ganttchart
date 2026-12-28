@@ -701,7 +701,7 @@
         return tokens.some(function (t) { var n = norm(t); return n.length >= 4 && !/^\d+$/.test(n) && name.indexOf(n) >= 0 && (alsoNamed || !C.pairGeneric.test(t)); }) ? 'sure' : 'check';
     };
     async function pairScan(srcs) {
-        var ctx = await context(srcs), human = {}, placed = {}, list = [], i = 0, at = Date.now();
+        var ctx = await context(srcs), human = {}, placed = {}, list = [], byKey = {}, i = 0, at = Date.now();
         if (window._mailRoutes) window._mailRoutes().forEach(function (e) { if (e && e.type === 'placed' && e.how === 'human') human[e.key + '|' + e.fid] = 1; });
         var keep = load(C.keepKey);
         (srcs || []).forEach(function (s) {
@@ -710,15 +710,18 @@
             (s.gd || []).forEach(function (r) {
                 var m = r && r._mailRaw; if (!m || m.approval || !m.subject) return;
                 var k = mkey(m); (placed[k] = placed[k] || {})[me.drive_file_id] = 1;
-                if (seen[k]) { seen[k].n++; return; }
-                list.push(seen[k] = { row: r, src: s.file, fid: me.drive_file_id, key: k, m: m, n: 1 });
+                if (seen[k]) return;
+                var at9 = { row: r, src: s.file, fid: me.drive_file_id };
+                if (!byKey[k]) list.push(byKey[k] = { key: k, m: m, row: r, src: s.file, fid: me.drive_file_id, n: 1, all: [] });
+                byKey[k].all.push(seen[k] = at9);   // 같은 메일이 여러 프로젝트에 있으면 한 줄
             });
         });
         var out = [], sig = (window._mailRouteCandSig ? window._mailRouteCandSig(ctx.cands) : ctx.cands.length) + '|' + (window._mailRoutes ? window._mailRoutes().length : 0);
         if (_pairMemo.sig !== sig) _pairMemo = { sig: sig, map: {} };
         for (; i < list.length; i++) {
             var x = list[i], m = x.m;
-            if (human[x.key + '|' + x.fid] || keep.indexOf(x.key + '|' + x.fid) >= 0) continue;
+            var spots = x.all.filter(function (a) { return !human[x.key + '|' + a.fid] && keep.indexOf(x.key + '|' + a.fid) < 0; });
+            if (!spots.length) continue;
             var v = _pairMemo.map[x.key];
             if (v === undefined) {
                 v = _pairMemo.map[x.key] = judge({ subject: m.subject, sender: m.sender, to: m.to, cc: m.cc, body2000: m.body2000 || '', body: m.body2000 || '', refs: [], key: 'pair' + i, date: m.date }, ctx.cands) || null;
@@ -726,13 +729,23 @@
             }
             if (!v || v.decision !== 'auto' || !v.target || !/identifier|name_size|inch/.test(String(v.basis || ''))) continue;
             var to = [v.target].concat(v.extra || []);
-            if (to.some(function (c) { return placed[x.key][c.drive_file_id]; })) continue;   // 갈 곳 가운데 하나에 이미 있으면 틀린 배치로 보지 않는다
+            var toIds = to.map(function (c) { return c.drive_file_id; });
+            spots = spots.filter(function (a) { return toIds.indexOf(a.fid) < 0; });
+            var there9 = toIds.some(function (f9) { return placed[x.key][f9]; });
+            if (!spots.length || (there9 && to.length > 1)) continue;   // 갈 곳에만 있거나, 갈 곳 여럿 가운데 일부에 있으면 그대로 둔다
             var tm = /식별자 일치[^:]*:\s*([^()·]+)/.exec(String(v.reason || '')), tokens = tm ? tm[1].split(',').map(function (t) { return t.trim(); }) : [];
             var one = to.length === 1 ? to[0] : null, names = 0;
             if (window.mailRouteNamedIn) { try { names = (window.mailRouteNamedIn({ subject: m.subject, sender: m.sender, to: m.to, cc: m.cc, body: '' }, ctx.cands) || []).length; } catch (e) { names = 0; } }
-            out.push({ row: x.row, src: x.src, fid: x.fid, key: x.key, n: x.n, subject: m.subject, date: m.date, level: 'doubt', kind: 'P', cands: [], tokens: tokens,
+            // 본문에 다른 프로젝트의 품번이 적혀 있고 갈 곳의 품번은 없으면 확실하지 않다
+            var other = false;
+            if (one) {
+                var text9 = String(m.subject) + '\n' + String(m.body2000 || ''), pn = function (c) { return (c.keywords || []).filter(function (k) { return /^\d{6}$/.test(String(k).trim()); }).map(function (k) { return String(k).trim(); }); };
+                var mine9 = pn(one), has9 = function (n) { return new RegExp('(^|\\D)' + n + '(\\D|$)').test(text9); };
+                if (!mine9.some(has9)) other = ctx.cands.some(function (c) { return c !== one && pn(c).some(function (n) { return mine9.indexOf(n) < 0 && has9(n); }); });
+            }
+            out.push({ row: spots[0].row, src: spots.map(function (a) { return a.src; }).join(' + '), fid: spots[0].fid, spots: spots, there: there9, key: x.key, n: x.n, subject: m.subject, date: m.date, level: 'doubt', kind: 'P', cands: [], tokens: tokens,
                 why: [String(v.reason || '')], toFid: one ? one.drive_file_id : '', toFile: one ? one.file_name : '', toName: to.map(fileNameOf).join(' + '),
-                tier: pairTier(tokens, one, m.subject, /^subject_/.test(String(v.basis || '')) || /^제목:/.test(String(v.reason || '')), names) });
+                tier: other && !tokens.some(function (t) { return C.pairHold.test(t); }) ? 'check' : pairTier(tokens, one, m.subject, /^subject_/.test(String(v.basis || '')) || /^제목:/.test(String(v.reason || '')), names) });
         }
         return out;
     }
@@ -759,9 +772,9 @@
             if (p.tier !== tier) { tier = p.tier; h += '<div style="margin-top:6px;font-weight:600;font-size:12px;color:#555;">' + T.apply(null, TIER[tier]) + '</div>'; }
             var ex = p.rows.slice(0, 3).map(function (f) { return '· ' + esc(String(f.subject).slice(0, 60)) + ' <span style="color:#888;">— ' + esc(String(f.why[0]).slice(0, 60)) + '</span>'; }).join('<br>');
             h += '<details style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:4px 0;"><summary style="cursor:pointer;"><b>' + esc(p.src) + ' → ' + esc(p.to) + '</b> · ' + p.rows.length + T('통', '') + '<div style="font-size:11.5px;color:#555;padding-left:14px;">' + ex + '</div></summary><div data-pair-rows="' + sid + '-' + i + '">'
-                + p.rows.slice(0, C.pairRows).map(function (f, j) { return '<label style="display:flex;gap:5px;align-items:flex-start;font-size:11.5px;"><input type="checkbox" data-pair-pick="' + sid + '-' + i + '" value="' + j + '" style="width:14px;height:14px;margin:2px 0 0;flex:none;"><span style="min-width:0;">' + esc(String(f.date || '').slice(5, 10)) + ' ' + esc(f.subject) + '</span></label>'; }).join('')
+                + p.rows.slice(0, C.pairRows).map(function (f, j) { return '<label style="display:flex;gap:5px;align-items:flex-start;font-size:11.5px;"><input type="checkbox" data-pair-pick="' + sid + '-' + i + '" value="' + j + '" style="width:14px;height:14px;margin:2px 0 0;flex:none;"><span style="min-width:0;">' + esc(String(f.date || '').slice(5, 10)) + ' ' + esc(f.subject) + (f.there ? ' <b style="color:#b06000;">' + T('— 갈 곳에 이미 있음, 빼기만 하면 됨', '— already there, remove only') + '</b>' : '') + '</span></label>'; }).join('')
                 + (p.rows.length > C.pairRows ? '<div style="color:#888;font-size:11px;">' + T('…외 ' + (p.rows.length - C.pairRows) + '통 — 처리한 뒤 다시 물어 보세요', (p.rows.length - C.pairRows) + ' more') + '</div>' : '')
-                + '</div><div>' + (p.movable ? pbtn(T('선택 옮기기', 'move checked'), 'move', sid, i) : '<span style="color:#888;font-size:11px;">' + T('갈 곳이 여럿이라 여기서 옮기지 않습니다 ', 'several targets ') + '</span>') + pbtn(T('선택은 여기 맞음', 'checked belong here'), 'keep', sid, i)
+                + '</div><div>' + (p.movable ? pbtn(T('선택 옮기기', 'move checked'), 'move', sid, i) + (p.rows.some(function (f) { return f.there; }) ? '<span style="color:#888;font-size:11px;">' + T('(이미 있는 것은 여기서 빼기만) ', '') + '</span>' : '') : '<span style="color:#888;font-size:11px;">' + T('갈 곳이 여럿이라 여기서 옮기지 않습니다 ', 'several targets ') + '</span>') + pbtn(T('선택은 여기 맞음', 'checked belong here'), 'keep', sid, i)
                 + (String(window.currentDriveFileId || '') === p.fid ? '' : pbtn(T('이 프로젝트 열기', 'open'), 'open', sid, i)) + pbtn(T('↩ 되돌리기', 'undo'), 'undo', sid, i) + ' <span data-pair-note="' + sid + '-' + i + '" style="color:#888;font-size:11px;"></span></div></details>';
         });
         return h + '</div>';
@@ -774,7 +787,7 @@
         _busy.run = 1;
         try {
             if (act === 'open') {
-                if (String(window.currentDriveFileId || '') !== p.fid) await window.executeLoadFile(p.fid, p.src + '.json', true);
+                if (String(window.currentDriveFileId || '') !== p.fid) await window.executeLoadFile(p.fid, p.rows[0].spots[0].src + '.json', true);
                 pairNote(sid, i, String(window.currentDriveFileId || '') === p.fid ? T('열었습니다 — 고른 뒤 [선택 옮기기]', 'opened') : T('열지 못했습니다', 'could not open'));
                 return;
             }
@@ -791,6 +804,8 @@
                 pairNote(sid, i, T(list.length + '통은 여기 맞음으로 기억했습니다', list.length + ' remembered'));
                 return;
             }
+            // 같은 메일이 여러 곳에 있으면 지금 열린 프로젝트의 자리를 처리한다
+            list.forEach(function (f) { var a = (f.spots || []).filter(function (z) { return String(window.currentDriveFileId || '') === z.fid; })[0]; if (a) { f.row = a.row; f.fid = a.fid; f.src = a.src; } });
             if (!list.every(isOpenRow)) { toast(T(p.src + ' 를 열고 눌러 주세요', 'open ' + p.src + ' first'), 'warning'); return; }
             var R = await run(list, 'move');
             R.done.forEach(function (f) { var j = p.rows.indexOf(f); pick.forEach(function (c) { if (+c.value === j) { c.disabled = true; c.checked = false; } }); });

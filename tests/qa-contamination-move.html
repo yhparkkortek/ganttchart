@@ -193,10 +193,26 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         ok(there.length === 1 && there[0].fid === 'fB' && globalData.length < 8 && saves === 1, '고른 1통만 저쪽에 넣고 여기서 뺌: ' + there.length + ' ' + snap());
         btn9(/되돌리기/).click(); await sleep(150);
         ok(snap() === first, '되돌리면 표가 처음 그대로: ' + snap());
-        var tierOf = async function (subj, body) { var f = await window._qaPairScan([{ file: 'ACME_ALPHAONE_32', gd: [row('t', M(subj, 'k' + subj), 1, body || '')] }]); return f.length ? f[0].tier : ''; };
+        var tierOf = async function (subj, body) { var f = await window._qaPairScan([{ file: 'ACME_ALPHAONE_32', gd: [row('t', Object.assign(M(subj, 'k' + subj + (body || '')), { body2000: body || subj }), 1)] }]); return f.length ? f[0].tier : ''; };
         ok(await tierOf('BRAVOTWO 500222 견적 문의') === 'sure', '제목에 갈 곳 이름 → 가능성이 큼');
         ok(await tierOf('주간 회의록 BRAVOTWO 500222') === 'check' && await tierOf('BRAVOTWO 500222 bracket + glass') === 'check' && await tierOf('BRAVOTWO, Sideline 500222 scrap') === 'check', '회의록·여러 제품은 확인 필요');
         ok(window.QA_CONTAM.pairMulti.test('label for 4.3"/3.0" displays') && !window.QA_CONTAM.pairMulti.test('업체선정/ 금형비 확인') && window.QA_CONTAM.pairGeneric.test('marquee'), '크기 둘 나열·일반 낱말');
+        // 같은 메일이 두 곳에 · 이미 갈 곳에도 있음 · 품번이 다른 프로젝트 것
+        var two = M('BRAVOTWO 500222 원판 수량', 'dupK'), mk = function (file, mail) { return { file: file, gd: [row('t', mail, 1)] }; };
+        var fd = await window._qaPairScan([mk('ACME_ALPHAONE_32', two), mk('ZETA_BRAVOTWO_55', two)]);
+        ok(fd.length === 1 && fd[0].there === true && fd[0].src === 'ACME_ALPHAONE_32' && fd[0].spots.length === 1, '갈 곳에도 있으면 한 줄 · 빼기만 · 갈 곳은 손대지 않음: ' + fd.length);
+        ok(await tierOf('BRAVOTWO 견적 문의', '첨부는 500111 도면입니다') === 'check', '본문 품번이 다른 프로젝트 것이면 확인 필요');
+
+        // 옮기기 → 저쪽에 상세내용·원문·담당구분 그대로, 되돌리면 행이 원래 자리로
+        reset(); window._ganttQaHistory = []; document.getElementById('gantt-qa-input').value = '잘못 배치된 메일 정리해줘'; await window.sendGanttQaMessage();
+        document.getElementById('chat').innerHTML = (window._ganttQaHistory.slice(-1)[0] || {}).text;
+        var src9 = {}; globalData.slice(1).forEach(function (r) { if (r._mailRaw) (src9[r._mailRaw.key] = src9[r._mailRaw.key] || []).push({ txt: r[6], raw: r._mailRaw, disc: r._담당구분 }); });
+        first = snap(); var cells9 = JSON.stringify(globalData);
+        [].forEach.call(document.querySelectorAll('[data-pair-pick]'), function (c) { c.checked = true; }); btn9(/선택 옮기기/).click(); await sleep(250);
+        var same = there.length === 2 && there.every(function (t) { var o = src9[t.key]; return o && o.every(function (x) { return t.task['상세내용'].indexOf(x.txt.replace(/\[출처\][^\n]*/g, '').trim()) >= 0; }) && t.task['담당구분'] === o[0].disc && t.r._mailRaw === o[0].raw && t.human; });
+        ok(same && globalData.every(function (r) { return !r._mailRaw || r._mailRaw.key === 'key0'; }), '옮긴 뒤 상세내용·원문·담당구분 그대로, 여기엔 남의 메일 없음: ' + there.length);
+        btn9(/되돌리기/).click(); await sleep(200);
+        ok(snap() === first && JSON.stringify(globalData) === cells9 && globalData.every(function (r) { return !r._mailRaw || src9[r._mailRaw.key] === undefined || r._담당구분 === 'HW'; }), '되돌리면 행이 원래 자리·내용 그대로: ' + snap());
         ok(window.QA_CONTAM.pairAsk.test('잘못 배치된 메일 정리해줘') && !window.QA_CONTAM.pairAsk.test('섞인 메일 찾아줘') && window.QA_CONTAM.pairHold.test('digitalwheel'), '부르는 말과 보류 낱말');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
