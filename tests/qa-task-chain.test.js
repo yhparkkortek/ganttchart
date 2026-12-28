@@ -39,4 +39,6 @@ T(c4.window._ganttQaResolveTurnRowRef('"자료 요청 Q3/Q4 준비" 메일에 �
 const k9 = g9.indexOf('window.QA_SHIP_OUT = '); vm.runInContext(g9.slice(k9, g9.indexOf('\n', k9)), w); const y9 = g9.indexOf('window._qaShipSide9 = '); vm.runInContext(g9.slice(y9, g9.indexOf('\n    };', y9) + 7), w);
 const sd = (s, a) => w._qaShipSide9(s, a, ['client.example']);
 T(sd('하기 품목 31일 출고 예정, 한국 도착 1/7', 'buyer@kortek.co.kr') === 'in' && sd('샘플 1/5 발송 가능합니다', 'sales@vendor.example') === 'in' && sd('Proto B 24대 12월 말 출하 예정', 'pm@kortek.co.kr') === 'out' && sd('샘플 1/15 발송', 'x@kortek.co.kr 구매팀') === 'in', '들어오는 부품과 나갈 샘플을 가른다');
+const c9 = g9.indexOf('window.QA_CAR_ASK = '); vm.runInContext(g9.slice(c9, g9.indexOf('\n', c9)), w); const e9 = g9.indexOf('window._qaCarSent9 = '); vm.runInContext(g9.slice(e9, g9.indexOf('\n    };', e9) + 7), w);
+T(/8D/.test(w._qaCarSent9('Hi. Please check below and provide the 8D report, thanks.')) && !w._qaCarSent9('Please find attached the assessments and corrective actions.') && !w._qaCarSent9('Rear cover root cause and next steps: we believe it is the boss angle.') && !!w._qaCarSent9('재발 방지 대책 회신 부탁드립니다.') && !!w._qaCarSent9('Two samples failed. Could you check your line?', true), '대책을 달라고 한 문장만');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
