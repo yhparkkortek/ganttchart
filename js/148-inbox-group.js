@@ -68,8 +68,11 @@
     async function boxFill(S) {
         var me = String(window._appUserKey || window._nasAccount || '').toLowerCase(), D = S.filter(function (s) { return s.due && !s.mine; }); if (!me || !D.length || !window._qaBoxLater9) return true;
         var at = function (s) { return Math.min.apply(null, s.items.map(tsOf)); }, L = await window._qaBoxLater9(Math.max(Math.min.apply(null, D.map(at)), Date.now() - 45 * 864e5)); if (!L) return false;
+        // 요청한 사람(줄기에서 나 말고 맨 먼저 보낸 이)에게 간 것만 회신이다 — 팀에 "업데이트 부탁" 이라고 돌린 것은 아직 답한 게 아니다
+        var asker = function (s) { var f = s.items.filter(function (i) { return String((i.mailRaw || {}).sender || '').toLowerCase().indexOf(me + '@') < 0; }).sort(function (a, b) { return tsOf(a) - tsOf(b); })[0], x = String(((f || {}).mailRaw || {}).sender || ''); return [(x.match(/[\w.+-]+@[\w.-]+/) || [''])[0], x.replace(/<.*/, '').replace(/["']/g, '').split('/')[0].trim()].filter(function (v) { return v.length > 1; }).map(function (v) { return v.toLowerCase(); }); };
         D.forEach(function (s) {
-            L.forEach(function (y) { if (y.t > at(s) && String((y.f || '') + ' ' + (y.w || '')).toLowerCase().indexOf(me + '@') >= 0 && storyKey({ uid: '', mailRaw: { subject: y.sj } }).indexOf(s.key) === 0) { _box[s.key] = Math.max(_box[s.key] || 0, y.t); } });
+            var A = asker(s);
+            L.forEach(function (y) { var to = String(y.to || '').toLowerCase(); if (y.t > at(s) && A.some(function (a) { return to.indexOf(a) >= 0; }) && String((y.f || '') + ' ' + (y.w || '')).toLowerCase().indexOf(me + '@') >= 0 && storyKey({ uid: '', mailRaw: { subject: y.sj } }).indexOf(s.key) === 0) { _box[s.key] = Math.max(_box[s.key] || 0, y.t); } });
             if (_box[s.key]) s.mine = _box[s.key];
         });
         return true;
