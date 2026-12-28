@@ -253,6 +253,9 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const T = +new Date(2026, 11, 23, 9), s = (o) => I.handSay(Object.assign({ who: '김하나', t: T, kind: 'nudge' }, o)).join(' ');
   ok('건마다 지금 상태와 맡길 말', /12\/23 에 김하나 님께 부탁드렸고/.test(s()) && /차례에 있습니다/.test(s({ kind: 'apv' })) && /1\/12 까지 회신/.test(s({ kind: 'due', due: +new Date(2099, 0, 12) })) && /기한\(12\/1\)이 지났고/.test(s({ kind: 'list', due: +new Date(2025, 11, 1) })) && /받은 메일/.test(s({ kind: 'reply' }))); }
 { const t = +new Date(2026, 11, 23, 9), l = I.todoLine({}, { kind: 'nudge', sj: '제목', why: '시험 일정 회신 요청', who: '김하나', t: t });
+  const S = I.askS('안녕하세요. 연구소장입니다. 모임에서 활동 내역 발표를 준비해 주시기 바랍니다. 10분을 드립니다. 발표 부탁드리겠습니다. 업무 참고 부탁드립니다.');
+  ok('부탁하는 문장만 뽑고, 지난 모임의 발표 준비는 앞 메일의 날짜로 뺀다', S.length === 2 && /지났습니다/.test(I.meetPast(S, '첫 모임을 12/22(화) 15:00 에 진행하겠습니다.', +new Date(2026, 11, 29, 9))) && I.meetPast(S, '날짜 없음', Date.now()) === '');
+  ok('소수점·주소에서 문장을 끊지 않는다', I.askS('두께 3.5mm 로 바꿔 주세요. 고맙습니다.')[0] === '두께 3.5mm 로 바꿔 주세요.');
   ok('다른 답에 줄 내 할 일 한 줄', /^- \[/.test(l) && /시험 일정 회신 요청/.test(l) && /기다리는 분 김하나/.test(l) && /부탁한 날 12\/23/.test(l) && !/\n/.test(l)); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
