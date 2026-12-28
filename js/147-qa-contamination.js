@@ -687,11 +687,18 @@
     C.pairAsk = C.pairAsk || /(잘못\s*배치|오\s*배치)\S{0,4}\s*(메일|업무).{0,8}(정리|옮)/;
     C.pairHold = C.pairHold || /wheel|휠/i;
     C.pairRows = C.pairRows || 40;
-    var pairTier = function (tokens, to) {
-        if (!to) return 'check';
+    // 여러 제품이 한 메일에 적히는 글(회의록·주간·취합·인증 준비…)과 제품을 더해 적은 제목(A + B)은 이름이 맞아도 '확실' 이 아니다
+    C.pairMulti = C.pairMulti || /회의록|minutes|weekly|주간|취합|인증\s*준비|과제\s*실적|roadmap|로드맵|\s\+\s|[A-Za-z]{4,}\s*[\/,]\s*[A-Za-z]{4,}|\d["”]?\s*\/\s*\d+(\.\d)?["”]/i;
+    // 제품 일반 낱말만 맞은 것은 갈 곳 이름의 다른 낱말도 제목에 있어야 확실
+    C.pairGeneric = C.pairGeneric || /^(marquee|console|button|btn|monitor|display|topper|upright|profile|dual|slim|flat|curved)$/i;
+    var _pairMemo = { sig: '', map: {} };   // 판정은 메일당 한 번 — 후보·배치 기록이 바뀌면 버린다
+    var pairTier = function (tokens, to, subject, fromSubject, names) {
         if (tokens.some(function (t) { return C.pairHold.test(t); })) return 'hold';
+        if (!to || !fromSubject || C.pairMulti.test(subject || '') || names > 1) return 'check';   // 이름이 본문에만 있거나 여러 제품이 적힌 메일
         var name = norm(fileNameOf(to) + ' ' + (to.model || ''));
-        return tokens.some(function (t) { var n = norm(t); return n.length >= 4 && !/^\d+$/.test(n) && name.indexOf(n) >= 0; }) ? 'sure' : 'check';
+        var others = (fileNameOf(to) + ' ' + (to.model || '')).split(/[^A-Za-z가-힣]+/).filter(function (w) { return w.length >= 4 && !C.pairGeneric.test(w); });
+        var alsoNamed = others.some(function (w) { return norm(subject).indexOf(norm(w)) >= 0; });
+        return tokens.some(function (t) { var n = norm(t); return n.length >= 4 && !/^\d+$/.test(n) && name.indexOf(n) >= 0 && (alsoNamed || !C.pairGeneric.test(t)); }) ? 'sure' : 'check';
     };
     async function pairScan(srcs) {
         var ctx = await context(srcs), human = {}, placed = {}, list = [], i = 0, at = Date.now();
@@ -707,20 +714,25 @@
                 list.push(seen[k] = { row: r, src: s.file, fid: me.drive_file_id, key: k, m: m, n: 1 });
             });
         });
-        var out = [];
+        var out = [], sig = (window._mailRouteCandSig ? window._mailRouteCandSig(ctx.cands) : ctx.cands.length) + '|' + (window._mailRoutes ? window._mailRoutes().length : 0);
+        if (_pairMemo.sig !== sig) _pairMemo = { sig: sig, map: {} };
         for (; i < list.length; i++) {
             var x = list[i], m = x.m;
             if (human[x.key + '|' + x.fid] || keep.indexOf(x.key + '|' + x.fid) >= 0) continue;
-            var v = judge({ subject: m.subject, sender: m.sender, to: m.to, cc: m.cc, body2000: m.body2000 || '', body: m.body2000 || '', refs: [], key: 'pair' + i, date: m.date }, ctx.cands);
-            if (Date.now() - at > 50) { await new Promise(function (z) { setTimeout(z, 0); }); at = Date.now(); }
+            var v = _pairMemo.map[x.key];
+            if (v === undefined) {
+                v = _pairMemo.map[x.key] = judge({ subject: m.subject, sender: m.sender, to: m.to, cc: m.cc, body2000: m.body2000 || '', body: m.body2000 || '', refs: [], key: 'pair' + i, date: m.date }, ctx.cands) || null;
+                if (Date.now() - at > 50) { await new Promise(function (z) { setTimeout(z, 0); }); at = Date.now(); }
+            }
             if (!v || v.decision !== 'auto' || !v.target || !/identifier|name_size|inch/.test(String(v.basis || ''))) continue;
             var to = [v.target].concat(v.extra || []);
             if (to.some(function (c) { return placed[x.key][c.drive_file_id]; })) continue;   // 갈 곳 가운데 하나에 이미 있으면 틀린 배치로 보지 않는다
             var tm = /식별자 일치[^:]*:\s*([^()·]+)/.exec(String(v.reason || '')), tokens = tm ? tm[1].split(',').map(function (t) { return t.trim(); }) : [];
-            var one = to.length === 1 ? to[0] : null;
+            var one = to.length === 1 ? to[0] : null, names = 0;
+            if (window.mailRouteNamedIn) { try { names = (window.mailRouteNamedIn({ subject: m.subject, sender: m.sender, to: m.to, cc: m.cc, body: '' }, ctx.cands) || []).length; } catch (e) { names = 0; } }
             out.push({ row: x.row, src: x.src, fid: x.fid, key: x.key, n: x.n, subject: m.subject, date: m.date, level: 'doubt', kind: 'P', cands: [], tokens: tokens,
                 why: [String(v.reason || '')], toFid: one ? one.drive_file_id : '', toFile: one ? one.file_name : '', toName: to.map(fileNameOf).join(' + '),
-                tier: tokens.some(function (t) { return C.pairHold.test(t); }) ? 'hold' : pairTier(tokens, one) });
+                tier: pairTier(tokens, one, m.subject, /^subject_/.test(String(v.basis || '')) || /^제목:/.test(String(v.reason || '')), names) });
         }
         return out;
     }
@@ -735,10 +747,12 @@
         L.forEach(function (p) { p.rows.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); }); });
         return L.sort(function (a, b) { return rank[a.tier] - rank[b.tier] || b.rows.length - a.rows.length; });
     }
-    var TIER = { sure: ['확실한 쌍', 'likely right'], check: ['확인 필요 — 근거가 부품 번호·업체·공용 자료 이름', 'check first'], hold: ['물어보는 중 — 권하지 않음', 'on hold — not recommended'] };
+    var TIER = { sure: ['가능성이 큰 쌍', 'likely right'], check: ['확인 필요 — 근거가 부품 번호·업체·공용 자료 이름', 'check first'], hold: ['물어보는 중 — 권하지 않음', 'on hold — not recommended'] };
     var pbtn = function (label, act, sid, i) { return '<button type="button" onclick="window._qaPairAct(\'' + act + '\',\'' + sid + '\',' + i + ')" style="font-family:inherit;font-size:11px;height:22px;padding:0 9px;margin:2px 4px 0 0;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">' + label + '</button>'; };
     function pairCard(found) {
-        var sid = 'q' + (++_seq), P = pairGroups(found), tier = '', h = '<div style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;">🧫 ' + T('지금 규칙이 다른 곳을 가리키는 메일 ' + found.length + '통 · 쌍 ' + P.length + '개', found.length + ' mails · ' + P.length + ' pairs') + '</div>'
+        var sid = 'q' + (++_seq), P = pairGroups(found), tier = '', nSure = P.filter(function (p) { return p.tier === 'sure'; }).length, top = P[0];
+        var line = found.length + '통 · 가능성이 큰 쌍 ' + nSure + '개' + (top ? ' · 먼저 볼 쌍: ' + top.src.replace(/_[\d.]+$/, '') + ' → ' + top.to.replace(/_[\d.]+$/, '') + ' ' + top.rows.length + '통' : '');
+        var h = '<div style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;">🧫 ' + T('다른 곳으로 보이는 메일 ' + line, found.length + ' mails · ' + nSure + ' likely pairs') + '</div>'
             + '<div style="color:#888;font-size:11px;margin-bottom:4px;">' + T('아무것도 골라 두지 않았습니다. 쌍을 펼쳐 옮길 줄만 고른 뒤 [선택 옮기기] 를 누르세요(지금 있는 프로젝트를 열어야 합니다). 판정이 틀릴 수 있습니다.', 'Nothing is preselected. Open a pair, tick rows, then move.') + '</div>';
         _sets[sid] = { pairs: P };
         P.forEach(function (p, i) {
@@ -791,6 +805,7 @@
         var all = await window._qaAllSourcesFor('모든 프로젝트 업무'), found = await pairScan(all.srcs);
         if (!found.length) return say('🧫 ' + T('지금 규칙으로 다른 곳이 확실한 배치는 없습니다.', 'No mail that clearly belongs elsewhere.'));
         say(pairCard(found), true);
+        var H = window._ganttQaHistory; if (H && H.length) H[H.length - 1].confirm = true;   // 목록 답 — 바깥의 AI 요약(깊은 답)을 덧붙이지 않는다
     }
 
     /** 이 답 뒤에 섞인 메일 안내를 붙일까 — 분석 답일 때, 같은 대화에서 처음일 때만 */
