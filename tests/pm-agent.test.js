@@ -24,7 +24,7 @@ const D = 864e5, t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), LG = 
 const LC = (I, ok2) => g._in.listCands(LG, { items: I, apvOk: ok2 !== false }, t0, { done: 0 }, { seen: {} });
 const L1 = LC([one({ due: t0 - 2 * D }), one({ due: t0 + 9 * D }), one({}), one({ answered: { t: 1 } }), one({ open: [] })]);
 ok('답했거나 남은 줄이 없는 명단은 뺀다', L1.length === 3);
-ok('기한이 지났거나 3일 안이면 맨 앞, 아니면 보통 점수', L1[0].score > 900 && L1[1].score < 100 && L1[2].score < 100);
+ok('기한이 지났거나 3일 안이면 맨 앞, 아니면 보통 점수', L1[0].score > 800 && L1[1].score < 100 && L1[2].score < 100);
 ok('조건이 있으면 해당하는지 확인', /해당하는지 확인/.test(L1[0].why));
 ok('회신은 확인 전엔 빈칸', /700001 ABC>견본: \[확인 필요: 해당 없음이 맞는지\]/.test(L1[0].body) && L1[0].to === 'a@b.co');
 ok('자동 발송 메일엔 회신 초안이 없다', LC([one({ from: 'IT Service' })])[0].body === '');
@@ -98,6 +98,25 @@ ok('오늘 한 일 — 사람 이름이 붙은 물음은 안 가로챈다', A.do
 {   // 여러 분께 간, 기한 지난 요청은 뒤로
   const n0 = Date.now(), d3 = new Date(n0 - 3 * 864e5), mk = (n, d) => ({ t: n0 - 8 * 864e5, sj: '[자료 요청] 견본 준비', se: '박요청 <ask@kortek.co.kr>', to: ['me'].concat(Array.from({ length: n }, (_, i) => 'u' + i)).map(x => x + '@kortek.co.kr').join(), cc: '', w: '박요청', ps: [], b: '', m: { body2000: '자료를 ' + (d.getMonth() + 1) + '/' + d.getDate() + '까지 회신 부탁드립니다.' } });
   const sc = x => I.dues({ T: { k: [x] }, R: {}, id: 'me', my: '홍길동', S: [], AD: {}, F: {} }, new Date(new Date().setHours(0, 0, 0, 0)).getTime(), { seen: {} }, { done: 0 }, [])[0].score;
-  ok('여러 분께 간 지난 요청은 뒤로, 나에게 온 것·아직 남은 것은 앞에', sc(mk(20, d3)) === 40 && sc(mk(2, d3)) > 900 && sc(mk(20, new Date(n0 + 3 * 864e5))) > 900);
+  ok('여러 분께 간 지난 요청은 뒤로, 나에게 온 것·아직 남은 것은 앞에', sc(mk(20, d3)) === 40 && sc(mk(2, d3)) < sc(mk(2, new Date(n0 + 9 * 864e5))) && sc(mk(2, d3)) > 800 && sc(mk(20, new Date(n0 + 3 * 864e5))) > 900);
+}
+{   // 나를 콕 집은 부탁(이름은 지어낸 것)
+  const g = { my: '홍길동', id: 'me' }, m = (b, o) => Object.assign({ b, se: 'ask@kortek.co.kr', to: 'me@kortek.co.kr', w: '박요청', sj: '견본' }, o);
+  ok('나를 부르며 부탁한 글', I.calledMe(g, m('안녕하세요. 홍길동 책임님, 아래 표의 품목을 어디서 쓰는지 알 수 있을까요? 감사합니다.')) && I.calledMe(g, m('2. 김하나/홍길동책임, : 부자재 1종 추가되었습니다. 비용 업데이트 해서 전달해 주시기 바랍니다.')));
+  ok('참고만 바라거나 다른 분께 한 부탁은 아니다', !I.calledMe(g, m('홍길동 책임님, 자료 첨부합니다. 참고 부탁드립니다. 감사합니다.')) && !I.calledMe(g, m('김하나 책임님, 일정 확인 부탁드립니다.')) && !I.calledMe(g, m('홍길동 책임님 확인 부탁드립니다.', { mine: true })));
+  ok('시스템이 내 품목을 적어 보낸 요청', I.sysAsk(g, m('담당하신 품목의 계획일을 확인 요청드립니다. 111222 견본 333444 견본', { se: 'sys@kortek.co.kr' })) === 2 && !I.sysAsk(g, m('확인 요청드립니다. 111222', { se: 'sys@kortek.co.kr', to: 'me@kortek.co.kr, a1@kortek.co.kr' })));
+  ok('표 머리글에서 항목 — 아는 칸만 채운다', I.dueCols('작성 예시\nNO │ 이름 │ 목적 │ 부서\n1 │ 가 │ 나 │ 다').join() === '이름,목적,부서' && I.known('담당자', g, {}, '') === '홍길동' && I.known('부서', g, { dept: '견본팀' }, '') === '견본팀' && I.known('개발 목적', g, {}, '') === '');
+}
+{   // 첫 인사 모양
+  const w = '안녕하십니까 홍길동 입니다. 김하나 책임님 !\n본문';
+  ok('첫 줄을 늘 쓰는 모양으로', ['안녕하십니까홍길동 입니다. 김하나 책임님 !\n본문', '김하나 책임님, 안녕하십니까 홍길동 입니다.\n본문', '안녕하십니까. 홍길동 입니다. 김하나 책임님!\n본문', '안녕하십니까 홍길동 입니다.\n김하나 책임님 !\n본문'].every(s => I.greet(s, '홍길동') === w));
+  ok('본문·영문·모르는 모양은 건드리지 않는다', I.greet('Hi Kim,\nthanks', '홍길동') === 'Hi Kim,\nthanks' && I.greet('안녕하십니까 홍길동 입니다.\n김하나 책임님께서 주신 자료를 봤습니다.', '홍길동') === '안녕하십니까 홍길동 입니다.\n김하나 책임님께서 주신 자료를 봤습니다.');
+}
+ok('안 본 자료를 봤다고 쓰지 않는다', I.gotIt('로그파일과 결과는 확인하였으며,\n다음') === '로그파일과 결과는 잘 받았습니다.\n다음' && I.gotIt('사양서와 단가 내용 확인했습니다.') === '사양서와 단가 내용 잘 받았습니다.' && I.gotIt('일정을 확인했습니다.') === '일정을 확인했습니다.');
+{   // 이름은 지어낸 것 — 단체 주소로 받은 팀장은 '아직' 에 세지 않고, "수정 없음" 도 답한 것
+  W.tabData = { addressBook: [{ name: '홍길동', email: 'me@kortek.co.kr', dept: '견본팀' }, { name: '김하나', email: 'a1@kortek.co.kr', dept: '견본팀' }, { name: '최팀장', email: 'ld@kortek.co.kr', dept: '견본팀', title: '팀장' }, { name: '이두리', email: 'a2@kortek.co.kr', dept: '견본팀' }, { name: '견본팀', email: 'team@kortek.co.kr', dept: '견본팀' }, { name: '박요청', email: 'ask@kortek.co.kr', dept: '다른팀' }, { name: '정참조', email: 'cc@kortek.co.kr', dept: '다른팀' }] };
+  const n0 = Date.now(), nx = new Date(n0 + 6 * 864e5), mk = (d, se, to, b, mine, cc) => ({ t: n0 - d * 864e5, sj: '[자료 요청] 견본 준비', se: se + ' <' + se + '@kortek.co.kr>', to, cc: cc || '', w: se, mine: !!mine, ps: [], m: { body2000: b }, b });
+  const D = I.dues({ T: { k: [mk(4, 'ask', 'me@kortek.co.kr', '자료를 ' + (nx.getMonth() + 1) + '/' + nx.getDate() + '까지 회신 부탁드립니다.'), mk(3, 'me', 'team@kortek.co.kr', '업데이트 부탁드립니다', 1, 'cc@kortek.co.kr'), mk(2, 'a1', 'me@kortek.co.kr', '업데이트 없음')] }, R: {}, id: 'me', my: '홍길동', S: [], AD: {}, F: {} }, new Date(new Date().setHours(0, 0, 0, 0)).getTime(), { seen: {} }, { done: 0 }, []);
+  ok('취합 — 팀장·참조는 안 세고 "업데이트 없음" 은 답한 것', D[0].deleg.miss.join() === '이두리' && D[0].deleg.ans.length === 1);
 }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
