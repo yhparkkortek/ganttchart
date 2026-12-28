@@ -553,9 +553,9 @@
         var W = '일월화수목금토', n = new Date(), fx = function (y, m, d) { m = +m; d = +d; if (m < 1 || m > 12 || d < 1 || d > 31) return ''; if (!y) { y = n.getFullYear(); var df = m - 1 - n.getMonth(); if (df < -6) y++; else if (df > 6) y--; } var x = new Date(+y, m - 1, d); return x.getMonth() === m - 1 ? W.charAt(x.getDay()) : ''; };
         return String(t).replace(/((?:(20\d\d)[-.\/년]\s*)?(\d{1,2})(?:[-\/]|월\s*)(\d{1,2})일?\s*\()([일월화수목금토])(요일)?(?=[),\s])/g, function (a, h, y, m, d, w, k) { var c = fx(y, m, d); return c ? h + c + (k || '') : a; });
     };
-    window._qaPlainAi9 = async function (sys, text) {
+    window._qaPlainAi9 = async function (sys, text, max9) {
         if (window._qaPolishOn && window._qaPolishOn()) {
-            var cl = await client(), r = await cl.messages.create({ model: window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5', max_tokens: 3000, output_config: { effort: 'low' }, system: sys, messages: [{ role: 'user', content: text }] });
+            var cl = await client(), r = await cl.messages.create({ model: window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5', max_tokens: max9 || 3000, output_config: { effort: 'low' }, system: sys, messages: [{ role: 'user', content: text }] });
             if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
             return (r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
         }
