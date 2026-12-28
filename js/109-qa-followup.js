@@ -9592,7 +9592,7 @@ window._qaCostPack9 = async function (q) {
 };
 /** 판단을 묻는 말이라도 따로 정한 지시가 있는 일 — 달 계획, QA_WORK9, 방금 받은 불량·단종 */
 window._qaSynthRule9 = function (q) {
-    q = String(q || ''); return ((window.QA_CLAUDE_AGENT || {}).synthRule || /$^/).test(q) || (q.length < 200 && !/#G|써\s*줘/.test(q) && (window.QA_WORK9.some(function (x) { return x.hit.every(function (re) { return re.test(q); }); }) || /(불량|고장|단종|EOL)[^\n]{0,40}(접수|들어왔|연락|통보|왔)/i.test(q)));
+    q = String(q || ''); if (window._qaWorkLive9 && window._qaWorkLive9(q)) return true; return ((window.QA_CLAUDE_AGENT || {}).synthRule || /$^/).test(q) || (q.length < 200 && !/#G|써\s*줘/.test(q) && (window.QA_WORK9.some(function (x) { return x.hit.every(function (re) { return re.test(q); }); }) || /(불량|고장|단종|EOL)[^\n]{0,40}(접수|들어왔|연락|통보|왔)/i.test(q)));
 };
 (function taskChain9() {
     var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._tc9) return;
@@ -9606,6 +9606,8 @@ window._qaSynthRule9 = function (q) {
         hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: true } : null;
     };
     var CR9 = null, DF9 = null, VE9 = null, QT9 = null, TF9 = null, EL9 = null, XV9 = null, PK9 = null, last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
+    /** 큰 일을 이어 가는 중에 나온 짧은 말인가 — 판단을 묻는 말로 보고 앞 이야기를 잊지 않게 */
+    window._qaWorkLive9 = function (q) { return !!(XV9 && last() && Date.now() - XV9.at < (XV9.w === 'custmeet' ? 72e5 : 18e5) && String(q).length < 80 && !/#G/.test(q) && (/담당|메일|답장|초안/.test(q) && /나눠|나누|써|작성|만들|보내/.test(q) || (XV9.w === 'custmeet' && /질문|회의|미팅|끝났/.test(q)))); };
     var ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
     var newNm9 = function (s, q) { return /[A-Z][A-Za-z0-9.-]{2,}/.test(s) && (s.match(/[A-Z][A-Za-z0-9.-]{2,}/g) || []).some(function (x) { return !/^(8D|LOT|S\/N|ECO|PCB|LED|FW)$/i.test(x) && q.toLowerCase().indexOf(x.toLowerCase()) < 0; }) && !/뭐야|무엇|뜻/.test(s); };
     var side9 = function (s) { return s.length < 40 && !/고객|거래선|불량|문제|이상|요청|업체|달라|반품|접수/.test(s); };   // 곁가지로 묻는 짧은 말 — 새 사건일 수 있는 말은 아니다
