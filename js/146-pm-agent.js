@@ -886,13 +886,18 @@
     /** 다른 길(js/109)이 먼저 물어보는 곳 — "이 말은 지금 할 일 목록의 번호를 가리키나". 참이면 그대로 이 파일로 넘겨야 한다 */
     function owns(q0) {
         if (on() && ['ask', 'stat', 'close', 'mail', 'apv', 'team', 'form', 'poke'].some(function (k) { return P[k].test(String(q0 || '')); })) return true;   // 목록을 새로 만드는 말 — 다른 길이 먼저 받으면 나를 이름으로 부른 메일이 빠진 답이 나왔다
-        if (!on() || !RUN || !RUN.L.length || Date.now() - RUN.at > 6 * 36e5 || ((window._qaSaidList || {}).at || 0) > RUN.at || !mine9()) return false; var q = norm9(q0);
+        if (!on() || !near9(q0)) return false; var q = norm9(q0);
         return VERB.test(q) || /^\?번 [?!]/.test(q) || P.next.test(q) || manySkip(q).length > 0 || manyLater(q).length > 0 || ((P.again.test(q) || P.sheet.test(q)) && RUN.L.some(function (c) { return c.deleg; }));
+    }
+    // 사이에 다른 답이 끼어도 목록에 있는 분을 이름으로 부르면(30분 안) 내 목록의 그 카드다 — 그 밖의 말은 가장 최근 답이 내 목록일 때만
+    function near9(q0) {
+        if (!RUN || !RUN.L.length || Date.now() - RUN.at > 6 * 36e5) return false; if (((window._qaSaidList || {}).at || 0) <= RUN.at && mine9()) return true;
+        if (!RUN.msg || (window._ganttQaHistory || []).indexOf(RUN.msg) < 0 || Date.now() - RUN.at > 18e5) return false; var r = callRef(RUN, q0); return !!(r && (r.who || (r.undo && r.undo.length)));
     }
     // 번호는 가장 최근에 보여 준 목록의 것이다 — 할 일 목록 뒤에 다른 답이 목록이나 표를 냈으면 "1번" 은 그 답의 1번이다(전엔 엉뚱한 메일이 펼쳐졌다)
     function mine9() {
         var h = window._ganttQaHistory || []; if (!RUN || !RUN.msg || h.indexOf(RUN.msg) < 0) return false;
-        for (var i = h.length - 1; i > h.indexOf(RUN.msg); i--) { var m = h[i]; if (m.role === 'user' || m === SAID || OURS.indexOf(m) >= 0) continue; if (/<table|^\s*\|/m.test(m.text) || (String(m.text).match(/^\s*(?:\**\d{1,2}[.)]|[-•·*]\s)/gm) || []).length >= 2) return false; }
+        for (var i = h.length - 1; i > h.indexOf(RUN.msg); i--) { var m = h[i]; if (RUN.last && m === RUN.last) return true; if (m.role === 'user' || m === SAID || OURS.indexOf(m) >= 0) continue; if (/<table|^\s*\|/m.test(m.text) || (String(m.text).match(/^\s*(?:\**\d{1,2}[.)]|[-•·*]\s)/gm) || []).length >= 2) return false; }
         return true;
     }
     async function later9(L, q) {
@@ -986,20 +991,21 @@
         else if (/^(맨|제일|가장)\s*(위|앞|처음)(에)?$/.test(w)) hit = [R.L[0]];
         else {
             var t = w.replace(/\s*(한테서?|에게서?|께서?)?\s*(온|보낼|보내는|받은|보낸)?\s*$/, '').replace(/\s*(책임매니저|책임|선임|매니저|수석|팀장|과장|부장|차장|대리|이사|대표|프로)?\s*님?\s*(이|가|의)?$/, '').trim(); if (t.length < 2 || /^(다른|새|내|우리|모든|전체|오늘|내일|어제|이번|지난|답할|답|회의|업무|간트|그룹웨어|결재|고객|안\s*읽은|읽은|받은|보낸)/.test(t)) return null;
-            var k = t.replace(/\s+/g, '').toLowerCase(), by = function (f) { return R.L.filter(function (c) { return String(f(c) || '').replace(/\s+/g, '').toLowerCase().indexOf(k) >= 0; }); }; hit = by(function (c) { return c.who; }); if (!hit.length) hit = by(function (c) { return c.sj; }); if (!hit.length) return null;
+            var k = t.replace(/\s+/g, '').toLowerCase(), by = function (f) { return R.L.filter(function (c) { return String(f(c) || '').replace(/\s+/g, '').toLowerCase().indexOf(k) >= 0; }); }; hit = by(function (c) { return c.who; }); var who = hit.length > 0; if (!hit.length) hit = by(function (c) { return c.sj; }); if (!hit.length) return null;
         }
-        return hit.length === 1 ? { n: no(hit[0]), v: v } : hit.length ? { many: hit.map(no) } : null;
+        return hit.length === 1 ? { n: no(hit[0]), v: v, who: who } : hit.length ? { many: hit.map(no), who: who } : null;
     }
     function norm9(q) {
         var N = { 첫: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7 };
         q = String(q).replace(/(첫|두|둘|세|셋|네|넷|다섯|여섯|일곱)\s*(?:번째|째)(?:\s*(?:거|것|건|메일)(?=\s|[은는을를만]|$))?/g, function (m, w) { return N[w] + '번'; }); if (/^\s*\d\s*번/.test(q)) q = q.replace(/(?:보내|발송하)기\s*전에\s*/, '').replace(/^(\s*\d\s*번)\s*(?:은|는|을|를|건은|건)?\s*(?:메일\s*)?(?:(?:(?:좀|다시|한\s*번|자세히|자세하게|내용|글)(?:을|를|좀)?\s*)+(?:(?:보여|펼쳐|열어|알려)\S*)?|(?:어떤|무슨)\s*(?:내용|메일|건|일)\S{0,4}|(?:내용이\s*)?뭐(?:야|지|였지|예요))\s*[.!?？]*\s*$/, '$1 보여줘');   // '1번 자세히 보여줘' 를 못 알아들어 '목록을 보여드린 적이 없다' 고 했다(2026-12-28 실측)
         var h = window._ganttQaHistory || [], last = h[h.length - 1]; if (!RUN || !last || (last !== SAID && last !== RUN.msg)) return q;
-        if (RUN && !P.next.test(q) && Date.now() - RUN.at <= 6 * 36e5 && ((window._qaSaidList || {}).at || 0) <= RUN.at && mine9()) { var r9 = callRef(RUN, q); if (r9 && r9.n) return r9.n + '번 ' + r9.v; if (r9 && r9.many) return '?번 ?' + r9.many.join('·'); if (r9 && r9.skip) return r9.skip.length ? r9.skip.join('·') + '번 건너뛰어' : q; if (r9 && r9.undo && r9.undo.length) return '?번 !되돌'; }
+        if (!P.next.test(q) && near9(q)) { var r9 = callRef(RUN, q); if (r9 && r9.n) return r9.n + '번 ' + r9.v; if (r9 && r9.many) return '?번 ?' + r9.many.join('·'); if (r9 && r9.skip) return r9.skip.length ? r9.skip.join('·') + '번 건너뛰어' : q; if (r9 && r9.undo && r9.undo.length) return '?번 !되돌'; }
         if (/^\s*(?:좀\s*)?(?:더|조금|너무)?\s*(?:짧게|간단히|간단하게|길게|자세히|부드럽게|정중하게|공손하게)\s*(?:해\s*줘|써\s*줘|고쳐\s*줘|바꿔\s*줘)?\s*[.!]*\s*$/.test(q)) { var i = RUN.L.indexOf(RUN.cur); if (i < 0 && RUN.L.length === 1) i = 0; return i >= 0 ? (i + 1) + '번 고쳐줘: ' + q.trim() : '?번 ' + q.trim(); }
         return q;
     }
+    var LIVE9 = false;
     async function handle(q0) {
-        var q = norm9(q0); if (/^\?번 \?/.test(q)) { push('user', q0); say('목록에 ' + q.slice(4) + '번이 해당합니다. 번호로 말해 주세요. 예: "' + q.slice(4).split('·')[0] + '번 보여줘"'); return true; }
+        LIVE9 = near9(q0); var q = norm9(q0); if (LIVE9) RUN.at = Date.now(); if (/^\?번 \?/.test(q)) { push('user', q0); say('목록에 ' + q.slice(4) + '번이 해당합니다. 번호로 말해 주세요. 예: "' + q.slice(4).split('·')[0] + '번 보여줘"'); return true; }
         if (/^\?번 !되돌/.test(q)) { push('user', q0); var U9 = RUN.L.filter(function (c) { return c.state === 'skip'; }); U9.forEach(undo); say(U9.length + '건을 되돌렸습니다.'); return true; }
         if (/^\?번 /.test(q)) { push('user', q0); say('몇 번을 고칠까요? "2번 고쳐줘: ' + q.slice(3) + '" 처럼 적어 주세요.'); return true; }
         if (PENDSTYLE && /^\s*(이\s*말투\s*배워|배워)\s*$/.test(q)) { var s = PENDSTYLE; PENDSTYLE = null; push('user', q); await edit(function (d) { d.style = d.style.concat([{ t: s, at: Date.now() }]).slice(-P.styleMax); }); say('📘 다음 초안부터 그렇게 쓰겠습니다.'); return true; }
@@ -1014,14 +1020,14 @@
         }
         if (P.ask.test(q)) { await run(q); return true; } if (P.close.test(q)) { await close(q); return true; } if (P.mail.test(q)) { await run(q, 'mail'); return true; } if (P.apv.test(q)) { await run(q, 'apv'); return true; } if (P.form.test(q)) { await forms(q); return true; } if (P.poke.test(q)) return await poke(q);
         if (P.team.test(q)) { var r0 = RUN; await run(q, 'team'); if (RUN !== r0 && RUN.how === 'team') say(teamText() + '\n\n이어서 "안 낸 사람한테 다시 물어봐줘" · "모인 답 한 장으로 정리해줘" 라고 하시면 됩니다.'); return true; }
-        var live = RUN && RUN.L.length && Date.now() - RUN.at <= 6 * 36e5 && ((window._qaSaidList || {}).at || 0) <= RUN.at && mine9();
+        var live = LIVE9;
         if (P.again.test(q) || P.sheet.test(q)) { if (!live || !RUN.L.some(function (c) { return c.deleg; })) return false; push('user', q); if (P.sheet.test(q)) { say('📌 **모인 답** — 온 글의 앞부분을 그대로 옮겼습니다\n' + teamText(1)); return true; } var g9 = RUN.L.filter(function (c) { return c.deleg && c.state !== 'sent' && c.deleg.miss.length; }); if (!g9.length) say('다시 여쭐 분이 없습니다.'); else if (g9.length > 1) say('어느 자료인지 번호로 말해 주세요. 예: "' + (RUN.L.indexOf(g9[0]) + 1) + '번 보내줘"'); else { RUN.cur = g9[0]; go(g9[0]); } return true; }
         var lt9 = manyLater(q); if (live && lt9.length) { push('user', q); var A9 = lt9.map(function (n) { return RUN.L[n - 1]; }).filter(function (x) { return x && x.state !== 'sent' && x.state !== 'skip'; }); if (!A9.length) { say('미룰 것이 없습니다. 번호를 다시 말해 주세요.'); return true; } var d9 = await later9(A9, q); say(A9.map(function (x) { return RUN.L.indexOf(x) + 1; }).join('·') + '번을 미뤘습니다. ' + d9 + ' 에 다시 나옵니다.'); return true; }
         if (P.next.test(q)) { if (!live) return false; push('user', q0); await next(q); return true; }
          if (P.first.test(q)) { if (!live) return false; push('user', q); say(firstOf()); return true; } var mm = manySkip(q);
         if (live && mm.length > 1) { push('user', q); var A = mm.map(function (n) { return RUN.L[n - 1]; }).filter(function (x) { return x && x.state !== 'sent' && x.state !== 'skip'; }); for (var z = 0; z < A.length; z++) await skip(A[z]); say(mm.join('·') + '번 가운데 ' + A.length + '건을 건너뛰었습니다. ' + P.hideDays + '일 동안 다시 내지 않습니다.'); return true; }
         var m = VERB.exec(q);
-        if (!m || !live || ((window._qaSaidList || {}).at || 0) > RUN.at) return false;
+        if (!m || !live) return false;
         push('user', q); var c = RUN.L[+m[1] - 1]; if (!c) { say(RUN.L.length + '건뿐입니다. 번호를 다시 말해 주세요.'); return true; } if (c.state === 'sent') { say('이미 보낸 건입니다.'); return true; } RUN.cur = c;
         if (/준비|보내|발송/.test(m[3])) go(c); else if (/되돌|취소/.test(m[3])) { if (c.state === 'skip') { undo(c); say((+m[1]) + '번을 되돌렸습니다.'); } else if (c.state === 'ready') { unready(c); c.state = ''; paint(); say((+m[1]) + '번 발송 준비를 거뒀습니다. 보내지 않았습니다.'); } else say((+m[1]) + '번은 되돌릴 것이 없습니다.'); } else if (/보여|펼쳐|열어|답장|회신|초안|문의/.test(m[3]) && !m[5]) openSay(c); else if (/건너|넘어가|빼|제외/.test(m[3])) { await skip(c); say((+m[1]) + '번은 건너뛰었습니다. ' + P.hideDays + '일 동안 다시 내지 않습니다.'); }
         else if (/넘겨|전달/.test(m[3])) {
@@ -1040,7 +1046,7 @@
         var w = async function () {
             var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : ''; if (!q || window._ganttQaSending || !on()) return f.apply(this, arguments);
             var hit = P.ask.test(q) || P.stat.test(q) || P.done.test(q) || P.close.test(q) || P.mail.test(q) || P.first.test(q) || P.apv.test(q) || P.form.test(q) || P.team.test(q) || P.poke.test(q) || P.again.test(q) || P.sheet.test(q) || (RUN && P.next.test(q)) || (RUN && manyLater(norm9(q)).length) || (PENDSTYLE && /말투|배워/.test(q)) || (RUN && /^\s*(\d|\?)\s*번/.test(norm9(q))); if (!hit) return f.apply(this, arguments);
-            inp.value = ''; window._ganttQaSending = true; var ok = false; try { ok = await handle(q); } finally { window._ganttQaSending = false; } if (ok) return; inp.value = q; return f.apply(this, arguments);
+            inp.value = ''; window._ganttQaSending = true; var ok = false; try { ok = await handle(q); } finally { window._ganttQaSending = false; } if (ok) { if (LIVE9 && RUN) RUN.last = (window._ganttQaHistory || []).slice(-1)[0]; return; } inp.value = q; return f.apply(this, arguments);
         };
         Object.keys(f).forEach(function (k) { w[k] = f[k]; }); w._pmAgent = 1; window.sendGanttQaMessage = w;
     })();
