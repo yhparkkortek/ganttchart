@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>섞인 메일 — 옮기기·빼기·되돌리기(js/147)</title></head>
+<body>
+<!-- 🧫 카드 단추를 진짜로 눌러 표가 어떻게 바뀌는지. 진짜 js/74(판정·기록)·js/147. 가짜는 저장·다른 프로젝트 쓰기·색인 읽기·표 그리기뿐, 이름·번호는 지어낸 것.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///…/tests/qa-contamination-move.html -->
+<textarea id="gantt-qa-input"></textarea><div id="chat"></div><pre id="out">돌리는 중…</pre>
+<script>
+var KEYS = ['gantt_qa_contam_keep_v1', 'gantt_qa_contam_log_v1', 'gantt_storage_backend'], SAVED = KEYS.map(function (k) { return localStorage.getItem(k); });
+KEYS.forEach(function (k) { localStorage.removeItem(k); }); localStorage.setItem('gantt_storage_backend', 'drive');
+window._t = function (ko) { return ko; }; window.__toasts = []; window.showToast = function (m) { window.__toasts.push(m); };
+var _rf = window.fetch.bind(window); window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new Response('{}', { status: 404 }); return _rf.apply(null, arguments); };
+window.sendGanttQaMessage = async function () { window.__passed = 1; };
+window._qaSourcesFor = async function () { return { srcs: [] }; };
+['../js/04a-core-app-globals.js', '../js/14b-ai-mail-analysis-2.js', '../js/74-mail-routing.js', '../js/147-qa-contamination.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); }, sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    try {
+        window.showToast = function (m) { window.__toasts.push(m); };
+        window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, plan: 4, end: 4, status: 5, content: 6, devStage: -1 };
+        var A = { drive_file_id: 'fA', file_name: 'ACME_ALPHAONE_32.json', model: 'ALPHAONE', customer: 'ACMECO>ALPHAONE', keywords: ['500111'], inch: '32' };
+        var B = { drive_file_id: 'fB', file_name: 'ZETA_BRAVOTWO_55.json', model: 'BRAVOTWO', customer: 'ZETACO>BRAVOTWO', keywords: ['500222'], inch: '55' };
+        window._msLoadProjectIndex = async function () { return [A, B]; }; window._msFilterCandidateProjects = function (c) { return c; }; window._mailRoutesReload = async function () {};
+        var uid = 0, row = function (name, mr, lv, txt) { var r = [String(++uid), lv || 4, name, '2026-12-01', '2026-12-02', '진행', txt || name + ' 내용\n[출처] ' + (mr ? mr.subject : '')]; r._level = lv || 4; r._origT3 = name; r._rowUid = 'r' + uid; r._담당구분 = 'HW'; if (mr) r._mailRaw = mr; return r; };
+        var M = function (s, k) { return { subject: s, sender: 'x@zetaco-example.com', to: 'me@kortek.co.kr', date: '2026-12-01 09:00', key: k, body2000: s }; };
+        var there = [], saves = 0, saveOk = true, mode = 'ok', during = null;
+        var reset = function () {
+            uid = 0; var m1 = M('BRAVOTWO 500222 케이블 승인 요청', 'key1'), m2 = M('BRAVOTWO 500222 라벨 변경 문의', 'key2'), m0 = M('ALPHAONE 500111 패널 입고 일정', 'key0'); m0.sender = 'y@acmeco-example.com';
+            window.globalData = globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용'], row('단계', null, 0), row('패널 입고', m0), row('케이블 승인', m1), row('사이 업무', null), row('케이블 치수', m1), row('라벨 변경', m2), row('끝 업무', null)];
+            window.currentDriveFileId = 'fA'; window.currentDriveFileName = A.file_name; there.length = 0; saves = 0; saveOk = true; mode = 'ok'; during = null; window.__toasts.length = 0; window._ganttQaHistory = [];
+            localStorage.removeItem('gantt_qa_contam_keep_v1');
+        };
+        window._qaAllSourcesFor = async function () { return { srcs: [{ file: 'ACME_ALPHAONE_32', fid: 'fA', open: true, gd: globalData.slice(1), ci: colIdx }, { file: 'ZETA_BRAVOTWO_55', fid: 'fB', gd: there.map(function (x) { return x.r; }), ci: colIdx }] }; };
+        window._msAutoRegisterToProject = async function (u, task, fid, fn, raw, a, al, o) {
+            await sleep(5); if (during) during();
+            if (mode === 'fail') return { ok: false, reason: 'x' }; if (mode === 'throw') throw new Error('끊김');
+            if (there.some(function (x) { return x.key === raw.key; })) return { ok: true, alreadyPlaced: true };
+            var r = row(task['업무명'], raw, 4, task['상세내용']); there.push({ key: raw.key, fid: fid, task: task, human: !!(o && o.byHuman), r: r }); return { ok: true };
+        };
+        window.recalculateSchedules = function () {}; window.logChange = function () {}; window.saveToGoogleDrive = async function () { saves++; return saveOk; };
+        window._renderGanttQaMessages = function () { document.getElementById('chat').innerHTML = window._ganttQaHistory.map(function (m) { return '<div>' + (m.rawHtml ? m.text : m.text.replace(/</g, '&lt;')) + '</div>'; }).join(''); };
+        var snap = function () { return globalData.map(function (r) { return r._rowUid || 'head'; }).join(); };
+        var ask = async function () { document.getElementById('gantt-qa-input').value = '섞인 메일 찾아줘'; await window.sendGanttQaMessage(); };
+        var card = function (re) { return [].filter.call(document.querySelectorAll('[data-contam]'), function (e) { return re.test(e.textContent); }).pop(); };
+        var press = async function (c, re) { var b = [].filter.call(c.querySelectorAll('button'), function (x) { return re.test(x.textContent); })[0]; if (!b) throw new Error('단추 없음 ' + re + ' / ' + c.textContent); b.click(); await sleep(80); };
+
+        reset(); await ask(); var first = snap(), cells = JSON.stringify(globalData);
+        ok(document.querySelectorAll('[data-contam]').length === 2 && !window.__passed, '섞인 메일 2통만 카드로(이 프로젝트 메일은 아님): ' + document.getElementById('chat').textContent.slice(0, 160));
+        ok(snap() === first && saves === 0, '찾기만 하면 아무것도 안 바뀜');
+
+        await press(card(/케이블/), /옮기기/);
+        ok(there.length === 1 && there[0].fid === 'fB' && there[0].human, '옮기기 = 저쪽에 한 번, 사람이 한 배치로');
+        ok(/케이블 승인 내용/.test(there[0].task['상세내용']) && /케이블 치수 내용/.test(there[0].task['상세내용']), '같은 메일의 업무 둘이 모두 담김');
+        ok(snap() === 'head,r1,r2,r4,r6,r7' && saves === 1, '여기서는 그 둘만 빠지고 저장 1번: ' + snap());
+        await press(card(/케이블/), /되돌리기/);
+        ok(snap() === first && JSON.stringify(globalData) === cells && saves === 2, '되돌리기 = 자리와 내용이 처음 그대로: ' + snap());
+        ok(globalData[3]._mailRaw && globalData[3]._level === 4 && globalData[3]._담당구분 === 'HW', '메일 원문·단계·담당구분도 그대로'); ok(/사본/.test(card(/케이블/).textContent), '저쪽 사본이 남는다고 알림');
+
+        reset(); await ask(); mode = 'fail'; await press(card(/케이블/), /옮기기/); ok(snap() === first && saves === 0 && /그대로 두었/.test(window.__toasts.join()), '저쪽에 못 넣으면 여기 것은 그대로');
+        mode = 'throw'; await press(card(/케이블/), /옮기기/); ok(snap() === first && saves === 0 && /처리하지 못/.test(window.__toasts.join()), '중간에 끊겨도 그대로');
+        mode = 'ok'; await press(card(/케이블/), /옮기기/); ok(there.length === 1 && snap() === 'head,r1,r2,r4,r6,r7', '다시 누르면 됨');
+
+        reset(); await ask(); await press(card(/라벨/), /^빼기/); ok(!there.length && snap() === 'head,r1,r2,r3,r4,r5,r7', '빼기 = 저쪽엔 안 넣고 여기서만');
+        globalData.splice(2, 0, row('새 업무', null)); await press(card(/라벨/), /되돌리기/); ok(/r5,r6,r7/.test(snap()), '그 사이 줄이 늘어도 원래 앞 업무 바로 다음에: ' + snap());
+
+        reset(); await ask(); during = function () { globalData = window.globalData = globalData.map(function (r) { var n = r.slice(); Object.keys(r).forEach(function (k) { if (!/^\d+$/.test(k)) n[k] = r[k]; }); return n; }); };
+        await press(card(/케이블/), /옮기기/); ok(there.length === 1 && snap() === 'head,r1,r2,r4,r6,r7', '넣는 동안 표가 다시 읽혀도 지금 표에서 빠짐: ' + snap());
+        reset(); await ask(); during = function () { window.currentDriveFileId = 'fOTHER'; }; await press(card(/케이블/), /옮기기/); ok(snap() === first && saves === 0, '넣는 동안 다른 프로젝트로 바꾸면 여기선 안 뺌');
+
+        reset(); there.push({ key: 'key1', r: row('케이블', M('BRAVOTWO 500222 케이블 승인 요청', 'key1')) }); await ask(); var c1 = card(/케이블/); ok(/저쪽에 이미 있음/.test(c1.textContent), '저쪽에 있으면 그렇게 보임');
+        there.length = 0; await press(c1, /여기서 빼기/); ok(there.length === 1 && snap() === 'head,r1,r2,r4,r6,r7', '그 사이 저쪽에서 지워졌으면 다시 넣고 뺌(양쪽에서 사라지지 않음)');
+
+        reset(); globalData[3]._level = 2; await ask(); await press(card(/케이블/), /옮기기/); ok(!there.length && snap() === first && /하위 업무/.test(window.__toasts.join()), '하위 업무가 달린 것은 안 건드림');
+        reset(); await ask(); window.currentDriveFileId = 'fB'; await press(card(/케이블/), /^빼기/); ok(snap() === first && saves === 0, '다른 프로젝트를 열어 두었으면 안 뺌');
+        reset(); await ask(); saveOk = false; await press(card(/라벨/), /^빼기/); ok(/저장 안 됨/.test(card(/라벨/).textContent), '저장이 안 되면 그렇다고 적음');
+        reset(); await ask(); await press(card(/라벨/), /여기 맞음/); ok(snap() === first && saves === 0, '여기 맞음 = 표는 그대로'); window._ganttQaHistory = []; await ask(); ok(!card(/라벨/) && card(/케이블/), '다시 찾으면 그 메일은 안 나옴');
+    } catch (e) { R.push('❌ 예외 ' + e.stack); }
+    KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
+    document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
+})();
+</script></body></html>

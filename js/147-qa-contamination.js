@@ -308,8 +308,9 @@
             var ats = findRows(f);
             if (!ats.length) { toast(T('표에서 그 업무를 못 찾았습니다(이미 바뀐 것 같습니다)', 'task not found'), 'warning'); return; }
             if (ats.some(hasChildren)) { toast(T('하위 업무가 있어 자동으로 빼지 않습니다 — 간트에서 직접 정리해 주세요', 'has sub-tasks'), 'warning'); return; }
-            var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0];
-            if (act === 'move' && !f.alsoThere) {
+            var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0], there = false;
+            // '저쪽에 이미 있음' 은 훑을 때의 기억이다 — 그 사이 저쪽에서 지워졌으면 양쪽에서 사라지므로 빼기 직전에 늘 넣어 본다(있으면 alreadyPlaced)
+            if (act === 'move') {
                 if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') { toast(T('옮길 곳이 없습니다', 'no destination'), 'warning'); return; }
                 // 저쪽은 같은 메일을 한 번만 받는다 — 업무가 여럿이면 한 업무의 상세내용에 모두 담는다(하나만 옮기고 나머지를 잃지 않게)
                 var ci = colIdx, detail = function (r) { return ci.content !== -1 ? String(r[ci.content] || '') : ''; };
@@ -320,10 +321,13 @@
                 var res = await window._msAutoRegisterToProject(null, task, f.toFid, f.toFile, row._mailRaw, 0, false, { byHuman: true });
                 if (!res || !(res.ok || res.alreadyPlaced)) { toast(T('저쪽에 넣지 못해 여기 것은 그대로 두었습니다', 'could not add there — left as is'), 'error'); return; }
                 if (String(window.currentDriveFileId || '') !== f.fid) { toast(T('저쪽에는 넣었지만 프로젝트가 바뀌어 여기서는 안 뺐습니다', 'added there; project changed'), 'warning'); return; }
+                there = !!res.alreadyPlaced;
+                // 기다리는 동안 표가 다시 읽혔을 수 있다 — 옛 행 말고 지금 표에서 다시 찾는다
+                rows = findRows(f).map(function (i) { return globalData[i]; });
             }
-            var moved = act === 'move' && !f.alsoThere, taken = [];
+            var moved = act === 'move' && !there, taken = []; f.copied = moved;
             rows.forEach(function (r) { var at = globalData.indexOf(r); if (at < 1) return; var prev = globalData[at - 1]; taken.push({ row: r, at: at, prevUid: (prev && prev._rowUid) || '' }); globalData.splice(at, 1); });
-            if (!taken.length) return;
+            if (!taken.length) { toast(T('저쪽에는 있고, 여기 표에서는 이미 사라졌습니다', 'already gone here'), 'info'); done(T('✓ 여기엔 이미 없습니다', '✓ already gone')); return; }
             f.undo = taken;
             if (window.mailRouteCorrect) window.mailRouteCorrect(f.fid, row._mailRaw, act === 'move' ? 'contamination_move' : 'contamination_remove', act === 'move' ? f.toFid : '');
             var L = load(C.logKey); L.push({ at: new Date().toISOString(), act: act, fid: f.fid, toFid: act === 'move' ? f.toFid : '', n: taken.length, subject: String(f.subject).slice(0, 200) }); store(C.logKey, L, C.logMax);
@@ -348,7 +352,7 @@
         if (!put) { done(T('이미 돌아와 있습니다', 'already back')); return; }
         placedHere(f);
         var ok = await commit('섞인 메일 처리를 되돌림: ' + String(f.subject).slice(0, 60));
-        done('<span style="color:#888;font-size:11px;">' + T('↩ 되돌렸습니다', '↩ restored') + (f.toName && !f.alsoThere ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)')) + '</span>');
+        done('<span style="color:#888;font-size:11px;">' + T('↩ 되돌렸습니다', '↩ restored') + (f.copied ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)')) + '</span>');
     }
 
     // ── 문답 입구 ───────────────────────────────────────────────────────────
