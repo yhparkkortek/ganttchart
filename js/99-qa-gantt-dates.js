@@ -517,6 +517,12 @@
             var to = (/\[[^\]]*→\s*([^\]]+)\]/.exec(c) || [])[1] || ''; out.push('#G' + i + ' "' + cell(nm).slice(0, 40) + '" — 발주는 ' + (sd.getMonth() + 1) + '/' + sd.getDate() + ' 에 이미 나갔고 ' + d[1] + '/' + d[2] + ' 은 ' + d[3] + ' 예정일입니다. 할 일은 입고 확인' + (to ? '(그 메일을 받은 분: ' + to.trim() + ')' : '') + '입니다.'); });
         return out.join('\n');
     };
+    // 👤 메일에서 온 업무의 담당은 간트 담당 칸(분야)보다 그 메일의 받는 사람과 할 일에 적힌 이름이 맞다 — 칸만 보고 네 건을 "담당 확인 필요" 로 넘겼다(2026-12-28 실측)
+    window._qaRowWho9 = function (text) {
+        var src = openSrc(), gd = src.gd || [], ci = src.ci || {}, G = {}, out = []; text = String(text || ''); (text.match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; });
+        Object.keys(G).slice(0, 40).forEach(function (i) { var r = gd[i], m = r && r._mailRaw; if (!m || m.approval) return; var c = String(r[ci.content] || ''), h = /\[([^\]\n]*?)\s*→\s*([^\]\n]+)\]/.exec(c), td = (/\[To\s*do\]([^\n]*)/i.exec(c) || [])[1] || ''; if (!h && !td) return; var d = new Date(Date.parse(String(m.date || '').replace(' ', 'T'))); out.push('- #G' + i + ' ' + (isNaN(d) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + (h ? h[1].trim() + ' → ' + h[2].trim() : '') + ' "' + cell(m.subject).slice(0, 50) + '"' + (td ? ' 할 일: ' + window._qaCutSent9(td.trim(), 140) : '')); });
+        return out.length ? '[업무마다 그 메일의 보낸 사람 → 받는 사람과 할 일 — 담당은 간트 담당 칸보다 이것으로 정한다. 할 일에 이름이 있으면 그 사람, 없으면 받는 사람. 닫힘 알림은 끝난 일이다]\n' + out.join('\n') : '';
+    };
     // 💵 견적 비교 — 메일은 부품을 "sheet-metal", "BKT" 처럼 적고 금액은 표에 있어 낱말 찾기로는 못 찾았다 → 부품을 부르는 말을 모아 금액이 든 메일만 원문 둘레와 함께 준다(AI 0회)
     window.QA_QUOTE_PART = window.QA_QUOTE_PART || [[/브라켓|브래킷|bracket|bkt/i, /브라켓|브래킷|bracket|\bbrkt\b|\bbkt\b|sheet-?\s*metal|\bNCT\b/i], [/가스켓|개스킷|gasket/i, /가스켓|개스킷|gasket|foam/i], [/커버|cover/i, /커버|cover/i], [/하네스|케이블|harness|cable/i, /하네스|케이블|harness|cable/i], [/유리|글라스|glass/i, /유리|글라스|glass/i], [/패널|panel|lcm/i, /패널|panel|\blcm\b/i], [/나사|스크류|screw/i, /나사|스크류|screw/i], [/금형|mold|tool/i, /금형|\bmou?ld|tooling/i]];
     window._qaQuote9 = async function (q) {
@@ -527,7 +533,7 @@
         try { if (g.length === 1) { var tk9 = String((g[0].meta || {}).메일키워드 || '').split(/[,;\n]+/).concat(q.match(/[A-Za-z][A-Za-z0-9-]{3,}/g) || []).map(function (x) { return x.trim().toLowerCase(); }).filter(function (x) { return x.length >= 4; }); ((await window._qaSourcesFor('모든 프로젝트 업무')).srcs || []).forEach(function (src) { if (src.file === g[0].file) return; (src.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return; var b = String(m.body2000 || m.body || ''), h = (m.subject + ' ' + b).toLowerCase(); if (tk9.some(function (k) { return h.indexOf(k) >= 0; })) add(Date.parse(String(m.date || '').replace(' ', 'T')) || 0, m.sender, String(m.subject || ''), b, '', 0); }); }); } } catch (e) { /* 이 프로젝트 것만으로 */ }
         try { if (g[0] && window._pmAgent && window._pmAgent.mails) { var b9 = await Promise.race([window._pmAgent.mails(g[0].file, { days: 45 }), new Promise(function (z) { setTimeout(z, 9000); })]); ((b9 && b9.L) || []).forEach(function (x) { add(x.t, x.mine ? '우리' : x.who, String(x.sj || ''), String(x.body || ''), '', 0); }); } } catch (e) { /* 간트에 든 메일만으로 */ }
         L.sort(function (a, b) { return b.n - a.n || b.t - a.t; }); L = L.slice(0, 9).sort(function (a, b) { return b.t - a.t; });
-        return L.length ? '[금액이 적힌 메일 ' + L.length + '통 — 최근 것부터. 더 찾지 말고 이것으로 답하라]\n' + L.map(function (x) { return x.x; }).join('\n') : '[금액이 적힌 메일을 찾지 못했다 — "없다" 가 아니라 "찾지 못했다" 로 적고, 첨부 파일에만 있을 수 있다고 알려라]';
+        return L.length ? '[금액이 적힌 메일 ' + L.length + '통 — 최근 것부터. 날짜는 ■ 뒤의 것이 그 메일의 날짜다(본문에 붙은 옛 메일의 날짜를 쓰지 마라). 견적 부탁과 그 답은 한 줄기면 같은 품목이다. 더 찾지 말고 이것으로 답하라]\n' + L.map(function (x) { return x.x; }).join('\n') : '[금액이 적힌 메일을 찾지 못했다 — "없다" 가 아니라 "찾지 못했다" 로 적고, 첨부 파일에만 있을 수 있다고 알려라]';
     };
     window._qaThreadNews9 = async function (text, max) {
         var src = openSrc(), gd = src.gd || [], G = {}, out = []; (String(text || '').match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; }); G = Object.keys(G).slice(0, max || 25); if (!G.length || gd.length < 2) return '';

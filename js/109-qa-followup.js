@@ -5193,6 +5193,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     /** "회의 끝났어. 우리가 할 일만 정리해서 담당자한테 메일 써줘" — 회의록 할 일은 코드가 먼저 뽑아 근거로 붙인다(AI 가 찾다 47초 걸리고 못 가져왔다) */
     window._qaHardPrep9 = async function (q) {
         var mc9 = /⟦마감 (\d{4})-(\d{1,2})⟧/.exec(String(q)); if (mc9) { var mt9 = ''; try { mt9 = await window._qaMonthClose9(+mc9[1], +mc9[2]); } catch (e) { mt9 = ''; } return String(q).replace(mc9[0], mt9 ? '아래가 자료의 전부다. 더 조회하지 말고 이것만 써라.\n' + mt9 : '자료를 모으지 못했으니 주간 돌아보기로 찾아라.'); }
+        if (String(q).indexOf('⟦담당⟧') >= 0) { var wh9 = ''; try { wh9 = window._qaRowWho9 ? window._qaRowWho9(q) : ''; } catch (e) { wh9 = ''; } return String(q).replace('⟦담당⟧', function () { return wh9; }); }
         if (String(q).indexOf('⟦견적⟧') >= 0) { var qt9 = ''; try { qt9 = await window._qaQuote9((/\("([^"]+)"\)를 두고/.exec(q) || [0, String(q).split(' — ')[0]])[1]); } catch (e) { qt9 = ''; } return String(q).replace('⟦견적⟧', function () { return qt9; }); }
         if (String(q).indexOf('⟦같은 현상⟧') >= 0) { var sy9 = ''; try { sy9 = window._qaSameSymptom9 ? await window._qaSameSymptom9(String(q).split(' — ')[0]) : ''; } catch (e) { sy9 = ''; } return String(q).replace('⟦같은 현상⟧', sy9); }
         if (String(q).indexOf('⟦보고 자료⟧') >= 0) {
@@ -9604,8 +9605,8 @@ window._qaRecurAns = async function (q) {
         // 📋 양산 이관 점검 → 담당자별로 → 확인 부탁 메일. 다시 세는 바람에 27건이 PM 하나로 몰리고 메일은 한 분에게만 갔다(2026-12-28 실측)
         if (s.length < 60 && /이관/.test(s) && /점검|남았|남은|빠진|준비/.test(s) && !/#G|써\s*줘|메일/.test(s)) { TF9 = { at: Date.now(), q: s, a: '' }; DF9 = CR9 = VE9 = QT9 = null; }
         else if (TF9 && Date.now() - TF9.at < 18e5 && s.length < 50 && !/#G|\d\s*번/.test(s)) {
-            if (/담당/.test(s) && /나눠|나누|정리|별로/.test(s) && !/메일/.test(s)) { TF9.a = last().slice(0, 6000); return { agent: 1, q: s + ' — 바로 앞 이관 점검 답에 적힌 항목만 담당자마다 나눈다. 새로 세거나 다른 업무를 더하지 마라. 담당은 프로젝트 담당자(회로·기구·펌웨어·영업·구매 등)와 그 메일의 받는 사람에서 찾고, 정할 수 없으면 "담당 확인 필요" 로 모아라. 사람마다 할 일 · 기한 · 근거 한 줄.\n[앞 점검 답]\n' + TF9.a }; }
-            if (/메일|초안/.test(s) && /써|작성|만들/.test(s) && /담당|확인|부탁/.test(s)) return { agent: 1, q: s + ' — 양산 이관 전 확인 부탁이다. 앞 답에서 담당이 정해진 사람 모두를 받는 사람으로 한 통에 쓰고(주소는 주소록에서 찾아라), 사람마다 확인할 것을 나눠 적는다. 이미 나간 발주는 "입고 예정 확인" 으로 물어라. 회신 받을 날은 [날짜]. 되묻지 말고 초안까지 만들어라.\n[앞 답]\n' + last().slice(0, 5000) };
+            if (/담당/.test(s) && /나눠|나누|정리|별로/.test(s) && !/메일/.test(s)) { TF9.a = last().slice(0, 6000); return { agent: 1, q: s + ' — 바로 앞 이관 점검 답에 적힌 항목만 담당자마다 나눈다. 새로 세거나 다른 업무를 더하지 마라. 담당은 아래에 붙인 메일의 할 일과 받는 사람에서 먼저 찾고, 메일이 아닌 업무는 프로젝트 담당자(회로·기구·펌웨어·영업·구매 등)로 정한다. 사람의 부서나 맡은 분야를 짐작해 적지 마라. 같은 일의 메일과 이슈 알림은 한 줄로 합치고, 닫혔다고 적힌 것은 빼라. 그래도 정할 수 없으면 "담당 확인 필요" 로 모아라. 사람마다 할 일 · 기한 · 근거 한 줄.\n[앞 점검 답]\n' + TF9.a + '\n⟦담당⟧' }; }
+            if (/메일|초안/.test(s) && /써|작성|만들/.test(s) && /담당|확인|부탁/.test(s)) return { agent: 1, q: s + ' — 양산 이관 전 확인 부탁이다. 앞 답에서 담당이 정해진 사람 모두를 받는 사람으로 한 통에 쓰고(주소는 주소록에서 찾아라), 사람마다 확인할 것을 나눠 적는다. 이미 나간 발주는 "입고 예정 확인" 으로 물어라. 회신 받을 날은 [날짜]. 물건과 수량이 다른 부탁(시험용 몇 개와 양산용 수백 개)은 섞지 말고 따로 적어라. 우리 회사 밖 사람은 받는 사람에 넣지 말고 그 일을 맡긴 우리 쪽 사람에게 물어라. 되묻지 말고 초안까지 만들어라.\n[앞 답]\n' + last().slice(0, 5000) + '\n⟦담당⟧' };
         }
         // 🏭 업체 평가 — 업체가 알려 온 소요 기간과 우리가 물은 일정을 '납기 지연 3건' 으로 셌다(2026-12-28 실측). 평가에 쓰이는 말이라 근거가 있을 때만
         var ve9 = '납기 지연은 약속한 날짜와 실제 입고일이 자료에 둘 다 있고 늦었을 때만 센다. 업체가 알려 온 소요 기간, 우리가 일정을 물은 글, 입고일이 안 적힌 것은 지연이 아니다. 불량도 그 업체 물건에서 났다고 적힌 것만. 없으면 "확인된 것 없음" 이라고 적고 점수나 비율을 지어내지 마라.';
