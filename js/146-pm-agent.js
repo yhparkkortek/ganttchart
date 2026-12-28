@@ -142,9 +142,10 @@
     }
     function pokeOf(G, e, nm, now) {
         var O = []; Object.keys(G.T).forEach(function (k) {
-            var x = null, s = ''; G.T[k].forEach(function (y) { if (!y.mine || now - y.t > P.nudgeMax * DAY) return; var to = emails(y.to).filter(function (a) { return a.split('@')[0] !== G.id; }), g = to.concat(emails(y.cc)).indexOf(e) < 0 ? '' : pokeSeg(y.b, nm, to.length === 1 && to[0] === e); if (g && (!x || y.t > x.t)) { x = y; s = g; } });
+            var x = null, s = ''; G.T[k].forEach(function (y) { if (!y.mine || now - y.t > P.nudgeMax * DAY) return; var to = emails(y.to).filter(function (a) { return a.split('@')[0] !== G.id; }), g = pokeSeg(y.b, nm, to.length === 1 && to[0] === e);   // 받는 사람 칸은 다 저장되지 않는 메일이 있다 → 글에서 이름을 불렀으면 그분께 한 부탁이다
+                 if (g && (!x || y.t > x.t)) { x = y; s = g; } });
             if (!x) return; var from = function (y) { return y.t > x.t + 6e4 && mailsOf(G, y).indexOf(e) >= 0; }; if (rel(G, k).some(from) || G.T[k].some(from)) return;
-            var c = { kind: 'nudge', poke: s, key: 'k|' + e.split('@')[0] + '|' + k + '|' + Math.round(x.t / 6e4), k: k, x: x, sj: x.sj, txt: s, f: x.ps[0] || x.guess || '', who: nm, to: e, t: x.t, ask: [], rows: [], age: Math.max(0, Math.ceil((t00() - x.t) / DAY)) }; c.score = c.age;
+            var c = { kind: 'nudge', poke: s, key: 'k|' + e.split('@')[0] + '|' + k + '|' + Math.round(x.t / 6e4), k: k, x: x, sj: x.sj, txt: s, f: x.ps[0] || x.guess || '', who: nm, to: e, t: x.t, ask: [], rows: [], age: Math.max(0, Math.ceil((t00() - x.t) / DAY)) }; c.score = c.age; c.work = workOf(c.sj + ' ' + s) || ['확인 요청', 0, 22]; c.st = stageOf(G, c.f); if (hid(mem().seen[c.key], now)) return;
             if (later(G, c).some(function (a) { return a.by && a.np && toMe(G, a.y); })) return; O.push(c);
         });
         return O.sort(function (a, b) { return b.score - a.score; });

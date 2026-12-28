@@ -192,7 +192,11 @@ ok('올려야 할 기안을 묻는 말', ['내가 올려야 할 기안 뭐 있�
 ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘', '김견본한테 답 달라고 메일 써줘', '김견본 매니저님께 다시 물어봐줘', '김견본 책임매니저님한테 부탁한 거 재촉해줘'].every((q) => g.owns(q) && A.poke.exec(q)[2] === '김견본') && !['김견본 책임님한테 재촉해도 될까?', '안 낸 사람한테 다시 물어봐줘', '김견본 책임님한테 메일 써줘', 'ABCDE-3 담당자한테 재촉 메일 써줘'].some((q) => A.poke.test(q) && !A.again.test(q)));
 { const sg = (b, one) => I.pokeSeg(b, '김견본', one);
   ok('그분께 부탁한 부분만', /도면 점검/.test(sg('안녕하세요. 이보기 책임님! 견적 회신 부탁드립니다. 김견본 책임님! 도면 점검 부탁드립니다.')) && !/견적/.test(sg('안녕하세요. 이보기 책임님! 견적 회신 부탁드립니다. 김견본 책임님! 도면 점검 부탁드립니다.')));
-  ok('부탁이 아닌 말은 아니다', !['김견본 책임님! 도면 공유 드립니다. 업무 참조 부탁드립니다. 수고하세요.', '김견본 책임님! 문제가 있는 경우 말씀해 주세요.', '김견본 책임님! 하기 회신 드립니다.', '이보기 책임님! 회신 부탁드립니다.'].some((b) => sg(b, true)) && !!sg('도면 변경 부탁합니다.', true) && !sg('도면 변경 부탁합니다.', false)); }
+  ok('부탁이 아닌 말은 아니다', !['김견본 책임님! 도면 공유 드립니다. 업무 참조 부탁드립니다. 수고하세요.', '김견본 책임님! 문제가 있는 경우 말씀해 주세요.', '김견본 책임님! 하기 회신 드립니다.', '이보기 책임님! 회신 부탁드립니다.'].some((b) => sg(b, true)) && !!sg('도면 변경 부탁합니다.', true) && !sg('도면 변경 부탁합니다.', false));
+  const now = Date.now(), H = 864e5, mk = (o) => Object.assign({ sj: '견본', to: 'x@example.com', cc: '', w: '', ps: [], m: null }, o), me9 = 'me@example.com', kim = 'kim@example.com', ask9 = '김견본 책임님! 도면 점검 부탁드립니다.';
+  const G9 = { id: 'me', my: '나견본', AD: {}, R: {}, F: {}, S: [], T: { a: [mk({ k: 'a', t: now - 5 * H, se: me9, mine: true, b: ask9 })], b: [mk({ k: 'b', t: now - 5 * H, se: me9, mine: true, b: ask9 }), mk({ k: 'b', t: now - 4 * H, se: kim, b: '네' })], c: [mk({ k: 'c', t: now - 5 * H, se: me9, mine: true, b: ask9 }), mk({ k: 'c', t: now - 4 * H, se: 'lee@example.com', b: '네' })], d: [mk({ k: 'd', t: now - 40 * H, se: me9, mine: true, b: ask9 })] } }, L9 = I.pokeOf(G9, kim, '김견본', now);
+  ok('그분이 답한 것·오래된 것은 빼고, 다른 분만 답한 것은 남긴다', L9.map((c) => c.k).sort().join() === 'a,c');
+  ok('펼친 카드가 쓰는 값이 있다', L9.every((c) => c.work && c.work[0] && c.who === '김견본' && c.to === kim)); }
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
