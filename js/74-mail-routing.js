@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28d';
+    var RULE_V = '2026-12-28e';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -1280,13 +1280,23 @@
         var b = e.routing && e.routing.basis ? String(e.routing.basis).replace(/^subject_/, '').replace(/^pre_/, '') : '';
         return !!TRUSTED_PLACE_BASES[b];
     }
+    /** 🌱 [2026-12-28 실측] 배치 기록의 뿌리가 **지금 규칙으로도** 맞는 근거인가 — 흔한 낱말('content'·'development')로 잘못 들어간 한 통이
+     *  뿌리가 되어 같은 제목 20여 통이 "이미 거기 있다" 로 따라갔다. 낱말을 규칙에서 빼도 기록은 남으므로, 기록에 적힌 근거 낱말이
+     *  지금 그 프로젝트의 식별자가 아니면 표로 세지 않는다. 사람이 배치한 것·사람에게 배운 단서·근거를 모르는 옛 기록은 그대로. */
+    function rootStale(e, cands) {
+        if (e.how === 'human' || !e.routing) return false;
+        var m = /식별자 일치[^:]*:\s*([^()]+)$/.exec(String(e.routing.reason || '')); if (!m) return false;
+        var c = (cands || []).filter(function (x) { return x && x.drive_file_id === e.fid; })[0]; if (!c) return false;
+        var own = identsOf(c); return m[1].split(',').every(function (t) { var n = norm(t); return !n || !own[n]; });
+    }
+    window._mailRouteRootStale = rootStale;
     function threadTarget(mail, cands) {
         var refs = (mail && Array.isArray(mail.refs)) ? mail.refs : [];
         var sn = normSubject(mail && mail.subject);
         var bySubject = sn.length >= P.threadMinLen;
         if (!refs.length && !bySubject) return null;
         var since = Date.now() - P.threadDays * 86400000;
-        var votes = {}, bad = {};
+        var votes = {}, bad = {}, root = {}, stale = {};
         _routes.entries.forEach(function (e) {
             if (!e) return;
             var hit = (refs.length && e.key && refs.indexOf(e.key) !== -1) || (bySubject && e.subj === sn);
@@ -1300,10 +1310,13 @@
                 // 🗂 [2026-11-25 사용자 결정] 잡무 프로젝트(MAIL_ROUTING_CATCHALL)로 간 자동 배치는 표로 안 센다 — 실측: UL Draft 메일이
                 //  옛 규칙('kortek' 낱말)으로 개발업무에 잘못 가자, 같은 발신자의 다음 메일까지 그쪽 근거가 됐다. 사람이 넣은 것만 센다.
                 if (e.how !== 'human' && catchAllFid(e.fid, e.fname, cands)) return;
+                if (rootStale(e, cands)) { stale[e.fid] = 1; return; }
+                if (!/thread$/.test(String((e.routing || {}).basis || ''))) root[e.fid] = 1;
                 votes[e.fid] = (votes[e.fid] || 0) + 1;
             }
         });
-        var fids = Object.keys(votes).filter(function (f) { return !bad[f]; });
+        // 뿌리가 무효이고 다른 뿌리가 없으면, 그 뒤를 따라간 것들도 표가 아니다
+        var fids = Object.keys(votes).filter(function (f) { return !bad[f] && !(stale[f] && !root[f]); });
         if (fids.length !== 1) return null;
         var cand = cands.filter(function (c) { return c.drive_file_id === fids[0]; })[0];
         return cand ? { cand: cand, n: votes[fids[0]] } : null;
