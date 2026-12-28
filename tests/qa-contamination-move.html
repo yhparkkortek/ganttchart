@@ -176,9 +176,11 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         var say1 = async function (q, text) { window.__ans = async function () { await window._qaSourcesFor(q); window._ganttQaHistory.push({ role: 'ai', text: text }); }; document.getElementById('gantt-qa-input').value = q; await window.sendGanttQaMessage(); return window._ganttQaHistory.filter(function (m) { return m.contamNote; }); };
         var quiet = async function (q, t) { window._ganttQaHistory = []; return (await say1(q, t)).length === 0; };
         ok(await quiet('이 부품 단종 건으로 고객한테 보낼 안내 메일 영어로 써줘', long) && await quiet('요청한 분께 답장 써줘', long) && await quiet('BRAVOTWO 상황 알려줘', '번호 매긴 목록이 없습니다') && await quiet('BRAVOTWO 상황 알려줘', 'Subject: x' + '\n' + long), '초안·답장·짧은 답·메일 초안 뒤엔 안 붙음');
-        window._ganttQaHistory = []; var N1 = await say1('이 프로젝트 상황 알려줘', long), note = N1[0] && N1[0].text || '';
+        ok(await quiet('BRAVOTWO 단가 상황 어때', long + ' M.C 표 기준입니다. 고객사에 메일로 회신하세요.'), '메일을 근거로 쓰지 않은 답 밑엔 안 붙음');
+        var longM = long + ' 12/3 받은 메일 기준입니다. #G12';
+        window._ganttQaHistory = []; var N1 = await say1('이 프로젝트 상황 알려줘', longM), note = N1[0] && N1[0].text || '';
         ok(N1.length === 1 && /<summary[^>]*>[^<]*확실히 다른 프로젝트 메일 \d+건은 빼고/.test(note) && /\[보기\]/.test(note) && !/<details open/.test(note), '분석 답엔 접힌 한 줄 [보기]: ' + note.replace(/<[^>]+>/g, ' ').slice(0, 60));
-        var N2 = await say1('이 프로젝트 지연 정리해줘', long); ok(N2.length === 1, '같은 대화에서 다시 붙지 않음');
+        var N2 = await say1('이 프로젝트 지연 정리해줘', longM); ok(N2.length === 1, '같은 대화에서 다시 붙지 않음');
         window.__ans = null; window.__g = null;
 
         // "잘못 배치된 메일 정리해줘" — 있는 곳 → 갈 곳 쌍. 처음엔 아무것도 안 골라 두고, 고른 줄만 옮긴다

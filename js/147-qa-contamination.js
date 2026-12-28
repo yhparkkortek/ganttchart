@@ -827,13 +827,16 @@
         var H = window._ganttQaHistory; if (H && H.length) H[H.length - 1].confirm = true;   // 목록 답 — 바깥의 AI 요약(깊은 답)을 덧붙이지 않는다
     }
 
+    // 답이 메일을 근거로 썼다는 표시 — 간트 줄 번호·메일 아이콘·[출처]·'받은 메일'·날짜와 함께 적은 메일 ("메일로 회신하세요" 같은 조언은 아님)
+    C.noteMail = C.noteMail || /#G\s*\d|📧|📮|\[출처\]|(받은|보낸|최근|수신)\s*메일|메일\s*(원문|내용|기준|에서|에\s*따르면|에\s*의하면|\d+\s*(통|건))|\d{1,2}[\/.]\d{1,2}[^\n]{0,20}메일|메일[^\n]{0,20}\d{1,2}[\/.]\d{1,2}/i;
     /** 이 답 뒤에 섞인 메일 안내를 붙일까 — 분석 답일 때, 같은 대화에서 처음일 때만 */
     function noteWorthy(q, added, history) {
         if (C.noteNot.test(q) || !C.noteAsk.test(q)) return false;
         if (window._qaPendingWrite || window._ganttQaPendingNoticeDraft) return false;
         if (history.some(function (m) { return m && m.contamNote; })) return false;
         var t = added.filter(function (m) { return m && m.role === 'ai'; }).map(function (m) { return String(m.text || '').replace(/<[^>]*>/g, ' '); }).join('\n');
-        return t.replace(/\s+/g, ' ').length >= C.noteMin && !/(^|\n)\s*(Subject|제목)\s*:/i.test(t);
+        return t.replace(/\s+/g, ' ').length >= C.noteMin && !/(^|\n)\s*(Subject|제목)\s*:/i.test(t)
+            && (/메일|mail/i.test(q) || C.noteMail.test(t));   // M.C·고객 사양만 보고 낸 답 밑엔 안 붙인다
     }
     (function wrapSend(tries) {
         var orig = window.sendGanttQaMessage;
