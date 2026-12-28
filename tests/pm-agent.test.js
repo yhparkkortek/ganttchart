@@ -197,6 +197,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const G9 = { id: 'me', my: '나견본', AD: {}, R: {}, F: {}, S: [], T: { a: [mk({ k: 'a', t: now - 5 * H, se: me9, mine: true, b: ask9 })], b: [mk({ k: 'b', t: now - 5 * H, se: me9, mine: true, b: ask9 }), mk({ k: 'b', t: now - 4 * H, se: kim, b: '네' })], c: [mk({ k: 'c', t: now - 5 * H, se: me9, mine: true, b: ask9 }), mk({ k: 'c', t: now - 4 * H, se: 'lee@example.com', b: '네' })], d: [mk({ k: 'd', t: now - 40 * H, se: me9, mine: true, b: ask9 })] } }, L9 = I.pokeOf(G9, kim, '김견본', now);
   ok('그분이 답한 것·오래된 것은 빼고, 다른 분만 답한 것은 남긴다', L9.map((c) => c.k).sort().join() === 'a,c');
   ok('펼친 카드가 쓰는 값이 있다', L9.every((c) => c.work && c.work[0] && c.who === '김견본' && c.to === kim)); }
+ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
