@@ -158,6 +158,13 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         // 팀 공통 일 제목 어휘(의심이면 옮길 곳을 대지 않는다)
         var TW = window.QA_CONTAM.teamWords;
         ok(['월간 정리대상 송부', '9월 마감자료 미 전달', 'calendar 9~10월 파일', '과제 실적 업데이트', '주간업무보고', '양산 제품 List 요청'].every(function (x) { return TW.test(x); }) && ['케이블 승인 요청', '패널 수급 확인', 'FA 샘플 출고 문의'].every(function (x) { return !TW.test(x); }), '팀 공통 어휘: 걸릴 것만 걸림');
+        // 전체로 물으면 프로젝트마다 몇 건인지부터
+        reset(); window._ganttQaHistory = [];
+        document.getElementById('gantt-qa-input').value = '모든 프로젝트 섞인 메일 찾아줘'; await window.sendGanttQaMessage();
+        var sm = (window._ganttQaHistory.slice(-1)[0] || {}).text || '';
+        ok(/프로젝트 \d+곳 · 확실 \d+건/.test(sm) && /_qaContamProj\('show'/.test(sm), '전체 요약: ' + sm.replace(/<[^>]+>/g, ' ').slice(0, 70));
+        document.getElementById('chat').innerHTML = sm; document.querySelector('[onclick*="_qaContamProj(\'show\'"]').click(); await sleep(50);
+        ok(/_qaContamAct\(/.test((window._ganttQaHistory.slice(-1)[0] || {}).text || ''), '보기를 누르면 그 프로젝트 카드');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;

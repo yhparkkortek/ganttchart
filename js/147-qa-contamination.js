@@ -623,8 +623,51 @@
         }
         var res = await scan(all.srcs, names);
         if (!res.found.length) return say('🧫 **' + label + '** — ' + T('다른 프로젝트 것으로 보이는 메일이 없습니다(메일 업무 ' + res.looked + '건을 제목·주소·스레드로 봤습니다).', 'No mail that looks like another project (' + res.looked + ' checked).'));
+        if (C.allAsk.test(q) && !names) { say(sumHtml(res, label), true); return; }
         say(cardHtml(res.found, '🧫 ' + label + ' — ' + T('다른 프로젝트 메일로 보이는 것 ', 'looks like another project: ') + res.found.length + T('건', '')), true);
     }
+    // ── 전체: 프로젝트마다 몇 건인지부터 ──
+    function sumHtml(res, label) {
+        var by = {}, L = [];
+        res.found.forEach(function (f) {
+            var p = by[f.src];
+            if (!p) L.push(p = by[f.src] = { name: f.src, found: [], sure: 0, doubt: 0, weak: 0, fid: f.fid, file: ((res.ctx.byFid[f.fid] || {}).file_name) || f.src + '.json' });
+            p.found.push(f); if (f.level === 'sure') p.sure++; else if (folded(f)) p.weak++; else p.doubt++;
+        });
+        L.sort(function (a, b) { return b.sure - a.sure || b.doubt - a.doubt || b.found.length - a.found.length || a.name.localeCompare(b.name); });
+        var sid = 'p' + (++_seq); _sets[sid] = { projects: L };
+        var sure = L.reduce(function (a, p) { return a + p.sure; }, 0);
+        var pb = function (t, act, i) { return '<button type="button" onclick="window._qaContamProj(\'' + act + '\',\'' + sid + '\',' + i + ')" style="font-family:inherit;font-size:11px;height:20px;padding:0 8px;margin-left:4px;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:10px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">' + t + '</button>'; };
+        var row = function (p, i) {
+            var open = String(window.currentDriveFileId || '') === p.fid;
+            return '<div style="border-top:1px solid var(--ui-cell-line,#d9dee3);padding:4px 0;display:flex;align-items:center;gap:4px;"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b>' + esc(p.name) + '</b></span>'
+                + '<span style="white-space:nowrap;font-size:11.5px;color:#555;">' + T('확실 ', 'sure ') + p.sure + T(' · 의심 ', ' · doubt ') + p.doubt + (p.weak ? T(' · 약함 ', ' · weak ') + p.weak : '') + '</span>'
+                + pb(T('보기', 'show'), 'show', i) + (open ? '' : pb(T('열기', 'open'), 'open', i)) + '</div>';
+        };
+        var shown = L.filter(function (p) { return p.sure; }), rest = L.filter(function (p) { return !p.sure; });
+        return '<div style="font-size:12.5px;"><div style="font-weight:600;margin-bottom:2px;">🧫 ' + esc(label) + T(' — 프로젝트 ' + L.length + '곳 · 확실 ' + sure + '건', ' — ' + L.length + ' projects · ' + sure + ' certain') + '</div>'
+            + '<div style="color:#888;font-size:11px;margin-bottom:4px;">' + T('확실이 많은 곳부터입니다. 옮기거나 빼려면 [열기] 하세요.', 'Most certain first. Open a project to change it.') + '</div>'
+            + L.map(function (p, i) { return p.sure ? row(p, i) : ''; }).join('')
+            + (rest.length ? '<details><summary style="cursor:pointer;color:#888;font-size:11.5px;">' + T('의심만 있는 ' + rest.length + '곳', rest.length + ' with doubts only') + '</summary>' + L.map(function (p, i) { return p.sure ? '' : row(p, i); }).join('') + '</details>' : '') + '</div>';
+    }
+    window._qaContamProj = async function (act, sid, i) {
+        var p = _sets[sid] && _sets[sid].projects[i];
+        if (!p || _busy.run) return;
+        _busy.run = 1;
+        try {
+            if (act === 'open') {
+                if (String(window.currentDriveFileId || '') !== p.fid) await window.executeLoadFile(p.fid, p.file, true);
+                if (String(window.currentDriveFileId || '') !== p.fid) { if (window.showToast) window.showToast(T(p.name + ' 를 열지 못했습니다', 'could not open ' + p.name), 'error'); return; }
+                var all = await window._qaAllSourcesFor('모든 프로젝트 업무'), res = await scan(all.srcs, [p.name]);
+                if (!res.found.length) { say('🧫 **' + p.name + '** — ' + T('지금은 섞인 것으로 보이는 메일이 없습니다.', 'nothing left.')); return; }
+                p.found = res.found;
+            }
+            say(cardHtml(p.found, '🧫 ' + p.name + ' — ' + T('다른 프로젝트 메일로 보이는 것 ', 'looks like another project: ') + p.found.length + T('건', '')), true);
+        } catch (e) {
+            console.warn('[섞인 메일] 프로젝트 보기 실패', e); if (window.showToast) window.showToast(T('열지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
+        } finally { _busy.run = 0; }
+    };
+
     var _shown = {};
     (function wrapSend(tries) {
         var orig = window.sendGanttQaMessage;
