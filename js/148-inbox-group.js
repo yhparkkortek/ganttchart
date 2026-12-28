@@ -1,0 +1,185 @@
+// 🧵 [2026-12-28 사용자 요청 "사람이 선택 분리해야 하는 메일이 너무 많음"] 업무 보관함 묶어 보기
+//   실측: 대기 214장이 이야기로는 127가지였다 — 같은 메일 줄기를 답장마다 다시 고르고 있었고, 급여·사무용품처럼
+//   개발 프로젝트 메일이 아닌 것에도 "어느 프로젝트인가" 를 물었다. 그래서
+//   ① 같은 줄기는 한 줄로(한 번 고르면 그 줄기 전부) ② 까닭이 같은 것끼리 모아 한 번에 처리.
+//   스스로 배치하거나 지우지 않는다 — 전부 사람이 누를 때만, 치운 것은 [↩ 삭제 취소]로 돌아온다.
+//   카드(js/14c)는 그대로 쓴다: 이미 그려진 카드를 줄 아래로 옮길 뿐이라 카드의 모든 단추가 살아 있다.
+//   끄기: localStorage.gantt_inbox_group_off='1'
+(function () {
+    window.INBOX_GROUP = window.INBOX_GROUP || {
+        // 개발 프로젝트 메일이 아닌 것(제목에서만 본다 — 본문의 인용·서명에 걸리지 않게)
+        notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
+            'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식'],
+        replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
+        chipMax: 4, keepDismissed: 300, parallel: 4,
+        // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
+        common: ['display', 'monitor', 'main', 'proto', 'sample', 'request', 'update', 'label', 'board', 'panel', 'touch', 'test', 'weekly', 'call', 'minutes', 'the', 'for', 'and', 'new', 'btn', 'tpr', 'mvd', 'tvd', 'dual']
+    };
+    var P = window.INBOX_GROUP, VIEW = 'gantt_inbox_view_v1', DIS = 'gantt_inbox_notproj_v1', _open = {}, _stories = [], _cands = [], _busy = false;
+    var en = function () { return window._currentLang === 'en'; }, T = function (k, e) { return en() ? e : k; };
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var off = function () { try { return localStorage.getItem('gantt_inbox_group_off') === '1'; } catch (e) { return false; } };
+    var grouped = function () { try { return localStorage.getItem(VIEW) !== 'cards'; } catch (e) { return true; } };
+    var subjOf = function (it) { return String((it.mailRaw || {}).subject || (it.task || {})['업무명'] || ''); };
+    var isCatch = function (c) { return !!(window._mailRouteIsCatchAll && window._mailRouteIsCatchAll(c)); };
+    var nameOf = function (c) { return [String(c.model || c.customer || c.file_name || '').slice(0, 34), c.inch && String(c.model || '').indexOf(String(c.inch)) < 0 ? c.inch + '"' : ''].filter(Boolean).join(' '); };
+    var dismissed = function () { try { return JSON.parse(localStorage.getItem(DIS) || '{}') || {}; } catch (e) { return {}; } };
+
+    /** 같은 이야기의 열쇠 — 답장·전달 꼬리표를 벗긴 제목. 너무 짧은 제목('OO')은 남과 묶지 않는다 */
+    function storyKey(it) {
+        var s = subjOf(it), p; do { p = s; s = s.replace(P.replyPrefix, ''); } while (s !== p);
+        s = s.toLowerCase().replace(/[\s"'“”.,_\-]+/g, ' ').trim();
+        return s.length < 6 ? 'one:' + it.uid : s;
+    }
+    var words = function (s) { return (String(s || '').toLowerCase().match(/[a-z][a-z]{2,}|[a-z]+\d+[a-z0-9]*|\d{5,}/g) || []).filter(function (w) { return P.common.indexOf(w) < 0; }); };
+    /** 제목에 이름이 나온 프로젝트 — 고객사 이름만 맞는 것은 세지 않는다(그 고객 전부가 걸린다) */
+    function named(subject, cands) {
+        var W = {}; words(subject).forEach(function (w) { W[w] = 1; });
+        return cands.map(function (c) {
+            var root = words(String(c.customer || '').split('>')[0]), own = words([c.model, String(c.customer || '').split('>').slice(1).join(' ')].join(' '));
+            var hit = own.filter(function (w, i) { return W[w] && root.indexOf(w) < 0 && own.indexOf(w) === i; });
+            return { c: c, n: hit.length };
+        }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; }).map(function (x) { return x.c; });
+    }
+    /** 순수 함수 — 대기 카드들을 이야기로 묶고 까닭별로 나눈다 */
+    window._inboxStories = function (items, cands) {
+        var G = {}, order = [], D = dismissed();
+        (items || []).forEach(function (it) { if (!it || it.status !== '대기') return; var k = storyKey(it); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(it); });
+        return order.map(function (k) {
+            var L = G[k], s0 = subjOf(L[0]), by = {}, cs = [], bases = {};
+            L.forEach(function (it) {
+                var mp = it.matchedProject || {}; bases[(mp.routing || {}).basis || 'none'] = 1;
+                (mp.candidates || []).forEach(function (c) { if (c && c.drive_file_id && !by[c.drive_file_id]) { by[c.drive_file_id] = 1; cs.push(c); } });
+            });
+            var low = s0.toLowerCase(), kind;
+            var real = cs.filter(function (c) { return !isCatch(c); }), nm = named(s0, (cands || []).filter(function (c) { return !isCatch(c); }));
+            if (D[k] || P.notProject.some(function (w) { return low.indexOf(w) >= 0; })) kind = 'out';
+            else if (cs.length && !real.length) kind = 'team';
+            else if (bases.conflict) kind = 'multi';
+            else if (bases.customer_only || bases.family_unresolved || real.length) kind = 'pick';
+            else kind = nm.length ? 'pick' : 'none';
+            // 고객사만 아는 카드의 후보는 목록 순서일 뿐이라 답처럼 내놓지 않는다 — 제목에 이름이 나온 것만
+            var weak = bases.customer_only && !bases.conflict && !bases.family_unresolved;
+            var chips = nm.concat(weak ? [] : real).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax);
+            return { key: k, kind: kind, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
+        });
+    };
+    var KINDS = [
+        ['pick', '어느 모델인지만 고르면 되는 것', 'Pick the model'],
+        ['multi', '여러 프로젝트가 같이 적힌 것', 'Several projects named'],
+        ['team', '개발팀 공통 업무', 'Team-wide work'],
+        ['none', '프로젝트가 적혀 있지 않은 것', 'No project named'],
+        ['out', '개발 프로젝트 메일이 아닌 것', 'Not project mail']];
+
+    var pill = function (txt, act, tip, kind) { return '<button type="button" ' + act + ' title="' + esc(tip || '') + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle(kind || 'accent') : '') + ' white-space:nowrap; max-width:190px; overflow:hidden; text-overflow:ellipsis;">' + esc(txt) + '</button>'; };
+    function storyHtml(s, i) {
+        var a = function (f) { return 'onclick="window._inboxGroupDo(' + i + ',\'' + f + '\')"'; }, n = s.items.length;
+        var h = '<div class="ig-story" data-ig="' + i + '" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:7px 10px; margin-bottom:5px; background:#fff;">'
+            + '<div style="display:flex; gap:6px; align-items:center; cursor:pointer;" onclick="window._inboxGroupDo(' + i + ',\'open\')"><span class="ig-arrow" style="color:#888; font-size:11px;">▸</span>'
+            + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
+            + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
+            + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
+        s.chips.forEach(function (c, ci) { h += pill('➡️ ' + nameOf(c), a('c' + ci), T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
+        if (s.all.length > 1) h += pill(T('적힌 ' + s.all.length + '곳 모두', 'All ' + s.all.length), a('all'), s.all.map(nameOf).join(', '));
+        if (s.kind === 'team' || s.kind === 'none') h += pill(T('개발팀 공통으로', 'Team-wide'), a('team'), T('특정 모델이 아닌 개발팀 업무', 'Not tied to one model'));
+        h += '<select onchange="window._inboxGroupPick(' + i + ', this)" style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + ' max-width:150px;"><option value="">' + T('다른 프로젝트…', 'Other project…') + '</option></select>';
+        h += pill(T('프로젝트 메일 아님', 'Not project mail'), a('out'), T('보관함에서 치웁니다(↩ 삭제 취소로 되돌림). 같은 제목으로 다시 오면 아래 묶음으로 갑니다', 'Remove from inbox (undo available)'), 'danger');
+        return h + '</div><div class="ig-cards" style="display:none; margin-top:7px;"></div></div>';
+    }
+    function paint() {
+        var list = document.getElementById('inbox-list'); if (!list || off()) return;
+        var old = document.getElementById('ig-panel'); if (old) old.remove();
+        var cardOf = {}; Array.prototype.forEach.call(list.children, function (el) { var d = el.querySelector && el.querySelector('[id^="inbox-detail-"]'); if (d) cardOf[d.id.slice(13)] = el; });
+        var items = window.TaskInbox.load().filter(function (it) { return cardOf[it.uid]; });
+        var S = _stories = window._inboxStories(items, _cands), n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
+        var on = grouped(), box = document.createElement('div'); box.id = 'ig-panel';
+        var h = '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; font-size:11px; color:#555;">'
+            + '<button type="button" onclick="window._inboxGroupView(\'group\')" style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + T('묶어 보기', 'Grouped') + '</button>'
+            + '<button type="button" onclick="window._inboxGroupView(\'cards\')" style="' + (window._uiPillStyle ? window._uiPillStyle(!on) : '') + '">' + T('카드로 보기', 'Cards') + '</button>'
+            + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span></div>';
+        if (on) KINDS.forEach(function (K) {
+            var L = S.filter(function (s) { return s.kind === K[0]; }); if (!L.length) return;
+            h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
+                + (K[0] === 'out' ? pill(T('모두 치우기', 'Clear all'), 'onclick="window._inboxGroupAll(\'out\')"', T('↩ 삭제 취소로 되돌릴 수 있습니다', 'Undo available'), 'danger') : '')
+                + (K[0] === 'team' ? pill(T('모두 개발팀 공통으로', 'All to team-wide'), 'onclick="window._inboxGroupAll(\'team\')"', T('아래 메일을 모두 개발팀 공통 프로젝트에 배치', 'Place all in the team project')) : '') + '</div>'
+                + L.map(function (s) { return storyHtml(s, S.indexOf(s)); }).join('');
+        });
+        box.innerHTML = h; list.insertBefore(box, list.firstChild);
+        if (on) S.forEach(function (s, i) {
+            var el = box.querySelector('[data-ig="' + i + '"]'), into = el && el.querySelector('.ig-cards'); if (!into) return;
+            s.items.forEach(function (it) { if (cardOf[it.uid]) into.appendChild(cardOf[it.uid]); });
+            if (_open[s.key]) { into.style.display = ''; el.querySelector('.ig-arrow').textContent = '▾'; }
+            var sel = el.querySelector('select'); sel.onfocus = sel.onmousedown = function () { fill(sel, s); };
+        });
+    }
+    /** 고르기 목록은 처음 누를 때 채운다(줄마다 프로젝트 50개를 미리 넣지 않는다). 제목의 고객사 프로젝트가 위로 */
+    function fill(sel, s) {
+        if (sel.options.length > 1) return; var W = words(s.subject);
+        var L = _cands.filter(function (c) { return !isCatch(c); }).map(function (c) { var r = words(String(c.customer || '').split('>')[0]); return { c: c, k: r.some(function (w) { return W.indexOf(w) >= 0; }) ? 0 : 1 }; });
+        L.sort(function (a, b) { return a.k - b.k || nameOf(a.c).localeCompare(nameOf(b.c)); });
+        L.forEach(function (x) { sel.add(new Option(String(x.c.customer || '').split('>')[0].slice(0, 12) + ' · ' + nameOf(x.c), x.c.drive_file_id)); });
+    }
+    /** 카드 여러 장을 고른 프로젝트들에 — 카드의 배분 단추와 같은 쓰기 길(사람이 배치한 것으로 기록돼 다음 답장은 저절로 따라간다) */
+    async function place(stories, targets) {
+        if (_busy) { window.showToast && window.showToast(T('앞의 배치가 끝나면 다시 눌러 주세요.', 'Please wait for the current placement.'), 'warning'); return; }
+        targets = (targets || []).filter(function (c) { return c && c.drive_file_id; }); if (!targets.length) return;
+        var uids = []; stories.forEach(function (s) { s.items.forEach(function (it) { uids.push(it.uid); }); });
+        _busy = true; var ok = 0, bad = [], names = targets.map(nameOf).join(', ');
+        try {
+            var set = function (m) { var L = window.TaskInbox.load(); L.forEach(function (x) { if (m[x.uid]) { x.status = m[x.uid].s; if (m[x.uid].h) (x.history = x.history || []).push(m[x.uid].h); } }); window.TaskInbox.save(L); };
+            uids.forEach(function (u) { if (window._ibRepairDatesFromMail) window._ibRepairDatesFromMail(u); });
+            var by = {}; window.TaskInbox.load().forEach(function (x) { by[x.uid] = x; });
+            uids = uids.filter(function (u) { var x = by[u]; if (!x || x.status !== '대기') return false; if (/날짜확인필요/.test(String((x.task || {})['시작일']) + (x.task || {})['완료일'])) { bad.push(T('날짜를 모르는 메일', 'no date')); return false; } return true; });
+            var m0 = {}; uids.forEach(function (u) { m0[u] = { s: '전송 중' }; }); set(m0); window.renderTaskInbox();
+            var q = uids.slice(), done = {};
+            var run = async function () {
+                while (q.length) {
+                    var u = q.shift(), x = by[u], good = [], why = '';
+                    for (var i = 0; i < targets.length; i++) {
+                        try { var r = await window._msAutoRegisterToProject(u, JSON.parse(JSON.stringify(x.task || {})), targets[i].drive_file_id, targets[i].file_name, x.mailRaw, 0, !!x.alarmWorthy, { coalesce: false, byHuman: true, noTopicRegen: true }); if (r && r.ok) good.push(nameOf(targets[i])); else why = (r && r.reason) || T('실패', 'failed'); }
+                        catch (e) { why = e.message; }
+                    }
+                    if (good.length) ok++; if (why) bad.push(why);
+                    done[u] = { s: good.length ? '배치됨' : '대기', h: { type: '묶음 배치', target: good.join(', ') || '-', failed: why || undefined, at: new Date().toISOString(), time: new Date().toLocaleString() } };
+                }
+            };
+            await Promise.all(Array.apply(null, Array(P.parallel)).map(run)); set(done);
+        } catch (e) { bad.push(e.message); }
+        _busy = false; window.renderTaskInbox();
+        if (window.showToast) window.showToast((ok ? T('메일 ' + ok + '통을 ' + names + ' 에 배치했습니다', 'Placed ' + ok + ' → ' + names) : '') + (bad.length ? ' ⚠️ ' + T('못 한 것 ', 'failed ') + bad.length + ' (' + bad[0] + ')' : ''), bad.length ? 'warning' : 'success', 6000);
+    }
+    /** 치우기 — 보관함의 일괄 삭제와 같은 길(묘비 + ↩ 삭제 취소). 제목을 기억해 같은 줄기의 다음 메일은 아래 묶음으로 */
+    async function clear(stories) {
+        var u = {}, D = dismissed(); stories.forEach(function (s) { D[s.key] = Date.now(); s.items.forEach(function (it) { u[it.uid] = 1; }); });
+        Object.keys(D).sort(function (a, b) { return D[b] - D[a]; }).slice(P.keepDismissed).forEach(function (k) { delete D[k]; }); try { localStorage.setItem(DIS, JSON.stringify(D)); } catch (e) { /* 다음에 다시 묻는다 */ }
+        var all = window.TaskInbox.load(), gone = all.filter(function (x) { return u[x.uid] && x.status === '대기'; }); if (!gone.length) return;
+        window._tiUndoPush({ items: gone, status: '', project: T('프로젝트 메일 아님', 'Not project mail'), at: Date.now() });
+        window.TaskInbox.markDeleted(gone.map(function (x) { return x.uid; })); window.TaskInbox.save(all.filter(function (x) { return gone.indexOf(x) < 0; })); window.renderTaskInbox();
+        var r = await window.TaskInbox.syncNow();
+        if (window.showToast) window.showToast(T('메일 ' + gone.length + '통을 보관함에서 치웠습니다 — 위의 [↩ 삭제 취소]로 되돌릴 수 있습니다.', 'Removed ' + gone.length + ' — undo available.') + (r === 'failed' ? T(' ⚠️ 저장소 반영은 실패했습니다.', ' ⚠️ sync failed') : ''), r === 'failed' ? 'warning' : 'info', 6000);
+    }
+    var team = function () { return _cands.filter(isCatch).slice(0, 1); };
+    window._inboxGroupDo = function (i, act) {
+        var s = _stories[i]; if (!s) return;
+        if (act === 'open') { var el = document.querySelector('#ig-panel [data-ig="' + i + '"]'), b = el.querySelector('.ig-cards'), show = b.style.display === 'none'; _open[s.key] = show; b.style.display = show ? '' : 'none'; el.querySelector('.ig-arrow').textContent = show ? '▾' : '▸'; return; }
+        if (act === 'out') return clear([s]);
+        if (act === 'all') return place([s], s.all);
+        if (act === 'team') return place([s], team());
+        return place([s], [s.chips[+act.slice(1)]]);
+    };
+    window._inboxGroupPick = function (i, sel) { var c = _cands.filter(function (x) { return x.drive_file_id === sel.value; })[0]; if (_stories[i] && c) return place([_stories[i]], [c]); };
+    window._inboxGroupAll = function (kind) { var L = _stories.filter(function (s) { return s.kind === kind; }); return kind === 'out' ? clear(L) : place(L, team()); };
+    window._inboxGroupView = function (v) { try { localStorage.setItem(VIEW, v); } catch (e) { /* 이번만 */ } window.renderTaskInbox(); };
+
+    var raw = window.renderTaskInbox; if (typeof raw !== 'function') return;
+    window.renderTaskInbox = function () {
+        var r = raw.apply(this, arguments);
+        try {
+            if (!off() && !window._tiRenderStale) {
+                paint();
+                if (!_cands.length && window._msLoadProjectIndex && window._msFilterCandidateProjects) Promise.resolve(window._msLoadProjectIndex()).then(function (ix) { _cands = window._msFilterCandidateProjects(ix) || []; if (_cands.length) window.renderTaskInbox(); }).catch(function () { /* 카드에 든 후보만으로 보인다 */ });
+            }
+        } catch (e) { console.warn('[보관함 묶어 보기] 그리기 실패 — 카드로 보입니다:', e && e.message); }
+        return r;
+    };
+})();

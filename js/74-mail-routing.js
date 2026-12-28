@@ -1401,6 +1401,13 @@
 
     // ── ⑤ 대기 재판정 — AI 없이, 지금 규칙으로 ─────────────────────────────
     /** @returns {looked, placed, changed, skipped:{...}} */
+    /** 판정에 쓰는 프로젝트 정보의 지문(짧은 글자) */
+    function candSig(cs) {
+        var h = 5381, t = (cs || []).map(function (c) { return [c.drive_file_id, c.model, c.customer, c.inch, (c.keywords || []).join(','), (c.excludeKeywords || []).join ? (c.excludeKeywords || []).join(',') : ''].join('|'); }).sort().join('\n');
+        for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+        return (h >>> 0).toString(36);
+    }
+    window._mailRouteCandSig = candSig;
     window.mailRouteRejudgePending = async function (opts) {
         opts = opts || {};
         var res = { looked: 0, placed: 0, changed: 0, failed: 0, skipped: {} };
@@ -1415,6 +1422,8 @@
         //    쓰기 직전에 다시 읽어 '대기' 인 카드에만 얹는다).
         //  · 몇 건마다 화면에 양보한다.
         //  · 스윕(배경)은 **지금 규칙으로 이미 판정한 카드는 건너뛴다**(routing.v === RULE_V). 버튼(force)은 전부 본다.
+        // 🔁 규칙이 그대로여도 프로젝트 목록·키워드·크기가 바뀌었으면 다시 본다 — 규칙 버전만 보던 때 이미 갈 곳이 정해지는 카드가 계속 대기로 남았다
+        var CS = candSig(cands);
         var list = window.TaskInbox.load();
         var pend = list.filter(function (it) { return it.status === '대기' && it.task && (!opts.onlyUid || it.uid === opts.onlyUid); });
         var max = opts.max || P.rejudgeMax, tried = 0;
@@ -1436,7 +1445,7 @@
             // ♻️ [2026-11-23] 사람이 "이 프로젝트 아님" 으로 뺀 후보는 이 카드의 판정에서 영영 뺀다(excludedFids, js/14c)
             var cc = (it.excludedFids && it.excludedFids.length)
                 ? cands.filter(function (c) { return it.excludedFids.indexOf(c.drive_file_id) === -1; }) : cands;
-            if (!opts.force && mp && mp.routing && mp.routing.v === RULE_V) { res.skipped.same_rule = (res.skipped.same_rule || 0) + 1; continue; }
+            if (!opts.force && mp && mp.routing && mp.routing.v === RULE_V && mp.routing.cs === CS) { res.skipped.same_rule = (res.skipped.same_rule || 0) + 1; continue; }
             if (i % 5 === 4) await yieldUi();
             res.looked++;
             var mr = it.mailRaw || {};
@@ -1481,8 +1490,8 @@
                                                                         .replace(' — judging again', ' — no other project confirmed');
                 }
             }
-            newTag.routing.v = RULE_V;
-            var sameTag = mp && mp.routing && mp.routing.v === RULE_V && mp.routing.basis === newTag.routing.basis
+            newTag.routing.v = RULE_V; newTag.routing.cs = CS;
+            var sameTag = mp && mp.routing && mp.routing.v === RULE_V && mp.routing.cs === CS && mp.routing.basis === newTag.routing.basis
                 && (mp.candidates || []).map(function (c) { return c.drive_file_id; }).join('|')
                    === (newTag.candidates || []).map(function (c) { return c.drive_file_id; }).join('|');
             if (!sameTag) { pendingTags[it.uid] = newTag; res.changed++; }

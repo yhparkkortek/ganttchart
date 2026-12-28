@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>업무 보관함 — 묶어 보기(js/148)</title></head>
+<body>
+<!-- 🧵 같은 메일 줄기는 한 줄로, 한 번 고르면 전부 배치되는지. 진짜 js/14c·js/148 을 그리고 단추를 누른다. 가짜는 쓰기(_msAutoRegisterToProject)·색인 읽기·바깥 요청.
+     실행: node 없이 chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///.../tests/inbox-group.html -->
+<div id="inbox-drag-handle" style="display:flex; justify-content:space-between; align-items:center; padding:8px;"><span>📦 AI 업무 보관함</span><div style="display:flex; gap:6px; align-items:center;"><button id="inbox-close-btn">🧹 저장공간 정리</button><button>✕</button></div></div>
+<div style="display:flex; flex-direction:column;">
+  <div id="inbox-summary"></div>
+  <div style="flex:1; overflow-y:auto;"><div id="inbox-list"></div></div>
+</div>
+<div id="dist-step2"></div>
+<pre id="out">돌리는 중…</pre>
+<script>
+var SAVED = localStorage.getItem('gantt_task_inbox'), SAVED_MODE = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');
+window._t = function (ko) { return ko; };
+window.showToast = function (m) { (window.__toasts = window.__toasts || []).push(m); };
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new Response('{}', { status: 404 }); return _realFetch.apply(null, arguments); };
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/22b-summary-mctable-core1.js', '../js/14c-task-inbox.js', '../js/148-inbox-group.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); }, sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    try {
+        window.isAutoRegisterEnabled = function () { return true; };
+        window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6 }; window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
+        var P = function (id, cust, model, inch) { return { drive_file_id: id, file_name: id + '.json', model: model, customer: cust, inch: inch || '' }; };
+        var A = P('fA', 'ACME>ALPHA32', 'ALPHA32', '32'), B = P('fB', 'ACME>BRAVO75', 'BRAVO75'), Z = P('fZ', 'ZETA>Zulu', 'Zulu', '55'), G = P('fG', 'KORTEK>개발업무', '개발업무');
+        window._mailRouteIsCatchAll = function (c) { return c.model === '개발업무'; };
+        window._msLoadProjectIndex = async function () { return {}; }; window._msFilterCandidateProjects = function () { return [A, B, Z, G]; };
+        var n = 0, card = function (subj, basis, cands) { n++; return { uid: 'u' + n, status: '대기', addedAt: new Date().toISOString(), task: { '업무명': subj, '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]' + subj },
+            mailRaw: { subject: subj, sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k' + n, body2000: '' }, matchedProject: { status: 'ambiguous', confidence: '', candidates: cands, matchBasis: '🧭 까닭', routing: { basis: basis, v: 't' } } }; };
+        localStorage.removeItem('gantt_inbox_view_v1'); localStorage.removeItem('gantt_inbox_notproj_v1');
+        localStorage.setItem('gantt_task_inbox', JSON.stringify([
+            card('ACME Bravo V75 parts request', 'customer_only', [A, B]), card('RE: ACME Bravo V75 parts request', 'customer_only', [A, B]), card('Re: Re: ACME Bravo V75 parts request', 'none', []),
+            card('Alpha32 and Zulu 생산 일정', 'conflict', [A, Z]), card('터치 튜닝 현황 일정', 'ai_low', [G]), card('12월 사무용품 신청', 'ai_low', [G]), card('부품 재고 문의', 'none', []), card('OO', 'none', []), card('OO', 'none', [])]));
+        var put = []; window._msAutoRegisterToProject = async function (uid, task, fid, fn, raw, x, al, o) { put.push([uid, fid, !!(o && o.byHuman)].join('>')); await sleep(5); return fid === 'fBAD' ? { ok: false, reason: 'x' } : { ok: true }; };
+        window.TaskInbox.syncNow = async function () { return 'ok'; };
+        window.renderTaskInbox({ force: true }); await sleep(100); window.renderTaskInbox({ force: true });
+        var pn = function () { return document.getElementById('ig-panel'); }, st = function (re) { return [].filter.call(pn().querySelectorAll('.ig-story'), function (e) { return re.test(e.textContent); })[0]; };
+        var btn = function (el, re) { return [].filter.call(el.querySelectorAll('button'), function (b) { return re.test(b.textContent); })[0]; };
+        ok(/대기 9장 · 이야기 7가지/.test(pn().textContent), '9장이 7가지로(짧은 제목은 안 묶음): ' + (pn().textContent.match(/대기[^가]*가지/) || [''])[0]);
+        var br = st(/Bravo V75/); ok(/메일 3통/.test(br.textContent), '답장 셋이 한 줄');
+        ok(btn(br, /BRAVO75/) && !btn(br, /ALPHA32/), '제목에 이름이 나온 프로젝트만 단추로(고객사만 같은 것은 아님)');
+        ok(br.querySelectorAll('[id^="inbox-detail-"]').length === 3, '원래 카드 3장이 그 줄 안에 그대로');
+        br.querySelector('div').click(); ok(br.querySelector('.ig-cards').style.display === '', '줄을 누르면 카드가 펼쳐짐');
+        ok(btn(st(/Alpha32 and Zulu/), /적힌 2곳 모두/), '여러 프로젝트가 적힌 것 → 모두 단추');
+        var sel = br.querySelector('select'); sel.onfocus(); ok(sel.options.length === 4 && /ACME/.test(sel.options[1].textContent), '고르기 목록은 누를 때 채우고 같은 고객사가 위');
+        var t = pn().textContent; ok(t.indexOf('사무용품') > t.indexOf('개발 프로젝트 메일이 아닌 것') && t.indexOf('튜닝') < t.indexOf('개발 프로젝트 메일이 아닌 것'), '사무용품은 프로젝트 메일 아님, 튜닝 현황은 팀 공통');
+        btn(br, /BRAVO75/).click(); await sleep(300);
+        ok(put.join() === 'u1>fB>true,u2>fB>true,u3>fB>true', '한 번 눌러 3통 모두 사람 배치로: ' + put.join());
+        ok(!window.TaskInbox.load().some(function (x) { return /^u[123]$/.test(x.uid); }) && !st(/Bravo V75/), '배치된 줄은 대기에서 빠짐: ' + window.TaskInbox.load().map(function (x) { return x.uid + x.status; }).join() + ' ' + !!st(/Bravo V75/));
+        put = []; btn(st(/Alpha32 and Zulu/), /모두/).click(); await sleep(200); ok(put.join() === 'u4>fA>true,u4>fZ>true', '적힌 곳 모두에: ' + put.join());
+        put = []; btn(pn(), /모두 치우기/).click(); await sleep(100);
+        ok(!put.length && !window.TaskInbox.load().some(function (x) { return x.uid === 'u6'; }), '모두 치우기 = 프로젝트에 안 넣고 보관함에서만 뺌');
+        await window._tiUndoBulkDelete(); await sleep(50); ok(window.TaskInbox.load().some(function (x) { return x.uid === 'u6'; }), '↩ 삭제 취소로 돌아옴');
+        G.drive_file_id = 'fBAD'; btn(st(/튜닝/), /공통으로/).click(); await sleep(100); ok(window.TaskInbox.load().filter(function (x) { return x.uid === 'u5'; })[0].status === '대기', '쓰기가 실패하면 대기로 남음');
+        window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length >= 5, '카드로 보기로 돌아감');
+    } catch (e) { R.push('❌ 예외 ' + e.stack); }
+    ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });
+    if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
+    if (SAVED_MODE == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', SAVED_MODE);
+    document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
+})();
+</script></body></html>
