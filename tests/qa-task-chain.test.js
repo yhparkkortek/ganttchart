@@ -59,6 +59,7 @@ say('1. **붉은 틀 발주** — 나무꽃 책임이 견적 받는 중\n2. **�
 say('🔖 🔗 앞 답에서 **우리 쪽 할 일 2건**만 골랐습니다.'); T(/⟦회의 할 일⟧/.test((R('이 내용으로 담당자들한테 알리는 메일 써줘') || {}).q || ''), '고른 할 일로 바로 메일');
 say('x'); T((R('앞으로 출장이나 전시회 일정 뭐 있어?') || {}).direct === '_qaTripWhen' && (R('앞으로 출장 보고서 써줘') || {}).direct !== '_qaTripWhen', '앞으로의 출장은 출장 답으로');
 T(/처음 맡는 사람/.test((R('이 프로젝트에 새로 온 회로 담당자가 봐야 할 거 정리해줘') || {}).q || '') && /내 편지함이 아니라/.test((R('먼저 읽어야 할 메일 5통만 골라줘') || {}).q || ''), '새 담당자 안내와 읽을 메일');
+say('흙 샘플 3대는 6/17 공항에 도착해 통관을 부탁했습니다'); T(/바로 앞에서 이야기한 그 샘플/.test((R('통관은 끝났어?') || {}).q || '') && /그 샘플/.test((R('도착했어?') || {}).q || ''), '샘플 뒤의 통관은 그 샘플'); say('오늘 할 일입니다'); T(!/그 샘플/.test((R('통관은 끝났어?') || {}).q || ''), '앞이 샘플이 아니면 예전대로');
 const an = s109.indexOf('    window._qaAwayNote9 = '), aw = { DAY: 864e5 }; const N9 = new Function('window', 'DAY', 'md', s109.slice(an, s109.indexOf('\n', an)) + '; return window._qaAwayNote9')(aw, 864e5, t => new Date(t).getMonth() + 1 + '/' + new Date(t).getDate()); const d0 = +new Date(2026, 5, 10); aw._qaAway9 = { A: { 'a@x.kr': [{ a: +new Date(2026, 5, 12), b: +new Date(2026, 5, 15), w: '출장' }] } };
 T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) === '' && N9('a@x.kr', +new Date(2026, 6, 10)) === '', '받는 분이 자리를 비우면 알림');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);

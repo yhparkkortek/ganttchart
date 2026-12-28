@@ -2037,7 +2037,7 @@
                 bs.forEach(function (b) {
                     nAll++; if (cnt[b.status] != null) cnt[b.status]++;
                     var days = b.statusAt ? Math.floor((Date.now() - new Date(b.statusAt).getTime()) / 86400000) : null;
-                    LT.push('  · [' + (ST_NAME[b.status] || [b.status || '진행 중'])[0] + (days != null && days >= 0 ? ' ' + days + '일째' : '') + '] ' + (b.title || '(제목 없음)')
+                    LT.push('  · [' + (ST_NAME[b.status] || [b.status || '진행 중'])[0] + (b.status === '완료' ? ' — 끝난 일, 남은 일이나 위험으로 쓰지 말 것' : days != null && days >= 0 ? ' ' + days + '일째' : '') + '] ' + (b.title || '(제목 없음)')
                         + (b.due ? ' · 기한 ' + b.due : '') + (b.ask ? ' · 쟁점·요청: ' + String(b.ask).slice(0, 100) : ''));
                 });
             });
