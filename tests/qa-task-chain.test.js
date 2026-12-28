@@ -111,7 +111,11 @@ T(((w._qaWorkPick9('프로토 끝났다고 봐도 되나') || {}).id) === 'gate'
   w._ganttQaHistory.splice(2, 1, { role: 'ai', text: '안녕하십니까.\n1. 흙은\n2. 물은\n감사합니다.' }, { role: 'user', text: '2번' }); const y = R('2번'); T(y && y.agent && /나 · 씨앗/.test(y.q), '초안 안의 번호가 아니라 앞 목록에서 고른다');
   w._ganttQaHistory = [{ role: 'user', text: '메일 보여줘' }, { role: 'ai', text: '1. 가 화분\n3. 다 거름' }, { role: 'user', text: '회신 초안' }, { role: 'ai', text: '1. 가 화분\n3. 다 거름\n어느 메일인지 알려 주세요.' }, { role: 'user', text: '3' }]; const z3 = R('3'); T(z3 && z3.agent && /다 거름/.test(z3.q), '"3" 만 말해도 초안까지');
  w._ganttQaHistory = o; }
-new Function('window', s109.slice(s109.indexOf('window._qaRetest9 = '), s109.indexOf('window._qaStage9 = ')))(w);
+new Function('window', s109.slice(s109.indexOf('window._qaRetest9 = '), s109.indexOf('window._qaStage9 = ')))(w); w._qaMailOwn = null; w.AddressBook = { load: () => [{ name: '나무꽃', email: 'a@example.com' }] };
+{ const D = (b, o) => w._qaDoer9({ _mailRaw: Object.assign({ body2000: b, to: '', sender: '' }, o) });
+  T(D('안녕하세요, 화분1팀 바람들 매니저입니다. 나무꽃 책임님, 확인 부탁드립니다.') === '부탁받은 분 나무꽃 책임', '부름말에서 부탁받은 분을 읽고 자기소개는 뺀다');
+  T(/일마다 다름: 나무꽃 책임 — "흙을.*바람들 책임 — "물도/.test(D('나무꽃 책임님 ! 흙을 봐 주세요. 바람들 책임님 ! 물도 봐 주세요.')), '둘이면 일마다 나눠 적는다');
+  T(/^직접 하겠다고 한 분 나무꽃/.test(D('재시험 진행하겠습니다.', { sender: '<a@example.com>' })) && D('안내입니다.', { to: '<a@example.com>' }) === '받는 분 나무꽃' && D('안내입니다.', { to: 'a@example.com, b@example.com' }) === '', '하겠다는 분 · 받는 분 한 명'); }
 { const z = w._qaRetest9('- 12/1 #G1 잎 마름: 원인 확인\n  · 뒤 소식 12/5 #G2: 재시험 진행 예정\n- 12/2 #G3 뿌리 썩음\n  · 뒤 소식 12/6 #G4: 재시험 의뢰\n  · 뒤 소식 12/9 #G5: 재시험 결과 이상 없음\n- 12/3 #G6 줄기 휨'); T((z.match(/⛔/g) || []).length === 1 && z.indexOf('⛔') < z.indexOf('뿌리'), '재시험 결과가 없는 불량만 막는 것'); }
 { const x = R('양산 이관하려면 뭐가 남았어?'); T(x && /⟦단계⟧/.test(x.q) && /⟦편지함⟧/.test(x.q), '이관 점검에 시험 불량 재료도 넣는다'); }
 T(/통째로 넘기는/.test((R('신입 PM한테 이 프로젝트를 통째로 넘겨야 해. 어떻게 해야 해?') || {}).q || '') && !/통째로 넘기는/.test((R('휴가 가는데 일 누구한테 넘겨야 해?') || {}).q || ''), '후임에게 넘기기와 휴가를 가른다');
