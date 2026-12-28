@@ -189,6 +189,10 @@ ok('올려야 할 기안을 묻는 말', ['내가 올려야 할 기안 뭐 있�
   ok('다른 프로젝트 메일·고리를 모르는 편지함 메일·여러 프로젝트 공통 고리는 안 넣는다', ![3, 4, 6, 20].some((t) => L.some((y) => y.t === t)) && I.mailsIn(T, 'P1', 5).length === 2);
   const T2 = { a: [x(1, ['P1'], { sj: '[JIRA 알림] (ABCDE-4) 견본' }), x(2, [], { se: 'postmaster@example.com', sj: '[JIRA 알림] (ABCDE-4) 견본', part: 1 })], b: [x(3, [], { sj: 'Re: [JIRA 알림] (ABCDE-4) 견본 - 개선요청', part: 1 }), x(4, [], { sj: 'Re: (ABCDE-41) 견본', part: 1 })] };
   ok('이슈 번호가 같으면 제목이 달라도 잇고, 반송 알림은 뺀다', I.mailsIn(T2, 'P1').map((y) => y.t + y.by).join() === '3issue,1own'); }
+ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘', '김견본한테 답 달라고 메일 써줘', '김견본 매니저님께 다시 물어봐줘', '김견본 책임매니저님한테 부탁한 거 재촉해줘'].every((q) => g.owns(q) && A.poke.exec(q)[2] === '김견본') && !['김견본 책임님한테 재촉해도 될까?', '안 낸 사람한테 다시 물어봐줘', '김견본 책임님한테 메일 써줘', 'ABCDE-3 담당자한테 재촉 메일 써줘'].some((q) => A.poke.test(q) && !A.again.test(q)));
+{ const sg = (b, one) => I.pokeSeg(b, '김견본', one);
+  ok('그분께 부탁한 부분만', /도면 점검/.test(sg('안녕하세요. 이보기 책임님! 견적 회신 부탁드립니다. 김견본 책임님! 도면 점검 부탁드립니다.')) && !/견적/.test(sg('안녕하세요. 이보기 책임님! 견적 회신 부탁드립니다. 김견본 책임님! 도면 점검 부탁드립니다.')));
+  ok('부탁이 아닌 말은 아니다', !['김견본 책임님! 도면 공유 드립니다. 업무 참조 부탁드립니다. 수고하세요.', '김견본 책임님! 문제가 있는 경우 말씀해 주세요.', '김견본 책임님! 하기 회신 드립니다.', '이보기 책임님! 회신 부탁드립니다.'].some((b) => sg(b, true)) && !!sg('도면 변경 부탁합니다.', true) && !sg('도면 변경 부탁합니다.', false)); }
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
