@@ -142,6 +142,9 @@ window.fetch = async function (url, init) {
         LOG.failUpload = false;
         ok(rI[0].alreadyPlaced && !rI[1].ok && rI[1].reason === 'upload_failed', '올리기 실패 → 새 건만 upload_failed, 이미 배치된 건은 그대로');
 
+        // 📥 보관함에서 60장을 한 번에(js/148) — 한꺼번에 보내야 파일을 적게 쓴다
+        LOG.conflictAlways = false; var many = async function (n, par) { reset('M'); Object.assign(LOG, { media: 0, uploads: 0 }); var q = []; for (var i = 0; i < n; i++) q.push(job(100 + i, 'M')); var bad = 0, go = async function () { while (q.length) { var r = await call('M', q.shift(), { coalesce: false, byHuman: true, noTopicRegen: true }); if (!r.ok) bad++; } }; await Promise.all(Array.apply(null, Array(par)).map(go)); return [LOG.uploads, bad]; };
+        var m4 = await many(60, 4), m40 = await many(60, 40); ok(!m4[1] && !m40[1] && m40[0] <= 4 && m40[0] < m4[0], '60장: 4장씩이면 올리기 ' + m4[0] + '회 → 한꺼번에 보내면 ' + m40[0] + '회');
         ok(window._msHlStats && window._msHlStats.calls > window._msHlStats.uploads, '집계: ' + JSON.stringify(window._msHlStats));
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     var pass = R.filter(function (x) { return x[0] === '✅'; }).length;

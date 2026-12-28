@@ -12,7 +12,8 @@
             'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내'],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
-        chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 4,
+        chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 40,   // 같은 파일에 쓰는 것은 한 묶음(40)으로 모인다(js/15b MS_HEADLESS_MAX_JOBS) — 4장씩 보내면 파일을 열 배 자주 다시 썼다
+       
         // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
         common: ['display', 'monitor', 'main', 'proto', 'sample', 'request', 'update', 'label', 'board', 'panel', 'touch', 'test', 'weekly', 'call', 'minutes', 'the', 'for', 'and', 'new', 'btn', 'tpr', 'mvd', 'tvd', 'dual']
     };
@@ -138,17 +139,61 @@
         var cat = {}; _cands.forEach(function (c) { if (isCatch(c)) cat[c.drive_file_id] = 1; });
         return L.sort(function (a, b) { return a.at < b.at ? -1 : 1; }).map(function (x) { return { s: x.s, a: x.f.some(function (f) { return cat[f]; }) ? 'TEAM' : x.f.length > 7 ? 'TEAM(여러 제품)' : 'PROJ' }; });
     }
-    var _ai = {}, _aiBusy = false;
+    var _ai = {}, _aiSeen = {}, _aiBusy = false;
     window._inboxAiSort = async function () {
         if (_aiBusy) return; var S = _stories.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team'; }); if (!S.length) return;
         _aiBusy = true; window.renderTaskInbox(); var n = 0, err = '';
-        try {
-            var R = await window._inboxAiKind(S.map(function (s) { var m = s.items[s.items.length - 1].mailRaw || {}; return { s: s.subject, f: m.sender || '', b: m.body2000 || '' }; }), pastPicks(), _cands);
-            S.forEach(function (s, i) { if (R[i].k) { _ai[s.key] = R[i]; n++; } });
-        } catch (e) { err = e.message || String(e); }
+        try { n = await aiFill(S); } catch (e) { err = e.message || String(e); }
         _aiBusy = false; window.renderTaskInbox();
         if (window.showToast) window.showToast(err ? T('AI 로 나눠 보지 못했습니다 — ', 'AI sort failed — ') + err : n ? T('특정 제품 일이 아닌 것 ' + n + '줄을 아래 묶음으로 옮겨 놓았습니다. 훑어보고 묶음의 [모두 …] 를 눌러 주세요.', n + ' rows moved to the groups below.') : T('더 옮길 만큼 확실한 줄이 없습니다.', 'No row was certain enough.'), err ? 'warning' : 'info', 6000);
     };
+    /** 아직 안 물어본 줄만 AI 에 묻는다 → 옮긴 줄 수 */
+    async function aiFill(S) {
+        var n = 0; S = S.filter(function (s) { return !_aiSeen[s.key]; }); if (!S.length) return 0;
+        var R = await window._inboxAiKind(S.map(function (s) { var m = s.items[s.items.length - 1].mailRaw || {}; return { s: s.subject, f: m.sender || '', b: m.body2000 || '' }; }), pastPicks(), _cands);
+        S.forEach(function (s, i) { _aiSeen[s.key] = 1; if (R[i].k) { _ai[s.key] = R[i]; n++; } });
+        return n;
+    }
+    /** 📥 문답 "보관함 정리해줘" — 묶음마다 몇 줄인지와 먼저 볼 것을 한 답으로. 배치·치우기는 보관함에서 사람이 누른다 */
+    window._inboxTidyAsks = function (q) { q = String(q || ''); return q.length < 45 && /보관함|(대기|미분류|미배치)\s*(중인\s*)?메일/.test(q) && /정리|나눠|나누|분류해|처리해|치워|줄여/.test(q) && !/자재|어떻게|방법|왜|몇\s*(개|건|통|장)|뭐야|언제|바로잡|되돌/.test(q); };
+    window._inboxTidyAns = async function () {
+        if (window.TaskInbox.isReady && !window.TaskInbox.isReady()) return { html: esc(T('업무 보관함을 아직 읽는 중입니다 — 잠시 뒤 다시 말해 주세요.', 'Inbox is still loading.')), text: '업무 보관함을 아직 읽는 중입니다' };
+        if (!_cands.length) _cands = window._msFilterCandidateProjects(await window._msLoadProjectIndex()) || [];
+        var W = window.TaskInbox.load().filter(function (x) { return x && x.status === '대기'; }), auto = {};
+        W.forEach(function (x) { var m = x.mailRaw || {}; try { if (window.mailRouteJudge && window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto') auto[x.uid] = 1; } catch (e) { /* 사람이 고른다 */ } });
+        var S = window._inboxStories(W.filter(function (x) { return !auto[x.uid]; }), _cands), err = '', nA = Object.keys(auto).length;
+        try { await aiFill(S.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team'; })); } catch (e) { err = e.message || String(e); }
+        S.forEach(function (s) { var a = _ai[s.key]; if (a) s.kind = a.k; });
+        var of = function (k) { return S.filter(function (s) { return s.kind === k; }); }, mails = function (L) { return L.reduce(function (a, s) { return a + s.items.length; }, 0); };
+        var D = S.filter(function (s) { return s.due && !s.mine && s.due + 864e5 > Date.now(); }).sort(function (a, b) { return a.due - b.due; }).slice(0, 5), left = of('pick').concat(of('multi'), of('none'));
+        var go = function (k, t) { return pill(t, 'onclick="window._inboxOpenAt(\'' + k + '\')"', T('보관함을 열어 이 묶음을 보여 줍니다', 'Open this group in the inbox')); };
+        var sec = function (k, t, how, b) { var L = of(k); return L.length ? '<div style="margin-top:8px;"><b>' + esc(t) + ' ' + L.length + T('줄', ' rows') + '</b> <span style="color:#888;">(' + T('메일 ', '') + mails(L) + T('통', ' mails') + ')</span> ' + go(k, b) + '<div style="color:#555;">' + esc(how) + '</div><details><summary style="cursor:pointer; color:var(--ui-accent, #00707d);">' + T('목록 보기', 'Show list') + '</summary>' + L.map(function (s) { return '<div style="padding-left:10px;">· ' + esc(s.subject.slice(0, 90)) + (s.items.length > 1 ? ' <span style="color:#888;">×' + s.items.length + '</span>' : '') + '</div>'; }).join('') + '</details></div>' : ''; };
+        var tx = '📥 업무 보관함 대기 ' + W.length + '통\n' + (nA ? '- 앱이 스스로 배치할 것 ' + nA + '통\n' : '') + '- 개발팀 공통 ' + of('team').length + '줄 · 업무 아님 ' + of('out').length + '줄 · 직접 고를 것 ' + left.length + '줄' + (D.length ? '\n회신 기한이 남은 것\n' + D.map(function (s) { return '- ' + mdOf(s.due) + ' ' + s.subject.slice(0, 80); }).join('\n') : '');
+        return { text: tx, html: '<div class="ig-tidy" style="font-size:12.5px; line-height:1.6;"><div style="font-weight:600;">' + T('📥 대기 메일 ' + W.length + '통을 나눠 봤습니다 — 하나씩 보실 것은 ' + left.length + '줄입니다', '📥 ' + W.length + ' waiting mails sorted — ' + left.length + ' rows need you') + '</div>'
+            + '<div style="color:#888;">' + T('아직 아무것도 배치하거나 치우지 않았습니다.', 'Nothing has been placed or removed.') + '</div>'
+            + (D.length ? '<div style="margin-top:8px;"><b>' + T('회신 기한이 남은 것', 'Replies due') + '</b>' + D.map(function (s) { return '<div>' + stateHtml(s) + ' ' + esc(s.subject.slice(0, 90)) + '</div>'; }).join('') + '</div>' : '')
+            + sec('team', T('개발팀 공통', 'Team-wide'), T('훑어보고 [모두 개발팀 공통으로] 를 한 번 누르면 끝납니다.', 'Check, then place all.'), T('보관함에서 보기', 'Open'))
+            + sec('out', T('업무 메일 아님', 'Not project mail'), T('[모두 치우기] 를 누르면 보관함에서 빠집니다(되돌릴 수 있음).', 'Clear all (undo available).'), T('보관함에서 보기', 'Open'))
+            + (left.length ? '<div style="margin-top:8px;"><b>' + T('직접 고르실 것 ', 'Yours to pick ') + left.length + T('줄', ' rows') + '</b> ' + go('pick', T('보관함에서 보기', 'Open')) + '<div style="color:#555;">' + T('모델만 고르기 ' + of('pick').length + ' · 여러 프로젝트 ' + of('multi').length + ' · 적혀 있지 않음 ' + of('none').length, 'model ' + of('pick').length + ' · several ' + of('multi').length + ' · none ' + of('none').length) + '</div></div>' : '')
+            + (nA ? '<div style="margin-top:8px; color:#555;">' + T('나머지 ' + nA + '통은 앱이 열려 있는 동안 스스로 배치합니다.', nA + ' mails will be placed by the app itself.') + '</div>' : '')
+            + (err ? '<div style="color:#b35c00;">' + esc(T('AI 로 나누지 못해 규칙으로만 나눴습니다 — ', 'AI failed, rules only — ') + err.slice(0, 120)) + '</div>' : '') + '</div>' };
+    };
+    window._inboxOpenAt = function (k) {
+        try { localStorage.setItem(VIEW, 'group'); } catch (e) { /* 이번만 */ } if (window.openTaskInbox) window.openTaskInbox();
+        setTimeout(function () { window.renderTaskInbox({ force: true }); var c = document.querySelector('#ig-panel .ig-chk-all[data-kind="' + k + '"]') || document.querySelector('#ig-panel .ig-chk-all'); if (c && c.parentNode.scrollIntoView) c.parentNode.scrollIntoView({ block: 'start' }); }, 300);
+    };
+    (function wrapSend(tries) {
+        var orig = window.sendGanttQaMessage; if (typeof orig !== 'function') { if (tries > 0) setTimeout(function () { wrapSend(tries - 1); }, 500); return; } if (orig._inboxWrapped) return;
+        window.sendGanttQaMessage = async function () {
+            var input = document.getElementById('gantt-qa-input'), q = input ? input.value.trim() : ''; if (!q || off() || !window._inboxTidyAsks(q)) return orig.apply(this, arguments);
+            var H = window._ganttQaHistory = window._ganttQaHistory || [], show = function () { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }, a;
+            if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+            input.value = ''; var w = { role: 'ai', text: T('보관함 메일을 읽고 나누는 중입니다…', 'Sorting the inbox…'), route: { cls: 'project', local: true } }; H.push({ role: 'user', text: q }, w); show();
+            try { a = await window._inboxTidyAns(); w.text = a.html; w.rawHtml = true; w.tgText = a.text; } catch (e) { w.text = '⚠️ ' + T('보관함을 정리하지 못했습니다: ', 'Failed: ') + (e && e.message); }
+            show();
+        };
+        Object.keys(orig).forEach(function (k) { window.sendGanttQaMessage[k] = orig[k]; }); window.sendGanttQaMessage._inboxWrapped = true;
+    })(40);
     var KINDS = [
         ['pick', '어느 모델인지만 고르면 되는 것', 'Pick the model'],
         ['multi', '여러 프로젝트가 같이 적힌 것', 'Several projects named'],
