@@ -144,16 +144,22 @@
         }).filter(Boolean).sort(function (a, b) { return b.L[0].t - a.L[0].t; });
     }
     /** 순수 함수 — 다음 회의의 회의록 틀. 지난 노트의 모양(머리 · 날짜 · 제품 머리글 · 줄)을 따르고, 열려 있는 일마다 결정·할 일·담당·기한 빈칸. cur 는 지난 노트 글 */
-    function minutes(r, cur, t, us) {
+    function minutes(r, cur, t, us, who) {
         var d = new Date(t + 7 * DAY), L = ['Meeting Notes', (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear(), 'Attendees: '], z = nz(cur), G = {}, order = [];
         r.ours.map(function (o) { return { o: o, who: us || 'Us' }; }).concat(r.theirs.map(function (o) { return { o: o, who: 'Customer' }; }))
             .sort(function (a, b) { return z.indexOf(nz(a.o.x)) - z.indexOf(nz(b.o.x)); })
             .forEach(function (x) { var h = x.o.h || 'Other'; if (!G[h]) { G[h] = []; order.push(h); } G[h].push(x); });
+        // 담당 이름 — 그 줄에서 할 일 앞에 적힌 같은 편 이름(없으면 편만)
+        var named = function (o, names) {
+            var best = '', at = 1e9;
+            (names || []).forEach(function (n) { if (P.ownWords.indexOf(n) >= 0 || P.notName.test(n)) return; var m = new RegExp('(?<!by |from |with )\\b' + n.charAt(0).toUpperCase() + n.slice(1) + '\\b(?=[^.]{0,40}\\b(to|will|is|needs?)\\b)').exec(o.x); if (m && m.index < at) { at = m.index; best = m[0]; } });
+            return best;
+        };
         order.forEach(function (h) {
             L.push('', h);
             G[h].forEach(function (x) {
                 var o = x.o, due = o.due ? (new Date(o.due).getMonth() + 1) + '/' + new Date(o.due).getDate() : '';
-                L.push('- ' + one(o.x) + (o.past ? '  (date passed — done?)' : ''), '  Decision: ', '  Action: ', '  Owner: ' + x.who, '  Due: ' + due);
+                L.push('- ' + one(o.x) + (o.past ? '  (date passed — done?)' : ''), '  Decision: ', '  Action: ', '  Owner: ' + x.who + (function (n) { return n ? ' (' + n + ')' : ''; })(named(o, who && (x.who === 'Customer' ? who.them : who.us))), '  Due: ' + due);
             });
         });
         L.push('', 'New items', '- ', '  Decision: ', '  Action: ', '  Owner: ', '  Due: ');
@@ -213,7 +219,7 @@
     async function draftAnswer() {
         var M = await gather(), S = await load(M); if (!S.length) return { text: '🗓 매주 이어 쓰는 회의 노트를 찾지 못해 회의록 틀을 만들 수 없습니다.' };
         var s = S[0], c = s.L[0], p = s.L[1], who = people(c); addRoster(who, roster(M), c.txt);
-        var r = compare(c.txt, p.txt, who, c.t, s.L.slice(2).map(function (x) { return x.txt; })), t = minutes(r, c.txt, c.t, 'Kortek');
+        var r = compare(c.txt, p.txt, who, c.t, s.L.slice(2).map(function (x) { return x.txt; })), t = minutes(r, c.txt, c.t, 'Kortek', who);
         var e = function (x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
         return { plain: t, raw: true, text: '<div class="qa-minutes" style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;">📝 회의록 초안 — ' + e(md(c.t)) + ' 노트의 열려 있는 일 ' + (r.ours.length + r.theirs.length) + '건</div>'
             + '<div style="color:#888;font-size:11px;margin-bottom:4px;">저장·발송하지 않습니다. 칸을 고친 뒤 복사해 쓰세요. 담당은 노트의 마지막 말로 가린 것이라 확인이 필요합니다.</div>'

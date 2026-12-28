@@ -44,4 +44,6 @@ const rr = { ours: [{ h: 'Fern (F27)', x: 'Kortek to water the fern', due: new D
 const mt = M.minutes(rr, 'Rose Omar to buy soil Fern Kortek to water the fern', new Date(2026, 11, 17).getTime(), 'Kortek');
 T(/^Meeting Notes\n12\/24\/2026/.test(mt) && mt.indexOf('Rose') < mt.indexOf('Fern'), '회의록 틀: 다음 주 날짜 · 지난 노트 순서');
 T(/Owner: Kortek\n {2}Due: 12\/20/.test(mt) && /buy soil {2}\(date passed — done\?\)\n {2}Decision: \n {2}Action: \n {2}Owner: Customer\n {2}Due: \n/.test(mt) && /New items/.test(mt), '담당·기한은 노트 것, 나머지는 빈칸');
+const mt2 = M.minutes(rr, 'x', new Date(2026, 11, 17).getTime(), 'Kortek', { us: ['kortek', 'nari'], them: ['omar'] });
+T(/Owner: Customer \(Omar\)/.test(mt2) && /Owner: Kortek\n/.test(mt2), '담당 칸에 그 줄에 적힌 이름');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
