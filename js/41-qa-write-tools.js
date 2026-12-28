@@ -614,6 +614,7 @@
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
         var v = validateWriteArgs(tool, rawArgs);
         // 받는 사람을 아직 모르는 메일 — 글을 버리고 오류만 보이지 않는다. 발송 확인은 걸지 않는다
+        if (tool.id === 'gw_mail_send' && rawArgs && /^[\s,]*(\[[^\]@]*\][\s,]*)+$/.test(String(rawArgs.to || ''))) { rawArgs = Object.assign({}, rawArgs, { to: '' }); v = validateWriteArgs(tool, rawArgs); }
         if (v.error && tool.id === 'gw_mail_send' && /: to$/.test(v.error) && rawArgs && String(rawArgs.body || '').trim()) return { ok: false, letter: true, tool: tool, message: '✍️ **메일 글** — 받는 사람이 비어 있어 아직 보낼 수 없습니다\n\n- 제목: `' + String(rawArgs.subject || '[제목]').replace(/`/g, '') + '`\n- 본문:\n\n' + (window._qaDueFill9 ? window._qaDueFill9(rawArgs.body) : String(rawArgs.body)) + '\n\n받는 분을 말씀해 주시면(예: "○○ 님한테 보내줘") 발송 초안으로 바꿔 드립니다.' };
         if (v.error) return { ok: false, tool: tool, message: v.error };
         // 🚪 [2026-12-14 실측] "모레 오후 2시부터 4시까지 비어 있는 회의실" — 묻기만 했는데 AI 가 회의실 예약 초안(assetId 1)을 만들었다. 예약하라는 말이 없으면 예약 초안을 안 만든다

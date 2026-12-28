@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 let n = 0, bad = 0; const T = (c, m) => { c ? n++ : bad++; console.log((c ? '✅ ' : '❌ ') + m); };
 const w = { console, setTimeout: () => 0, addEventListener() {}, _t: k => k, localStorage: { getItem: () => null, setItem() {} }, document: { addEventListener() {}, getElementById: () => null, querySelectorAll: () => [] } };
 w.window = w; w.setInterval = () => 0; vm.createContext(w); ['40-qa-tool-router.js', '41-qa-write-tools.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), w));
-{ const d = w._qaMakeWriteDraft('gw_mail_send', { subject: '화분 회의', body: '정한 것: [ ]' }, { steps: [], question: '메일 써줘' }), t = w._qaWriteDraftText(d); T(!d.ok && /정한 것: \[ \]/.test(t) && /받는 사람이 비어/.test(t) && !/필수 인자/.test(t) && !w._qaPendingWrite, '받는 사람을 모르면 글을 보이고 발송 확인은 걸지 않는다'); }
+{ const d = w._qaMakeWriteDraft('gw_mail_send', { subject: '화분 회의', body: '정한 것: [ ]' }, { steps: [], question: '메일 써줘' }), t = w._qaWriteDraftText(d); T(!d.ok && /정한 것: \[ \]/.test(t) && /받는 사람이 비어/.test(t) && !/필수 인자/.test(t) && !w._qaPendingWrite, '받는 사람을 모르면 글을 보이고 발송 확인은 걸지 않는다'); const e = w._qaWriteDraftText(w._qaMakeWriteDraft('gw_mail_send', { to: '[ ]', subject: '화분', body: '근거를 알려 주세요' }, { steps: [], question: '메일 써줘' })); T(/근거를 알려 주세요/.test(e) && !w._qaPendingWrite, '받는 사람을 [ ] 로 둬도 글을 보인다'); }
 w.APPROVAL_FIELD_SOURCES = { '샘플 의뢰서': { 제품: { from: 'meta' }, 고객: { from: 'meta' }, 수량: { from: 'blank' } } };
 const steps = [{ result: { rows: [{ docNum: 'AB1-2608-004', formName: '샘플 의뢰서', title: '지난 의뢰서' }] } }];
 const d = w._qaMakeWriteDraft('gw_approval_compose', { docNum: 'AB1-2608-004' }, { steps, question: '샘플 의뢰서 기안 준비해줘' }), t = w._qaWriteDraftText(d);
