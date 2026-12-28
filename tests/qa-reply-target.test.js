@@ -19,4 +19,5 @@ cut('142-qa-claude-agent.js', 'window._qaCleanReply9 = ', '\n    };');
 const cr = w._qaCleanReply9('초안\n\n홍길동 드림\nboss1 / me@corp.example\n12/3 메일 참조\n\n**확인할 것**\n- 12/3 메일 참조', '홍길동');
 T(/\nme@corp\.example\n\n\*\*확인할 것/.test(cr) && /- 12\/3 메일 참조$/.test(cr), '글로 보여 준 초안도 서명 메모만 빼고 아래 안내는 둔다');
 cut('41-qa-write-tools.js', 'window._qaOutSubject9 = ', '\n'); T(w._qaOutSubject9('RE: [개발9팀 의견추가] Broken pots') === 'RE: Broken pots' && w._qaOutSubject9('[Garden] pots') === '[Garden] pots', '바깥으로 나갈 제목의 사내 머리말');
+T(/원인 설명이 있습니다/.test(w._qaSentClaim9('The root cause is the wet soil.')) && !/원인 설명/.test(w._qaSentClaim9('- Root cause: [확인]')), '원인 설명은 짚어 준다');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
