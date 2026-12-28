@@ -66,6 +66,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     r = await w._qaToolLoop('메일 보내줘', {});
     ok(r.draft && r.draft.id === 'gw_mail_send' && /초안/.test(r.reply), '실행 도구는 초안만');
     r = await w._qaAgentLoop('답장 써줘', { provider: 'claude', evidence: '보낸 사람: <Buyer@client.example>' }); ok(r.draft && r.draft.known['buyer@client.example'], '앱이 준 자료의 주소는 아는 주소');
+    ok(/끝줄 약속/.test(w._qaPrevFull9('메일 써줘 — 바로 앞 답의 내용으로 쓴다', [{ role: 'ai', text: '가'.repeat(3000) + ' 끝줄 약속\n\n_🧠 꼬리' }, { role: 'user', text: 'x' }])) && !/꼬리/.test(w._qaPrevFull9('바로 앞 답', [{ role: 'ai', text: '가'.repeat(100) + '\n\n_🧠 꼬리' }])) && w._qaPrevFull9('그냥 질문', [{ role: 'ai', text: '가'.repeat(100) }]) === '', '앞 답 전문을 자료로');
     // ④ 상한 — 끝없이 도구를 부르면 마지막 턴은 tool_choice none
     reqs.length = 0;
     w._qaClaudeAgentClient = fakeClient((q, h, l, req) => req.tool_choice.type === 'none'

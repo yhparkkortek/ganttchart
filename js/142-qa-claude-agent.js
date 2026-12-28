@@ -883,6 +883,11 @@
     //    입구 맨 바깥에서, 새로 붙은 답이 코드 답이고 프로젝트 상태·원인을 묻는 말이었으면 그 위에 깊은 답을 붙인다. 되묻기·초안·이미 AI 인 답은 그대로.
     /** 🧩 다른 규칙(SAP·납기·기안…)을 모두 건너뛰고 AI 로 바로 — 사람이 친 말(q0)은 대화에, 풀어 쓴 말(q)은 AI 에게.
      *  [2026-12-28 실측] 번호로 고른 줄을 풀어 넣으면 그 줄의 번호·낱말이 SAP 문서 조회·납기 목록·기안 창에 걸렸다 → 고른 부탁은 이 길로(js/109 taskChain9 의 agent) */
+    // 📄 [2026-12-28 실측] "인계 메일 써줘" 가 앞 자료의 뒷부분(약속·연락처)을 비웠다 — 앞 대화는 줄여서 넘어간다 → '바로 앞 답의 내용으로' 면 앞 답 전문을 자료로 준다
+    window._qaPrevFull9 = function (q, H) {
+        if (!/바로 앞(의)?\s*(답|인계 자료)/.test(String(q || ''))) return ''; var a = (H || window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.rawHtml && typeof m.text === 'string' && m.text.length > 80; }).pop();
+        return a ? '[바로 앞 답 전문 — 이 내용으로 쓴다]\n' + a.text.split(/\n+(?:_🧠|---\s*\n🛠|💡)/)[0].slice(0, 9000) : '';
+    };
     window._qaHardRun = async function (q0, q, kind) {
         var H = window._ganttQaHistory = window._ganttQaHistory || [], prior = H.slice();
         H.push({ role: 'user', text: q0 }); var pm = { role: 'ai', text: kind === 'pick' ? '🧭 앞 답에서 고른 것을 찾아 준비하는 중… (AI)' : kind === 'web' ? '🌐 웹과 앱 자료를 찾아 답을 만드는 중… (AI)' : '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
@@ -939,7 +944,8 @@
                 var ev = ''; if (window._qaDeepQ(question) || (String(question || '').length < 300 && !window._qaWebQ(question))) { try { ev = await window._qaDeepPack(question) || await window._qaTeamPack(question); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
                 try { var ra9 = window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? (window._qaReplyTarget9 ? await window._qaReplyTarget9(question) : '') || await window._qaRowAfter9(question) : ''; if (ra9) ev = ra9 + (ev ? '\n\n' + ev : ''); } catch (e5) { }
                 // 🧩 [2026-12-28 실측] 단종 안내 메일이 27인치 패널을 열려 있던 32인치 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
-                try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 여기 적힌 프로젝트로 하고, 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
+                try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 저장된 부품표에서 찾은 프로젝트로 하고, 메일에만 이름이 나온 프로젝트는 쓰는지 확인되지 않은 곳이니 쓴다고 적지 말고 초안 밖에 "확인 필요" 로 알려라. 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
+                var la9 = window._qaPrevFull9(question, opts && opts.priorHistory); if (la9) ev = la9 + (ev ? '\n\n' + ev : '');
                 try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }
                 catch (e) {
                     console.warn('[Claude 에이전트] 예전 길로:', e && e.message);
