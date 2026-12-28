@@ -17,5 +17,7 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
     T(w._qaReportNoRow9('팀장님께 보낼 주간 보고로 써줘', '- 견적 확인 (#G12, #G13)\n- 시험 #G14 완료\n\n💡 #G12 원문') === '- 견적 확인\n- 시험 완료\n\n💡 #G12 원문' && /#G12/.test(w._qaReportNoRow9('지난주 한 일 정리해줘', '#G12')), '보고 글에서 업무 번호를 뗀다'); T(w._qaReportNoRow9('보고서로 써줘', '- 점검 (#G12, 화분) · 시험 (관련 #G3)') === '- 점검 (화분) · 시험', '번호를 뗀 자리의 쉼표·빈 괄호도 정리');
     const has = x => ['나무꽃', '바람들'].includes(x); T(w._qaNameFix9('담당 나꽃무 책임, 바람들 님, 하늘빛 책임', has) === '담당 나무꽃 책임, 바람들 님, 하늘빛 책임', '글자 차례가 바뀐 이름만 바로잡음');
     T(!/10[01]\d/.test(w._qaReportNoRow9('월간 보고 준비해줘', '흙 갈이 (#G1010·1011·1012, 나무꽃)\n씨앗 (1/15, #G1008 ·1009)')) && w._qaReportNoRow9('다음 달 계획도 넣어줘', '화분 월간 보고\n흙 갈이 #G1010').indexOf('#G') < 0, '이어 적은 번호·덧붙인 보고도 번호 없음');
+    cut('window._qaWorkDays9 = '); cut('window._qaReportMiss9 = '); const now = new Date(2026, 5, 15, 12).getTime(); T(w._qaWorkDays9('6월 11일 부탁드린 화분', now).n === 2 && w._qaWorkDays9('6/3 화분, 6/30 까지', now).n === 8 && !w._qaWorkDays9('화분', now), '부탁한 날부터 근무일');
+    w._qaStuck9 = async () => [{ n: '흙 갈이', s: '- [막힌 일] 흙 갈이' }, { n: '씨앗 고르기', s: '- [카드] 씨앗 고르기' }]; const rm = await w._qaReportMiss9('월간 보고 준비해줘', '흙 갈이 막힘\n\n💡 끝'); T(/씨앗 고르기[\s\S]*💡/.test(rm) && !/막힌 일\] 흙/.test(rm) && await w._qaReportMiss9('화분 보여줘', '가') === '가', '보고에 빠진 막힌 일만 붙임');
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();

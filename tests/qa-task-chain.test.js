@@ -47,4 +47,7 @@ say('1. **Broken pots** — 화분\n  - 요청한 사람: Ann <ann@client.exampl
 const io = g9.indexOf('window._qaItemOwners9 = '); vm.runInContext(g9.slice(io, g9.indexOf('\n    };', io) + 7), w); const IO = w._qaItemOwners9('여는 말: 화분1팀흙 준비(2장): 나무꽃 책임씨앗 목록(콩, 팥): 화분1팀·씨앗2팀Growth Plan: 씨앗2팀');
 T(IO.length === 4 && IO[1].ow === '나무꽃 책임' && IO[2].it === '씨앗 목록(콩, 팥)' && IO[2].ow === '화분1팀·씨앗2팀' && IO[3].it === 'Growth Plan', '붙여 쓴 항목과 맡은 팀'); T((R('QBR 자료 내가 맡은 항목 뭐야?') || {}).direct === '_qaMyItems9' && (R('내가 맡은 프로젝트 뭐야') || {}).direct !== '_qaMyItems9', '맡은 항목은 메일에서');
 say('🔖 🧺 **씨앗 자료 — 내가 맡은 것** 1건'); T(/바로 앞 답에서/.test((R('빠진 자료 담당자한테 요청하는 메일 써줘') || {}).q || '') && /바로 앞 답에서/.test((R('그중에 아직 자료 없는 거 뭐야?') || {}).q || ''), '빠진 것은 앞 답에서');
+T(/되묻지 마라/.test((R('인계 자료 만들어줘') || {}).q || ''), '인계 자료는 열린 프로젝트로 바로');
+const dn = require('fs').readFileSync(require('path').join(__dirname, '../js/99-qa-gantt-dates.js'), 'utf8'), wd = {}; new Function('window', dn.slice(dn.indexOf('    window.QA_DONE_NEWS = '), dn.indexOf('    /** 보고 글에 빠지면')))(wd);
+const kn = wd._qaKeyNews9([{ i: 1, t: 1, x: 'POT-4 잎이 처짐', core: '잎이 처짐' }, { i: 2, t: 2, x: 'POT-5 닫힘', core: 'POT-5 닫힘' }, { i: 3, t: 3, x: 'POT-4 닫힘', core: '물을 줘서 닫힘' }], true); T(/#G3/.test(kn(1)) && !kn(2) && wd._qaDoneNews9('흙 바꾸기 확정하겠습니다') && !wd._qaDoneNews9('발행 완료 요청') && !wd._qaDoneNews9('완료 예정'), '마무리 소식은 번호가 같을 때만 잇고, 요청·예정은 끝난 것이 아님');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);

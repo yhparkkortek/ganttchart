@@ -233,6 +233,7 @@
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
+                g = await window._qaReportMiss9(question, g);
                 g = window._qaNameFix9(window._qaReportNoRow9(question, g));
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
@@ -310,8 +311,22 @@
         if (A.length) o += '\n\n⚠️ 찾아본 자료에 근거가 없는 말입니다. 맞는지 보고 아니면 고쳐 주세요: ' + A.slice(0, 3).join(' / ');
         // 원인을 설명하는 글은 책임을 인정하는 말이 될 수 있다 — 막지 않고 짚어 준다
         var ca9 = /[^\n.]*(root cause|fundamental cause|근본\s*원인|원인은|our (design|drawing|mold|process|assembly) )[^\n.]*/i.exec(t.split(/\n---\n/)[0]); if (ca9 && !/\[[^\]]*\]\s*$/.test(ca9[0])) o += '\n\n⚠️ 초안에 원인 설명이 있습니다: "' + ca9[0].replace(/^[\s\-*]+/, '').slice(0, 120) + '" — 사내에서만 오간 이야기면 상대에게 알려도 되는지 먼저 확인해 주세요.';
+        // 부탁한 지 며칠 안 된 재촉 — 답의 82%가 근무일 3일 안에 왔다(js/146)
+        var lq9 = window._qaLoopQuestion; if (lq9 && Date.now() - lq9.at < 18e4 && /재촉|독촉/.test(lq9.q)) { var wd9 = window._qaWorkDays9(t); if (wd9 && wd9.n < 3) o += '\n\nℹ️ 부탁한 날(' + wd9.d + ')부터 근무일로 ' + wd9.n + '일밖에 안 지났습니다. 아직 이르면 며칠 뒤에 보내셔도 됩니다.'; }
         if (M && M.notTo && Date.now() - M.at < 18e4) { o += '\n\nℹ️ 이 메일의 받는 사람은 ' + (M.to || '다른 분') + ' 입니다. ' + (M.cc ? '참조로 받으신 메일이라' : '받는 사람·참조에 이름이 없어') + ' 직접 답할 메일이 아닐 수 있습니다.'; window._qaReplyMeta9 = null; }
         return o;
+    };
+    /** 글에 적힌 지난 날짜 가운데 가장 늦은 날부터 오늘까지의 근무일 수 */
+    window._qaWorkDays9 = function (t, now) {
+        now = new Date(now || Date.now()); var td = new Date(now.getFullYear(), now.getMonth(), now.getDate()), best = 0, m, re = /(\d{1,2})\s*(?:\/|월\s*)(\d{1,2})(?!\d)/g, H = typeof KOR_HOLIDAYS === 'undefined' ? {} : KOR_HOLIDAYS;
+        while ((m = re.exec(String(t || '')))) { if (+m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) continue; var d = new Date(td.getFullYear(), m[1] - 1, +m[2]); if (d > td) d.setFullYear(d.getFullYear() - 1); if (td - d < 31 * 864e5 && d < td && +d > best) best = +d; }
+        if (!best) return null; var n = 0; for (var x = new Date(best + 864e5); x <= td; x.setDate(x.getDate() + 1)) { var k = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); if (x.getDay() % 6 && !(H instanceof Set ? H.has(k) : Array.isArray(H) ? H.indexOf(k) >= 0 : H[k])) n++; } return { n: n, d: (new Date(best).getMonth() + 1) + '/' + new Date(best).getDate() };
+    };
+    /** 📌 보고 글에 막힌·결정 대기 업무나 이슈 카드가 빠졌으면 코드가 붙인다 — 근거에 넣어 줘도 AI 가 옮기지 않았다(2026-12-28 실측) */
+    window._qaReportMiss9 = async function (q, t) {
+        if (!/(월간|주간)\s*(업무\s*)?보고/.test(String(q || '')) || !/준비|써|작성|만들|초안/.test(q) || !window._qaStuck9) return t;
+        try { var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t), L = (await window._qaStuck9(String(q).split(' — ')[0])).filter(function (x) { var n = z(x.n); return n && h.indexOf(n.slice(0, 12)) < 0; }); if (!L.length) return t;
+            var i = t.search(/\n+(?:💡|---\s*\n🛠)/), a = '\n\n**확인할 막힌 일·결정 대기** (앱에 적힌 그대로)\n' + L.slice(0, 8).map(function (x) { return x.s; }).join('\n'); return i < 0 ? t + a : t.slice(0, i) + a + t.slice(i); } catch (e) { return t; }
     };
     /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
     window._qaRowAfter9 = async function (q) {
