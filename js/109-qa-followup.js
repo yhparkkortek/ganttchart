@@ -1933,6 +1933,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
                 var a3d = null; try { a3d = await window._qa3dAnswer(q); } catch (e) { a3d = null; }
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
+                if (res && res.agent && res.q && window._qaHardRun && localStorage.getItem('gantt_qa_hard_off') !== '1') { await window._qaHardRun(q, res.q, 'pick'); return; }   // 앞 답에서 고른 것 — 풀어 쓴 글이 다른 규칙에 걸리지 않게
                 // 📧 보낸 메일·코드 적힌 메일 목록 다음의 "거기서 가장 최근 거 내용"·"두 번째 메일 자세히"
                 var lm = lastAnswer();
                 if (lm && window._qaLastMails && /^📧 \*\*.+(님이 보낸 메일|적힌 메일) — 간트에/.test(lm.text) && /내용|자세히|상세|뭐라|무슨|보낸\s*사람/.test(q) && !/초안|답장|써\s*줘|보내\s*줘/.test(q)) {
@@ -9403,27 +9404,32 @@ window._qaRecurAns = async function (q) {
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
-            return { q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꾸고, 본문에서 앞 받는 사람에게만 맞는 말(예: "책임님 차례", "보내 주신 메일")은 앞사람을 이름으로 가리키는 말로 고쳐라(예: "○○ 책임님 차례"). 새 받는 사람에게 무엇을 부탁하는지 앞 글로 알 수 없으면 지어내지 말고 그 자리를 [ ] 로 비워 둬라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };
+            return { agent: 1, q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꾸고, 본문에서 앞 받는 사람에게만 맞는 말(예: "책임님 차례", "보내 주신 메일")은 앞사람을 이름으로 가리키는 말로 고쳐라(예: "○○ 책임님 차례"). 새 받는 사람에게 무엇을 부탁하는지 앞 글로 알 수 없으면 지어내지 말고 그 자리를 [ ] 로 비워 둬라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };
         var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null; if (n) pick = x ? { t: x.t, at: Date.now() } : null;   // 번호를 말했는데 못 짚었으면 앞에 고른 것도 잊는다 — 엉뚱한 건을 알리는 글이 됐다(2026-12-28)
         var rest = m ? s.slice(m[0].length).trim() : s, ABT = function (l) { return ' — 무엇에 대한 것인지(앞 답에서 고른 줄): ' + l.slice(0, 300); };
         if (!n && pick && /[A-Za-z]{4,}|#G\d/.test(s)) pick = null;   // 다른 것을 이름으로 부르면 앞에서 고른 줄은 끝
         // [2026-12-28 실측] "1번 원인·대책 요청 메일 써줘" 에 원문만 보이고, 1번을 고른 뒤 "구매팀에 물어볼 메일 써줘"·"팀에도 알려줘" 에 무슨 건인지 되물었다
-        if (x && /메일|안내\s*글|공지/.test(rest) && /써|작성|초안|만들/.test(rest) && !/답장|회신|원문/.test(rest)) return { q: rest + ABT(x.t) };
-        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 45 && !/^(그|이)\s*(건|문제|일|이슈|메일)/.test(s) && !/^(내가|나는|오늘|이번|지금|새)|할\s*일|찾아|처리|모두|전부|다른|답\s*안/.test(s) && !/원문|보여|목록|몇|누가|누구|언제|\?/.test(s) && (/(메일|초안|안내\s*글|공지)\S*\s*(도\s*|좀\s*)?(써|작성|만들)/.test(s) || /^\S{1,8}(한테|에게|에|팀에)(도)?\s*(알려|공유|전달|보내)\s*(줘|주라|주세요)/.test(s))) { pick.at = Date.now(); return { q: s + ABT(pick.t) + ' (바로 앞 답에 적힌 필요한 값·날짜·할 일도 쓴다. 글은 초안까지만. 게시판이라고 말하지 않았으면 게시판이 아니라 메일로)' }; }
+        if (x && /메일|안내\s*글|공지/.test(rest) && /써|작성|초안|만들/.test(rest) && !/답장|회신|원문/.test(rest)) return { agent: 1, q: rest + ABT(x.t) };
+        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 45 && !/^(그|이)\s*(건|문제|일|이슈|메일)/.test(s) && !/^(내가|나는|오늘|이번|지금|새)|할\s*일|찾아|처리|모두|전부|다른|답\s*안/.test(s) && !/원문|보여|목록|몇|누가|누구|언제|\?/.test(s) && (/(메일|초안|안내\s*글|공지)\S*\s*(도\s*|좀\s*)?(써|작성|만들)/.test(s) || /^\S{1,8}(한테|에게|에|팀에)(도)?\s*(알려|공유|전달|보내)\s*(줘|주라|주세요)/.test(s))) { pick.at = Date.now(); return { agent: 1, q: s + ABT(pick.t) + ' (바로 앞 답에 적힌 필요한 값·날짜·할 일도 쓴다. 글은 초안까지만. 게시판이라고 말하지 않았으면 게시판이 아니라 메일로)' }; }
         // '그 건' 을 앞 질문 글("1번이랑 같은 …")로 바꿔 넣어 번호 목록이 없다고 하던 것
-        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 60 && /^(그|이)\s*(건|문제|일|이슈|메일)\S*\s/.test(s) && /써\s*줘|작성|초안/.test(s)) return { q: s.replace(/^(그|이)\s*(건|문제|일|이슈|메일)\S*\s+/, '') + ' — 무엇에 대한 것인지: ' + pick.t.slice(0, 300) };
+        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 60 && /^(그|이)\s*(건|문제|일|이슈|메일)\S*\s/.test(s) && /써\s*줘|작성|초안/.test(s)) return { agent: 1, q: s.replace(/^(그|이)\s*(건|문제|일|이슈|메일)\S*\s+/, '') + ' — 무엇에 대한 것인지: ' + pick.t.slice(0, 300) };
+        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 50 && /^(그|이)\s*(건|자재|부품|업무|단계|시험)\S*\s/.test(s) && /늦|밀리|밀려|영향|왜|어떻게|필요/.test(s)) return { agent: 1, q: '"' + pick.t.slice(0, 280) + '" — 앞 답의 이 줄에 대해: ' + s + ' (이 줄에 적힌 프로젝트로 찾고, 자료에 없으면 없다고 해라)' };
+        // "이 프로젝트 인계하게 상황 정리" 가 자리 비움 목록으로, "그걸로 인계 메일 써줘" 가 그 목록 되풀이로 갔다
+        if (s.length < 60 && /프로젝트\S*\s*(를|을)?\s*(인계|넘기|넘겨)/.test(s) && /상황|정리|요약|한\s*장/.test(s)) return { agent: 1, q: s + ' — 이 프로젝트를 다른 담당자에게 넘기는 인계 자료다(자리 비움이 아니다). 지금 단계와 다음 날짜, 막힌 일과 열린 일(급한 순, 담당·기한), 고객·업체와 한 약속, 알아야 할 결정, 연락할 사람을 한 장으로. 자료에 없는 것은 없다고 적어라.' };
+        if (s.length < 40 && /^(그걸로|이걸로|그거로|이거로|(그|이|위|앞)\s*내용\S*)\s/.test(s) && /메일|공지|안내/.test(s) && /써|작성|만들/.test(s)) return { agent: 1, q: s + ' — 바로 앞 답의 내용으로 쓴다(앞 답을 되풀이하지 말고 메일 글로). 받는 사람을 모르면 물어라.' };
         if (x && /^(이?랑|하고|과|와|처럼)?\s*(같은|비슷한|똑같은)\s*(문제|이슈|불량|증상|현상|사례)/.test(s.slice(m[0].length).trim()))
-            return { q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.replace(/#G\d+\s*/g, '').replace(/\b[A-Z]{4,7}-\d+\b\s*·?\s*/g, '').slice(0, 300) };
+            return { agent: 1, q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.replace(/#G\d+\s*/g, '').replace(/\b[A-Z]{4,7}-\d+\b\s*·?\s*/g, '').slice(0, 300) };
         if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
         var r = o.apply(this, arguments);
         // "1번이 밀리면 어느 단계가…" 에 1번이 다른 프로젝트인데 열린 프로젝트의 단계를 답했고, "1번 견적 내려면 뭐가 필요해" 에 '필요해' 라는 낱말로 상관없는 메일이 붙었다
         if (x && r && /^메일목록 ▸\d+$/.test(r.q || '') && /필요|어떻게|왜|밀리|늦어|빠진|영향|준비|가능|괜찮|문제/.test(rest)) r = { direct: '_qaAnyTopic' };   // 원문이 아니라 판단을 묻는 말
-        if (x && r && !r.q && /^_qa(AnyTopic|StageNow|TopicAll|TopicIssue|LeadTime|LeadAll|Progress|NextStage)$/.test(r.direct || '')) return { q: '"' + x.t.slice(0, 280) + '" — 앞 답의 이 줄에 대해: ' + rest + ' (이 줄에 적힌 프로젝트로 찾고, 지금 열려 있는 프로젝트라고 짐작하지 마라. 자료에 없으면 없다고 해라)' };
-        if (!r && x && x.dot && !/\d{1,2}\s*번/.test(s.slice(m[0].length))) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
+        if (x && r && !r.q && /^_qa(AnyTopic|StageNow|TopicAll|TopicIssue|LeadTime|LeadAll|Progress|NextStage)$/.test(r.direct || '')) return { agent: 1, q: '"' + x.t.slice(0, 280) + '" — 앞 답의 이 줄에 대해: ' + rest + ' (이 줄에 적힌 프로젝트로 찾고, 지금 열려 있는 프로젝트라고 짐작하지 마라. 자료에 없으면 없다고 해라)' };
+        if (r && r.q && /메일에 보낼 답장 초안 써줘\. 그 메일의 물음:/.test(r.q)) return { agent: 1, q: r.q };
+        if (!r && x && x.dot && !/\d{1,2}\s*번/.test(s.slice(m[0].length))) return { agent: 1, q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
         // [2026-12-28 실측] "답 안 한 메일 마무리하자" 를 AI 가 고르니 9통 중 8통이 참조로만 받은 것이었다 → 받는 사람·동료의 답까지 보는 답으로
         if (!r && !/^\s*\S{0,2}\d/.test(s) && s.length < 40 && /(답|답장|답변|회신)\s*(을|를)?\s*(안|못)\s*(한|했던|보낸)\s*(내\s*)?(메일|거|것)|(밀린|남은)\s*(답장|회신)/.test(s) && !/고객|거래선|업체|우리|팀|누가|몇|중에|만\s*$|만\s|[A-Za-z]{3,}|써\s*줘/.test(s) && !/^[가-힣]{2,4}\s*(책임|선임|매니저|수석|님|이|가)\s/.test(s)) return { direct: '_qaReplyDue' };
         // "2번 3번은 내일 할게" — 여러 줄을 한 번에 부르면 줄 글을 붙여 AI 에게 넘긴다(점 목록엔 번호가 안 보여 AI 도 못 센다)
-        if (!r && s.length < 60) { var N9 = (s.match(/\d{1,2}(?=\s*번(?!\d))/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i; }), LL = N9.length > 1 ? N9.map(function (k) { return { k: k, x: window._qaNthLine9(last(), +k) }; }) : []; if (LL.length && LL.every(function (y) { return y.x; })) return { q: s + '\n(앞 답의 줄: ' + LL.map(function (y) { return y.k + ' = "' + y.x.t.slice(0, 160) + '"'; }).join(' / ') + ')' }; }
+        if (!r && s.length < 60) { var N9 = (s.match(/\d{1,2}(?=\s*번(?!\d))/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i; }), LL = N9.length > 1 ? N9.map(function (k) { return { k: k, x: window._qaNthLine9(last(), +k) }; }) : []; if (LL.length && LL.every(function (y) { return y.x; })) return { agent: 1, q: s + '\n(앞 답의 줄: ' + LL.map(function (y) { return y.k + ' = "' + y.x.t.slice(0, 160) + '"'; }).join(' / ') + ')' }; }
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._tc9 = 1; window._qaFollowupResolve = w;

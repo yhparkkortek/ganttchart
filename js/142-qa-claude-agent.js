@@ -211,7 +211,7 @@
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
-        if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE;
+        if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
@@ -279,7 +279,7 @@
         throw new Error('턴 상한');
     };
     // ✉️ [2026-12-28 실측] 고객 회신 초안에 "그 자료는 이미 공유했습니다" 라고 적었는데 사내 영업에게만 보낸 메일이었다. 문의 초안엔 자료에 없는 사정("시료 준비에 영향")을 지어 넣었다
-    window.QA_MAIL_WRITE_RULE = window.QA_MAIL_WRITE_RULE || '[메일 초안 규칙]\n- "이미 보냈다·공유했다·전달했다(already sent/shared)" 는 받는 사람이나 참조 칸에 **그 상대의 주소가 있는** 메일을 자료에서 봤을 때만 쓴다. 사내끼리 보낸 것은 상대에게 간 것이 아니다. 모르면 "[보냈는지 확인]" 으로 비워 둔다.\n- 자료에 없는 까닭·사정·영향·약속을 지어 넣지 마라. 급한 이유를 모르면 이유 없이 부탁만 적는다.\n- 뒤에 온 메일이 앞의 부탁을 취소하거나 바꿨으면 뒤의 것을 따른다.\n- 날짜·수량·값을 모르면 [ ] 로 비운다.';
+    window.QA_MAIL_WRITE_RULE = window.QA_MAIL_WRITE_RULE || '[메일 초안 규칙]\n- "이미 보냈다·공유했다·전달했다(already sent/shared)" 는 받는 사람이나 참조 칸에 **그 상대의 주소가 있는** 메일을 자료에서 봤을 때만 쓴다. 사내끼리 보낸 것은 상대에게 간 것이 아니다. 모르면 "[보냈는지 확인]" 으로 비워 둔다.\n- 자료에 없는 까닭·사정·영향·약속을 지어 넣지 마라. 급한 이유를 모르면 이유 없이 부탁만 적는다.\n- 뒤에 온 메일이 앞의 부탁을 취소하거나 바꿨으면 뒤의 것을 따른다.\n- 날짜·수량·값을 모르면 [ ] 로 비운다.\n- 서명은 보내는 사람 이름으로 쓴다(표에 적힌 "직접"·"담당" 같은 말은 이름이 아니다). 그 메일을 보낸 사람의 소속이 원문 서명에 있으면 그 사람이 담당일 수 있으니 받는 사람 후보로 먼저 본다.';
     window._qaSentClaim9 = function (t) { var m = /[^\n.]*(이미|앞서|지난번에)\s*[^\n.]{0,30}(공유|전달|송부|발송|보내)\s*(드렸|했|드린|한\s*바|렸)[^\n.]*|[^\n.]*\b(already|previously)\s+(been\s+)?(shared|sent|provided|forwarded)\b[^\n.]*/i.exec(String(t || '')); return m ? '\n\n⚠️ 초안에 이미 보냈다는 말이 있습니다: "' + m[0].trim().slice(0, 120) + '" — 그 메일의 받는 사람에 상대가 들어 있었는지 꼭 확인해 주세요.' : ''; };
     /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
     window._qaRowAfter9 = async function (q) {
@@ -871,20 +871,7 @@
             var w = async function () {
                 var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : '', kind = q && window._qaHardQ ? window._qaHardQ(q) : '';
                 if (!kind || window._ganttQaSending || localStorage.getItem('gantt_qa_hard_off') === '1') return orig.apply(this, arguments);
-                var H = window._ganttQaHistory = window._ganttQaHistory || [], prior = H.slice();
-                H.push({ role: 'user', text: q }); var pm = { role: 'ai', text: kind === 'web' ? '🌐 웹과 앱 자료를 찾아 답을 만드는 중… (AI)' : '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
-                if (inp) inp.value = ''; window._ganttQaSending = true; window._renderGanttQaMessages();
-                var tr = null, err = '';
-                try { tr = await window._qaToolLoop(q, { priorHistory: prior, onStep: function (t) { pm.text = t; window._renderGanttQaMessages(); } }); } catch (e) { err = String(e && e.message || e).slice(0, 160); }
-                window._ganttQaSending = false; pm.pending = false;
-                var foot = tr && window._qaToolCallsFooter ? window._qaToolCallsFooter(tr.calls) : '';
-                if (tr && tr.draft && tr.draft.ok && !tr.draft.blocked && window._ganttQaShowConfirmButtons) {
-                    H.splice(H.indexOf(pm), 1);
-                    var cp = tr.draft.tool && tr.draft.tool.confirmPhrase;
-                    window._ganttQaShowConfirmButtons(tr.reply + foot, cp ? [{ label: '취소', value: '쓰기취소', style: 'cancel' }] : [{ label: '✅ 실행', value: '쓰기확정 ' + tr.draft.nonce, style: 'confirm' }, { label: '취소', value: '쓰기취소', style: 'cancel' }]);
-                } else pm.text = tr && tr.reply ? tr.reply + foot : '⚠️ AI 가 답을 만들지 못했습니다' + (err ? ' — ' + err : '') + '. AI 설정(키)을 확인하거나, 질문을 한 줄로 줄여 물어 주세요.';
-                window._renderGanttQaMessages(); if (inp) inp.focus();
-                try { if (window._issueLog) window._issueLog('qa-hard-route', { kind: kind, len: q.length, ok: !!(tr && tr.reply) }); } catch (e) { }
+                await window._qaHardRun(q, q, kind);
             };
             Object.keys(orig).forEach(function (k) { w[k] = orig[k]; }); w._hardQ = 1; window.sendGanttQaMessage = w;
         }, 3000);
@@ -892,6 +879,25 @@
 
     // 🔬 [2026-12-27 실측] "COSMIC 사출 패임 어떻게 되고 있어" 처럼 js/109 밖의 코드 블록이 목록으로 답하면 AI 가 끼지 않았다 →
     //    입구 맨 바깥에서, 새로 붙은 답이 코드 답이고 프로젝트 상태·원인을 묻는 말이었으면 그 위에 깊은 답을 붙인다. 되묻기·초안·이미 AI 인 답은 그대로.
+    /** 🧩 다른 규칙(SAP·납기·기안…)을 모두 건너뛰고 AI 로 바로 — 사람이 친 말(q0)은 대화에, 풀어 쓴 말(q)은 AI 에게.
+     *  [2026-12-28 실측] 번호로 고른 줄을 풀어 넣으면 그 줄의 번호·낱말이 SAP 문서 조회·납기 목록·기안 창에 걸렸다 → 고른 부탁은 이 길로(js/109 taskChain9 의 agent) */
+    window._qaHardRun = async function (q0, q, kind) {
+        var H = window._ganttQaHistory = window._ganttQaHistory || [], prior = H.slice();
+        H.push({ role: 'user', text: q0 }); var pm = { role: 'ai', text: kind === 'pick' ? '🧭 앞 답에서 고른 것을 찾아 준비하는 중… (AI)' : kind === 'web' ? '🌐 웹과 앱 자료를 찾아 답을 만드는 중… (AI)' : '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
+        var inp = document.getElementById('gantt-qa-input'); if (inp) inp.value = ''; window._ganttQaSending = true; window._renderGanttQaMessages();
+        var tr = null, err = '';
+        try { tr = await window._qaToolLoop(q, { priorHistory: prior, onStep: function (t) { pm.text = t; window._renderGanttQaMessages(); } }); } catch (e) { err = String(e && e.message || e).slice(0, 160); }
+        window._ganttQaSending = false; pm.pending = false;
+        var foot = tr && window._qaToolCallsFooter ? window._qaToolCallsFooter(tr.calls) : '';
+        if (tr && tr.draft && tr.draft.ok && !tr.draft.blocked && window._ganttQaShowConfirmButtons) {
+            H.splice(H.indexOf(pm), 1);
+            var cp = tr.draft.tool && tr.draft.tool.confirmPhrase;
+            window._ganttQaShowConfirmButtons(tr.reply + foot, cp ? [{ label: '취소', value: '쓰기취소', style: 'cancel' }] : [{ label: '✅ 실행', value: '쓰기확정 ' + tr.draft.nonce, style: 'confirm' }, { label: '취소', value: '쓰기취소', style: 'cancel' }]);
+        } else pm.text = tr && tr.reply ? tr.reply + foot : '⚠️ AI 가 답을 만들지 못했습니다' + (err ? ' — ' + err : '') + '. AI 설정(키)을 확인하거나, 질문을 한 줄로 줄여 물어 주세요.';
+        window._renderGanttQaMessages(); if (inp) inp.focus();
+        try { if (window._issueLog) window._issueLog('qa-hard-route', { kind: kind, len: q.length, ok: !!(tr && tr.reply) }); } catch (e) { }
+    };
+
     (function installDeep() {
         if (typeof window.sendGanttQaMessage !== 'function' || !window.sendGanttQaMessage._hardQ || !window._renderGanttQaMessages) { setTimeout(installDeep, 1500); return; }
         if (window.sendGanttQaMessage._deepQ) return;
