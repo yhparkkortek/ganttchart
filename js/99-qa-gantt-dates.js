@@ -1361,6 +1361,11 @@
         w = w.replace(/(please|pls|kindly)?\s*(refer to|find|see|check)\s+(the\s+|our\s+|below\s+)*(attach|enclos|below)[^.!?\n]{0,160}/ig, ' ').replace(/(첨부|아래|하기)[^.!?\n]{0,40}(참조|참고|확인)\S*\s*(부탁|바랍|하시기|해\s*주)[^.!?\n]{0,20}/g, ' ').replace(/[^.!?\n]*(if you have any|feel free|문의\s*사항|궁금)[^.!?\n]*[.!?]?/ig, ' ').replace(/(요청|문의|부탁)\s*(하신|주신|하셨던)/g, ' ');
         return window.MAIL_REAL_ASK.test(w);
     };
+    /** 제목에 다른 고객 이름이 있고 이 파일의 고객·제품 낱말은 하나도 없으면 true. 셋 넘는 고객이 적힌 목록 메일은 공통 건이라 뺀다 */
+    window._qaForeignSubj9 = function (su, file, roots) {
+        var has = function (w) { return new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(su); }, H = roots.filter(has); if (!H.length || H.length > 1 || H.some(function (w) { return file.indexOf(w) >= 0; })) return false;
+        return !(file.replace(/\.json$/, '').match(/[a-z]{3,}/g) || []).some(has);
+    };
     window._qaCommitmentsTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
         var got = await sourcesFor(q), lq9 = String((window._qaLoopQuestion || {}).q || '');
@@ -1524,6 +1529,11 @@
             }
             if (hit) x.news = ymd(hit.t) + ' ' + hit.sn + (x.src.open ? ' #G' + hit.i : '') + ': 받아서 확인했다고 적음 — ' + hit.core.replace(/\s+/g, ' ').trim().slice(0, 80);
         });
+        // [2026-12-28 실측] 다른 고객의 발주가 인계 자료의 '받아야 할 것' 1번에 들어갔다 → 제목에 다른 고객 이름만 있고 이 프로젝트 이름이 없으면 뺀다
+        var oth9 = 0; try { var IX9 = (await window._msLoadProjectIndex()) || [], RT9 = {}; (IX9.projects || IX9).forEach(function (e) { var c = String(e.customer || '').split('>')[0].trim().toLowerCase(); if (/^[a-z]{4,}$/.test(c) && selfOrg.indexOf(c) < 0) RT9[c] = 1; });
+            ['wait', 'owe'].forEach(function (key) { out[key] = out[key].filter(function (x) { var m = (x.src.gd[x.g] || {})._mailRaw, su = String((m && m.subject) || '').toLowerCase(), f = String(x.src.file || '').toLowerCase(), bad = window._qaForeignSubj9(su, f, Object.keys(RT9)); if (bad) oth9++; return !bad; }); }); } catch (eO) { /* 색인을 못 읽으면 그대로 */ }
+        // 인증 자료를 부탁한 뒤 최종 성적서가 왔으면 그것이 소식이다(제목이 달라 '답 없음' 이라 했다)
+        out.wait.forEach(function (x) { if (x.news || !x.sent) return; var ln9 = x.src._ln9 = x.src._ln9 || window._qaLateNews9(x.src.gd, x.src.ci || {}), m = /소식 (\d+\/\d+): ([\s\S]*?) \(받았는데/.exec(ln9(x.name, x.sent + 31 * 864e5)); if (m) x.news = m[1] + ' 인증 자료가 왔음(이 부탁의 답인지 확인) — ' + m[2].slice(0, 90); });
         if (args && args._raw) return { out: out, name: srcName };
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
         var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (topics.length || persons.length ? '"' + topics.concat(persons).join(', ') + '" ' : '') + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
@@ -1566,6 +1576,7 @@
         if (wantW && noAskW.length) L.push('', 'ℹ️ 우리가 보냈지만 감사·안내뿐이고 부탁한 말이 없어 받아야 할 것에서 뺀 것 ' + noAskW.length + '건: ' + noAskW.slice(0, 5).join(' · '));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
         if (wantO && his.length) L.push('', 'ℹ️ 상대가 하겠다고 한 일이거나 "문의가 있으면 연락" 뿐이라 줘야 할 것에서 뺀 것 ' + his.length + '건: ' + his.slice(0, 6).join(' · '));
+        if (oth9) L.push('', 'ℹ️ 제목이 다른 고객의 일이라 뺀 것 ' + oth9 + '건');
         if (noAsk9.length) L.push('', T('ℹ️ 원문이 감사 인사·통보뿐이고 부탁하는 말이 없어 줘야 할 것에서 뺀 것 ' + noAsk9.length + '건: ', 'ℹ️ no request in the original mail: ') + noAsk9.slice(0, 5).join(' · '));
         if ((wantW && shut9.wait) || (wantO && shut9.owe)) L.push(T('ℹ️ 간트에서 한 일로 닫아 뺀 것 ' + ((wantW ? shut9.wait : 0) + (wantO ? shut9.owe : 0)) + '건', 'ℹ️ closed items omitted'));
         L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다. "그 뒤 소식" 이 있는 것은 못 받았다·답이 없다고 하지 말고 무슨 소식이 왔는지 한 줄로 따로 적어라(다 끝났는지는 소식 글로만 판단). 못 받은 것·답 없는 것으로 세는 것은 소식이 "없음" 인 것만이다. 기한이 "안 적힘" 인 것은 기한이 지났다고 하지 마라 — 답이 왔는지 모르는 것이다.', '[note] keep counts and dates as given.'));
