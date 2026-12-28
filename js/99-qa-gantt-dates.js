@@ -501,7 +501,7 @@
         gd.forEach(function (r) { var m = r && r._mailRaw; if (m && !m.approval) { var pc = window._mailContentParse(r[(src.ci || {}).content]) || {}; put(m.subject, ts(m.date), pc.from || '', String(pc.core || '')); } });
         try { var g = window._pmAgent && window._pmAgent.mails ? await Promise.race([window._pmAgent.mails(src.file, { days: 45 }), new Promise(function (z) { setTimeout(z, 9000); })]) : null; ((g && g.L) || []).forEach(function (x) { if (x.src !== 'app') put(x.sj, x.t, x.mine ? '우리' : x.who, String((window._qaMailOwn && window._qaMailOwn(x.body)) || x.body || '')); }); } catch (e) { /* 간트에 든 메일만으로 */ }
         G.forEach(function (i) { var r = gd[i], m = r && r._mailRaw; if (!m || m.approval) return; var h = by[window._qaSubjBase(m.subject)]; if (!h || h.t <= ts(m.date) + 6e4) return; var d = new Date(h.t); out.push('- #G' + i + ' "' + cell(rowName(r, src.ci || {})).slice(0, 40) + '" → 그 뒤 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + cell(h.w).slice(0, 20) + ': ' + window._qaCutSent9(h.c, 150)); });
-        return out.length ? '[앞 답에 나온 업무의 같은 제목 줄기에서 가장 나중 메일 — 앞 답과 어긋나면 이것이 지금 상태다]\n' + out.join('\n') : '';
+        return out.length ? '[위에 나온 업무의 같은 제목 줄기에서 가장 나중 메일 — 위 내용과 어긋나면 이것이 지금 상태다. 뒤 메일이 답이면 그 업무를 열린 일로 적지 마라]\n' + out.join('\n') : '';
     };
     window._qaMonthClose9 = async function (y, mo) {
         var CM = {}, NO9 = /요청\S*\s*(접수|드립|드림|함|됨|$)|요청합니다|무라|불량|발생/, lo = +new Date(y, mo - 1, 1), hi = +new Date(y, mo, 1), me = String((window.getActiveUserName && window.getActiveUserName()) || ''), IX = {}, O = [], quiet = [];

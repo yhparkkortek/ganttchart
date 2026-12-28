@@ -226,6 +226,7 @@
         var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
+        system += '\n\n[없다와 못 찾았다] 조회에서 안 나온 것은 "없다"·"기록 없음" 이 아니라 "앱에서 찾지 못했다" 로 적어라. 누가 묻고 누가 답했는지는 그 메일을 보낸 사람으로 가리고, 제목에 불린 사람을 말한 사람으로 바꾸지 마라.';
         if (opts.evidence) opts.evidence = window._qaNoPriv9(opts.evidence);
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
         if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
@@ -296,7 +297,7 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + window._qaCapNote9(step), ok: !!step.ok });
+                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + window._qaCapNote9(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }
@@ -961,13 +962,14 @@
     // 📋 [2026-12-28 실측] 간트의 결재 줄은 처음 가져온 날의 상태라 '진행중' 18개 가운데 14개가 이미 완료였다 → 자료에 설계변경 번호가 있으면 문서함(제목 찾기 한 번, 0.7초)에서 지금 상태를 붙인다. 못 찾은 것은 '없다' 가 아니라 '모른다'
     var ECO9 = {};
     window._qaEcoNote9 = async function (t) {
-        var C = {}; (String(t || '').match(/ECO\d{4}[A-Z]{2}\d{2}/g) || []).forEach(function (c) { C[c] = 1; }); C = Object.keys(C); if (!C.length) return '';
-        var Y = {}; C.forEach(function (c) { Y[c.slice(3, 5)] = 1; });
+        var C = {}; (String(t || '').match(/ECO\d{4}[A-Z]{2}\d{2}/g) || []).forEach(function (c) { C[c] = 1; }); C = Object.keys(C); var ID9 = {}; (String(t || '').match(/document\/\d{5,7}/g) || []).forEach(function (x) { ID9[x.split('/')[1]] = 1; }); ID9 = Object.keys(ID9); if (!C.length && !ID9.length) return '';
+        var Y = {}; C.forEach(function (c) { Y[c.slice(3, 5)] = 1; }); if (ID9.length) Y[String(new Date().getFullYear()).slice(2)] = 1;
         await Promise.all(Object.keys(Y).sort().slice(-2).map(async function (y) {
             var h = ECO9[y]; if (h && Date.now() - h.at < 6e5) return;
-            try { var j = await Promise.race([fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=all&searchtype=title&limit=100&keyword=ECO' + y).then(function (r) { return r.json(); }), new Promise(function (z) { setTimeout(z, 6000); })]); if (!j || j.ok === false || !(j.docs || []).length) return; var M = {}; j.docs.forEach(function (d) { (String(d.title).match(/ECO\d{4}[A-Z]{2}\d{2}/g) || []).forEach(function (c) { if (!M[c] || String(d.draftedAt) > M[c].t) M[c] = { t: String(d.draftedAt || ''), s: d.status || '', n: d.docNum || '', w: [].concat(d.currentUsers || []).map(function (u) { return u && u.name || u; }).filter(function (u) { return typeof u === 'string'; }).join(', ') }; }); }); ECO9[y] = { at: Date.now(), M: M }; } catch (e) { /* 그룹웨어가 안 되면 붙이지 않는다 */ }
+            try { var j = await Promise.race([fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=all&searchtype=title&limit=100&keyword=ECO' + y).then(function (r) { return r.json(); }), new Promise(function (z) { setTimeout(z, 6000); })]); if (!j || j.ok === false || !(j.docs || []).length) return; var M = {}; j.docs.forEach(function (d) { (String(d.title).match(/ECO\d{4}[A-Z]{2}\d{2}/g) || []).forEach(function (c) { if (!M[c] || String(d.draftedAt) > M[c].t) M[c] = { id: String(d.id || ''), t: String(d.draftedAt || ''), s: d.status || '', n: d.docNum || '', w: [].concat(d.currentUsers || []).map(function (u) { return u && u.name || u; }).filter(function (u) { return typeof u === 'string'; }).join(', ') }; }); }); ECO9[y] = { at: Date.now(), M: M }; } catch (e) { /* 그룹웨어가 안 되면 붙이지 않는다 */ }
         }));
-        var ok = [], no = []; C.slice(0, 40).forEach(function (c) { var h = ECO9[c.slice(3, 5)], d = h && h.M[c]; if (d) ok.push(c + ' ' + (d.s || '상태 모름') + (d.n ? '(' + d.n + ')' : '') + (d.w && !/완료|반려/.test(d.s) ? ' — ' + d.w + ' 차례' : '')); else if (h) no.push(c); });
+        ID9.forEach(function (id) { Object.keys(ECO9).forEach(function (y) { Object.keys(ECO9[y].M).forEach(function (c) { if (ECO9[y].M[c].id === id && C.indexOf(c) < 0) C.push(c); }); }); });   // 메일에 번호 대신 그룹웨어 주소만 있는 것도
+        var ok = [], no = []; C.slice(0, 40).forEach(function (c) { var h = ECO9[c.slice(3, 5)], d = h && h.M[c]; if (d) ok.push(c + (ID9.indexOf(d.id) >= 0 ? '[document/' + d.id + ']' : '') + ' ' + (d.s || '상태 모름') + (d.n ? '(' + d.n + ')' : '') + (d.w && !/완료|반려/.test(d.s) ? ' — ' + d.w + ' 차례' : '')); else if (h) no.push(c); });
         return ok.length ? '\n[설계변경 결재의 지금 상태 — 그룹웨어에서 방금 확인. 위 글의 결재 상태보다 이것이 맞다] ' + ok.join(' · ') + (no.length ? ' · 문서함에서 못 찾아 모르는 것: ' + no.join(', ') : '') : '';
     };
     window._qaPrevFull9 = function (q, H) {
