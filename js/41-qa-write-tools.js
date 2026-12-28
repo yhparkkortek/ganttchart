@@ -596,6 +596,14 @@
         return L.length === 1 ? { name: L[0].name, email: L[0].email, dept: m[1] } : null;
     };
     window._qaAskBoss9 = function () { return '✉️ 받는 분을 앱이 정하지 못했습니다(주소록에서 한 분으로 정해지지 않음). 누구에게 보낼지 이름으로 알려 주세요 — 예: "○○○ 팀장님께 보고할 메일 써줘". 사내 현황이 다른 분께 가지 않도록 초안을 만들지 않았습니다.'; };
+    /** 본문 머리에서 부른 사람인데 받는 사람에 없는 이름 — "[가, 나]"·"■ 가 책임"·"1. 가 책임" 같은 줄만 본다 */
+    window._qaMissTo9 = function (body, to, cc) {
+        var A = []; try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } if (!A.length) return [];
+        var box = (String(to || '') + ',' + String(cc || '')).toLowerCase(), me = String((window.getActiveUserName && window.getActiveUserName()) || ''), out = [], T = /\s*(책임매니저|책임|선임|매니저|수석|팀장|과장|부장|차장|대리|님)/g;
+        String(body || '').split('\n').forEach(function (l) { var m = /^\s*(?:\[([^\]]{2,60})\]|[■▶●]\s*(.{2,50})$|\d+[.)]\s*([가-힣]{2,4}\s*(?:책임매니저|책임|선임|매니저|수석|팀장)))/.exec(l); if (!m) return; var h = m[1] || m[2] || m[3], N = h.replace(/\(.*?\)/g, '').split(/[,·、\/]| 및 |\s[—–-]\s/).map(function (x) { return x.replace(T, '').trim(); }).filter(function (x) { return /^[가-힣]{2,4}$/.test(x); }); if (!N.some(function (n) { return A.some(function (p) { return p && p.name === n; }); })) return;
+            N.forEach(function (n) { if (n === me || out.indexOf(n) >= 0) return; var E = A.filter(function (p) { return p && p.name === n && p.email; }); if (!E.some(function (p) { return box.indexOf(String(p.email).toLowerCase()) >= 0; })) out.push(n); }); });
+        return out;
+    };
     /** 고객에게 보내 달라는 말인가 — 사람이 방금 친 말이 있으면 그것만 본다 */
     window._qaToCustomer9 = function (q) {
         var u = window._qaUserAsked, t = u && Date.now() - u.at < 3e5 && u.q ? String(u.q) : String(q || '');
@@ -787,6 +795,7 @@
         } else {
             if (t.id === 'gw_mail_send' && window._qaSentClaim9) { var sc9 = window._qaSentClaim9(draft.args.body); if (sc9) lines.push(sc9.trim()); }
             if (t.id === 'gw_mail_send' && window._qaAwayNote9) { var aw9 = window._qaAwayNote9(draft.args.to); if (aw9) lines.push(aw9); }
+            if (t.id === 'gw_mail_send') { var ms9 = window._qaMissTo9(draft.args.body, draft.args.to, draft.args.cc); if (ms9.length) lines.push('⚠️ 본문에 이름이 있지만 받는 사람에는 없는 분: ' + ms9.join(', ') + ' — 주소를 확인해 주세요.'); }
             lines.push('되돌리기: ' + (t.undoNote || '정보 없음'));
             if (t.confirmPhrase) {
                 lines.push('');
