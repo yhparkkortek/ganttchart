@@ -36,7 +36,7 @@ f.onload = async function () {
     W._gwEnsureLogin = async function () { return { ok: true }; };
     W.confirm = function () { return false; };            // 리비전 복사 질문 → 빈 리비전으로
     var ecoDocs = [{ id: 220606, docNum: 'RD3-2611-007', drafterName: '박용훈', draftedAt: '2026-10-27T19:00:32+09:00',
-      title: '[ECO2610YH02] GAME_LNW STELLAR 32inch E3 BOM> 동 SPEC MLCC 제조사 변경(단가 경쟁력) LNW STELLAR 32 inch E3 BOM > Thay đổi nhà sản xuất MLCC', formName: 'E.C.O' }];
+      title: '[ECO0000YH02] 화분_정원 12번 BOM> 같은 SPEC 화분 제조사 변경(단가 경쟁력) GARDEN 12 BOM > Thay đổi chậu hoa', formName: 'E.C.O' }];
     W._apvFindProjectDocs = async function (forms) { return { docs: ecoDocs.slice(), keyword: 'STELLAR', total: 1, forms: forms }; };
     var origFetch = W.fetch, signerCalls = 0;
     W.fetch = async function (url, init) {
@@ -84,15 +84,15 @@ f.onload = async function () {
     chk(!!ecoBtn, '④ R2 줄 ECO 🔍 버튼');
     ecoBtn && ecoBtn.click(); await sleep(400);
     var gwRow = D.querySelector('#docgw-body tr[onclick]');
-    chk(!!gwRow && /ECO2610YH02/.test(gwRow.textContent) && /E\.C\.O/.test(D.getElementById('docgw-title').textContent), '④ E.C.O 고르기 창');
+    chk(!!gwRow && /ECO0000YH02/.test(gwRow.textContent) && /E\.C\.O/.test(D.getElementById('docgw-title').textContent), '④ E.C.O 고르기 창');
     gwRow && gwRow.click(); await sleep(400);
     var r2 = W._docRevisionFields('model-spec', 'R2') || {};
-    chk(r2['ECO #'] === 'ECO2610YH02', '④ ECO # = 대괄호 안 번호 (' + r2['ECO #'] + ')');
-    chk(r2['변경 내용'] === 'GAME_LNW STELLAR 32inch E3 BOM> 동 SPEC MLCC 제조사 변경(단가 경쟁력)', '④ 변경 내용 = 제목 한글 부분 (' + r2['변경 내용'] + ')');
+    chk(r2['ECO #'] === 'ECO0000YH02', '④ ECO # = 대괄호 안 번호 (' + r2['ECO #'] + ')');
+    chk(r2['변경 내용'] === '화분_정원 12번 BOM> 같은 SPEC 화분 제조사 변경(단가 경쟁력)', '④ 변경 내용 = 제목 한글 부분 (' + r2['변경 내용'] + ')');
     chk(r2['변경일자'] === '2026-10-27' && r2['담당'] === '박용훈', '④ 일자·담당 = 기안일·기안자');
     // ⑤ 엑셀로 보내는 값 — R1·R2 두 줄
     var msf = W._docModelSpecFields('model-spec');
-    chk(msf.revRows && msf.revRows.length === 2 && msf.revRows[1].eco === 'ECO2610YH02' && msf.revRows[0].desc === '최초 등록', '⑤ 엑셀 revRows 두 줄');
+    chk(msf.revRows && msf.revRows.length === 2 && msf.revRows[1].eco === 'ECO0000YH02' && msf.revRows[0].desc === '최초 등록', '⑤ 엑셀 revRows 두 줄');
 
     // ⑥ 모든 표 — 첫 열 NO(없던 표엔 앞에 붙는다) + NO 칸 ↑↓＋− (SOFTWARE F/W 표: 서식 줄 VER1·VER2)
     body = D.getElementById('doc-page-body');

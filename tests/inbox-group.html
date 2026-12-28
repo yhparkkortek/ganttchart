@@ -105,9 +105,9 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         HRT = [rt('p9', '공장 이전 안내 공지', 'fG', 'me', '2026-12-01')]; ok(window._inboxStories([one('RE: 공장 이전 안내 공지')], [A, B, Z, G])[0].kind === 'team', '전에 공통으로 정한 이야기는 공통 묶음으로');
         HRT = []; ok(!window._inboxStories([one('처음 보는 이야기')], [A, B, Z, G])[0].prev, '처음이면 없음');
         // 🔗 앞머리·끝말만 다른 같은 이야기
-        ok(window._inboxSameStory('[협조 요청] ALPHA NPI 10개 모델 생산일정 확인 및 사전 준비', '[12월 일정 업데이트] ALPHA NPI 10개 모델 생산일정 확인 및 사전 준비')
-            && window._inboxSameStory('132001 BRAVO-4.3 ACME 로고 삽입건 거버데이타 전송건.', '132001 BRAVO-4.3 ACME 로고 삽입건 검토요청드립니다.')
-            && !window._inboxSameStory('303001 PBA 회로자재 멀티 등록 문의', '303002 PBA 회로자재 멀티 등록 문의') && !window._inboxSameStory('샘플 요청 건', '[긴급] 샘플 요청 건'), '앞머리·끝말만 다르면 한 이야기, 코드가 다르거나 너무 짧으면 아님');
+        ok(window._inboxSameStory('[협조 요청] ALPHA 화분 10종 심는 날 확인 및 미리 준비', '[12월 일정 업데이트] ALPHA 화분 10종 심는 날 확인 및 미리 준비')
+            && window._inboxSameStory('132001 BRAVO-4.3 화분 무늬 넣는 건 그림 보냅니다.', '132001 BRAVO-4.3 화분 무늬 넣는 건 봐 주세요.')
+            && !window._inboxSameStory('303001 화분 두 곳 등록 문의', '303002 화분 두 곳 등록 문의') && !window._inboxSameStory('샘플 요청 건', '[긴급] 샘플 요청 건'), '앞머리·끝말만 다르면 한 이야기, 코드가 다르거나 너무 짧으면 아님');
         // 📬 기한 있는 줄에 내가 이미 회신했는지는 편지함에서 본다
         var T0 = Date.now() - 864e5, sd = function (k) { return { key: k, due: Date.now() + 5 * 864e5, mine: 0, items: [{ mailRaw: { sender: '김요청 <ask@x.kr>', date: new Date(T0).toISOString() } }] }; };
         window._qaBoxLater9 = async function () { return [{ t: T0 + 36e5, sj: 'RE: 현황 조사 요청', w: 'me@x.kr', f: 'me@x.kr', to: "'김요청'" }, { t: T0 + 36e5, sj: 'RE: 자료 취합 요청', w: 'you@x.kr', f: 'you@x.kr', to: '김요청' }, { t: T0 + 36e5, sj: '자료 취합 요청', w: 'me@x.kr', f: 'me@x.kr', to: "'우리팀'" }, { t: T0 - 36e5, sj: '예전 회신 요청', w: 'me@x.kr', f: 'me@x.kr', to: '김요청' }]; };

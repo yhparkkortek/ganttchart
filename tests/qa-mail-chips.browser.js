@@ -34,8 +34,8 @@
     const MAILS = [
         { id: 900001, at: '2026-11-02T10:13:02+09:00', date: '2026-11-02',
           from: 'hong@example.com', to: 'me@example.com', seen: false,
-          subject: '근무계획 확인/수정 요청의 건',
-          preview: '안녕하세요. 인사팀입니다. 근무계획을 확인 및 수정하여 주시기 바랍니다.' },
+          subject: '물 주는 날 확인 요청',
+          preview: '안녕하세요. 정원팀입니다. 물 주는 날을 적어 주세요.' },
         { id: 900002, at: '2026-11-02T10:48:00+09:00', date: '2026-11-02',
           from: '홍길동', to: '개발N팀', seen: true,
           subject: '123456 샘플 43" 자재 요청 件',
