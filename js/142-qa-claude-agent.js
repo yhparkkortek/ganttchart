@@ -38,15 +38,33 @@
         } catch (e) { return false; }
     };
 
+    // 🧼 [2026-12-28 실측] 글을 자르다 이모지가 반쪽만 남으면 요청이 통째로 400 으로 거절된다 — 보내기 직전에 여기 한 곳에서 정리(원본은 안 바꾼다)
+    function wellFormed(v) {
+        if (typeof v === 'string') return v.toWellFormed ? v.toWellFormed() : v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '$1\uFFFD');
+        if (Array.isArray(v)) return v.map(wellFormed);
+        if (v && Object.prototype.toString.call(v) === '[object Object]') { var o = {}; Object.keys(v).forEach(function (k) { o[k] = wellFormed(v[k]); }); return o; }
+        return v;
+    }
+    function cleaned(c) {
+        [c && c.messages, c && c.beta && c.beta.messages].forEach(function (m) {
+            if (!m || typeof m.create !== 'function' || m.create._clean9) return;
+            var o = m.create, w = function (req) {
+                var a = [wellFormed(req)].concat([].slice.call(arguments, 1)), note = function (e) { window._qaAgentLastError = { at: Date.now(), status: (e && e.status) || 0, msg: String(e && e.message || e).slice(0, 200) }; throw e; };
+                try { var p = o.apply(m, a); return p && p.then ? p.then(function (r) { window._qaAgentLastError = null; return r; }, note) : p; } catch (e) { return note(e); }
+            };
+            w._clean9 = 1; m.create = w;
+        });
+        return c;
+    }
     var _sdkP = null;
     function client() {
         // 하네스는 window._qaClaudeAgentClient 로 경계(SDK)만 갈아 끼운다
-        if (window._qaClaudeAgentClient) return Promise.resolve(window._qaClaudeAgentClient);
+        if (window._qaClaudeAgentClient) return Promise.resolve(cleaned(window._qaClaudeAgentClient));
         if (!_sdkP) _sdkP = import(window.QA_CLAUDE_AGENT.sdk).then(function (m) { return m.default || m.Anthropic; })
             .catch(function (e) { _sdkP = null; throw e; });
         return _sdkP.then(function (Anthropic) {
             var cfg = window.AI_PROVIDERS.claude;
-            return new Anthropic({ apiKey: localStorage.getItem(cfg.keyName), dangerouslyAllowBrowser: true, maxRetries: 1 });
+            return cleaned(new Anthropic({ apiKey: localStorage.getItem(cfg.keyName), dangerouslyAllowBrowser: true, maxRetries: 1 }));
         });
     }
 
@@ -164,7 +182,7 @@
             var r;
             for (var tr = 0; tr < 3; tr++) {   // 503(과부하)·429 는 잠깐 쉬고 두 번까지 다시(실측 503 "high demand")
                 r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(st.model) + ':generateContent',
-                    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.key }, body: JSON.stringify(body) });
+                    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': st.key }, body: JSON.stringify(wellFormed(body)) });
                 if (r.status !== 503 && r.status !== 429) break;
                 await new Promise(function (res) { setTimeout(res, 3000 * (tr + 1)); });
             }
