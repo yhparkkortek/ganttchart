@@ -597,6 +597,14 @@
         if (!L) { await window._qaLead9(); L = (LD9 && LD9.L) || []; } var Y = new Date(), dt = function (a, b) { var t = +new Date(Y.getFullYear(), a - 1, +b); return t > Date.now() + 200 * 864e5 ? +new Date(Y.getFullYear() - 1, a - 1, +b) : t; };
         return L.map(function (l) { var m = /\[받을 것 · 기한 (\d+)\/(\d+) 지남\]/.exec(l) || /^- (\d+)\/(\d+) 예정 /.exec(l); if (!m) return null; var t = dt(m[1], m[2]); return t < Date.now() ? { t: t, x: l.replace(/^- /, '') } : null; }).filter(Boolean).sort(function (a, b) { return a.t - b.t || (a.x < b.x ? -1 : 1); }).slice(0, 8).map(function (o, i) { return (i + 1) + '. ' + o.x; }).join('\n');
     };
+    /** 재촉할 1번 건의 메일 원문과 같은 제목의 뒤 메일 — 추가 요청을 "변경된 수량" 이라고 쓰고 처음 목록을 빠뜨렸다(2026-12-29 실측) */
+    window._qaChaseSrc9 = async function (line, srcs) {
+        var g = /#G(\d+)/.exec(String(line || '')); if (!g) return ''; srcs = srcs || ((await window._qaSourcesFor('모든 프로젝트 업무')) || {}).srcs || [];
+        var nm = function (x) { return String(x.file || '').replace(/\.json$/i, ''); }, src = srcs.filter(function (x) { return nm(x) && line.indexOf(nm(x)) >= 0; })[0] || srcs.filter(function (x) { return x.open; })[0], r = src && (src.gd || [])[+g[1]], m = r && r._mailRaw; if (!m) return '';
+        var k = function (x) { return String(x || '').replace(/^\s*((re|fw|fwd|답장|전달)\s*:\s*)+/i, '').replace(/\s+/g, '').toLowerCase(); }, t0 = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, seen = {};
+        var L = (src.gd || []).map(function (y) { return y && y._mailRaw; }).filter(function (y) { return y && k(y.subject) === k(m.subject) && (Date.parse(String(y.date || '').replace(' ', 'T')) || 0) >= t0 && !seen[y.date] && (seen[y.date] = 1); }).sort(function (a, b) { return String(a.date) < String(b.date) ? -1 : 1; }).slice(0, 4);
+        return L.map(function (y) { return '· ' + String(y.date).slice(0, 16) + ' ' + String(y.sender || '').replace(/<.*/, '').trim() + ': ' + window._qaMailOwn(y.body || y.body2000 || '').slice(0, 700); }).join('\n');
+    };
     /** 먼저 볼 것 가운데 답에 안 나온 줄 — 넣어 줘도 돌릴 때마다 다른 것이 빠졌다 */
     window._qaLeadMiss9 = function (t, L) {
         L = L || (LD9 && Date.now() - LD9.at < 6e5 && LD9.L) || []; var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t);
