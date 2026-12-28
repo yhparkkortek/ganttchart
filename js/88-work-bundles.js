@@ -2056,14 +2056,21 @@
         var order = { '막힘': 0, '대기': 1, '진행': 2, '완료': 3 };
         var rows = list.map(bundleSummary).sort(function (a, c) { return (order[a.status] - order[c.status]) || ((c.statusDays || 0) - (a.statusDays || 0)); });
         // 🎯 [2026-12-15 실측] "SHUFFLER 4.3 이슈 카드 중 막힌 것" — 9장을 다 늘어놓았다. 질문에 상태·프로젝트 말이 있으면 거른다(못 찾으면 그렇다고)
-        var qq = String((args && args.q) || ''), fnote = '';
+        var qq = String((args && args.q) || ''), fnote = '', nameMiss = false;
         if (qq) {
             var allN = rows.length, stW = /막힌|막힘|블록/.test(qq) ? '막힘' : /결정|요청/.test(qq) ? '대기' : /해결|완료|닫힌/.test(qq) ? '완료' : /진행\s*중/.test(qq) ? '진행' : '';
             var toks = (qq.match(/[A-Za-z0-9][A-Za-z0-9_\-.]*[A-Za-z0-9]|[A-Za-z]{2,}/g) || []).filter(function (w) { return /[A-Za-z]/.test(w) ? w.length >= 2 : true; }).filter(function (w) { return !/^(jira|card|issue)$/i.test(w); }).map(function (w) { return w.toLowerCase().replace(/[^a-z0-9.]/g, ''); });
-            if (toks.length) rows = rows.filter(function (s) { var h = (s.projs.join(' ') + ' ' + (s.b.title || '')).toLowerCase().replace(/[^a-z0-9.]/g, ''); return toks.every(function (w) { return h.indexOf(w.replace(/[^a-z0-9.]/g, '')) >= 0; }); });
+            var all0 = rows; if (toks.length) rows = rows.filter(function (s) { var h = (s.projs.join(' ') + ' ' + (s.b.title || '')).toLowerCase().replace(/[^a-z0-9.]/g, ''); return toks.every(function (w) { return h.indexOf(w.replace(/[^a-z0-9.]/g, '')) >= 0; }); });
+            // 🧭 [2026-12-28 실측] 카드의 프로젝트는 파일 이름인데 화면 이름(고객>제품>자리)으로 물으면 '0장' 이라 답해, 막힌 카드가 있는데 보고서에 없다고 적혔다 → 이름을 파일로 풀어 다시 찾고, 못 풀면 없다고 하지 않는다
+            if (toks.length && !rows.length) {
+                var fs9 = []; try { fs9 = (((window._qaSourcesFor && await window._qaSourcesFor(qq)) || {}).srcs || []).filter(function (x) { var h = String(x.label || '').toLowerCase().replace(/[^a-z0-9.]/g, ''); return toks.some(function (w) { return h.indexOf(w) >= 0; }); }).map(function (x) { return x.file; }); } catch (e) { fs9 = []; }
+                if (fs9.length) rows = all0.filter(function (x) { return x.projs.some(function (z) { return fs9.indexOf(z) >= 0; }); });
+                else { rows = all0; nameMiss = true; }
+            }
             var otherSt = stW ? rows.filter(function (s) { return s.status !== stW; }) : [];
             if (stW) rows = rows.filter(function (s) { return s.status === stW; });
             if (stW || toks.length) fnote = ' — 전체 ' + allN + '장 중 ' + (toks.length ? '"' + toks.join(' ') + '" ' : '') + (stW ? (ST_NAME[stW] || [stW])[0] + ' ' : '') + '조건에 맞는 것' + (rows.length ? '' : ' 없음')
+                + (nameMiss ? '\n⚠️ 물은 이름과 맞는 카드 이름을 찾지 못해 다른 프로젝트 것까지 보여 준다 — 이 프로젝트에 카드가 없다는 뜻이 아니다.' : '')
                 + (otherSt.length ? '\n(참고: 그 프로젝트의 다른 상태 카드 ' + otherSt.length + '장 — ' + otherSt.map(function (s) { return (s.b.title || '(제목 없음)') + ' [' + (ST_NAME[s.status] || [s.status])[0] + (s.statusDays != null ? ' ' + s.statusDays + '일째' : '') + ']'; }).join(', ') + ')' : '');
         }
         var L = ['내 이슈 카드 ' + rows.length + '장' + fnote + (_scan.busy ? ' (업무 모으는 중 — 업무 수는 일부)' : '')];

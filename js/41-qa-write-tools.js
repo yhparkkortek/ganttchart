@@ -568,14 +568,14 @@
     }
     window._qaComposePreview = composePreview;
     var _okAddr = { at: 0, m: {} };
-    window._qaDropRowNo9 = function (t) { return String(t).replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
+    window._qaDropRowNo9 = function (t) { return String(t).replace(/(#G\d+)(?:\s*[·,\/~]\s*#?G?\d{3,4}(?![\d\/.%A-Za-z가-힣]))+/g, '$1').replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
     /** 나가는 글 정리 — 서명 칸에 붙은 메모("… 메일 참조", 다른 사람 아이디)와 대괄호 안 긴 메모를 뺀다(10건 중 3건, 2026-12-28 실측) */
     window._qaCleanMail9 = function (body, name) {
         var t = String(body || '').replace(/\[[^\]\n]{15,}\]/g, function (z) { return /메일|참조|기재|확인\s*후|대신/.test(z) ? '[ ]' : z; }), L = t.split('\n'), i = -1;
         if (name) L.forEach(function (l, n) { if (n > L.length - 8 && l.trim().indexOf(name) === 0 && l.trim().length < 40) i = n; });
         if (i < 0) return t; return L.slice(0, i + 1).concat(L.slice(i + 1).map(function (l) { var m = /^\s*\S+\s*\/\s*([\w.+-]+@[\w.-]+)\s*$/.exec(l); return m ? m[1] : l; }).filter(function (l) { return !/참조|대신|메일\s*(기준|확인|에서)|확인\s*(후|필요)/.test(l); })).join('\n').replace(/\s+$/, '');
     };
-    window._qaOutSubject9 = function (t) { return String(t || '').replace(/\[[^\]]*(\d\s*팀|내부|사내|의견|회신\s*\d*)[^\]]*\]\s*/g, '').replace(/\s{2,}/g, ' ').trim() || String(t || ''); };
+    window._qaOutSubject9 = function (t, body) { if (body && (String(body).match(/[가-힣]/g) || []).length < 20) { var sg = String(t || '').split(/\s*>\s*/), en = sg.filter(function (z) { return !/[가-힣]/.test(z); }).join(' > '); if (en.length > 9 && en !== t) t = en; } return String(t || '').replace(/\[[^\]]*(\d\s*팀|내부|사내|의견|회신\s*\d*)[^\]]*\]\s*/g, '').replace(/\s{2,}/g, ' ').trim() || String(t || ''); };
     window._qaMakeWriteDraft = function (id, rawArgs, context) {
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
@@ -660,7 +660,7 @@
             // 앱 안에서만 쓰는 업무 번호는 받는 사람이 모른다 — 나가는 글에서 뺀다
             ['subject', 'body'].forEach(function (k) { if (v.args[k]) v.args[k] = window._qaDropRowNo9(v.args[k]); });
             // 바깥으로만 나가는 메일의 제목에서 사내 머리말([…팀 의견추가]·[내부])을 뺀다
-            if (v.args.subject && !/@kortek\./i.test(String(v.args.to || ''))) v.args.subject = window._qaOutSubject9(v.args.subject);
+            if (v.args.subject && !/@kortek\./i.test(String(v.args.to || ''))) v.args.subject = window._qaOutSubject9(v.args.subject, v.args.body);
             if (v.args.body) v.args.body = window._qaCleanMail9(v.args.body, window.getActiveUserName && window.getActiveUserName());
         }
 

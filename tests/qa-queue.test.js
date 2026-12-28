@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 let n = 0, bad = 0; const T = (c, m) => { c ? n++ : bad++; console.log((c ? '✅ ' : '❌ ') + m); };
 const s = fs.readFileSync(path.join(__dirname, '..', 'js', '142-qa-claude-agent.js'), 'utf8'), inp = { value: '' }, w = { console, Promise, Date, document: { getElementById: () => inp }, localStorage: { getItem: () => null }, showToast: () => {} }; w.window = w; vm.createContext(w);
-const cut = a => { const i = s.indexOf(a); vm.runInContext(s.slice(i, s.indexOf('\n    };', i) + 7), w); }; cut('window._qaQueue9 = '); w._qaDropRowNo9 = t => t.replace(/#G\d+[ \t]*/g, ''); cut('window._qaReportNoRow9 = '); cut('window._qaNameFix9 = ');
+const cut = a => { const i = s.indexOf(a); vm.runInContext(s.slice(i, s.indexOf('\n    };', i) + 7), w); }; cut('window._qaQueue9 = '); vm.runInContext(require('fs').readFileSync(require('path').join(__dirname, '../js/41-qa-write-tools.js'), 'utf8').split('\n').find(x => x.includes('_qaDropRowNo9 = ')), w); cut('window._qaReportNoRow9 = '); cut('window._qaNameFix9 = ');
 const sleep = ms => new Promise(r => setTimeout(r, ms)), log = []; let ev = { isTrusted: true };
 const orig = async () => { const q = inp.value; inp.value = ''; log.push('시작 ' + q); if (q === '안에서') { inp.value = '속'; await send(); } await sleep(20); log.push('끝 ' + q); };
 const send = w._qaQueue9(orig, () => ev, 0, () => true);
@@ -16,5 +16,6 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
     inp.value = 'ㄱ'; const x1 = o3(); await sleep(5); inp.value = 'ㄴ'; const x2 = o3(); await x1; await x2; await sleep(60); T(seq.join() === '+ㄱ,-ㄱ,+ㄴ,-ㄴ' && H.map(m => m.text).join() === 'ㄱ,답,ㄴ,답', '아무 표시가 없는 동안에도 차례를 지킨다');
     T(w._qaReportNoRow9('팀장님께 보낼 주간 보고로 써줘', '- 견적 확인 (#G12, #G13)\n- 시험 #G14 완료\n\n💡 #G12 원문') === '- 견적 확인\n- 시험 완료\n\n💡 #G12 원문' && /#G12/.test(w._qaReportNoRow9('지난주 한 일 정리해줘', '#G12')), '보고 글에서 업무 번호를 뗀다'); T(w._qaReportNoRow9('보고서로 써줘', '- 점검 (#G12, 화분) · 시험 (관련 #G3)') === '- 점검 (화분) · 시험', '번호를 뗀 자리의 쉼표·빈 괄호도 정리');
     const has = x => ['나무꽃', '바람들'].includes(x); T(w._qaNameFix9('담당 나꽃무 책임, 바람들 님, 하늘빛 책임', has) === '담당 나무꽃 책임, 바람들 님, 하늘빛 책임', '글자 차례가 바뀐 이름만 바로잡음');
+    T(!/10[01]\d/.test(w._qaReportNoRow9('월간 보고 준비해줘', '흙 갈이 (#G1010·1011·1012, 나무꽃)\n씨앗 (1/15, #G1008 ·1009)')) && w._qaReportNoRow9('다음 달 계획도 넣어줘', '화분 월간 보고\n흙 갈이 #G1010').indexOf('#G') < 0, '이어 적은 번호·덧붙인 보고도 번호 없음');
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();
