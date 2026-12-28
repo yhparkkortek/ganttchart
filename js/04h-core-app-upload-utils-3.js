@@ -1364,6 +1364,8 @@
      */
     window._ganttQaResolveTurnRowRef = function (question) {
         const text = String(question || '');
+        // [2026-12-28 실측] 메일 제목의 "Q3/Q4"(분기)를 앞 대화 번호로 읽어 답장 초안이 "Q3 대화를 찾지 못했습니다" 로 끝났다
+        if (/\bQ[1-4]\s*(\/|~|-|,|&|분기|QBR|실적|매출)/i.test(text) || /["“][^"”\n]*\b[AQ]\s?\d{1,3}\b[^"”\n]*["”]/i.test(text)) return null;
         const turnM = text.match(/\b([AQ])\s?(\d{1,3})\b(?:\s*번)?(?:\s*(?:대화|답변|질문))?/i)
                    || text.match(/(\d{1,3})\s*번(?:째)?\s*(답변|대화|질문)/);
         let turnKey = null, turnSpan = null;

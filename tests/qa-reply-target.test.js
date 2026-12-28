@@ -6,6 +6,7 @@ const L = [{ t: 1, se: 'Ann <ann@client.example>', tx: 'Could you send the track
 const P = (x, who) => (w._qaReplyPick9(x, who, o => /me@/.test(o.se)) || {}).t;
 T(P(L) === 1, '같은 제목이 여러 통이면 밖에서 온 마지막 물음'); T(P(L, 'Kim') === 3, '이름을 댔으면 그 사람의 메일'); T(P(L.slice(1)) === 2, '물음이 없으면 밖에서 온 마지막');
 T(P(L.slice(2)) === 3, '사내 메일뿐이면 내가 안 보낸 마지막'); T(P([]) === undefined, '없으면 없음');
+T(w._qaReplyPick9([{ t: 1, se: 'x@kortek.co.kr', to: 'me@', tx: '확인 부탁드립니다' }, { t: 5, se: 'b@client.example', to: 'other@', tx: 'Could you?' }], '', o => false, o => /me@/.test(o.to)).t === 1, '나에게 온 물음이 있으면 그것 먼저');
 const cut = (f, a, z) => { const t = fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), k = t.indexOf(a); vm.runInContext(t.slice(k, t.indexOf(z, k) + z.length), w); };
 cut('41-qa-write-tools.js', 'window._qaCleanMail9 = ', '\n    };'); cut('142-qa-claude-agent.js', 'window._qaSentOnly9 = ', '\n'); cut('142-qa-claude-agent.js', 'window.QA_MAIL_CLAIMS = ', ']];'); cut('142-qa-claude-agent.js', 'window._qaSentClaim9 = ', '\n    };');
 const c = w._qaCleanMail9('본문입니다. [동료 메일 중단 부분 확인 후 기재]\n날짜: [실제 결과 확인]\n\n홍길동 드림\n개발팀\nboss1 / me@corp.example\n12/3 메일 참조', '홍길동');

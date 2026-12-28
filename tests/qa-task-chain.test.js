@@ -33,4 +33,7 @@ say('1. 자재 하나 — 늦음'); R('1번 자세히 알려줘'); const real = 
 const g9 = src('109-qa-followup.js'), j9 = g9.indexOf('window._qaVowSents9 = '); vm.runInContext(g9.slice(j9, g9.indexOf('\n', j9)), w);
 T(w._qaVowSents9('안녕하세요. 내일까지 도면을 보내드리겠습니다. 확인 부탁드립니다.').length === 1 && w._qaVowSents9('수량을 알려주시면 회신드리겠습니다.').length === 0 && w._qaVowSents9("We will send the samples on Friday.").length === 1, '하겠다고 쓴 문장만');
 T(/팀에서 답할 것/.test((R('최근에 품질 문제로 대책 회신해야 하는 거 뭐 있어?') || {}).q) && !/팀에서 답할 것/.test((R('품질 문제 대책 회신 메일 써줘') || {}).q || ''), '품질 대책 회신은 답장 목록이 아니라 품질 메일을 찾는다');
+T(/들어오는 것/.test((R('곧 나갈 샘플 뭐 있어?') || {}).q) && (R('다음에 잡힌 고객 미팅이나 방문 뭐 있어?') || {}).direct === '_qaNextMeet9' && !(R('다음 주 미팅 준비해줘') || {}).direct, '나갈 샘플과 앞으로의 미팅');
+const h4 = src(fs.readdirSync(path.join(__dirname, '..', 'js')).find(f => /^04h/.test(f))), i4 = h4.indexOf('window._ganttQaResolveTurnRowRef = '); const c4 = { window: { _t: k => k, _ganttQaMsgKeyIndexMap: {}, _ganttQaHistory: [] } }; vm.createContext(c4); vm.runInContext(h4.slice(i4, h4.indexOf('\n    };', i4) + 7), c4);
+T(c4.window._ganttQaResolveTurnRowRef('"자료 요청 Q3/Q4 준비" 메일에 답장 초안 써줘') === null && (c4.window._ganttQaResolveTurnRowRef('Q3 답변 요약해줘') || {}).found === false, '제목의 분기 표시는 대화 번호가 아니다');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
