@@ -58,6 +58,9 @@ ok('고맙다고만 끝난 답도 부탁한 말을 빈칸으로', /확인 필요
 ok('고맙다는 말 뒤에 답이 있으면 그대로', !/확인 필요/.test(I.holdAck('공유 감사합니다.\n금형비는 내일 영업으로 전달하겠습니다.', ['금형비를 새로 적어 영업으로 전달해 주시기 바랍니다.'])));
 { const R = [{ ktkPn: '100001', customer: 'AAA', cabinet: 'BOX\nONE', desc: 'TPR>ABC270XYZ01,AAA' }, { ktkPn: '100002', customer: 'AAA', cabinet: 'TWO', desc: 'TPR>ABC270XYZ011,AAA' }, { ktkPn: '100003', customer: 'BBB', cabinet: '', desc: 'ABC270XYZ03' }];
   ok('물어본 모델의 캐비닛을 제품 목록에서', JSON.stringify(I.prodOf('TPR>ABC270XYZ01,AAA 와 ABC270XYZ03, 100002', R)) === JSON.stringify(['- ABC270XYZ01: AAA · 캐비닛 BOX ONE', '- 100002: AAA · 캐비닛 TWO'])); ok('모르는 모델은 안 적는다', I.prodOf('ZZZ999YYY01 과 2026.12.10', R).length === 0); }
+{ const G = { AD: { 홍길동: { 'hong@kortek.co.kr': 1 }, 임꺽정: { 'lim@kortek.co.kr': 1 } } };
+  ok('부른 분의 주소를 앞에', JSON.stringify(I.nudgeTo(G, '홍길동', ['team@kortek.co.kr'])) === '["hong@kortek.co.kr","team@kortek.co.kr"]' && JSON.stringify(I.nudgeTo(G, '홍길동, 임꺽정', ['lim@kortek.co.kr', 'a@x.com', 'b@x.com'])) === '["hong@kortek.co.kr","lim@kortek.co.kr","a@x.com"]' && JSON.stringify(I.nudgeTo(G, '모르는이', ['team@kortek.co.kr'])) === '["team@kortek.co.kr"]');
+  const B = '홍길동 책임님 ! 길이가 바뀌었으니 고객과 소통이 필요해 보입니다. 임꺽정 책임님 ! 변경점 점검 부탁드립니다.'; ok('분마다 부탁한 부분', /소통/.test(I.segFor(B, '홍길동')) && !/점검/.test(I.segFor(B, '홍길동')) && /점검/.test(I.segFor(B, '임꺽정')) && I.pokeSeg(B, '임꺽정') !== ''); }
 ok('답이 든 글은 그대로', I.holdAck('안녕하십니까.\n임시 견적으로 주시면 됩니다.\n수고하십시요.', ['견적만 받으면 되나요']).indexOf('확인 필요') < 0);
 ok('서명의 직함', I.sigTitle('홍길동', '견본전자 영업부 / 부장 홍길동 경북') === '부장' && I.sigTitle('홍길동', '안녕하세요') === '');
 const FG = { my: '김견본', AD: { '홍길동': { 'a@kortek.co.kr': 1 }, '이중복': { 'b@kortek.co.kr': 1, 'c@kortek.co.kr': 1 } } }, FC = { sj: 'RE: 시험 방식 문의', who: '박가상', t: Date.now(), txt: '시험 방식을 공유해 주세요', x: { b: '시험 방식을 공유해 주세요' } }, F1 = I.forward(FG, FC, '홍길동 책임님');
