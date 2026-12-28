@@ -93,6 +93,20 @@
         return !(a.c.length && b.c.length && !a.c.some(function (x) { return b.c.indexOf(x) >= 0; }));
     }
     window._inboxSameStory = function (a, b) { return sameStory(gist(a), gist(b)); };
+    /** 🕘 [2026-12-28 실측] 사람이 직접 정할 줄 가운데 12줄은 같은 이야기의 앞 메일을 이미 사람이 어딘가(때로는 3곳·8곳·30곳)에 넣은 적이 있었다 —
+     *  매번 처음부터 고르게 하지 않고 그 답을 단추 하나로 다시 내놓는다. 내가 정한 것이 먼저, 없으면 팀원이 정한 것. 누를 때만 배치한다 */
+    function plain(t) { return String(t || '').toLowerCase().replace(/^((re\d*|fw|fwd|답장|전달|회신)\s*:\s*)+/i, '').replace(/[^a-z0-9가-힣]+/g, ''); }
+    function before(L, s0, cands, R) {
+        var me = String(window._appUserKey || window._nasAccount || '').toLowerCase(), K = {}, g = gist(storyKey(L[0])), pn = plain(s0), by = {};
+        L.forEach(function (it) { var k = window.mailKeyOf ? window.mailKeyOf(it.mailRaw || {}) : ''; if (k) K[k] = 1; });
+        R.forEach(function (e) {
+            if (K[e.key] || !(e.s ? plain(e.s) === pn || sameStory(gist(e.s.replace(P.replyPrefix, '')), g) : e.subj === pn)) return;
+            var k = (e.key || e.subj) + '|' + e.by, o = by[k] = by[k] || { at: '', by: e.by, f: {} }; o.f[e.fid] = 1; if (e.at > o.at) o.at = e.at;
+        });
+        var A = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.by === me) - (a.by === me) || (b.at > a.at ? 1 : -1); }), o = A[0]; if (!o) return null;
+        var T0 = (cands || []).filter(function (c) { return o.f[c.drive_file_id]; }); return T0.length ? { at: o.at, mine: o.by === me, by: o.by, targets: T0 } : null;
+    }
+    function humanRoutes() { var bad = {}, E = (window._mailRoutes && window._mailRoutes()) || []; E.forEach(function (e) { if (e && (e.type === 'correct' || e.type === 'undo')) bad[(e.key || e.subj) + '|' + e.fid] = 1; }); return E.filter(function (e) { return e && e.type === 'placed' && e.how === 'human' && e.fid && !bad[(e.key || e.subj) + '|' + e.fid]; }); }
     /** 순수 함수 — 대기 카드들을 이야기로 묶고 까닭별로 나눈다 */
     window._inboxStories = function (items, cands) {
         var G = {}, order = [], D = dismissed();
@@ -111,6 +125,7 @@
             var g = gs[k] = gist(k), to = kept.filter(function (x) { return !D[x] === !D[k] && sameStory(gs[x], g); })[0];
             if (to) { G[to] = G[to].concat(G[k]); return false; } kept.push(k); return true;
         });
+        var HR = humanRoutes();
         return order.map(function (k) {
             var L = G[k], s0 = subjOf(L[0]), by = {}, cs = [], bases = {};
             L.forEach(function (it) {
@@ -139,8 +154,9 @@
                 var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
-            var st = stateOf(L);
-            return { key: k, kind: kind, why: why, due: st.due, mine: st.mine || _box[k] || 0, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
+            var st = stateOf(L), prev = kind === 'out' || !HR.length ? null : before(L, s0, cands, HR);
+            if (prev && kind !== 'out' && prev.targets.every(isCatch)) kind = 'team';   // 전에 공통으로 정한 이야기
+            return { key: k, kind: kind, prev: prev, why: why, due: st.due, mine: st.mine || _box[k] || 0, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
     /** 🤖 [2026-12-28] 특정 제품 일이 아닌 줄을 AI 가 골라 묶음만 옮긴다(배치는 사람이 한 번 누른다). 사람이 직접 정한 62통으로 재니 제품까지
@@ -176,7 +192,7 @@
     }
     var _ai = {}, _aiSeen = {}, _aiBusy = false;
     window._inboxAiSort = async function () {
-        if (_aiBusy) return; var S = _stories.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team'; }); if (!S.length) return;
+        if (_aiBusy) return; var S = _stories.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team' && s.kind !== 'auto'; }); if (!S.length) return;
         _aiBusy = true; window.renderTaskInbox(); var n = 0, err = '';
         try { n = await aiFill(S); } catch (e) { err = e.message || String(e); }
         _aiBusy = false; window.renderTaskInbox();
@@ -197,7 +213,7 @@
         var W = window.TaskInbox.load().filter(function (x) { return x && x.status === '대기'; }), auto = {};
         W.forEach(function (x) { var m = x.mailRaw || {}; try { if (window.mailRouteJudge && window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto') auto[x.uid] = 1; } catch (e) { /* 사람이 고른다 */ } });
         var S = window._inboxStories(W.filter(function (x) { return !auto[x.uid]; }), _cands), err = '', nA = Object.keys(auto).length;
-        try { await aiFill(S.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team'; })); } catch (e) { err = e.message || String(e); }
+        try { await aiFill(S.filter(function (s) { return s.kind !== 'out' && s.kind !== 'team' && s.kind !== 'auto'; })); } catch (e) { err = e.message || String(e); }
         S.forEach(function (s) { var a = _ai[s.key]; if (a) s.kind = a.k; });
         var boxOk = true; try { boxOk = await boxFill(S); } catch (e) { boxOk = false; }
         var of = function (k) { return S.filter(function (s) { return s.kind === k; }); }, mails = function (L) { return L.reduce(function (a, s) { return a + s.items.length; }, 0); };
@@ -210,7 +226,7 @@
             + (D.length ? '<div style="margin-top:8px;"><b>' + T('회신 기한이 남은 것', 'Replies due') + '</b>' + (boxOk ? '' : ' <span style="color:#888;">' + T('(편지함을 못 읽어 이미 회신하셨는지는 모릅니다)', '(mailbox not read — may already be answered)') + '</span>') + D.map(function (s) { return '<div>' + stateHtml(s) + ' ' + esc(s.subject.slice(0, 90)) + '</div>'; }).join('') + '</div>' : '')
             + sec('team', T('개발팀 공통', 'Team-wide'), T('훑어보고 [모두 개발팀 공통으로] 를 한 번 누르면 끝납니다.', 'Check, then place all.'), T('보관함에서 보기', 'Open'))
             + sec('out', T('업무 메일 아님', 'Not project mail'), T('[모두 치우기] 를 누르면 보관함에서 빠집니다(되돌릴 수 있음).', 'Clear all (undo available).'), T('보관함에서 보기', 'Open'))
-            + (left.length ? '<div style="margin-top:8px;"><b>' + T('직접 고르실 것 ', 'Yours to pick ') + left.length + T('줄', ' rows') + '</b> ' + go('pick', T('보관함에서 보기', 'Open')) + '<div style="color:#555;">' + T('모델만 고르기 ' + of('pick').length + ' · 여러 프로젝트 ' + of('multi').length + ' · 적혀 있지 않음 ' + of('none').length, 'model ' + of('pick').length + ' · several ' + of('multi').length + ' · none ' + of('none').length) + '</div></div>' : '')
+            + (left.length ? '<div style="margin-top:8px;"><b>' + T('직접 고르실 것 ', 'Yours to pick ') + left.length + T('줄', ' rows') + '</b> ' + go('pick', T('보관함에서 보기', 'Open')) + '<div style="color:#555;">' + (left.some(function (s) { return s.prev; }) ? T('이 가운데 ' + left.filter(function (s) { return s.prev; }).length + '줄은 [🕘 지난번처럼] 한 번으로 끝납니다. ', left.filter(function (s) { return s.prev; }).length + ' rows have a previous choice. ') : '') + T('모델만 고르기 ' + of('pick').length + ' · 여러 프로젝트 ' + of('multi').length + ' · 적혀 있지 않음 ' + of('none').length, 'model ' + of('pick').length + ' · several ' + of('multi').length + ' · none ' + of('none').length) + '</div></div>' : '')
             + (nA ? '<div style="margin-top:8px; color:#555;">' + T('나머지 ' + nA + '통은 앱이 열려 있는 동안 스스로 배치합니다.', nA + ' mails will be placed by the app itself.') + '</div>' : '')
             + (err ? '<div style="color:#b35c00;">' + esc(T('AI 로 나누지 못해 규칙으로만 나눴습니다 — ', 'AI failed, rules only — ') + err.slice(0, 120)) + '</div>' : '') + '</div>' };
     };
@@ -235,7 +251,8 @@
         ['multi', '여러 프로젝트가 같이 적힌 것', 'Several projects named'],
         ['team', '개발팀 공통 업무', 'Team-wide work'],
         ['none', '프로젝트가 적혀 있지 않은 것', 'No project named'],
-        ['out', '개발 프로젝트 메일이 아닌 것', 'Not project mail']];
+        ['out', '개발 프로젝트 메일이 아닌 것', 'Not project mail'],
+        ['auto', '앱이 스스로 배치할 것 — 두시면 됩니다', 'Will be placed by the app']];
 
     var pill = function (txt, act, tip, kind) { return '<button type="button" ' + act + ' title="' + esc(tip || '') + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle(kind || 'accent') : '') + ' white-space:nowrap; max-width:190px; overflow:hidden; text-overflow:ellipsis;">' + esc(txt) + '</button>'; };
     var mdOf = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
@@ -256,31 +273,41 @@
             + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
             + aiHtml(s) + stateHtml(s) + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
-        s.chips.forEach(function (c, ci) { h += pill((s.why && s.why[c.drive_file_id] ? '🔢 ' : '➡️ ') + nameOf(c), a('c' + ci), (s.why && s.why[c.drive_file_id] ? s.why[c.drive_file_id] + '\n' : '') + T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
+        if (s.prev) h += pill('🕘 ' + T('지난번처럼 ', 'As before ') + (s.prev.targets.length > 1 ? s.prev.targets.length + T('곳', '') : s.prev.targets.every(isCatch) ? T('공통으로', 'team') : nameOf(s.prev.targets[0])), a('prev'), mdOf(Date.parse(s.prev.at)) + T(' 에 ' + (s.prev.mine ? '내가' : s.prev.by + ' 님이') + ' 같은 이야기의 메일을 넣은 곳: ', ' — placed by ' + s.prev.by + ': ') + s.prev.targets.map(nameOf).join(', '));
+        s.chips.forEach(function (c, ci) { if (s.prev && s.prev.targets.length === 1 && s.prev.targets[0].drive_file_id === c.drive_file_id) return; h += pill((s.why && s.why[c.drive_file_id] ? '🔢 ' : '➡️ ') + nameOf(c), a('c' + ci), (s.why && s.why[c.drive_file_id] ? s.why[c.drive_file_id] + '\n' : '') + T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
         if (s.all.length > 1) h += pill(T('적힌 ' + s.all.length + '곳 모두', 'All ' + s.all.length), a('all'), s.all.map(nameOf).join(', '));
         if (s.kind !== 'pick' && s.kind !== 'out') h += pill(T('개발팀 공통으로', 'Team-wide'), a('team'), T('특정 모델이 아닌 개발팀 업무', 'Not tied to one model'));
         h += '<select onchange="window._inboxGroupPick(' + i + ', this)" style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + ' max-width:150px;"><option value="">' + T('다른 프로젝트…', 'Other project…') + '</option></select>';
         h += pill(T('프로젝트 메일 아님', 'Not project mail'), a('out'), T('보관함에서 치웁니다(↩ 삭제 취소로 되돌림). 같은 제목으로 다시 오면 아래 묶음으로 갑니다', 'Remove from inbox (undo available)'), 'danger');
         return h + '</div><div class="ig-cards" style="display:none; margin-top:7px;"></div></div>';
     }
+    /** 지금 규칙으로 앱이 스스로 배치할 카드인가 — 사람에게 고르라고 내놓지 않는다(후보 목록이 같은 동안 기억) */
+    var _au = null;
+    function isAuto(it) {
+        if (!window.mailRouteJudge) return false; if (!_au || _au.c !== _cands || Date.now() - _au.t > 6e5) _au = { c: _cands, t: Date.now(), m: {} };
+        if (_au.m[it.uid] === undefined) { var m = it.mailRaw || {}; try { _au.m[it.uid] = window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto'; } catch (e) { _au.m[it.uid] = false; } }
+        return _au.m[it.uid];
+    }
     function paint() {
         var list = document.getElementById('inbox-list'); if (!list || off()) return;
         var old = document.getElementById('ig-panel'); if (old) old.remove();
         var cardOf = {}; Array.prototype.forEach.call(list.children, function (el) { var d = el.querySelector && el.querySelector('[id^="inbox-detail-"]'); if (d) cardOf[d.id.slice(13)] = el; });
         var items = window.TaskInbox.load().filter(function (it) { return cardOf[it.uid]; });
-        var S = _stories = window._inboxStories(items, _cands); S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
+        var au = {}; if (_cands.length) items.forEach(function (it) { if (isAuto(it)) au[it.uid] = 1; });
+        var S = _stories = window._inboxStories(items.filter(function (it) { return !au[it.uid]; }), _cands).concat(window._inboxStories(items.filter(function (it) { return au[it.uid]; }), _cands).map(function (s) { s.key = 'auto:' + s.key; s.kind = 'auto'; return s; })); S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
         var on = grouped(), box = document.createElement('div'); box.id = 'ig-panel';
         var h = '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; font-size:11px; color:#555;">'
             + '<button type="button" onclick="window._inboxGroupView(\'group\')" style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + T('묶어 보기', 'Grouped') + '</button>'
             + '<button type="button" onclick="window._inboxGroupView(\'cards\')" style="' + (window._uiPillStyle ? window._uiPillStyle(!on) : '') + '">' + T('카드로 보기', 'Cards') + '</button>'
-            + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span>' + (on && window._qaPlainAi9 && S.some(function (s) { return s.kind !== 'out' && s.kind !== 'team'; }) ? pill(_aiBusy ? T('AI 가 읽는 중…', 'Reading…') : T('🤖 AI로 나눠 보기', '🤖 Sort with AI'), 'onclick="window._inboxAiSort()"' + (_aiBusy ? ' disabled' : ''), T('특정 제품 일이 아닌 메일을 AI 가 골라 묶음만 옮깁니다. 배치하거나 치우지는 않습니다', 'Moves non-product mails into their group; nothing is placed or removed')) : '') + '</div>';
+            + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span>' + (on && window._qaPlainAi9 && S.some(function (s) { return s.kind !== 'out' && s.kind !== 'team' && s.kind !== 'auto'; }) ? pill(_aiBusy ? T('AI 가 읽는 중…', 'Reading…') : T('🤖 AI로 나눠 보기', '🤖 Sort with AI'), 'onclick="window._inboxAiSort()"' + (_aiBusy ? ' disabled' : ''), T('특정 제품 일이 아닌 메일을 AI 가 골라 묶음만 옮깁니다. 배치하거나 치우지는 않습니다', 'Moves non-product mails into their group; nothing is placed or removed')) : '') + '</div>';
         if (on) h += '<div id="ig-bar" style="display:none; position:sticky; top:0; z-index:3; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; margin-bottom:5px; background:var(--ui-head-tint, #e0f5f7); border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px;"></div>';
         if (on) KINDS.forEach(function (K) {
             var L = S.filter(function (s) { return s.kind === K[0]; }).sort(function (a, b) { return late(a) - late(b); }); if (!L.length) return;
             h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><input type="checkbox" class="ig-chk-all" data-kind="' + K[0] + '" onclick="window._inboxGroupSel(\'' + K[0] + '\', this.checked)" title="' + T('이 묶음 모두 고르기', 'Select all in this group') + '" style="width:14px; height:14px; margin:0 0 0 11px; flex:none;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
                 + (K[0] === 'out' ? pill(T('모두 치우기', 'Clear all'), 'onclick="window._inboxGroupAll(\'out\')"', T('↩ 삭제 취소로 되돌릴 수 있습니다', 'Undo available'), 'danger') : '')
+                + (K[0] !== 'team' && K[0] !== 'auto' && L.filter(function (s) { return s.prev; }).length > 1 ? pill('🕘 ' + T('지난번처럼 ' + L.filter(function (s) { return s.prev; }).length + '줄', 'As before: ' + L.filter(function (s) { return s.prev; }).length), 'onclick="window._inboxGroupPrev(\'' + K[0] + '\')"', L.filter(function (s) { return s.prev; }).map(function (s) { return s.subject.slice(0, 40) + ' → ' + s.prev.targets.map(nameOf).join(', ').slice(0, 60); }).join('\n')) : '')
                 + (K[0] === 'team' ? pill(T('모두 개발팀 공통으로', 'All to team-wide'), 'onclick="window._inboxGroupAll(\'team\')"', T('아래 메일을 모두 개발팀 공통 프로젝트에 배치', 'Place all in the team project')) : '') + '</div>'
-                + L.map(function (s) { return storyHtml(s, S.indexOf(s)); }).join('');
+                + (K[0] === 'auto' ? '<details class="ig-auto"><summary style="cursor:pointer; font-size:11.5px; color:#555; margin:0 0 5px 11px;">' + T('목록 보기', 'Show list') + '</summary>' : '') + L.map(function (s) { return storyHtml(s, S.indexOf(s)); }).join('') + (K[0] === 'auto' ? '</details>' : '');
         });
         box.innerHTML = h; list.insertBefore(box, list.firstChild);
         if (on) S.forEach(function (s, i) {
@@ -369,10 +396,13 @@
         if (act === 'open') { var el = document.querySelector('#ig-panel [data-ig="' + i + '"]'), b = el.querySelector('.ig-cards'), show = b.style.display === 'none'; _open[s.key] = show; b.style.display = show ? '' : 'none'; el.querySelector('.ig-arrow').textContent = show ? '▾' : '▸'; return; }
         if (act === 'out') return clear([s]);
         if (act === 'all') return place([s], s.all);
+        if (act === 'prev') return s.prev && place([s], s.prev.targets);
         if (act === 'team') return place([s], team());
         return place([s], [s.chips[+act.slice(1)]]);
     };
     window._inboxGroupPick = function (i, sel) { var c = _cands.filter(function (x) { return x.drive_file_id === sel.value; })[0]; if (_stories[i] && c) return place([_stories[i]], [c]); };
+    /** 지난번에 정한 곳이 있는 줄을 한 번에 — 줄마다 갈 곳이 달라 차례로 배치한다 */
+    window._inboxGroupPrev = async function (kind) { var L = _stories.filter(function (s) { return s.kind === kind && s.prev; }); for (var i = 0; i < L.length; i++) await place([L[i]], L[i].prev.targets); };
     window._inboxGroupAll = function (kind) { var L = _stories.filter(function (s) { return s.kind === kind; }); return kind === 'out' ? clear(L) : place(L, team()); };
     window._inboxGroupView = function (v) { try { localStorage.setItem(VIEW, v); } catch (e) { /* 이번만 */ } window.renderTaskInbox(); };
 

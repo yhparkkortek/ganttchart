@@ -28,5 +28,9 @@ const E = (fid, basis, reason, how, key) => ({ type: 'placed', key: key || 'k' +
     T(J('확인 요청', '502902 입니다.\n--- Original Message ---\n전 모델 대상').decision === 'auto', '인용된 옛 글의 전 모델은 안 봄');
     T(J('WHISKEY 사양 변경', '전 모델 적용').decision === 'auto', '제목이 제품을 가리키면 그대로');
     T(J('사양 변경 요청', '502902 완전 제품입니다').decision === 'auto', '낱말 속 글자는 안 걸림');
+    { // 사람이 배치한 뒤 같은 이야기의 다음 메일: 같은 제목은 따라가고, 앞머리만 다르면?
+        const w2 = await load([Object.assign(E('fB', 'identifier', '', 'human'), {})]), q = s => { const j = w2.mailRouteJudge({ subject: s, body: '', sender: '', refs: [] }, C, null); return j.decision === 'auto' ? j.target.drive_file_id : j.decision; };
+        T(q('Re: ' + S) === 'fB', '사람이 배치하면 답장은 따라감'); console.log('   앞머리만 다르면 →', q('[일정 변경] ' + S), '/ 끝말이 붙으면 →', q(S + ' > 회신'));
+    }
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();
