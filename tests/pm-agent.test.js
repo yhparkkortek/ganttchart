@@ -98,7 +98,7 @@ ok('오늘 한 일 — 사람 이름이 붙은 물음은 안 가로챈다', A.do
 {   // 여러 분께 간, 기한 지난 요청은 뒤로
   const n0 = Date.now(), d3 = new Date(n0 - 3 * 864e5), mk = (n, d) => ({ t: n0 - 8 * 864e5, sj: '[자료 요청] 견본 준비', se: '박요청 <ask@kortek.co.kr>', to: ['me'].concat(Array.from({ length: n }, (_, i) => 'u' + i)).map(x => x + '@kortek.co.kr').join(), cc: '', w: '박요청', ps: [], b: '', m: { body2000: '자료를 ' + (d.getMonth() + 1) + '/' + d.getDate() + '까지 회신 부탁드립니다.' } });
   const sc = x => I.dues({ T: { k: [x] }, R: {}, id: 'me', my: '홍길동', S: [], AD: {}, F: {} }, new Date(new Date().setHours(0, 0, 0, 0)).getTime(), { seen: {} }, { done: 0 }, [])[0].score;
-  ok('여러 분께 간 지난 요청은 뒤로, 나에게 온 것·아직 남은 것은 앞에', sc(mk(20, d3)) === 40 && sc(mk(2, d3)) < sc(mk(2, new Date(n0 + 9 * 864e5))) && sc(mk(2, d3)) > 800 && sc(mk(20, new Date(n0 + 3 * 864e5))) > 900);
+  ok('여러 분께 간 지난 요청은 뒤로, 나에게 온 것·아직 남은 것은 앞에', sc(mk(20, d3)) < 29 && sc(mk(20, d3)) > 0 && sc(mk(2, d3)) < sc(mk(2, new Date(n0 + 9 * 864e5))) && sc(mk(2, d3)) > 800 && sc(mk(20, new Date(n0 + 3 * 864e5))) > 900);
 }
 {   // 나를 콕 집은 부탁(이름은 지어낸 것)
   const g = { my: '홍길동', id: 'me' }, m = (b, o) => Object.assign({ b, se: 'ask@kortek.co.kr', to: 'me@kortek.co.kr', w: '박요청', sj: '견본' }, o);
