@@ -453,16 +453,16 @@
     // 🌐 [2026-12-28 실측] "반복해서 나오는 문제를 나눠줘" 처럼 프로젝트를 안 적은 판단 질문에 AI 가 열린 프로젝트만 보거나, 여러 프로젝트에 걸친 부품 문제를 놓쳤다
     //    → 진행 중 프로젝트 전부의 메일에서 문제·결정 이야기를 앱이 먼저 모아(AI 0회) 같이 준다. 같은 메일이 여러 프로젝트에 있으면 한 줄로 묶고 프로젝트를 나란히 적는다. 수치·낱말은 QA_TEAM_PACK(데이터)
     window.QA_TEAM_PACK = window.QA_TEAM_PACK || {
-        re: /문제|불량|이슈|늦|지연|밀리|부품|자재|업체|협력사|공급사|고객|시험|인증|샘플|설계|기구|회로|펌웨어|원인|반복|되풀이|위험|리스크|프로젝트|재작업|품질|비용|단가|원가|양산|출하|납기|생산|공장|교훈|배운|막힌|막히|결정|개선|실수|승인|도면|사양|같은\s*일|중복|겹치|겹쳐|두\s*사람|담당|놓치|놓친|빠뜨|빠진|엇갈|오해|소통|약속|몰리|몰려|바쁘|역할|일하는\s*방식|습관|바꾼다면|효율|그만\s*(둬|두|해도)|빠지면|없으면\s*\S*\s*(멈|안)|멈추|혼자|미루|떠넘|책임|서로\s*다른|내부\s*말|하고\s*있는\s*(일|거|것)|연휴/,
+        re: /문제|불량|이슈|늦|지연|밀리|부품|자재|업체|협력사|공급사|고객|시험|인증|샘플|설계|기구|회로|펌웨어|원인|반복|되풀이|위험|리스크|프로젝트|재작업|품질|비용|단가|원가|양산|출하|납기|생산|공장|교훈|배운|막힌|막히|결정|개선|실수|승인|도면|사양|같은\s*일|중복|겹치|겹쳐|두\s*사람|담당|놓치|놓친|빠뜨|빠진|엇갈|오해|소통|약속|몰리|몰려|바쁘|바빠|야근|역할|일하는\s*방식|습관|바꾼다면|효율|그만\s*(둬|두|해도)|빠지면|없으면\s*\S*\s*(멈|안)|멈추|혼자|미루|떠넘|책임|서로\s*다른|내부\s*말|하고\s*있는\s*(일|거|것)|연휴/,
         // 낱말이 안 맞아도 이렇게 물으면 우리 일 전체를 묻는 말이다
-        wide: /(거|것|일|건|곳|데|사람|팀|경우)\s*(이|가|은|는|들)?\s*(뭐\s*)?(있어|있나|있니|있는지|있을까)|(뭐|뭘|어디|누구|누가|왜|어떻게|무엇)[^?]{0,20}(야|까|지|어|해|나|돼|냐)\s*[?？]?\s*$/,
+        wide: /(거|것|일|건|곳|데|사람|팀|경우)\s*(이|가|은|는|들)?\s*(뭐\s*)?(있어|있나|있니|있는지|있을까)|(뭐|뭘|어디|누구|누가|왜|언제|어떻게|무엇)[^?]{0,20}(야|까|지|어|해|나|돼|냐)\s*[?？]?\s*$/,
         rankQ: /잘\s*(되|돼|나가|굴러)|순조|분위기|나빠|좋아(진|지)|위험|사람을?\s*(더|붙)|인력|일손|(어느|어떤|무슨)\s*프로젝트|프로젝트\s*(중|가운데)|제일|가장/, personQ: /사람을?\s*(더|붙)|인력|일손|한\s*사람|혼자|빠지면|없으면|부재|몰리|몰려|바쁘|담당|역할|누가|누구/, teamQ: /두\s*팀|팀\s*(끼리|사이|간)|부서|미루|떠넘|책임/,
         not: /연차|휴가|근태|회의실|결재|공지|게시판|사용법|어디서\s*(눌|하|해)|번역|영어로|일어로|초안|답장|써\s*줘|보내\s*줘|재고|비밀번호|설정|앱\s*(에서|기능)|(^|[^가-힣])이\s*메일|안녕|날씨|점심|전화\s*번호|연락처|주소록|몇\s*시|회의\s*(뭐|언제|있)|출장|교육|근무|퇴근|너는|네가|뭐\s*할\s*수\s*있/,
         here: /(이|우리|지금|현재|열린|해당)\s*프로젝트(?!\s*(중|들|전체|모두|가운데))|#G\d|\b[A-Z]{2,}-\d+\b|(^|\D)\d{6}(\D|$)|^\s*(그|이|저)(거|것|건|중|게|럼)?[\s,]|방금|아까|위에|여기/,
         trouble: /문제|불량|지연|불가|부족|단종|EOL|실패|fail|\bNG\b|미달|오류|누락|파손|클레임|보류|중단|홀딩|재작업|우려|늦|이슈/i,
         tellQ: /(고객|거래처|업체|협력사|상대)[^.?]{0,20}(불안|걱정|궁금|알리|알려|안\s*알|통보|보고|공유|말해|숨기|전달|모르)/,
         partQ: /부품|자재|단종|공용|같이\s*쓰|재고\s*부족/, partBad: /입고[^.]{0,12}지연|납기[^.]{0,8}(지연|불가)|부족|단종|EOL|재고[^.]{0,6}없|대체\s*불가|확보[^.]{0,8}(불|어려)|shortage/i,
-        loopQ: /결론\s*(이|도)?\s*(없|안)|메일만|오가|오고\s*가|핑퐁|돌고\s*도|제자리|질질|흐지부지/, repeatQ: /반복|되풀이|자주|또\s*나|계속\s*나|많이\s*나|공통|비슷한\s*(문제|불량)|교훈|배운|패턴|일하는\s*방식|바꾼다면/, stageQ: /일정|양산|단계|먼저|우선|위험|리스크|준비|바쁘|몰리|겹치/,
+        loopQ: /결론\s*(이|도)?\s*(없|안)|메일만|오가|오고\s*가|핑퐁|돌고\s*도|제자리|질질|흐지부지/, repeatQ: /반복|되풀이|자주|또\s*나|계속\s*나|많이\s*나|공통|비슷한\s*(문제|불량)|교훈|배운|패턴|일하는\s*방식|바꾼다면/, stageQ: /일정|양산|단계|먼저|우선|위험|리스크|준비|바쁘|바빠|몰리|겹치|반기/,
         days: 75, partDays: 130, perProject: 7, mails: 85, parts: 14, maxChars: 30000,   // 메일 요약을 150자에서 자르던 때 뒤에 적힌 결론(날짜를 앞당김·원인 확정)을 못 보고 거꾸로 말했다(2026-12-28)
         againQ: /다시\s*(나|발생|생)|재발|또\s*(나|생|발생)|되살아|해결했다고/, again: /재발(?!송|주|행|급)[^.]{0,25}|다시\s*(발생|나타|열림)[^.]{0,20}|또다시[^.]{0,20}|동일(한)?\s*(현상|증상|불량|이슈|문제)[^.]{0,20}(발생|확인)/, againNot: /재발\s*(을\s*)?방지|발생\s*(시|하지|가능)|재현되지|재현\s*불가/
     };
@@ -480,6 +480,7 @@
             // [2026-12-28 실측] 12월에 "1월 첫 주" 를 물으면 지난 1월로 읽어 자료가 비었다 → 석 달 안에 오는 달은 앞으로의 일로 본다
             if (ah >= 1 && ah <= 3 && !past9) { if (!FU) FU = [+new Date(y, mo + ah, 1), +new Date(y, mo + ah + 1, 1)]; } else MS.push(+new Date(m > mo ? y - 1 : y, m, 1)); return a; });
         if (!FU && /다음\s*달|내달/.test(s)) FU = [+new Date(y, mo + 1, 1), +new Date(y, mo + 2, 1)]; if (FU && /첫\s*주|초(?=\s|에|$|까)/.test(s)) FU[1] = FU[0] + 10 * day;
+        if (!FU && !past9 && /상반기|하반기/.test(s)) { var h9 = /하반기/.test(s) ? 6 : 0, y9 = /내년/.test(s) || mo >= h9 + 6 ? y + 1 : y; FU = [Math.max(+t0, +new Date(y9, h9, 1)), +new Date(y9, h9 + 6, 1)]; }
         if (!FU && /다음\s*주|차주/.test(s)) { var m9 = +t0 + (8 - (t0.getDay() || 7)) * day; FU = [m9, m9 + 7 * day]; }
         if (/지난\s*달/.test(s)) MS.push(+new Date(y, mo - 1, 1)); if (/이번\s*달|이달/.test(s)) MS.push(+new Date(y, mo, 1));
         if (/올해|지금까지|그동안/.test(s)) { from = +new Date(y, 0, 1); per = '올해(앱에 있는 메일 전부)'; }
@@ -503,11 +504,30 @@
         var CU = {}, OT = {}; SS.forEach(function (S) { [nameOf(S).split(/[_\s>]/)[0], String((S.meta || {}).고객사 || '').split(/[>\/,\s]/)[0]].forEach(function (c) { c = String(c || '').toUpperCase(); if (/^[A-Z]{5,}$/.test(c) && c !== 'KORTEK') CU[c] = 1; }); });
         L.forEach(function (o) { var m = o.r._mailRaw || {}, dm = (String(m.sender || '') + ',' + String(m.to || '') + ',' + String(m.cc || '') + ',' + String(m.body2000 || '')).toUpperCase().match(/@[A-Z0-9.\-]+/g) || [], z = OT[o.th] = OT[o.th] || { d: {}, ps: {} }; o.ps.forEach(function (p) { z.ps[p.toUpperCase()] = 1; }); Object.keys(CU).forEach(function (c) { if (dm.some(function (d) { return d.indexOf(c) >= 0; })) z.d[c] = 1; }); });
         L.forEach(function (o) { var z = OT[o.th], d = Object.keys(z.d), own = Object.keys(z.ps).join(' '); o.other = d.length === 1 && own.indexOf(d[0]) < 0 && !/KORTEK/.test(own) ? d[0] : ''; });
+        // 표시만 붙이면 AI 가 줄 머리의 프로젝트 이름으로 말한다(2026-12-28 실측) → 이름을 그 고객사 건으로 바꾸고 요약 글에 든 프로젝트 이름도 지운다
+        L.forEach(function (o) {
+            o.cln = function (x) { return x; }; if (!o.other) return;
+            var RX = o.ps.map(function (p) { var tk = p.split(/[^A-Za-z0-9가-힣.]+/).filter(Boolean); return tk.length < 2 ? null : new RegExp(tk.map(function (t, i) { t = t.replace(/[.]/g, '\\.'); return i < 2 ? t : '(?:[^A-Za-z0-9가-힣]*' + t + ')?'; }).join('').replace(tk[0].replace(/[.]/g, '\\.'), function (m) { return m + '[^A-Za-z0-9가-힣]{0,6}(?:인치)?\\s*'; }), 'gi'); }).filter(Boolean);
+            o.cln = function (x) { x = String(x || ''); RX.forEach(function (R) { x = x.replace(R, '이 건의'); }); return x; };
+            o.nm = o.cln(o.nm); o.P = Object.assign({}, o.P, { core: o.cln(o.P.core), issue: o.cln(o.P.issue) }); o.ps = [o.other + ' 건 — 프로젝트 미확인'];
+        });
+        // 👥 이름이 같은 사람은 그 메일의 주소로 가려 부서를 붙인다
+        var HM = {}; ((window.tabData || {}).addressBook || []).forEach(function (x) { var n = String(x.name || '').trim(), e = String(x.email || '').toLowerCase(); if (/@[\w.\-]*kortek/.test(e) && /^[가-힣]{2,4}$/.test(n)) (HM[n] = HM[n] || {})[e] = String(x.dept || '').split(',')[0].trim(); });
+        var HN = Object.keys(HM).filter(function (n) { return Object.keys(HM[n]).length > 1; });
+        if (HN.length) L.forEach(function (o) {
+            var m = o.r._mailRaw || {}, al = o.P.core + ' ' + (o.P.to || '') + ' ' + (o.P.from || ''), P9 = null;
+            HN.forEach(function (n) {
+                if (al.indexOf(n) < 0) return; var K = Object.keys(HM[n]), e = '';
+                [m.to, m.sender, m.cc].some(function (h) { var z = K.filter(function (k) { return String(h || '').toLowerCase().indexOf(k) >= 0; }); if (z.length === 1) e = z[0]; return z.length > 0; });
+                if (!e || !HM[n][e]) return; P9 = P9 || Object.assign({}, o.P); ['core', 'to', 'from'].forEach(function (k) { P9[k] = String(P9[k] || '').replace(new RegExp(n + '(?!\\s*(?:\\(|\\/|팀장))'), n + '(' + HM[n][e] + ')'); });
+            });
+            if (P9) o.P = P9;
+        });
         // 같은 메일 줄기는 하나만(가장 알맞은 것) — 뒤 소식은 ▶ 로 붙는다
         var TH = {}, PN = {}, pick = []; L.filter(function (o) { return o.use; }).sort(function (a, b) { return b.sc - a.sc; }).forEach(function (o) { var h = TH[o.th]; if (h) { h.n++; o.ps.forEach(function (p) { if (h.ps.indexOf(p) < 0) h.ps.push(p); }); return; } TH[o.th] = o; o.n = 1; if (pick.length >= T.mails || o.ps.every(function (p) { return (PN[p] || 0) >= T.perProject; })) return; o.ps.forEach(function (p) { PN[p] = (PN[p] || 0) + 1; }); pick.push(o); });
-        var psTxt = function (a) { return a.slice(0, 4).join(', ') + (a.length > 4 ? ' 외 ' + (a.length - 4) + '곳' : ''); }, dt = function (t) { var d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+        var psTxt = function (a) { return a.slice(0, 4).join(', ') + (a.length > 4 ? ' 외 ' + (a.length - 4) + '곳' : ''); }, dt = dt9;  function dt9(t) { var d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
         var out = ['[범위] 진행 중 프로젝트 ' + SS.length + '개 전부, ' + per + ' 메일 업무 ' + total + '건에서 문제·결정과 질문 낱말이 든 것 {n}줄기를 추렸다. 답은 이 전체를 놓고 하고, 첫머리에 「프로젝트 ' + SS.length + '개, ' + per + ' 메일 기준」 이라고 밝혀라. 도구로 더 찾을 때는 "모든 프로젝트" 라고 적어라(프로젝트 점검 도구는 열린 프로젝트 하나만 본다). 한 프로젝트 이야기만으로 전체를 말하지 마라. 이 질문은 전체에서 찾아 달라는 말이다 — 어느 건인지 되묻지 말고 찾은 것을 바로 답으로 적고, 뜻이 둘로 읽히면 더 그럴듯한 쪽으로 답한 뒤 그렇게 읽었다고 한 줄 밝혀라.'];
-        if (T.stageQ.test(s)) { var ST = []; SS.forEach(function (S) { var ms = ((S.open ? window.tabData : S.td) || {}).summary; ms = ms && ms.milestones || {}; Object.keys(ms).forEach(function (k) { var x = ms[k] || {}, t = +new Date(String(x.date || '').slice(0, 10) + 'T00:00:00'); if (t >= +t0 && t < +t0 + 90 * day && !x.actualDate) ST.push({ t: t, x: '- ' + dt(t) + ' ' + nameOf(S) + ' ' + k + ' (PM ' + one((S.meta || {}).프로젝트담당자, 20) + ')' }); }); }); ST.sort(function (a, b) { return a.t - b.t; }); if (ST.length) out.push('[개요에 적힌 다가오는 단계 — 90일, 계획 날짜]\n' + ST.slice(0, 24).map(function (x) { return x.x; }).join('\n')); }
+        if (T.stageQ.test(s)) { var ST = []; SS.forEach(function (S) { var ms = ((S.open ? window.tabData : S.td) || {}).summary; ms = ms && ms.milestones || {}; Object.keys(ms).forEach(function (k) { var x = ms[k] || {}, t = +new Date(String(x.date || '').slice(0, 10) + 'T00:00:00'); if (t >= +t0 && t < Math.max(+t0 + 90 * day, FU ? FU[1] : 0) && !x.actualDate) ST.push({ t: t, x: '- ' + dt(t) + ' ' + nameOf(S) + ' ' + k + ' (PM ' + one((S.meta || {}).프로젝트담당자, 20) + ')' }); }); }); ST.sort(function (a, b) { return a.t - b.t; }); if (ST.length) out.push('[개요에 적힌 다가오는 단계 — ' + (FU && FU[1] > +t0 + 90 * day ? dt9(FU[1] - day) + '까지' : '90일') + ', 계획 날짜]\n' + ST.slice(0, FU && FU[1] > +t0 + 90 * day ? 45 : 24).map(function (x) { return x.x; }).join('\n')); }
         if (T.repeatQ.test(s) && window.QA_DEFECT_TYPES) { var D = window.QA_DEFECT_TYPES.map(function (x) { var th = {}, ps = {}; L.forEach(function (o) { if (!x[1].test(o.P.core + ' ' + (o.P.issue || ''))) return; th[o.th] = 1; o.ps.forEach(function (p) { ps[p] = 1; }); }); return { n: x[0], a: Object.keys(th).length, p: Object.keys(ps) }; }).filter(function (x) { return x.a > 1; }).sort(function (a, b) { return b.a - a.a; }); if (D.length) out.push('[불량 이름마다 메일 줄기 수 — 코드가 셈, 걱정·점검 이야기도 들어 있다]\n' + D.map(function (x) { return '- ' + x.n + ' ' + x.a + '줄기 · ' + psTxt(x.p); }).join('\n')); }
         if (T.rankQ.test(s)) {
             // 📊 프로젝트마다 문제 줄기가 늘었나 줄었나 — 간트의 '한 일 %' 는 메일 기록을 닫았는지일 뿐이라 잘 되는지의 근거가 못 된다(2026-12-28 실측)
@@ -521,9 +541,15 @@
                 var tx = window._qaRelDates ? window._qaRelDates(o.P.core, o.t) : o.P.core, hit = null, tryD = function (Y, M, d, i) { if (hit || M < 1 || M > 12 || d < 1 || d > 31) return; var b9 = new Date(o.t), yy = Y ? (Y < 100 ? 2000 + Y : Y) : b9.getFullYear() + (M - 1 < b9.getMonth() - 6 ? 1 : 0), v = +new Date(yy, M - 1, d); if (v >= FU[0] && v < FU[1]) hit = { v: v, i: i }; };
                 tx.replace(/(?:(\d{4}|\d{2})[-.\/년]\s*)?(\d{1,2})(?:\/|월\s*|[-.](?=\d{1,2}(?:\D|$)))(\d{1,2})(?![\d.]*\d)/g, function (a, Y, M, d, i) { if (!Y && !/[\/월]/.test(a)) return a; var af = tx.slice(i + a.length, i + a.length + 12), bf = tx.slice(Math.max(0, i - 12), i); if (/^\s*(~\s*\d\s*)?주차/.test(af) || /다운로드|저장|보관\s*기/.test(bf + tx.slice(Math.max(0, i - 45), i)) || (!Y && +M === 1 && +d <= 3 && /\//.test(a) && !/^\s*(~|까지|부터|일|입고|출고|예정|도착)/.test(af))) return a;   // 1/2 버튼·1/3 쪽수·몇 주차·첨부 내려받기 기한은 일정이 아니다
                     tryD(Y ? +Y : 0, +M, +d, i); return a; });
-                if (!hit) return; var k = hit.v + '|' + o.th; if (FS[k]) return; FS[k] = 1; var n8 = o.later(o.r), ok8 = /^[📦✔]/u.test(n8); FD.push({ v: hit.v, ok: ok8, s: '- ' + dt(hit.v) + ' [' + psTxt(o.ps) + '] ' + o.nm + ' — ' + one(n8, 150), x: '- ' + dt(hit.v) + ' [' + psTxt(o.ps) + '] ' + (o.other ? '〔' + o.other + ' 건으로 보임〕 ' : '') + o.nm + ' (' + dt(o.t) + ' 메일): ' + (hit.i > 90 ? '…' : '') + one(tx.slice(Math.max(0, hit.i - 90)), 200) });
+                if (!hit) return; var k = hit.v + '|' + o.th; if (FS[k]) return; FS[k] = 1; var n8 = o.later(o.r), ok8 = /^[📦✔]/u.test(n8); FD.push({ v: hit.v, ok: ok8, s: '- ' + dt(hit.v) + ' [' + psTxt(o.ps) + '] ' + o.nm + ' — ' + one(n8, 150), x: '- ' + dt(hit.v) + ' [' + psTxt(o.ps) + '] ' + '' + o.nm + ' (' + dt(o.t) + ' 메일): ' + (hit.i > 90 ? '…' : '') + one(tx.slice(Math.max(0, hit.i - 90)), 200) });
             });
-            FD.sort(function (a, c) { return a.v - c.v; }); var OK8 = FD.filter(function (z) { return z.ok; }); FD = FD.filter(function (z) { return !z.ok; });
+            FD.sort(function (a, c) { return a.v - c.v; });
+            if (FU[1] - FU[0] > 45 * day) {   // 긴 기간이면 달마다 몇 건인지 세고, 달마다 고르게 보여 준다
+                var MC = {}; FD.forEach(function (z) { var k = dt(z.v).slice(0, 7), x = MC[k] = MC[k] || { n: 0, a: [] }; x.n++; if (x.a.length < 7) x.a.push(z); });
+                out.push('[달마다 그 달 날짜가 적힌 메일 수 — 코드가 셈] ' + Object.keys(MC).sort().map(function (k) { return k + ' ' + MC[k].n + '건'; }).join(' · ') + ' (먼 달일수록 아직 날짜가 덜 적혀 적게 잡힌다 — 수만으로 한가하다고 하지 말고 위의 단계 일정과 함께 보라)');
+                FD = Object.keys(MC).sort().reduce(function (a, k) { return a.concat(MC[k].a); }, []);
+            }
+            var OK8 = FD.filter(function (z) { return z.ok; }); FD = FD.filter(function (z) { return !z.ok; });
             out.push('[물은 기간 ' + dt(FU[0]) + '~' + dt(FU[1] - day) + ' 의 날짜가 적힌 메일 — 프로젝트 전부에서 코드가 찾음' + (FD.length ? ', ' + FD.length + '건]\n' + FD.slice(0, 32).map(function (z) { return z.x; }).join('\n') + '\n(이것이 답의 바탕이다. 같은 날·같은 사람·같은 자재에 겹치는 것을 묶어 말하고, 열린 프로젝트의 간트 업무로 바꾸지 마라)' : ': 없음]') + (OK8.length ? '\n[같은 기간이지만 뒤 메일에서 물건을 찾았거나 풀린 것 — 막힌 일로 꼽지 마라]\n' + OK8.slice(0, 6).map(function (z) { return z.s; }).join('\n') : ''));
         }
         if (T.loopQ.test(s)) {
@@ -583,7 +609,7 @@
         var cus9 = function (o) { return OUT && /\bagile\b|고객[^.]{0,10}(시스템|도면)[^.]{0,20}(변경|릴리즈|개정)/i.test(o.nm + ' ' + o.P.core) && /변경|개정|릴리즈|release/i.test(o.P.core) ? ' 〔고객 도면 시스템에서 바뀐 것 — 고객에게 "알릴 일" 이 아니라 언제부터 반영할지 "물어볼 일"〕' : ''; };
         // 자리가 모자라면 알맞은 것부터 싣고, 읽는 차례는 최신순
         var room = T.maxChars - out.join('\n\n').length - 200, SHOW = [];
-        pick.forEach(function (o) { if (room < 0) return; var nw = o.later(o.r), tb = tab9(o); o.x = '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + (o.other ? '〔' + o.other + ' 주소로 오간 메일 — 간트에는 이 프로젝트로 들어 있지만 ' + o.other + ' 건으로 보인다. 이 프로젝트의 문제로 말하지 마라〕 ' : '') + rel9(o.nm, o.t) + (o.P.from ? ' (' + one((who(o) && AB[(/[\w.\-+]+@[\w.\-]+/.exec(String(o.r._mailRaw.sender || '')) || [''])[0].toLowerCase()] || {}).n || o.P.from, 18) + (T.teamQ.test(s) && who(o) && who(o).d ? '/' + who(o).d : '') + '→' + one(o.P.to, 18) + ')' : '') + (o.n >= 3 ? ' {같은 제목 ' + o.n + '통}' : '') + ': ' + one(fix9(rel9(o.P.core, o.t), o), 290) + (o.P.issue ? ' / 문제: ' + one(fix9(rel9(o.P.issue, o.t), o), 100) : '') + tol9(o.P.core + ' ' + (o.P.issue || '')) + (nw ? ' ▶ ' + one(nw, 130) : '') + tb + concl(o) + cus9(o) + told(o); room -= o.x.length + 1; if (room >= 0) SHOW.push(o); });
+        pick.forEach(function (o) { if (room < 0) return; var nw = o.later(o.r), tb = tab9(o); o.x = '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + (o.other ? '〔간트에는 다른 고객사 프로젝트에 들어 있지만 메일 주소로 보아 ' + o.other + ' 건이다. 답에도 "' + o.other + ' 건" 이라고만 적어라〕 ' : '') + rel9(o.nm, o.t) + (o.P.from ? ' (' + one((who(o) && AB[(/[\w.\-+]+@[\w.\-]+/.exec(String(o.r._mailRaw.sender || '')) || [''])[0].toLowerCase()] || {}).n || o.P.from, 18) + (T.teamQ.test(s) && who(o) && who(o).d ? '/' + who(o).d : '') + '→' + one(o.P.to, 22) + ')' : '') + (o.n >= 3 ? ' {같은 제목 ' + o.n + '통}' : '') + ': ' + one(fix9(rel9(o.P.core, o.t), o), 290) + (o.P.issue ? ' / 문제: ' + one(fix9(rel9(o.P.issue, o.t), o), 100) : '') + tol9(o.P.core + ' ' + (o.P.issue || '')) + (nw ? ' ▶ ' + one(o.cln(nw), 130) : '') + tb + concl(o) + cus9(o) + told(o); room -= o.x.length + 1; if (room >= 0) SHOW.push(o); });
         SHOW.sort(function (a, b) { return b.t - a.t; });
         out[0] = out[0].replace('{n}', SHOW.length);
         out.push('[메일 — 최신순. 날짜는 메일 받은 날이지 기한이 아니다. ▶ 뒤의 📦 는 그 뒤에 재고를 찾았거나 물건이 들어왔다는 소식이다 — 그 일을 아직 부족하다·못 만든다고 하지 마라. ▶ 는 같은 줄기의 뒤 소식이니 그것으로 풀렸으면 지금 문제로 꼽지 마라. 📝 는 같은 일의 뒤 메일에 적힌 결론·원인이니, 그것이 있으면 앞 메일의 서로 다른 의견보다 먼저 쓰고 "합의가 없다" 고 하지 마라]\n' + SHOW.map(function (o) { return o.x; }).join('\n'));
