@@ -1020,7 +1020,7 @@
         H.push({ role: 'user', text: q0 }); var pm = { role: 'ai', text: kind === 'pick' ? '🧭 앞 답에서 고른 것을 찾아 준비하는 중… (AI)' : kind === 'web' ? '🌐 웹과 앱 자료를 찾아 답을 만드는 중… (AI)' : '🧩 붙여 넣은 글을 읽고 앱 자료를 찾아 답을 만드는 중… (AI)', pending: true }; H.push(pm);
         var inp = document.getElementById('gantt-qa-input'); if (inp) inp.value = ''; window._ganttQaSending = true; window._renderGanttQaMessages();
         var tr = null, err = '';
-        if (window._qaHardPrep9) { try { q = await window._qaHardPrep9(q); } catch (e) { /* 준비 못 하면 그대로 */ } }
+        if (window._qaHardPrep9) { try { q = await window._qaHardPrep9(q); } catch (e) { /* 준비 못 하면 그대로 */ } } try { if (window._qaKnown9 && q.length > 600) q = window._qaKnown9(q, window.globalData); } catch (e) { /* 표시는 덧붙임 */ }
         try { tr = await window._qaToolLoop(q, { priorHistory: prior, onStep: function (t) { pm.text = t; window._renderGanttQaMessages(); } }); } catch (e) { err = String(e && e.message || e).slice(0, 160); }
         window._ganttQaSending = false; pm.pending = false;
         var foot = tr && window._qaToolCallsFooter ? window._qaToolCallsFooter(tr.calls) : '';
