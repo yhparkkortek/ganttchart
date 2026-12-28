@@ -14,7 +14,7 @@
         allAsk: /전체|모든|다\s*찾|프로젝트\s*별/,
         listMax: 8,                         // 카드에 보이는 줄
         // '의심' 순서 — 2026-12-28 원문 40건: 주소 5/5 · 제목+같은 제목 8/9 · 제목 11/14 · 같은 제목이 다른 곳에 있다는 것뿐 1~2/12
-        doubtRank: { A: 0, ST: 1, S: 2, B: 3, T: 4 },
+        doubtRank: { R: -0.5, A: 0, ST: 1, S: 2, B: 3, T: 4 },   // R = 배치 근거가 흔한 낱말(40건 가운데 확실 36·애매 3·틀림 1)
         fold: ['T'],                        // 맞은 비율이 절반 아래 — 접어 둔다
         strongBases: ['identifier', 'common_identifier', 'name_size'],
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
@@ -46,6 +46,21 @@
     }
 
     /** 판정에 필요한 것 — 후보, 고객 낱말, 같은 제목 메일이 쌓인 곳, 사람이 이리 넣은 메일 */
+    /** 지금 규칙으로는 근거가 아닌 낱말로 들어간 배치와, 그것만 뿌리인 같은 제목을 따라 들어간 배치 — {메일열쇠|fid: 'stale'|'follow'} */
+    function deadRoots(cands) {
+        var out = {}, stale = window._mailRouteRootStale;
+        if (!stale || !window._mailRoutes) return out;
+        var E = window._mailRoutes().filter(function (e) { return e && e.type === 'placed'; }), bad = {}, good = {};
+        var follows = function (e) { return /thread$/.test(String((e.routing || {}).basis || '')); };
+        E.forEach(function (e) { var k = e.subj + '|' + e.fid; if (stale(e, cands)) bad[k] = 1; else if (!follows(e)) good[k] = 1; });
+        E.forEach(function (e) {
+            if (!e.key || e.how === 'human') return;
+            var k = e.subj + '|' + e.fid, s = stale(e, cands);
+            if (s || (follows(e) && bad[k] && !good[k])) out[e.key + '|' + e.fid] = s ? 'stale' : 'follow';
+        });
+        return out;
+    }
+
     async function context(srcs) {
         var cands = await candidates();
         var catchAll = function (c) { return !!(window._mailRouteIsCatchAll && window._mailRouteIsCatchAll(c)); };
@@ -95,8 +110,9 @@
             if (e.key) humanHere[e.key + '|' + f] = 1;
             if (e.s) humanHere['s:' + subjKey(e.s) + '|' + f] = 1;
         });
+        var dead = deadRoots(cands);
         var keep = {}; load(C.keepKey).forEach(function (x) { keep[x] = 1; });
-        return { cands: cands, addrs: addrs, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
+        return { cands: cands, dead: dead, addrs: addrs, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
     }
 
     var external = function (m) { return ([m.sender, m.to, m.cc].join(' ').toLowerCase().match(/[\w.+-]+@[\w.-]+/g) || []).filter(function (a, i, L) { return a.indexOf('kortek') < 0 && L.indexOf(a) === i; }); };
@@ -203,11 +219,16 @@
         // 공통 건(회의록·roadmap 등)은 여러 프로젝트에 같이 두는 것이 정상 — 남의 고객 주소가 아니면 의심으로 띄우지 않는다
         if (level === 'doubt' && !(ad.other.length && !ad.own) && window._mailRouteIsCommonSubject && window._mailRouteIsCommonSubject(mr.subject)) level = '';
         if (level === 'sure' && alsoBody) { level = 'doubt'; why.push(T('본문엔 이 프로젝트 것도 적혀 있음', 'this project is also mentioned in the body')); }
+        var dead = (ctx.dead || {})[mk + '|' + fid];
+        if (dead && level !== 'sure' && !inSubject(mr.subject, me, to0 || {})) {
+            level = 'doubt';
+            why.unshift(dead === 'stale' ? T('들어올 때 근거가 흔한 낱말이었고 지금 규칙으로는 이 프로젝트 것이 아님', 'placed on a generic word') : T('흔한 낱말로 잘못 들어간 같은 제목을 따라 들어옴', 'followed a wrongly placed thread'));
+        } else dead = '';
         if (!level) return null;
         var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
         if (target && ctx.catchAll(target)) target = null;
         var bySubject = !!to0, byThread = elseN >= C.threadMin && !hereN;
-        var kind = alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
+        var kind = dead ? 'R' : alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
         return { level: level, kind: kind, to: target, cands: !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
     }
 

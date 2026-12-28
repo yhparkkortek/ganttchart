@@ -108,6 +108,14 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         globalData.push(row('약한 건', w('kw0'))); there.push({ key: 'kw1', r: row('저쪽1', w('kw1')) }, { key: 'kw2', r: row('저쪽2', w('kw2')) }); await ask();
         var det = document.querySelector('#chat details'); ok(det && /근거가 약한 의심 1묶음/.test(det.textContent) && !det.open && det.querySelector('[data-contam]'), '같은 제목뿐인 의심은 접힘');
         ok(!det.contains(card(/케이블/)), '확실한 것은 밖에');
+        // 배치 근거가 흔한 낱말이었던 것과 그 뒤를 따라간 것
+        var rm = window._mailRoutes, rs = window._mailRouteRootStale; reset();
+        window._mailRoutes = function () { return [{ type: 'placed', how: 'auto', key: 'd1', fid: 'fA', subj: 't', routing: { basis: 'identifier' } }, { type: 'placed', how: 'auto', key: 'd2', fid: 'fA', subj: 't', routing: { basis: 'thread' } }, { type: 'placed', how: 'human', key: 'd3', fid: 'fA', subj: 'u', routing: { basis: 'identifier' } }]; };
+        window._mailRouteRootStale = function (e) { return e.how !== 'human' && e.key === 'd1'; };
+        var inner = function (k) { var m = M('챔버 예약 문의 건', k); m.sender = 'z@kortek.co.kr'; return m; };
+        var dr = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('뿌리', inner('d1')), row('따라옴', inner('d2')), row('사람', inner('d3')), row('관계없음', inner('d4'))], ci: colIdx }], null);
+        ok(dr.found.length === 2 && dr.found.every(function (f) { return f.level === 'doubt' && f.kind === 'R'; }), '흔한 낱말 뿌리와 따라온 것만 의심(사람 배치·다른 메일은 아님): ' + dr.found.map(function (f) { return f.key + f.kind; }).join());
+        window._mailRoutes = rm; window._mailRouteRootStale = rs;
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
