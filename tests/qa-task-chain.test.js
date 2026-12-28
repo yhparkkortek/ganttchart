@@ -16,5 +16,5 @@ r = R('받는 사람은 첫 번째 메일 보낸 분으로 해줘'); T(r && /^�
 T(!R('받는 사람이 누구야?'), '묻는 말은 고치기가 아니다'); w._qaPendingWrite = null; T(!R('받는 사람은 첫 번째 메일 보낸 분으로 해줘') , '초안이 없으면 안 건드린다');
 r = R('최근에 도착한 시험 성적서 통과했는지 알려줘'); T(r && r.direct === '_qaMailTopic9', '성적서는 45일 메일에서'); base = { direct: 'x' }; T(R('오늘 할 일').direct === 'x', '다른 답은 그대로');
 const d = { console, _qaKwSeqHit: () => true, APPROVAL_DOC_TYPES: [{ form: '의뢰서', kw: ['의뢰서'] }], localStorage: { getItem: () => null } }; d.window = d; vm.createContext(d); const s52 = src('52-approval-doctypes.js'), i = s52.indexOf('window._qaIsReplyAsk'); vm.runInContext(s52.slice(i, s52.indexOf('\n', i)), d);
-T(d._qaIsReplyAsk('"제작 의뢰서 상신 요청" 메일에 답장 써줘') && d._qaIsReplyAsk('2번에 회신 메일 작성해줘') && !d._qaIsReplyAsk('의뢰서 기안 작성해줘') && !d._qaIsReplyAsk('회신 온 메일 보여줘') && d._qaIsReplyAsk('1번 그분한테 문의 메일 써줘') && !d._qaIsReplyAsk('메일 보고 의뢰서 기안 작성해줘'), '답장 부탁과 기안 부탁을 가른다');
+T(d._qaIsReplyAsk('"제작 의뢰서 상신 요청" 메일에 답장 써줘') && d._qaIsReplyAsk('2번에 회신 메일 작성해줘') && !d._qaIsReplyAsk('의뢰서 기안 작성해줘') && !d._qaIsReplyAsk('회신 온 메일 보여줘') && d._qaIsReplyAsk('메일 초안 고치기: … 지금 초안: {"body":"의뢰서 기안을 작성해 올렸습니다"}') && d._qaIsReplyAsk('1번 그분한테 문의 메일 써줘') && !d._qaIsReplyAsk('메일 보고 의뢰서 기안 작성해줘'), '답장 부탁과 기안 부탁을 가른다');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
