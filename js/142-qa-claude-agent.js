@@ -297,7 +297,7 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (window._qaDelivNote9 && window._qaDelivNote9(resultText(step)) ? '\n[이미 보낸 발주 — 완료일은 할 일 마감이 아니라 납품 예정일]\n' + window._qaDelivNote9(resultText(step)) : '') + (/인계|처음 맡는|계획 기간|이관|보고|할\s*일/.test(question) && window._qaThreadDone9 && window._qaThreadDone9(resultText(step), /보고/.test(question)) ? '\n' + window._qaThreadDone9(resultText(step), /보고/.test(question)) : '') + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + window._qaCapNote9(step), ok: !!step.ok });
+                results.push({ use: u, text: (window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (window._qaDelivNote9 && window._qaDelivNote9(resultText(step)) ? '\n[이미 보낸 발주 — 완료일은 할 일 마감이 아니라 납품 예정일]\n' + window._qaDelivNote9(resultText(step)) : '') + (/인계|처음 맡는|계획 기간|이관|보고|할\s*일/.test(question) && window._qaThreadDone9 && window._qaThreadDone9(resultText(step), /보고/.test(question)) ? '\n' + window._qaThreadDone9(resultText(step), /보고/.test(question)) : '') + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + (window._qaLater9 && window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? '\n' + window._qaLater9(resultText(step)) : '') + window._qaCapNote9(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }
@@ -326,7 +326,7 @@
         return L.slice(0, i).concat(window._qaCleanMail9(L.slice(i, e).join('\n'), name).split('\n'), L.slice(e)).join('\n');
     };
     window._qaSentClaim9 = function (t) {
-        t = String(t || ''); var fl9 = t.replace(/\[[^\]\n]*\]/g, '[ ]'), o = window._qaSentOnly9(fl9), E = window._qaDraftEv9, M = window._qaReplyMeta9, A = [];   // 사람이 채울 빈칸의 말은 초안의 주장이 아니다
+        t = String(t || '').split(/\n\s*(?:#+\s*|\*\*|📝\s*)?(?:초안\s*밖|남은\s*메일|보내기\s*전에)/)[0]; /* 초안 밖 메모의 말을 초안의 주장으로 보고 경고했다 */ var fl9 = t.replace(/\[[^\]\n]*\]/g, '[ ]'), o = window._qaSentOnly9(fl9), E = window._qaDraftEv9, M = window._qaReplyMeta9, A = [];   // 사람이 채울 빈칸의 말은 초안의 주장이 아니다
         if (E && Date.now() - E.at < 6e4) window.QA_MAIL_CLAIMS.forEach(function (c) { if (c[0].test(fl9) && !c[0].test(E.t)) { var s = fl9.split(/(?<=[.!?。])\s+|\n+/).filter(function (x) { return c[0].test(x); })[0]; if (s) A.push('"' + s.trim().slice(0, 110) + '"'); } });
         if (A.length) o += '\n\n⚠️ 찾아본 자료에 근거가 없는 말입니다. 맞는지 보고 아니면 고쳐 주세요: ' + A.slice(0, 3).join(' / ');
         // 아직 안 했을 수 있는 일을 했다고 적은 줄 — 정말 하고 쓰는 때도 있어 막지 않고 묻는다
