@@ -596,6 +596,9 @@
         return L.length === 1 ? { name: L[0].name, email: L[0].email, dept: m[1] } : null;
     };
     window._qaAskBoss9 = function () { return '✉️ 받는 분을 앱이 정하지 못했습니다(주소록에서 한 분으로 정해지지 않음). 누구에게 보낼지 이름으로 알려 주세요 — 예: "○○○ 팀장님께 보고할 메일 써줘". 사내 현황이 다른 분께 가지 않도록 초안을 만들지 않았습니다.'; };
+    /** 사람이 친 말이 업체·협력사·고객에게 보내 달라는 것인가 — "업체 담당 ○○ 책임한테" 처럼 사내 사람을 부르면 아니다 */
+    window._qaToOutside9 = function (q) { var s = String(q || '').split(' — ')[0]; return /(업체|협력사|공급사|벤더|고객사?|거래선|바이어)\s*(에게|한테|께|에|로|측에)\s*(보낼|보내|쓸|써|메일|답장|회신|요청|알리)/.test(s) && !/메일 초안 고치기/.test(s); };
+    window._qaAllInside9 = function (to) { var E = String(to || '').match(/[\w.+-]+@[\w.-]+/g) || []; return E.length > 0 && E.every(function (e) { return /@([\w-]+\.)*kortek\.(co\.kr|vn|com)$/i.test(e); }); };
     /** 본문 머리에서 부른 사람인데 받는 사람에 없는 이름 — "[가, 나]"·"■ 가 책임"·"1. 가 책임" 같은 줄만 본다 */
     window._qaMissTo9 = function (body, to, cc) {
         var A = []; try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } if (!A.length) return [];
@@ -615,7 +618,9 @@
         var v = validateWriteArgs(tool, rawArgs);
         // 받는 사람을 아직 모르는 메일 — 글을 버리고 오류만 보이지 않는다. 발송 확인은 걸지 않는다
         if (tool.id === 'gw_mail_send' && rawArgs && /^[\s,]*(\[[^\]@]*\][\s,]*)+$/.test(String(rawArgs.to || ''))) { rawArgs = Object.assign({}, rawArgs, { to: '' }); v = validateWriteArgs(tool, rawArgs); }
-        if (v.error && tool.id === 'gw_mail_send' && /: to$/.test(v.error) && rawArgs && String(rawArgs.body || '').trim()) return { ok: false, letter: true, tool: tool, message: '✍️ **메일 글** — 받는 사람이 비어 있어 아직 보낼 수 없습니다\n\n- 제목: `' + String(rawArgs.subject || '[제목]').replace(/`/g, '') + '`\n- 본문:\n\n' + (window._qaDueFill9 ? window._qaDueFill9(rawArgs.body) : String(rawArgs.body)) + '\n\n받는 분을 말씀해 주시면(예: "○○ 님한테 보내줘") 발송 초안으로 바꿔 드립니다.' };
+        // 업체·고객에게 보내 달라 했는데 받는 사람이 모두 사내면 발송 초안으로 걸지 않는다 — "발송" 한 마디로 엉뚱한 분께 나간다(2026-12-29 실측)
+        var out9 = tool.id === 'gw_mail_send' && !v.error && rawArgs && window._qaToOutside9(context && context.question) && window._qaAllInside9(v.args.to); if (out9) { rawArgs = Object.assign({}, rawArgs, { to: '' }); v = validateWriteArgs(tool, rawArgs); }
+        if (v.error && tool.id === 'gw_mail_send' && /: to$/.test(v.error) && rawArgs && String(rawArgs.body || '').trim()) return { ok: false, letter: true, tool: tool, message: '✍️ **메일 글** — 받는 사람이 비어 있어 아직 보낼 수 없습니다\n\n- 제목: `' + String(rawArgs.subject || '[제목]').replace(/`/g, '') + '`\n- 본문:\n\n' + (window._qaDueFill9 ? window._qaDueFill9(rawArgs.body) : String(rawArgs.body)) + '\n\n' + (out9 ? '회사 밖으로 보낼 글인데 받는 사람이 사내 분뿐이라 비웠습니다. ' : '') + '받는 분을 말씀해 주시면(예: "○○ 님한테 보내줘") 발송 초안으로 바꿔 드립니다.' };
         if (v.error) return { ok: false, tool: tool, message: v.error };
         // 🚪 [2026-12-14 실측] "모레 오후 2시부터 4시까지 비어 있는 회의실" — 묻기만 했는데 AI 가 회의실 예약 초안(assetId 1)을 만들었다. 예약하라는 말이 없으면 예약 초안을 안 만든다
         if (tool.id === 'gw_asset_reserve' && context && context.question && !/예약\s*(해|하|좀|잡|걸|부탁)|잡아|잡을|잡자|등록\s*해|빌려|reserve|book/i.test(String(context.question)))
