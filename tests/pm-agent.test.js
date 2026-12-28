@@ -20,4 +20,13 @@ ok('물은 말에 답이 없으면 빈칸을 맺음말 앞에', /받았습니다
 ok('물은 말이 없으면 그대로', g.holdQ('알겠습니다.', []) === '알겠습니다.');
 ok('개발 일이 아닌 제목', ['급여 명세 안내', '송년 행사 참석', '사무용품 신청'].every(s => A.noise.test(s)));
 ok('시험·샘플·단종은 개발 일', ['신뢰성 시험 의뢰', '시제품 출고 일정', '패널 EOL 안내'].every(s => A.work.some(w => w[1].test(s))));
+const D = 864e5, t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), LG = { my: '홍길동', AD: {} }, one = (x) => Object.assign({ key: 'k' + Math.random(), sj: '원가 갱신 명단', from: '김견본', t: t0 - 5 * D, due: 0, ask: ['두 가지 모두 충족 시 작성'], open: [{ code: '700001', cells: ['2026', '700001', 'ABC>견본', '3팀', '홍길동'] }], answered: null, m: { body: '', raw: { sender: '김견본 <a@b.co>' } } }, x);
+const LC = (I, ok2) => g._in.listCands(LG, { items: I, apvOk: ok2 !== false }, t0, { done: 0 }, { seen: {} });
+const L1 = LC([one({ due: t0 - 2 * D }), one({ due: t0 + 9 * D }), one({}), one({ answered: { t: 1 } }), one({ open: [] })]);
+ok('답했거나 남은 줄이 없는 명단은 뺀다', L1.length === 3);
+ok('기한이 지났거나 3일 안이면 맨 앞, 아니면 보통 점수', L1[0].score > 900 && L1[1].score < 100 && L1[2].score < 100);
+ok('조건이 있으면 해당하는지 확인', /해당하는지 확인/.test(L1[0].why));
+ok('회신은 확인 전엔 빈칸', /700001 ABC>견본: \[확인 필요: 해당 없음이 맞는지\]/.test(L1[0].body) && L1[0].to === 'a@b.co');
+ok('자동 발송 메일엔 회신 초안이 없다', LC([one({ from: 'IT Service' })])[0].body === '');
+ok('결재를 못 읽었으면 그렇다고', LC([one({})], false)[0].apvOk === false);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
