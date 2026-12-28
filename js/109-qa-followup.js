@@ -9388,19 +9388,22 @@ window._qaRecurAns = async function (q) {
     var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._tc9) return;
     /** 앞 답의 n번 줄 — 번호 줄이 있으면 그 번호, 없으면 바깥 점 줄을 차례로. {t, dot} */
     window._qaNthLine9 = function (txt, n) {
-        var A = String(txt || '').split(/\n(?:💡|🛠|_🧠|---\s*\n🛠)/)[0].split('\n'), num = A.filter(function (l) { return /^\s{0,1}\d{1,2}[.)]\s+\S/.test(l); }), hit;
-        if (num.length) { hit = num.filter(function (l) { return parseInt(l.trim(), 10) === n; })[0]; return hit ? { t: hit.trim().replace(/^\d{1,2}[.)]\s+/, '').replace(/\*\*/g, ''), dot: false } : null; }
-        hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, ''), dot: true } : null;
+        var A = String(txt || '').split(/\n(?:💡|🛠|_🧠|---\s*\n🛠)/)[0].split('\n'), below = function (h) { var i = A.indexOf(h), o = []; while (++i < A.length && /^\s{2,}\S/.test(A[i]) && o.length < 3) o.push(A[i].trim().replace(/^[-*•]\s+/, '')); return o.length ? ' — ' + o.join(' / ').replace(/\*\*/g, '') : ''; }, num = A.filter(function (l) { return /^\s{0,1}\d{1,2}[.)]\s+\S/.test(l); }), hit;
+        if (num.length) { hit = num.filter(function (l) { return parseInt(l.trim(), 10) === n; })[0]; return hit ? { t: hit.trim().replace(/^\d{1,2}[.)]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: false } : null; }
+        hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: true } : null;
     };
     var last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
     var ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+    var pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:/.test(s)) return null;
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
             return { q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).slice(0, 2500) };
-        var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null;
+        var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null; if (x) pick = { t: x.t, at: Date.now() };
+        // '그 건' 을 앞 질문 글("1번이랑 같은 …")로 바꿔 넣어 번호 목록이 없다고 하던 것
+        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 60 && /^(그|이)\s*(건|문제|일|이슈|메일)\S*\s/.test(s) && /써\s*줘|작성|초안/.test(s)) return { q: s.replace(/^(그|이)\s*(건|문제|일|이슈|메일)\S*\s+/, '') + ' — 무엇에 대한 것인지: ' + pick.t.slice(0, 300) };
         if (x && /^(이?랑|하고|과|와|처럼)?\s*(같은|비슷한|똑같은)\s*(문제|이슈|불량|증상|현상|사례)/.test(s.slice(m[0].length).trim()))
-            return { q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.slice(0, 260) };
+            return { q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.replace(/#G\d+\s*/g, '').replace(/\b[A-Z]{4,7}-\d+\b\s*·?\s*/g, '').slice(0, 300) };
         if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
         var r = o.apply(this, arguments);
         if (!r && x && x.dot) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
