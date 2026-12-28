@@ -6370,6 +6370,11 @@ ${docsJson}`;
                     text: '취소했습니다 — ' + window._t('아무것도 실행하지 않았습니다.', 'nothing was executed.') });
                 window._renderGanttQaMessages(); input.focus(); return;
             }
+            // 🛑 [2026-12-29] 초안 뒤에 다른 이야기를 하고 "발송" 을 치면 화면에 안 보이는 앞 메일이 나갔다 — 바로 앞 답에 그 초안이 없으면 보내지 않고 다시 보여 준다
+            if (_pendingPhrase && question.trim() === _pendingPhrase && window._qaPhraseStale9 && window._qaPhraseStale9(_pendingPhrase)) {
+                window._ganttQaHistory.push({ role: 'ai', text: '🛑 **아직 실행하지 않았습니다.** 이 초안 뒤에 다른 이야기를 하셔서 남아 있던 글을 다시 보여 드립니다. 이것이 맞으면 `' + _pendingPhrase + '`, 아니면 `쓰기취소` 를 입력해 주세요.\n\n' + window._qaWriteDraftText(window._qaPendingWrite) });
+                window._renderGanttQaMessages(); input.focus(); return;
+            }
             if (_pendingPhrase && question.trim() === _pendingPhrase) {
                 await window._qaConfirmWriteDraft(window._qaPendingWrite.nonce, _pendingPhrase);
             } else {
