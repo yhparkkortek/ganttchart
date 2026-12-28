@@ -224,8 +224,8 @@
         var six = function (s) { return (String(s || '').match(/(?:^|[^\d])\d{6}(?!\d)/g) || []).map(function (z) { return z.slice(-6); }); }, C = six(x.sj), W = (String(x.sj || '').replace(/^((re|fw|fwd|회신|전달)\s*[:：]\s*)+/ig, '').match(/[가-힣]{2,}|[A-Za-z]{3,}/g) || []).filter(function (w) { return !/^(문의|요청|확인|관련|회신|완료|등록|수정|변경)$/.test(w); }); if (!C.length || W.length < 2) return null;
         return (all || []).filter(function (y) { return !y.mine && y.t > x.t && /(등록|수정|변경|처리|전환|반영)\S{0,8}\s*완료/.test(y.sj) && !/(완료\s*(예정|요청|일)|미\s*완료)/.test(y.sj) && six(y.sj).some(function (c) { return C.indexOf(c) >= 0; }) && W.filter(function (w) { return y.sj.indexOf(w) >= 0; }).length >= 2; })[0] || null;
     }
-    // 🔁 같은 제목으로 되풀이해 오는 요청 — 적을 때까지 날마다 다시 온다. 닷새 넘게 끊기면 새로 센다
-    function nth(x, all) { var L = (all || []).filter(function (y) { return !y.mine && y.sj === x.sj && y.to === x.to && y.t <= x.t; }).sort(function (a, b) { return b.t - a.t; }), n = 1; while (L[n] && L[n - 1].t - L[n].t <= 5 * DAY) n++; return { n: n, t0: L.length ? L[n - 1].t : x.t }; }
+    // 🔁 같은 제목으로 되풀이해 오는 요청 — 적을 때까지 날마다 다시 온다. 근무일 하루라도 안 왔으면 그때 풀린 것이라 새로 센다
+    function nth(x, all) { var L = (all || []).filter(function (y) { return !y.mine && y.sj === x.sj && y.to === x.to && y.t <= x.t; }).sort(function (a, b) { return b.t - a.t; }), n = 1; while (L[n] && wdays(L[n].t, L[n - 1].t) <= 1) n++; return { n: n, t0: L.length ? L[n - 1].t : x.t }; }
     function nthSay(o) { return o.n > 1 ? ' · ' + md(o.t0) + '부터 ' + o.n + '번째' : ''; }
     // 보관함과 간트에 들어온 결재 문서
     function apvDocs(S) {

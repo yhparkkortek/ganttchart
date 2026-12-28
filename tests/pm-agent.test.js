@@ -262,6 +262,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('제목을 바꾼 완료 알림으로 끝난 부탁', !!I.closedBy(q, [z('[등록 및 수정완료][ECO1]111222 PBA 회로자재 멀티 등록')]));
   ok('번호가 다르거나, 먼저 왔거나, 완료 예정이면 끝난 것이 아니다', !I.closedBy(q, [z('[수정완료]333444 PBA 회로자재 멀티 등록'), z('[수정완료]111222 PBA 회로자재 멀티', 10), z('111222 PBA 회로자재 변경 완료 예정'), z('[수정완료]111222 도면')]));
   const e = [23, 24, 25, 28, 29].map((n, i) => ({ t: d(n), sj: '[현황] 요청', to: i ? 'me@a' : 'you@a' })), r = I.nth(e[4], e.concat({ t: +new Date(2026, 10, 23), sj: '[현황] 요청', to: 'me@a' }));
+  ok('사이에 안 온 근무일이 있으면 그 뒤부터 센다', I.nth({ t: d(28), sj: 'a', to: 'm' }, [16, 17, 18, 23, 24, 25, 28].map((n) => ({ t: d(n), sj: 'a', to: 'm' }))).t0 === d(23));
   ok('되풀이 요청은 나에게 온 것만, 끊긴 지난달은 빼고 센다', r.n === 4 && r.t0 === d(24)); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
