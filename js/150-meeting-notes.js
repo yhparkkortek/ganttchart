@@ -144,7 +144,7 @@
         var row = function (o, i) {
             var a = ai && ai.items[i] || {}, t = '\n' + (i + 1) + '. **' + cut(a.ko || o.x, 170) + '**' + due(o) + (o.h ? ' — ' + cut(o.h.replace(/\(.*/, ''), 40) : '');
             if (a.ko) t += '\n   - 원문: ' + cut(o.x, 220);
-            return t + (a.say ? '\n   - 회의에서 할 말: *' + cut(a.say, 320) + '*\n   - 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') + (a.ref.every(inner) ? '\n   - ⚠️ 근거가 사내 메일입니다 — 고객에게 말해도 되는 내용인지 먼저 확인해 주세요' : '') : !o.isNew ? '' : boxOf(o).length ? '\n   - 앱에는 없지만 편지함에 뒤에 온 메일이 있습니다. 여기서 처리됐는지 열어 확인해 주세요: ' + boxOf(o).map(function (y) { return md(y.t) + ' ' + nm(y.f) + ' "' + cut(y.sj, 80) + '"'; }).join(' · ') : '\n   - 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요' : '');
+            return t + (a.say ? '\n   - 회의에서 할 말: *' + cut(a.say, 320) + '*\n   - 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') + (a.ref.every(inner) ? '\n   - ⚠️ 근거가 사내 메일입니다 — 고객에게 말해도 되는 내용인지 먼저 확인해 주세요' : '') : !o.isNew ? '' : boxOf(o).length ? '\n   - 앱에는 없지만 편지함에 뒤에 온 메일이 있습니다. 여기서 처리됐는지 열어 확인해 주세요: ' + boxOf(o).map(function (y) { return md(y.t) + ' ' + nm(y.f) + ' "' + cut(y.sj, 80) + '"'; }).join(' · ') : '\n   - 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요');
         };
         var N = r.ours.slice(0, P.itemMax), a1 = N.filter(function (o) { return o.isNew; }), a2 = N.filter(function (o) { return !o.isNew; });
         var h = '🔖 🗓 **고객 주간 회의 준비** — ' + md(c.t) + ' 노트를 ' + md(p.t) + ' 노트와 견줬습니다. 이번에 새로 적힌 말 ' + r.news.length + '줄 · 우리 할 일 ' + r.ours.length + '건 · 고객 차례 ' + r.theirs.length + '건\n"' + cut(c.sj, 80) + '" (' + nm(c.sender) + ')';
