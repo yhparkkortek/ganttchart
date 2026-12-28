@@ -55,4 +55,7 @@ T(B.people.length === 2 && B.people[0].who === 'Nari' && B.people[1].who === 'Om
 const BT = M.byOwnerText(B, +new Date(2026, 11, 18), 'Weekly Rose', +new Date(2026, 11, 28));
 T(/^1\. \*\*Nari\*\*/m.test(BT) && /^2\. \*\*Omar\*\*/m.test(BT) && /\n   - Nari to buy soil by 12\/20 · 기한 12\/20 \(\*\*8일 지남\*\*\)/.test(BT) && /Seeds are missing → Omar/.test(BT) && /우리 쪽 1건 \(담당/.test(BT), '번호 줄 아래 들여 쓴 할 일·기한');
 T(M.asksByOwner('방금 끝난 회의 회의록에서 사람별 할 일 나눠줘') && M.asksByOwner('회의 담당자별 할일') && M.asksByOwner('사람별 할 일 회의에서 나온 것') && !M.asksByOwner('지난주 회의록 요약') && !M.asksByOwner('담당자한테 회의 일정 메일 써줘'), '사람별 질문만 이 답으로');
+const AD = M.addressOf([{ sender: 'Nari Doe <nari@x.test>', to: '"Roe, Omar" <omar@y.test>; Jo Poe <jo@x.test>', cc: 'Jo Roe <jo2@x.test>' }]);
+T(AD.nari === 'nari@x.test' && AD.omar === 'omar@y.test' && !AD.jo, '이름 하나에 주소 하나일 때만');
+T(/\*\*Nari\*\* <nari@x\.test> — 1건/.test(M.byOwnerText(B, +new Date(2026, 11, 18), 'W', Date.now(), AD)), '번호 줄에 주소');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

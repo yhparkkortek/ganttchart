@@ -501,9 +501,12 @@
     var doneWord = function (R) { return R.copied ? T('✓ 옮겼습니다', '✓ moved') : R.boxed.length ? T('✓ 업무 보관함으로 보냈습니다', '✓ sent to inbox') : T('✓ 뺐습니다', '✓ removed'); };
     var saveNote = function (R) { return R.ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)'); };
 
+    /** 새로고침 뒤에도 대화에 남는 카드의 단추 — 아무 일도 안 하면 고장처럼 보인다 */
+    function stale() { toast(T('예전 화면의 카드라 누를 수 없습니다 — "섞인 메일 찾아줘" 를 다시 해 주세요', 'This card is from before the reload — ask again'), 'warning'); }
     window._qaContamAct = async function (act, id) {
         var g = _items[id];
-        if (!g || _busy.run) return;
+        if (!g) { stale(); return; }
+        if (_busy.run) return;
         _busy.run = 1;
         try {
             var f = g[0];
@@ -543,7 +546,8 @@
     }
     window._qaContamBulk = async function (act, sid) {
         var S = _sets[sid];
-        if (!S || _busy.run) return;
+        if (!S) { stale(); return; }
+        if (_busy.run) return;
         _busy.run = 1;
         try {
             if (act === 'undo') {
@@ -656,7 +660,8 @@
     }
     window._qaContamProj = async function (act, sid, i) {
         var p = _sets[sid] && _sets[sid].projects[i];
-        if (!p || _busy.run) return;
+        if (!p) { stale(); return; }
+        if (_busy.run) return;
         _busy.run = 1;
         try {
             if (act === 'open') {

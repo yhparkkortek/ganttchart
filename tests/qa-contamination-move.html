@@ -72,6 +72,12 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         // 간트 Ctrl+Z 로 이미 돌아온 뒤에 눌러도 겹치지 않는다
         big(); await ask(); b0 = snap(); var copy = globalData.slice(); bpress(/모두 여기서 빼기/); await wait(/20통\(업무/); globalData = window.globalData = copy.map(function (r) { var n = r.slice(); Object.keys(r).forEach(function (k) { if (!/^\d+$/.test(k)) n[k] = r[k]; }); return n; });
         bpress(/모두 되돌리기/); await wait(/건을 되돌렸/); ok(snap() === b0, '이미 돌아와 있으면 다시 넣지 않음');
+        // 빼기 → 저장 → 다른 프로젝트를 봤다가 다시 열기(새 배열) → 모두 되돌리기: 처음과 같아야 한다
+        var reopen = function () { globalData = window.globalData = globalData.map(function (r) { var n = r.slice(); Object.keys(r).forEach(function (k) { if (!/^\d+$/.test(k)) n[k] = r[k]; }); return n; }); };
+        big(); await ask(); b0 = snap(); c0 = JSON.stringify(globalData); saves = 0; bpress(/모두 여기서 빼기/); await wait(/20통\(업무/); var after = globalData.length; reopen(); bpress(/모두 되돌리기/); await wait(/건을 되돌렸/);
+        ok(after === N0 - 20 && saves === 2 && snap() === b0 && JSON.stringify(globalData) === c0, '빼기→저장→다시 열기→되돌리기: 처음과 같음(저장 ' + saves + '번)');
+        var toasts = [], st = window.showToast; window.showToast = function (t) { toasts.push(t); }; await window._qaContamAct('move', 'c999999'); await window._qaContamBulk('there', 's999999'); window.showToast = st;
+        ok(toasts.length === 2 && /다시 해 주세요/.test(toasts[0]), '남은 옛 카드 단추는 까닭을 말함');
         // 체크한 줄만
         big(); await ask(); var picks = document.querySelectorAll('[data-contam-pick]'); picks[0].checked = true; picks[1].checked = true; bpress(/^빼기$/); await wait(/2통\(업무/); ok(globalData.length === N0 - 2, '체크한 2줄만 뺌: ' + globalData.length);
         // 일부가 실패하면 그것만 남는다

@@ -60,6 +60,18 @@
         });
         o.us = o.us.filter(function (x) { return o.them.indexOf(x) < 0; }); return o;   // 두 쪽에 다 있는 이름은 고객 쪽 — 노트를 쓴 사람이 성 없이 부르는 것은 제 동료다
     }
+    /** 메일 머리글에서 영문 첫 이름 → 주소. 한 이름에 주소가 여럿이면 비운다(누군지 모른다) */
+    function addressOf(mails) {
+        var A = {};
+        mails.forEach(function (m) {
+            ([m.sender, m.to, m.cc].join(', ').match(/"?[^<>;"]{2,40}"?\s*<[^<>\s]+@[^<>\s]+>/g) || []).forEach(function (x) {
+                var n = one(x.replace(/<.*/, '').replace(/["']/g, '')).replace(/^,\s*/, ''), f = n.indexOf(',') > 0 ? one(n.split(',')[1]) : n; f = (f.match(/^[A-Za-z]{3,}/) || [])[0];
+                if (!f) return; var e = (/<([^<>\s]+@[^<>\s]+)>/.exec(x) || [])[1].toLowerCase(), k = f.toLowerCase(); (A[k] = A[k] || {})[e] = 1;
+            });
+        });
+        var o = {}; Object.keys(A).forEach(function (k) { var E = Object.keys(A[k]); if (E.length === 1) o[k] = E[0]; });
+        return o;
+    }
     /** "12/21"·"Dec 24th" → 날짜. 해는 노트 날짜에서 */
     function dates(s, t) {
         var o = [], re = /(?<![\d#\/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d\/])|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi, m, y = new Date(t).getFullYear();
@@ -175,14 +187,14 @@
     var BYOWNER = /(회의록|회의\s*노트|미팅\s*노트|회의|미팅).{0,24}(사람|담당자|인원)\s*(별|마다)|(사람|담당자|인원)\s*(별|마다).{0,16}(할\s*일|액션).{0,16}(회의|미팅)/;
     function asksByOwner(q) { q = String(q || '').trim(); return q.length < 60 && BYOWNER.test(q) && !/써\s*줘|초안|작성|만들|번역|#G|예약|회의실/.test(q); }
     /** 순수 함수 — 답 글 */
-    function byOwnerText(R, t, sj, today) {
+    function byOwnerText(R, t, sj, today, mail) {
         var d = function (x) { var a = new Date(x); return (a.getMonth() + 1) + '/' + a.getDate(); }; var cut = function (x, n) { x = one(x).replace(/\|/g, '/'); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
         var line = function (o) {
             var due = o.due ? ' · 기한 ' + d(o.due) + (o.due + 864e5 < today ? ' (**' + Math.floor((today - o.due) / 864e5) + '일 지남**)' : '') : o.past ? ' *(적힌 날짜 지남)*' : '';
             return '   - ' + (o.ctx && nz(o.ctx) !== nz(o.x) ? cut(o.ctx, 80) + ' → ' : '') + cut(o.x, 170) + due + (o.h ? ' — ' + cut(o.h, 36) : '');
         };
         var n = 0, L = ['👥 **회의록의 사람별 할 일** — ' + d(t) + ' 노트 "' + cut(sj, 60) + '" 의 열려 있는 일'];
-        var block = function (title, P3) { if (!P3.length) return; L.push('', '### ' + title); P3.forEach(function (p) { L.push((++n) + '. **' + p.who + '** — ' + p.items.length + '건'); p.items.forEach(function (o) { L.push(line(o)); }); }); };
+        var block = function (title, P3) { if (!P3.length) return; L.push('', '### ' + title); P3.forEach(function (p) { var e = (mail || {})[p.who.toLowerCase()]; L.push((++n) + '. **' + p.who + '**' + (e ? ' <' + e + '>' : '') + ' — ' + p.items.length + '건'); p.items.forEach(function (o) { L.push(line(o)); }); }); };
         block('우리 쪽', R.people.filter(function (p) { return p.us; }));
         block('고객 쪽', R.people.filter(function (p) { return !p.us; }));
         var rest = function (title, a) { if (a.length) L.push('', '### ' + title + ' ' + a.length + '건 (담당 이름이 적혀 있지 않음)', a.slice(0, 12).map(line).join('\n').replace(/^   - /gm, '- ')); };
@@ -208,7 +220,7 @@
         return L.join('\n');
     }
     var API = { minutes: minutes, items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
-    API.pick = pick; API.byOwner = byOwner; API.asksByOwner = asksByOwner; API.byOwnerText = byOwnerText;
+    API.pick = pick; API.byOwner = byOwner; API.asksByOwner = asksByOwner; API.byOwnerText = byOwnerText; API.addressOf = addressOf;
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
 
@@ -312,7 +324,7 @@
         var M = await gather(), S = await load(M); if (!S.length) return '🗓 매주 이어 쓰는 회의 노트를 찾지 못해 사람별로 나눌 수 없습니다.';
         var s = pick(S, q), c = s.L[0], p = s.L[1], who = people(c); addRoster(who, roster(M), c.txt);
         var r = compare(c.txt, p.txt, who, c.t, s.L.slice(2).map(function (x) { return x.txt; }));
-        return byOwnerText(byOwner(r, who), c.t, c.sj.replace(/^((re|fw|fwd)\s*:\s*)+/i, ''), Date.now());
+        return byOwnerText(byOwner(r, who), c.t, c.sj.replace(/^((re|fw|fwd)\s*:\s*)+/i, ''), Date.now(), addressOf(M));
     };
     /** "주간 회의 준비해줘" */
     root._meetAns = async function (q) {
