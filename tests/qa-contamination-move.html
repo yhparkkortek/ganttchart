@@ -75,6 +75,20 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         reset(); await ask(); window.currentDriveFileId = 'fB'; await press(card(/케이블/), /^빼기/); ok(snap() === first && saves === 0, '다른 프로젝트를 열어 두었으면 안 뺌');
         reset(); await ask(); saveOk = false; await press(card(/라벨/), /^빼기/); ok(/저장 안 됨/.test(card(/라벨/).textContent), '저장이 안 되면 그렇다고 적음');
         reset(); await ask(); await press(card(/라벨/), /여기 맞음/); ok(snap() === first && saves === 0, '여기 맞음 = 표는 그대로'); window._ganttQaHistory = []; await ask(); ok(!card(/라벨/) && card(/케이블/), '다시 찾으면 그 메일은 안 나옴');
+        // 같은 제목의 메일이 여러 통이면 한 줄
+        var twin = function () {
+            reset(); var s1 = 'BRAVOTWO 500222 케이블 승인 요청';
+            var t2 = M('RE: ' + s1, 'key3'), t3 = M('RE: ' + s1, 'key4'); t2.body2000 = '2차'; globalData.splice(5, 0, row('케이블 회신', t2)); t3.body2000 = '3차'; globalData.push(row('케이블 완료', t3));
+        };
+        twin(); await ask(); var first2 = snap(), g = card(/케이블 승인/);
+        ok(document.querySelectorAll('[data-contam]').length === 2 && /같은 제목 3통/.test(g.textContent) && /모두 옮기기/.test(g.textContent) && /모두 빼기/.test(g.textContent), '같은 제목 3통은 한 줄, 모두 단추: ' + g.textContent.slice(0, 120));
+        await press(g, /모두 옮기기/); ok(there.length === 3 && snap() === 'head,r1,r2,r4,r6,r7' && saves === 1 && /3통/.test(card(/케이블 승인/).textContent), '3통이 한 번에 옮겨지고 저장 1번: ' + snap());
+        await press(card(/케이블 승인/), /되돌리기/); ok(snap() === first2 && saves === 2, '되돌리기 한 번에 전부 제자리: ' + snap());
+        twin(); await ask(); mode = 'fail2';
+        window._msAutoRegisterToProject = (function (orig) { return async function (u, task, fid, fn, raw, a, al, o) { if (raw.key === 'key3' && mode === 'fail2') return { ok: false }; return orig.apply(this, arguments); }; })(window._msAutoRegisterToProject);
+        await press(card(/케이블 승인/), /모두 옮기기/); ok(there.length === 2 && snap() === 'head,r1,r2,r4,r8,r6,r7' && /1통은 남음|1통은 여기 남/.test(card(/케이블 승인/).textContent + window.__toasts.join()), '하나를 못 넣으면 그 메일은 남기고 몇 통인지 알림: ' + snap() + ' / ' + window.__toasts.join());
+        mode = 'ok'; twin(); await ask(); await press(card(/케이블 승인/), /모두 빼기/); ok(!there.length && snap() === 'head,r1,r2,r4,r6,r7', '모두 빼기: ' + snap());
+        twin(); await ask(); await press(card(/케이블 승인/), /모두 여기 맞음/); window._ganttQaHistory = []; await ask(); ok(!card(/케이블 승인/), '모두 여기 맞음이면 다시 안 나옴');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;

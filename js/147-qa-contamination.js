@@ -240,17 +240,27 @@
         var sure = found.filter(function (f) { return f.level === 'sure'; }).length;
         var h = '<div class="qa-contam" style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;margin-bottom:4px;">' + esc(head) + '</div>';
         h += '<div style="color:#888;font-size:11px;margin-bottom:6px;">' + T('확실 ', 'certain ') + sure + T('건 · 의심 ', ' · doubtful ') + (found.length - sure) + T('건 — 버튼을 누를 때만 바뀝니다', ' — nothing changes unless you press') + '</div>';
-        found.slice(0, C.listMax).forEach(function (f) {
-            var id = 'c' + (++_seq); _items[id] = f;
+        var groups = group(found);
+        groups.slice(0, C.listMax).forEach(function (g) {
+            var id = 'c' + (++_seq), f = g[0], many = g.length > 1; _items[id] = g;
+            var sureN = g.filter(function (x) { return x.level === 'sure'; }).length, tasks = g.reduce(function (n, x) { return n + x.n; }, 0);
+            var allThere = g.every(function (x) { return x.alsoThere; }), someThere = g.filter(function (x) { return x.alsoThere; }).length;
+            var lv = sureN === g.length ? T('확실', 'certain') : sureN ? T('확실 ' + sureN + '·의심 ' + (g.length - sureN), 'certain ' + sureN + ' · doubtful ' + (g.length - sureN)) : T('의심', 'doubtful');
             h += '<div data-contam="' + id + '" style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:6px 0;">'
-                + '<div><b>' + (f.level === 'sure' ? T('확실', 'certain') : T('의심', 'doubtful')) + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + (f.n > 1 ? T(' · 업무 ' + f.n + '개', ' · ' + f.n + ' tasks') : '') + '</div>'
-                + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (f.alsoThere ? T(' · 저쪽에 이미 있음', ' · already there') : '') + '</div>'
+                + '<div><b>' + lv + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + (many ? T(' · 같은 제목 ' + g.length + '통', ' · ' + g.length + ' mails') : '') + (tasks > 1 ? T(' · 업무 ' + tasks + '개', ' · ' + tasks + ' tasks') : '') + '</div>'
+                + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div>'
                 + '<div data-contam-btns style="margin-top:3px;">'
-                + (f.toFid ? btn(f.alsoThere ? T('여기서 빼기(저쪽에 있음)', 'remove (already there)') : T('옮기기', 'move'), 'move', id) : '')
-                + (f.alsoThere ? '' : btn(T('빼기', 'remove'), 'remove', id)) + btn(T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
+                + (f.toFid ? btn(allThere ? (many ? T('모두 여기서 빼기(저쪽에 있음)', 'remove all (already there)') : T('여기서 빼기(저쪽에 있음)', 'remove (already there)')) : (many ? T('모두 옮기기', 'move all') : T('옮기기', 'move')), 'move', id) : '')
+                + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
         });
-        if (found.length > C.listMax) h += '<div style="color:#888;font-size:11px;">' + T('…외 ', '… +') + (found.length - C.listMax) + T('건 — 위를 처리한 뒤 "섞인 메일 찾아줘" 로 이어 보세요', ' more') + '</div>';
+        if (groups.length > C.listMax) h += '<div style="color:#888;font-size:11px;">' + T('…외 ', '… +') + (groups.length - C.listMax) + T('묶음 — 위를 처리한 뒤 "섞인 메일 찾아줘" 로 이어 보세요', ' more') + '</div>';
         return h + '</div>';
+    }
+    /** 같은 프로젝트의 같은 제목·같은 옮길 곳 = 한 묶음(처음 나온 순서 그대로) */
+    function group(found) {
+        var by = {}, out = [];
+        found.forEach(function (f) { var k = f.src + '|' + (subjKey(f.subject) || f.key) + '|' + f.toFid; if (!by[k]) out.push(by[k] = []); by[k].push(f); });
+        return out;
     }
     function say(text, raw) {
         var H = window._ganttQaHistory = window._ganttQaHistory || [];
@@ -286,73 +296,102 @@
         return !!ok;
     }
     var _busy = {};
+    var note = function (t) { return '<span style="color:#888;font-size:11px;">' + t + '</span>'; };
+    /** 메일 한 통을 옮기거나 뺀다(저장은 부르는 쪽에서 한 번) — 저쪽에 못 넣으면 여기 것은 그대로 */
+    async function takeOne(f, act) {
+        var ats = findRows(f);
+        if (!ats.length) return { why: 'missing' };
+        if (ats.some(hasChildren)) return { why: 'children' };
+        var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0], there = false;
+        // '저쪽에 이미 있음' 은 훑을 때의 기억이다 — 그 사이 저쪽에서 지워졌으면 양쪽에서 사라지므로 빼기 직전에 늘 넣어 본다(있으면 alreadyPlaced)
+        if (act === 'move') {
+            if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') return { why: 'nodest' };
+            // 저쪽은 같은 메일을 한 번만 받는다 — 업무가 여럿이면 한 업무의 상세내용에 모두 담는다(하나만 옮기고 나머지를 잃지 않게)
+            var ci = colIdx, detail = function (r) { return ci.content !== -1 ? String(r[ci.content] || '') : ''; };
+            var task = { '업무명': nameOfRow(row) || f.subject,
+                         '상세내용': rows.map(function (r, k) { return k ? '■ ' + nameOfRow(r) + '\n' + detail(r).replace(/\[출처\][^\n]*/g, '').trim() : detail(r); }).join('\n\n'),
+                         '시작일': row._aiOrigStart || (ci.start !== -1 ? row[ci.start] : '') || '',
+                         '완료일': row._aiOrigPlan || (ci.plan !== -1 ? row[ci.plan] : '') || '', '담당구분': row._담당구분 || '', '개발단계': '', 'wbs레벨': row._level || 4 };
+            var res = await window._msAutoRegisterToProject(null, task, f.toFid, f.toFile, row._mailRaw, 0, false, { byHuman: true });
+            if (!res || !(res.ok || res.alreadyPlaced)) return { why: 'fail' };
+            if (String(window.currentDriveFileId || '') !== f.fid) return { why: 'switched' };
+            there = !!res.alreadyPlaced;
+            // 기다리는 동안 표가 다시 읽혔을 수 있다 — 옛 행 말고 지금 표에서 다시 찾는다
+            rows = findRows(f).map(function (i) { return globalData[i]; });
+        }
+        var taken = [];
+        rows.forEach(function (r) { var at = globalData.indexOf(r); if (at < 1) return; var prev = globalData[at - 1]; taken.push({ row: r, at: at, prevUid: (prev && prev._rowUid) || '', f: f }); globalData.splice(at, 1); });
+        if (!taken.length) return { why: 'gone' };
+        if (window.mailRouteCorrect) window.mailRouteCorrect(f.fid, row._mailRaw, act === 'move' ? 'contamination_move' : 'contamination_remove', act === 'move' ? f.toFid : '');
+        var L = load(C.logKey); L.push({ at: new Date().toISOString(), act: act, fid: f.fid, toFid: act === 'move' ? f.toFid : '', n: taken.length, subject: String(f.subject).slice(0, 200) }); store(C.logKey, L, C.logMax);
+        return { why: 'ok', taken: taken, copied: act === 'move' && !there };
+    }
+    var WHY = {
+        missing: ['표에서 그 업무를 못 찾았습니다(이미 바뀐 것 같습니다)', 'task not found', 'warning'], children: ['하위 업무가 있어 자동으로 빼지 않습니다 — 간트에서 직접 정리해 주세요', 'has sub-tasks', 'warning'],
+        nodest: ['옮길 곳이 없습니다', 'no destination', 'warning'], fail: ['저쪽에 넣지 못해 여기 것은 그대로 두었습니다', 'could not add there — left as is', 'error'],
+        switched: ['저쪽에는 넣었지만 프로젝트가 바뀌어 여기서는 안 뺐습니다', 'added there; project changed', 'warning'], gone: ['저쪽에는 있고, 여기 표에서는 이미 사라졌습니다', 'already gone here', 'info'],
+        error: ['처리하지 못했습니다', 'failed', 'error']
+    };
     window._qaContamAct = async function (act, id) {
-        var f = _items[id], done = function (t) {
+        var g = _items[id], done = function (t) {
             var box = document.querySelector('[data-contam="' + id + '"] [data-contam-btns]');
             if (box) box.innerHTML = t;
             var H = window._ganttQaHistory || [];
             H.forEach(function (m) { if (m && m.rawHtml && m.text.indexOf('data-contam="' + id + '"') >= 0) m.text = m.text.replace(new RegExp('(data-contam="' + id + '"[\\s\\S]*?<div data-contam-btns[^>]*>)[\\s\\S]*?(</div></div>)'), function (_, a, b) { return a + t + b; }); });
         };
         var toast = function (t, k) { if (window.showToast) window.showToast(t, k || 'info', 8000); };
-        if (!f || _busy[id]) return;
+        if (!g || _busy[id]) return;
         _busy[id] = 1;
         try {
+            var f = g[0];
             if (act === 'keep') {
-                var K = load(C.keepKey); K.push(f.key + '|' + f.fid, 's:' + subjKey(f.subject) + '|' + f.fid); store(C.keepKey, K, C.keepMax);
-                placedHere(f); _scanCache = {};
-                done('<span style="color:#888;font-size:11px;">' + T('✓ 여기 맞음으로 기억했습니다', '✓ remembered') + '</span>');
+                var K = load(C.keepKey); g.forEach(function (x) { K.push(x.key + '|' + x.fid, 's:' + subjKey(x.subject) + '|' + x.fid); }); store(C.keepKey, K, C.keepMax);
+                g.forEach(placedHere); _scanCache = {};
+                done(note(T('✓ 여기 맞음으로 기억했습니다', '✓ remembered') + (g.length > 1 ? ' (' + g.length + T('통', '') + ')' : '')));
                 return;
             }
-            if (act === 'undo') { await undo(f, done, toast); return; }
+            if (act === 'undo') { await undo(g, done, toast); return; }
             if (!isOpenRow(f)) { toast(T('이 업무는 ' + f.src + ' 에 있습니다 — 그 프로젝트를 열고 "섞인 메일 찾아줘" 를 다시 해 주세요', 'Open ' + f.src + ' first'), 'warning'); return; }
-            var ats = findRows(f);
-            if (!ats.length) { toast(T('표에서 그 업무를 못 찾았습니다(이미 바뀐 것 같습니다)', 'task not found'), 'warning'); return; }
-            if (ats.some(hasChildren)) { toast(T('하위 업무가 있어 자동으로 빼지 않습니다 — 간트에서 직접 정리해 주세요', 'has sub-tasks'), 'warning'); return; }
-            var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0], there = false;
-            // '저쪽에 이미 있음' 은 훑을 때의 기억이다 — 그 사이 저쪽에서 지워졌으면 양쪽에서 사라지므로 빼기 직전에 늘 넣어 본다(있으면 alreadyPlaced)
-            if (act === 'move') {
-                if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') { toast(T('옮길 곳이 없습니다', 'no destination'), 'warning'); return; }
-                // 저쪽은 같은 메일을 한 번만 받는다 — 업무가 여럿이면 한 업무의 상세내용에 모두 담는다(하나만 옮기고 나머지를 잃지 않게)
-                var ci = colIdx, detail = function (r) { return ci.content !== -1 ? String(r[ci.content] || '') : ''; };
-                var task = { '업무명': nameOfRow(row) || f.subject,
-                             '상세내용': rows.map(function (r, k) { return k ? '■ ' + nameOfRow(r) + '\n' + detail(r).replace(/\[출처\][^\n]*/g, '').trim() : detail(r); }).join('\n\n'),
-                             '시작일': row._aiOrigStart || (ci.start !== -1 ? row[ci.start] : '') || '',
-                             '완료일': row._aiOrigPlan || (ci.plan !== -1 ? row[ci.plan] : '') || '', '담당구분': row._담당구분 || '', '개발단계': '', 'wbs레벨': row._level || 4 };
-                var res = await window._msAutoRegisterToProject(null, task, f.toFid, f.toFile, row._mailRaw, 0, false, { byHuman: true });
-                if (!res || !(res.ok || res.alreadyPlaced)) { toast(T('저쪽에 넣지 못해 여기 것은 그대로 두었습니다', 'could not add there — left as is'), 'error'); return; }
-                if (String(window.currentDriveFileId || '') !== f.fid) { toast(T('저쪽에는 넣었지만 프로젝트가 바뀌어 여기서는 안 뺐습니다', 'added there; project changed'), 'warning'); return; }
-                there = !!res.alreadyPlaced;
-                // 기다리는 동안 표가 다시 읽혔을 수 있다 — 옛 행 말고 지금 표에서 다시 찾는다
-                rows = findRows(f).map(function (i) { return globalData[i]; });
+            var taken = [], mails = 0, copied = 0, left = [], why = '';
+            for (var i = 0; i < g.length; i++) {
+                var r;
+                try { r = await takeOne(g[i], act); } catch (e) { console.warn('[섞인 메일] 처리 실패', e); r = { why: 'error', msg: e && e.message }; }
+                if (r.why === 'ok') { mails++; if (r.copied) copied++; taken = taken.concat(r.taken); continue; }
+                why = r.why; left.push(r);
+                if (r.why === 'switched') break;                                    // 다른 프로젝트 표를 건드리지 않는다
             }
-            var moved = act === 'move' && !there, taken = []; f.copied = moved;
-            rows.forEach(function (r) { var at = globalData.indexOf(r); if (at < 1) return; var prev = globalData[at - 1]; taken.push({ row: r, at: at, prevUid: (prev && prev._rowUid) || '' }); globalData.splice(at, 1); });
-            if (!taken.length) { toast(T('저쪽에는 있고, 여기 표에서는 이미 사라졌습니다', 'already gone here'), 'info'); done(T('✓ 여기엔 이미 없습니다', '✓ already gone')); return; }
-            f.undo = taken;
-            if (window.mailRouteCorrect) window.mailRouteCorrect(f.fid, row._mailRaw, act === 'move' ? 'contamination_move' : 'contamination_remove', act === 'move' ? f.toFid : '');
-            var L = load(C.logKey); L.push({ at: new Date().toISOString(), act: act, fid: f.fid, toFid: act === 'move' ? f.toFid : '', n: taken.length, subject: String(f.subject).slice(0, 200) }); store(C.logKey, L, C.logMax);
-            var ok = await commit((moved ? '섞인 메일 업무 ' + taken.length + '건을 ' + f.toName + ' 로 옮김: ' : '섞인 메일 업무 ' + taken.length + '건을 뺌: ') + String(f.subject).slice(0, 60));
-            done('<span style="color:#888;font-size:11px;">' + (moved ? T('✓ 옮겼습니다', '✓ moved') : T('✓ 뺐습니다', '✓ removed')) + (taken.length > 1 ? ' (' + taken.length + ')' : '') + (ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)')) + ' </span>' + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
+            if (!mails) {
+                var w = WHY[why] || WHY.error;
+                toast(T(w[0], w[1]) + (g.length > 1 ? T(' (' + g.length + '통)', '') : '') + (why === 'error' && left[0].msg ? ': ' + left[0].msg : ''), w[2]);
+                if (why === 'gone') done(note(T('✓ 여기엔 이미 없습니다', '✓ already gone')));
+                return;
+            }
+            f.undo = taken; f.copied = copied;
+            var ok = await commit((copied ? '섞인 메일 업무 ' + taken.length + '건을 ' + f.toName + ' 로 옮김: ' : '섞인 메일 업무 ' + taken.length + '건을 뺌: ') + String(f.subject).slice(0, 60));
+            var rest = g.length - mails;
+            if (rest) toast(T(mails + '통은 처리했고 ' + rest + '통은 여기 남았습니다 — ' + (WHY[why] || WHY.error)[0], mails + ' done, ' + rest + ' left here'), 'warning');
+            done(note((copied ? T('✓ 옮겼습니다', '✓ moved') : T('✓ 뺐습니다', '✓ removed')) + (g.length > 1 ? T(' ' + mails + '통', ' ' + mails) + (rest ? T(' · ' + rest + '통은 남음', ' · ' + rest + ' left') : '') : taken.length > 1 ? ' (' + taken.length + ')' : '') + (ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)')) + ' ') + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
         } catch (e) {
             console.warn('[섞인 메일] 처리 실패', e); toast(T('처리하지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
         } finally { delete _busy[id]; }
     };
-    async function undo(f, done, toast) {
+    async function undo(g, done, toast) {
+        var f = g[0];
         if (!f.undo) return;
         if (!isOpenRow(f)) { toast(T('그 프로젝트를 다시 열고 눌러 주세요', 'open that project first'), 'warning'); return; }
         // 뺀 순서의 반대로 넣으면 자리가 그대로 돌아온다
-        var put = 0;
+        var put = [];
         f.undo.slice().reverse().forEach(function (u) {
             if (globalData.indexOf(u.row) >= 0 || (u.row._rowUid && globalData.some(function (r) { return r && r._rowUid === u.row._rowUid; }))) return;
             var at = Math.min(u.at, globalData.length);
             if (u.prevUid) for (var j = 1; j < globalData.length; j++) if (globalData[j] && globalData[j]._rowUid === u.prevUid) { at = j + 1; break; }
-            globalData.splice(at, 0, u.row); put++;
+            globalData.splice(at, 0, u.row); put.push(u.f);
         });
         f.undo = null;
-        if (!put) { done(T('이미 돌아와 있습니다', 'already back')); return; }
-        placedHere(f);
+        if (!put.length) { done(note(T('이미 돌아와 있습니다', 'already back'))); return; }
+        put.filter(function (x, i) { return put.indexOf(x) === i; }).forEach(placedHere);
         var ok = await commit('섞인 메일 처리를 되돌림: ' + String(f.subject).slice(0, 60));
-        done('<span style="color:#888;font-size:11px;">' + T('↩ 되돌렸습니다', '↩ restored') + (f.copied ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)')) + '</span>');
+        done(note(T('↩ 되돌렸습니다', '↩ restored') + (f.copied ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)'))));
     }
 
     // ── 문답 입구 ───────────────────────────────────────────────────────────
