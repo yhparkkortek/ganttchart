@@ -113,7 +113,7 @@
     var _nm = null, _lazy = null;   // _lazy 가 배열이면 아직 모르는 것은 적어만 두고 넘어간다(화면을 먼저 보인다)
     function namedIn(it, m, cands) {
         if (!_nm || _nm.c !== cands || _nm.f !== window.mailRouteNamedIn || Date.now() - _nm.t > 6e5) _nm = { c: cands, f: window.mailRouteNamedIn, t: Date.now(), m: {} };
-        if (!_nm.m[it.uid] && _lazy) { _lazy.push([it, m]); return null; }
+        if (!_nm.m[it.uid] && _lazy) { _lazy.push([it, m, cands]); return null; }
         return _nm.m[it.uid] = _nm.m[it.uid] || window.mailRouteNamedIn({ subject: subjOf(it), sender: m.sender || '', body: m.body2000 || '', refs: [] }, cands);
     }
     function humanRoutes() { var bad = {}, E = (window._mailRoutes && window._mailRoutes()) || []; E.forEach(function (e) { if (e && (e.type === 'correct' || e.type === 'undo')) bad[(e.key || e.subj) + '|' + e.fid] = 1; }); return E.filter(function (e) { return e && e.type === 'placed' && e.how === 'human' && e.fid && !bad[(e.key || e.subj) + '|' + e.fid]; }); }
@@ -298,31 +298,26 @@
     /** 지금 규칙으로 앱이 스스로 배치할 카드인가 — 사람에게 고르라고 내놓지 않는다(후보 목록이 같은 동안 기억) */
     var _au = null, _auBusy = false;
     function isAuto(it) { if (!_au || _au.c !== _cands || Date.now() - _au.t > 6e5) _au = { c: _cands, t: Date.now(), m: {} }; return _au.m[it.uid] === true; }
-    /** 200장을 판정하면 1초라 화면을 막지 않게 나눠서 하고, 다 되면 한 번 다시 그린다 */
-    async function autoFill(items) {
-        if (_auBusy || !window.mailRouteJudge || !_cands.length) return; var A = _au, L = items.filter(function (it) { return A.m[it.uid] === undefined; }); if (!L.length) return; _auBusy = true; var any = false, t = Date.now();
-        for (var i = 0; i < L.length; i++) {
-            var m = L[i].mailRaw || {}; try { A.m[L[i].uid] = window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto'; } catch (e) { A.m[L[i].uid] = false; }
-            any = any || A.m[L[i].uid]; if (Date.now() - t > 40) { await new Promise(function (r) { setTimeout(r, 0); }); t = Date.now(); }
+    /** 첫 화면을 먼저 보이고, 무거운 찾기(여러 제품이 적힌 카드 0.7초 · 스스로 배치할 카드 1초)는 조금씩 나눠서 한 뒤 **한 번만** 다시 그린다 */
+    async function fillLater(items, L) {
+        if (_auBusy) return; var A = _au, J = window.mailRouteJudge ? items.filter(function (it) { return A && A.m[it.uid] === undefined; }) : []; if (!L.length && !J.length) return; _auBusy = true; var any = L.length > 0, t = Date.now();
+        var rest = async function () { if (Date.now() - t > 40) { await new Promise(function (r) { setTimeout(r, 0); }); t = Date.now(); } };
+        for (var i = 0; i < L.length; i++) { try { namedIn(L[i][0], L[i][1], L[i][2]); } catch (e) { if (_nm) _nm.m[L[i][0].uid] = []; } await rest(); }
+        for (var k = 0; k < J.length; k++) {
+            var m = J[k].mailRaw || {}; try { A.m[J[k].uid] = window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto'; } catch (e) { A.m[J[k].uid] = false; }
+            any = any || A.m[J[k].uid]; await rest();
         }
-        _auBusy = false; if (any && _au === A && !_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
-    }
-    /** 첫 화면을 먼저 보이고, 여러 제품이 적힌 카드 찾기는 조금씩 나눠서 한 뒤 다시 그린다(한꺼번에 하면 0.7초 멈춘다) */
-    var _named0 = false, _nameBusy = false;
-    async function nameFill(L, cands) {
-        if (_nameBusy) return; _nameBusy = true; var t = Date.now();
-        for (var i = 0; i < L.length; i++) { try { namedIn(L[i][0], L[i][1], cands); } catch (e) { /* 그 카드만 모름 */ } if (Date.now() - t > 40) { await new Promise(function (r) { setTimeout(r, 0); }); t = Date.now(); } }
-        _nameBusy = false; _named0 = true; if (!_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
+        _auBusy = false; if (any && !_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
     }
     function paint() {
         var list = document.getElementById('inbox-list'); if (!list || off()) return;
         var old = document.getElementById('ig-panel'); if (old) old.remove();
         var cardOf = {}; Array.prototype.forEach.call(list.children, function (el) { var d = el.querySelector && el.querySelector('[id^="inbox-detail-"]'); if (d) cardOf[d.id.slice(13)] = el; });
         var items = window.TaskInbox.load().filter(function (it) { return cardOf[it.uid]; });
-        var au = {}; if (_cands.length) { items.forEach(function (it) { if (isAuto(it)) au[it.uid] = 1; }); setTimeout(function () { autoFill(items); }, 0); }
-        _lazy = _named0 ? null : []; var later = null; try {
+        var au = {}; if (_cands.length) items.forEach(function (it) { if (isAuto(it)) au[it.uid] = 1; });
+        _lazy = []; var later = null; try {
         var S = _stories = window._inboxStories(items.filter(function (it) { return !au[it.uid]; }), _cands).concat(window._inboxStories(items.filter(function (it) { return au[it.uid]; }), _cands).map(function (s) { s.key = 'auto:' + s.key; s.kind = 'auto'; return s; })); } finally { later = _lazy; _lazy = null; }
-        if (later && later.length) nameFill(later, _cands); else _named0 = true;
+        if (_cands.length) setTimeout(function () { fillLater(items, later || []); }, 0);
         S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
         var on = grouped(), box = document.createElement('div'); box.id = 'ig-panel';
         var h = '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; font-size:11px; color:#555;">'

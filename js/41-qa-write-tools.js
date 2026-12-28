@@ -543,6 +543,22 @@
     // AI가 `[[WRITE:id {json}]]`을 내놓거나 코드가 직접 부른다. 결과는 **확인 카드용 초안**.
     // `context` = { steps, question } — 메일 발송 수신자 화이트리스트 검증에만 쓰인다(선택값,
     // 안 넘기면 그 검증을 건너뛴다 — 코드가 직접 부르는 다른 자리를 깨뜨리지 않기 위해서다).
+    /** 📝 [2026-12-28 실측] "샘플 의뢰서 기안 준비해줘" 의 초안이 문서번호 한 줄뿐이라 무엇이 채워지는지 알 수 없었다 → 어떤 양식·어느 문서를 틀로·앱이 채울 칸·직접 적을 칸 */
+    function composePreview(args, steps) {
+        var want = String((args || {}).docNum || ''), id = String((args || {}).docId || ''), hit = null, n = 0;
+        (function walk(o, d) { if (hit || !o || typeof o !== 'object' || d > 7 || ++n > 6000) return; if (!Array.isArray(o) && ((want && String(o.docNum || o.recent || o.recentDocNum || '') === want) || (id && String(o.id || o.docId || '') === id))) { hit = o; return; } Object.keys(o).forEach(function (k) { walk(o[k], d + 1); }); })(steps || [], 0);
+        var form = hit ? String(hit.formName || hit.form || hit.name || '') : '', title = hit ? String(hit.title || hit.subject || '') : '', cat = window.APPROVAL_FIELD_SOURCES || {}, key = cat[form] ? form : window._apvFormKey && form ? window._apvFormKey(form, title) : '', map = cat[key] || null, L = [];
+        if (form || key) L.push('양식: **' + (key || form) + '**');
+        L.push('틀로 쓸 지난 문서: ' + (want || '문서 ' + id) + (title ? ' "' + title.slice(0, 60) + '"' : '') + ' — 값은 지금 열린 프로젝트 것으로 바꿉니다');
+        if (map) {
+            var A = Object.keys(map).filter(function (k) { return map[k] && map[k].from !== 'blank'; }), B = Object.keys(map).filter(function (k) { return map[k] && map[k].from === 'blank'; });
+            if (A.length) L.push('앱이 채울 칸 ' + A.length + '개: ' + A.slice(0, 10).join(', ') + (A.length > 10 ? ' …' : '')); if (B.length) L.push('**직접 적으실 칸** ' + B.length + '개: ' + B.slice(0, 10).join(', ') + (B.length > 10 ? ' …' : ''));
+            L.push('여기 없는 칸은 지난 문서의 글이 그대로 남으니 꼭 확인해 주세요');
+        } else L.push('이 양식은 앱이 채울 칸을 아직 배우지 않았습니다 — 지난 문서의 글이 그대로 남으니 칸마다 확인해 주세요');
+        L.push('누르면 기안 화면이 열립니다. 임시저장과 결재요청은 직접 누르셔야 합니다');
+        return L;
+    }
+    window._qaComposePreview = composePreview;
     window._qaMakeWriteDraft = function (id, rawArgs, context) {
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
@@ -675,6 +691,7 @@
             v.args.on = (/^off$/i.test(String(v.args.on || ''))) ? 'off' : 'on';
             var pinPreview = pr.lines;
         }
+        if (tool.exec === 'approvalCompose') var pinPreview = composePreview(v.args, context && context.steps);
         var nonce = 'w' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
         var draft = {
             ok: true, id: tool.id, tool: tool, args: v.args, notes: v.notes || [],
@@ -702,7 +719,7 @@
             lines.push('- ' + p.name + ': `' + shown + '`');
         });
         if (!Object.keys(draft.args).length) lines.push('- (인자 없음)');
-        if (draft.preview && draft.preview.length) { lines.push(''); lines.push('대상 업무:'); draft.preview.forEach(function (x) { lines.push('- ' + x); }); }
+        if (draft.preview && draft.preview.length) { lines.push(''); lines.push(t.exec === 'approvalCompose' ? '이렇게 준비합니다:' : '대상 업무:'); draft.preview.forEach(function (x) { lines.push('- ' + x); }); }
         if (draft.notes && draft.notes.length) {
             lines.push('');
             lines.push('⚠️ ' + draft.notes.join(' / '));
