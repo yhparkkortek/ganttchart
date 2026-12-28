@@ -9,7 +9,7 @@
     window.INBOX_GROUP = window.INBOX_GROUP || {
         // 개발 프로젝트 메일이 아닌 것(제목에서만 본다 — 본문의 인용·서명에 걸리지 않게)
         notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
-            'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식'],
+            'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내'],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 4,
         // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
@@ -41,6 +41,25 @@
             return { c: c, n: hit.length };
         }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; }).map(function (x) { return x.c; });
     }
+    /** ⏰ 글에 적힌 회신 기한 → 'MM/DD' 날짜(ms). '~12/21까지' · '기한 : ~ 12/29(수)' · '12월 24일까지' · '회신기한 12/21' */
+    function dueOf(t, base) {
+        var s = String(t || ''), m = /(?:기한|마감|회신\s*일정)[^\d\n]{0,8}(?:20)?(?:\d{2}[.\/년]\s*)?(\d{1,2})\s*[\/월]\s*(\d{1,2})/.exec(s) || /~\s*(\d{1,2})\s*[\/월]\s*(\d{1,2})/.exec(s) || /(\d{1,2})\s*[\/월]\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,3}\)|[월화수목금토일]요일)?\s*(?:\d{1,2}\s*시)?\s*까지/.exec(s);
+        if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return 0;
+        var b = new Date(base || Date.now()), d = new Date(b.getFullYear(), m[1] - 1, +m[2]); if (d - b < -200 * 864e5) d.setFullYear(d.getFullYear() + 1);
+        return d - b > -864e5 && d - b < 120 * 864e5 ? +d : 0;   // 메일보다 앞선 날짜는 기한이 아니다
+    }
+    var tsOf = function (it) { return Date.parse(String((it.mailRaw || {}).date || '').replace(' ', 'T')) || 0; };
+    /** 이 줄기의 기한과 내가 답한 날 — 내가 보낸 메일이 요청 뒤에 있으면 답한 것 */
+    function stateOf(L) {
+        var me = String(window._appUserKey || window._nasAccount || '').toLowerCase(), S = L.slice().sort(function (a, b) { return tsOf(a) - tsOf(b); }), due = 0, dt = 0, mine = 0;
+        S.forEach(function (it) {
+            var m = it.mailRaw || {}, own = me && String(m.sender || '').toLowerCase().indexOf(me + '@') >= 0, t = tsOf(it);
+            if (own) { if (/회신|드립니다|송부|확인했|완료/.test(String(m.body2000 || '').slice(0, 200)) && !/부탁\s*드립니다/.test(String(m.body2000 || '').slice(0, 200))) mine = t; return; }
+            var d = dueOf(m.subject, t) || dueOf(String(m.body2000 || '').split(/-{3,}\s*Original|\nFrom\s*:/)[0].slice(0, 1200), t); if (d) { due = d; dt = t; }
+        });
+        return { due: due, mine: mine && (!dt || mine > dt) ? mine : 0 };
+    }
+    window._inboxStateOf = stateOf;
     /** 순수 함수 — 대기 카드들을 이야기로 묶고 까닭별로 나눈다 */
     window._inboxStories = function (items, cands) {
         var G = {}, order = [], D = dismissed();
@@ -83,7 +102,8 @@
                 var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
-            return { key: k, kind: kind, why: why, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
+            var st = stateOf(L);
+            return { key: k, kind: kind, why: why, due: st.due, mine: st.mine, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
     var KINDS = [
@@ -94,12 +114,22 @@
         ['out', '개발 프로젝트 메일이 아닌 것', 'Not project mail']];
 
     var pill = function (txt, act, tip, kind) { return '<button type="button" ' + act + ' title="' + esc(tip || '') + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle(kind || 'accent') : '') + ' white-space:nowrap; max-width:190px; overflow:hidden; text-overflow:ellipsis;">' + esc(txt) + '</button>'; };
+    var mdOf = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+    function stateHtml(s) {
+        var b = function (c, bg, t, tip) { return '<span class="ig-state" title="' + esc(tip) + '" style="font-size:10.5px; line-height:16px; padding:0 7px; border-radius:8px; white-space:nowrap; color:' + c + '; background:' + bg + ';">' + esc(t) + '</span>'; };
+        if (s.mine) return b('#2b7a3d', '#e6f4ea', T(mdOf(s.mine) + ' 내가 회신함', 'I replied ' + mdOf(s.mine)), T('이 줄기에 제가 보낸 회신이 있습니다', 'I already replied in this thread'));
+        if (!s.due) return '';
+        var left = Math.ceil((s.due + 864e5 - Date.now()) / 864e5) - 1;
+        return left < 0 ? b('#777', '#f1f3f5', T('기한 ' + mdOf(s.due) + ' 지남', 'was due ' + mdOf(s.due)), T('메일에 적힌 기한', 'Due date in the mail'))
+            : b(left <= 3 ? '#c92a2a' : '#8a5a00', left <= 3 ? '#ffe9e9' : '#fff4dc', T('기한 ' + mdOf(s.due) + (left ? ' · ' + left + '일 남음' : ' · 오늘'), 'due ' + mdOf(s.due)), T('메일에 적힌 기한', 'Due date in the mail'));
+    }
+    var late = function (s) { return s.mine || !s.due || s.due + 864e5 < Date.now() ? 9e15 : s.due; };   // 기한이 남은 것이 위로
     function storyHtml(s, i) {
         var a = function (f) { return 'onclick="window._inboxGroupDo(' + i + ',\'' + f + '\')"'; }, n = s.items.length;
         var h = '<div class="ig-story" data-ig="' + i + '" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:7px 10px; margin-bottom:5px; background:#fff;">'
             + '<div style="display:flex; gap:6px; align-items:center; cursor:pointer;" onclick="window._inboxGroupDo(' + i + ',\'open\')"><input type="checkbox" class="ig-chk" data-ig-chk="' + i + '"' + (_sel[s.key] ? ' checked' : '') + ' onclick="event.stopPropagation(); window._inboxGroupSel(' + i + ', this.checked)" title="' + T('여러 줄을 골라 한 번에 정하기', 'Select several rows') + '" style="width:14px; height:14px; margin:0; flex:none;"><span class="ig-arrow" style="color:#888; font-size:11px;">▸</span>'
             + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
-            + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
+            + stateHtml(s) + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
         s.chips.forEach(function (c, ci) { h += pill((s.why && s.why[c.drive_file_id] ? '🔢 ' : '➡️ ') + nameOf(c), a('c' + ci), (s.why && s.why[c.drive_file_id] ? s.why[c.drive_file_id] + '\n' : '') + T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
         if (s.all.length > 1) h += pill(T('적힌 ' + s.all.length + '곳 모두', 'All ' + s.all.length), a('all'), s.all.map(nameOf).join(', '));
@@ -121,7 +151,7 @@
             + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span></div>';
         if (on) h += '<div id="ig-bar" style="display:none; position:sticky; top:0; z-index:3; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; margin-bottom:5px; background:var(--ui-head-tint, #e0f5f7); border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px;"></div>';
         if (on) KINDS.forEach(function (K) {
-            var L = S.filter(function (s) { return s.kind === K[0]; }); if (!L.length) return;
+            var L = S.filter(function (s) { return s.kind === K[0]; }).sort(function (a, b) { return late(a) - late(b); }); if (!L.length) return;
             h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><input type="checkbox" class="ig-chk-all" data-kind="' + K[0] + '" onclick="window._inboxGroupSel(\'' + K[0] + '\', this.checked)" title="' + T('이 묶음 모두 고르기', 'Select all in this group') + '" style="width:14px; height:14px; margin:0 0 0 11px; flex:none;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
                 + (K[0] === 'out' ? pill(T('모두 치우기', 'Clear all'), 'onclick="window._inboxGroupAll(\'out\')"', T('↩ 삭제 취소로 되돌릴 수 있습니다', 'Undo available'), 'danger') : '')
                 + (K[0] === 'team' ? pill(T('모두 개발팀 공통으로', 'All to team-wide'), 'onclick="window._inboxGroupAll(\'team\')"', T('아래 메일을 모두 개발팀 공통 프로젝트에 배치', 'Place all in the team project')) : '') + '</div>'
