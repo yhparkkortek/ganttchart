@@ -580,9 +580,9 @@
     var NOTYET9 = function (t) { return String(t || '').replace(/((발생|부과|청구)(을|를)?\s*(막기|방지하기|피하기)\s*위해)/g, '$1(아직 났다는 글은 없다)'); };
     window._qaFeeNote9 = function () { return LD9 && Date.now() - LD9.at < 18e5 ? String(LD9.x || '') : ''; };
     /** 이미 받은 값을 "확인할 일" 로 되풀이했다(EORI 번호, 2026-12-29 실측) — 열린 프로젝트 메일에 값이 적혀 있으면 그 메일을 옆에 적는다 */
-    window.QA_KNOWN_VALUE = window.QA_KNOWN_VALUE || [{ ask: /EORI/i, name: 'EORI 번호', val: /EORI[^가-힣\n]{0,24}?\b[A-Z]{2}[A-Z]?\d{6,}/i }];
+    window.QA_KNOWN_VALUE = window.QA_KNOWN_VALUE || [{ ask: /EORI/i, name: 'EORI 번호', val: /EORI[^가-힣\n]{0,24}?\b[A-Z]{2}[A-Z]?\d{6,}/i }, { ask: /HS\s*(CODE|코드)/i, name: 'HS 코드', out: 1, val: /HS\s*(CODE|코드)?[^가-힣\n]{0,40}?\b\d{4}\.?\d{2}/i }];
     window._qaKnown9 = function (t, gd) {
-        return window.QA_KNOWN_VALUE.reduce(function (x, K) { if (!K.ask.test(x) || x.indexOf('(' + K.name + '는 ') >= 0) return x; var hit = null; (gd || []).forEach(function (r, i) { var m = r && r._mailRaw; if (m && !m.approval && K.val.test(String(m.body2000 || m.body || '').slice(0, 1200)) && (!hit || String(m.date) < hit.d)) hit = { i: i, d: String(m.date) }; }); return hit ? x + '\n(' + K.name + '는 ' + (+hit.d.slice(5, 7)) + '/' + (+hit.d.slice(8, 10)) + ' 메일 #G' + hit.i + ' 에 이미 적혀 있다 — 다시 확인할 일로 적지 마라)' : x; }, String(t || ''));
+        return window.QA_KNOWN_VALUE.reduce(function (x, K) { if (!K.ask.test(x) || x.indexOf('(' + K.name + '는 ') >= 0) return x; var hit = null; (gd || []).forEach(function (r, i) { var m = r && r._mailRaw; if (m && !m.approval && !(K.out && /@([\w-]+\.)*kortek\./i.test(String(m.sender || ''))) && K.val.test(String(m.body2000 || m.body || '').slice(0, 1200)) && (!hit || String(m.date) < hit.d)) hit = { i: i, d: String(m.date) }; }); return hit ? x + '\n(' + K.name + '는 ' + (+hit.d.slice(5, 7)) + '/' + (+hit.d.slice(8, 10)) + ' 메일 #G' + hit.i + ' 에 이미 적혀 있다 — 다시 확인할 일로 적지 마라)' : x; }, String(t || ''));
     };
     var LD9 = null; window._qaLead9 = async function () {
         if (LD9 && Date.now() - LD9.at < 3e5) return LD9.x;

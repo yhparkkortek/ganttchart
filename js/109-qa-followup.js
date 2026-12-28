@@ -9700,9 +9700,9 @@ window._qaCostPack9 = async function (q) {
 window._qaPnMc9 = function (cards, mc) {
     var n = function (x) { return parseFloat(String(x == null ? '' : x).replace(/[^0-9.\-]/g, '')) || 0; };
     var L = (cards || []).filter(function (c) { return c && c.고객모델명; }).map(function (c) {
-        var R = (mc || {})[c.unitId] || {}, b = null; Object.keys(R).sort(function (x, y) { return n(x) - n(y); }).forEach(function (k) { var t = (R[k] || []).filter(function (r) { return r && !/TOTAL/i.test((r.type || '') + ' ' + (r.item || '')); }).reduce(function (a, r) { return a + n(r.mpCost); }, 0); if (t > 0) b = k + ' 합계 $' + t.toFixed(2); });
+        var R = (mc || {})[c.unitId] || {}, b = null; Object.keys(R).sort(function (x, y) { return n(x) - n(y); }).forEach(function (k) { var t = (R[k] || []).filter(function (r) { return r && !/TOTAL/i.test((r.type || '') + ' ' + (r.item || '')); }).reduce(function (a, r) { return a + n(r.mpCost); }, 0), e = (R[k] || []).filter(function (r) { return r && !/TOTAL/i.test((r.type || '') + ' ' + (r.item || '')); }).reduce(function (a, r) { return a + n(r.mpNre); }, 0); if (t > 0) b = k + ' 합계 $' + t.toFixed(2) + (e > 0 ? ' · 금형비·NRE 합계 $' + e.toLocaleString('en-US') : ' · 금형비·NRE 적힌 것 없음'); });
         return '- ' + String(c.고객모델명).replace(/\s+/g, ' ').slice(0, 90) + ' = 모델 ' + (c.unitId || '?') + ' · KTK PN ' + (c.KTKPN || '?') + ' · 재료비(M.C) ' + (b || '적힌 것 없음'); });
-    return L.length ? '\n[모델 카드의 고객 품번과 재료비 — 요청한 품번이 여기 있으면 이 값을 쓴다. 여기 없는 품번은 같은 것이라고 짐작하지 말고 "모델 카드의 품번과 다름 — 확인" 이라고 적어라]\n' + L.join('\n') : '';
+    return L.length ? '\n[모델 카드의 고객 품번과 재료비 — 요청한 품번이 여기 있으면 이 값을 쓴다. 여기 없는 품번은 같은 것이라고 짐작하지 말고 "모델 카드의 품번과 다름 — 확인" 이라고 적어라. 재료비와 NRE 는 사내 원가라 고객에게 보여 줄 값이 아니다. 예비 견적의 가정값으로도 권하지 말고, 고객에게 보낼 판가는 영업이 정한다고 적어라]\n' + L.join('\n') : '';
 };
 /** 🏭 해외 법인 사람 — 메일 머리(보낸·받는·참조)의 사내 해외 주소. 사내 주소록에는 없다. 열린 프로젝트에서 받은 수가 많은 순 */
 window.QA_LOCAL_DOMAIN = window.QA_LOCAL_DOMAIN || /@kortek\.(vn|com\.vn)$/i;
@@ -9931,6 +9931,8 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
         // ✉️ [2026-12-29 실측] "○○ 책임한테 … 묻는 메일 써줘" 80마디 중 18마디가 불량 분석·업무 목록·결재 현황 답으로 빠졌다 → 누구에게 쓸 메일이면 초안 쪽으로
         // 🔗 앞 답을 이어 가는 말 — "급한 것부터 순서 정해 줘" 가 앞 답의 목록을 버리고 온 회사 일을 늘어놓았다(2026-12-29 실측)
         if (!XV9 && (!r || r.agent) && s.length < 40 && last().length > 200 && !/#G|\d\s*번|프로젝트|이번\s*(주|달)|오늘|내일|메일\s*중|업무\s*중|이슈|[A-Za-z]{3,}/.test(s) && (/^(그럼\s*|그중\s*(에서?)?\s*|이\s*중\s*(에서?)?\s*)?(급한|중요한|먼저\s*할)\s*(것|거|순)\S*\s*(순서|골라|정리|정해|나눠|알려)/.test(s) || /^(그럼\s*)?(업체|협력사|공급사)\S{0,3}\s*(뭘|무엇을|뭐를|뭐|보낼)\s*(\S{1,6}\s*)?(요청|물어|확인|부탁)/.test(s))) return { agent: 1, q: s + ' — 바로 앞 답을 이어 가는 말이다. 앞 답에 나온 것만으로 답하고, 이번 주 마감·결재·다른 프로젝트의 일을 새로 끌어오지 마라. ' + (/메일|글/.test(s) ? '앞 답의 그 일 하나로 업체에 보낼 초안을 만든다. 받는 사람을 모르면 비워 두고, 앞 답에 없는 것은 [ ].' : /업체|협력사|공급사/.test(s) ? '앞 답의 그 일 때문에 업체에 요청할 것만 많아야 7줄로: 무엇 · 왜 · 언제까지([ ]).' : '앞 답의 줄을 급한 순으로 많아야 10줄 다시 세우고, 줄마다 왜 앞인지 한마디. 급한지 알 근거가 없으면 그렇다고 밝혀라.') + ' 되묻지 마라.\n[앞 답]\n' + last().slice(0, 6000) };
+        // 🔗 "그거 대체품은 정해졌어"·"그럼 일정에 문제 없어" 가 앞 답에 없던 다른 일을 새로 찾아 답했다(2026-12-29 실측 다섯 업무 모두) → 앞 답을 붙이고 그 안의 것만
+        if ((!r || (r.agent && !/[⟦\n]/.test(r.q || ''))) && s.length < 40 && last().length > 60 && s.indexOf(' — ') < 0 && /^(그럼|근데|그런데|그래서)?\s*(그거|그것|그건|그게|그걸|이거|이건|이게)(?![가-힣]*(말고|빼고))|^그럼\s/.test(s) && !/#G|\d|프로젝트|이번\s*(주|달)|오늘|내일|열어|닫아|저장|취소|[A-Za-z]{3,}/.test(s)) return { agent: 1, q: s + ' — 바로 앞 답을 이어 묻는 말이다. "그거" 는 앞 답에 나온 것이다. 앞 답에 없는 부품·업무·프로젝트로 바꿔 답하지 마라. 여럿이면 되묻지 말고 하나씩 한 줄로 답한다. 그 일의 새 소식을 찾을 때는 앞 답의 #G 번호나 제품 이름으로만 찾고, 비슷한 다른 물건의 기록을 그 일의 기록으로 쓰지 마라. 못 찾은 것은 못 찾았다고 적어라. 이미 지난 날짜의 일을 앞으로 준비할 일로 적지 말고, 다른 사람이 맡은 일을 내가 할 일로 적지 마라. 많아야 10줄.\n[앞 답]\n' + last().replace(/\n(💡|_🧠)[^\n]*/g, '').slice(0, 3500) };
         // 🔢 '지연 몇 건이야' 가 메일 줄기 40건으로 갔다(2026-12-29 실측) → '지연 업무 몇 개야' 와 같은 답
         if (!r && /^(지금\s*|현재\s*|우리\s*)?지연(된|되는)?\s*(거|것|건|일)?\s*(이|은|는)?\s*(총\s*)?(몇\s*(건|개)|건수|개수)[^가-힣]*(이야|이니|야|있어|알려\s*줘|뭐야)?\s*\??$/.test(s)) return { q: '지연 업무 몇 개야' };
         // 📝 대상을 말하지 않은 메일 부탁 — 되물을 때마다 후보와 순서가 바뀌었다(2026-12-29 실측). 재료와 1번은 코드가 정한다

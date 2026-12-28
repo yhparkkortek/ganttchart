@@ -83,6 +83,24 @@
     }
     function hitTerm(hay, t) { return t.re ? t.re.test(hay) : t.alts.some(function (a) { return kwHit(hay, a); }); }
 
+    /** ⚡ [2026-12-29 실측] 한 번 찾을 때 화면이 4~36초 멈췄다 — 모든 메일을 부를 때마다 문장으로 자르고 낱말마다 띄어쓰기를 지웠다.
+     *  낱말은 한 번만 다듬고, 업무마다 띄어쓰기 뺀 글을 들고 있다가 낱말이 들어 있는 업무만 문장으로 자른다(결과는 같다) */
+    function prep(terms) {
+        return terms.map(function (t) {
+            if (t.re) return { re: t.re, w: t.w };
+            return { w: t.w, a: t.alts.map(function (x) { x = String(x || '').toLowerCase().trim(); return { l: x, n: x.replace(/\s+/g, ''), re: /^[a-z0-9]{1,3}$/.test(x) ? new RegExp('(^|[^a-z0-9])' + x + '(?![a-z0-9])') : null }; }) };
+        });
+    }
+    function hitPrep(hay, ns, t) { if (t.re) return t.re.test(hay); return t.a.some(function (x) { if (!x.l) return true; if (x.re) return x.re.test(hay); return hay.indexOf(x.l) >= 0 || (ns.v == null ? (ns.v = hay.replace(/\s+/g, '')) : ns.v).indexOf(x.n) >= 0; }); }
+    var ROWS = new WeakMap();
+    function rowMay(row, name, body, mail, pt, need) {
+        var c = ROWS.get(row); if (!c || c.a !== name || c.b !== body || c.c !== mail) { c = { a: name, b: body, c: mail, n: (name + '\n' + body + '\n' + mail).toLowerCase().replace(/\s+/g, '') }; ROWS.set(row, c); }
+        var k = 0; for (var i = 0; i < pt.length && k < need; i++) { var t = pt[i]; if (t.re ? /월|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/.test(c.n) : t.a.some(function (x) { return c.n.indexOf(x.n) >= 0; })) k++; }
+        return k >= need;
+    }
+    var rest = function () { return new Promise(function (ok) { if (typeof MessageChannel === 'undefined') return setTimeout(ok, 0); var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); ok(); }; c.port2.postMessage(0); }); };
+    window._qaAppSearchFast = { prep: prep, hit: hitPrep, may: rowMay };   // 하네스용
+
     /** 긴 글을 문장 조각으로 — 메일 본문은 줄바꿈·마침표가 드물어 기호로도 자른다 */
     function segs(text) {
         var s = String(text || '').replace(/\r/g, '');
@@ -102,7 +120,7 @@
     }
 
     /** 한 프로젝트의 찾을 자료 — [{where, text, ts, g}] */
-    function corpusOf(src) {
+    function corpusOf(src, may) {
         var td = src.open ? (window.tabData || {}) : (src.td || {}), out = [];
         var add = function (where, text, ts, g) { if (text && String(text).trim()) out.push({ where: where, text: String(text), ts: ts || 0, g: g }); };
         // ① 개요
@@ -146,6 +164,7 @@
             var row = gd[i]; if (!row || row._level === undefined) continue;
             var name = rowName(row, ci), body = ci.content >= 0 ? String(row[ci.content] || '') : '';
             var mr = row._mailRaw || {}, ts = 0;
+            if (may && !may(row, name, body, String(mr.body2000 || ''))) continue;
             if (mr.date) ts = Date.parse(mr.date) || 0;
             if (!ts && row._calcStartTs) ts = row._calcStartTs;
             var wh = (src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40);
@@ -175,11 +194,13 @@
         if (!terms.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "양산 수량" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
         var need = terms.length <= 2 ? 1 : 2;   // 낱말이 셋 이상이면 두 개 이상 든 문장만(한 낱말짜리는 너무 많다)
         var hits = [], seen = {};
-        srcs.forEach(function (src) {
-            corpusOf(src).forEach(function (c) {
-                var hay = c.text.toLowerCase();
+        var pt = prep(terms), may9 = function (row, n, b, m) { return rowMay(row, n, b, m, pt, need); }, t9 = Date.now();
+        for (var si = 0; si < srcs.length; si++) { var src = srcs[si];
+            if (Date.now() - t9 > 40) { await rest(); t9 = Date.now(); }
+            corpusOf(src, may9).forEach(function (c) {
+                var hay = c.text.toLowerCase(), ns = {};
                 if ((c.text.match(/@/g) || []).length >= 2) return;   // 메일 머리(받는 사람 목록) 조각
-                var got2 = terms.filter(function (t) { return hitTerm(hay, t); });
+                var got2 = pt.filter(function (t) { return hitPrep(hay, ns, t); });
                 var summary = /^(📘|📝)/.test(c.where);   // 개요·개발 의뢰서는 '칸 이름: 값' 한 줄이라 한 낱말만 맞아도 싣는다(예상판매가)
                 if (got2.length < (summary ? 1 : need)) return;
                 var key = (src.label || '') + '|' + hay.replace(/[^a-z0-9가-힣]/g, '').slice(0, 120);
@@ -189,7 +210,7 @@
                 var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (P.weight[c.where.slice(0, 2)] || 0) + (c.ts && Date.now() - c.ts < P.recentDays * 864e5 ? 0.3 : 0), num: hasNum, g: c.g, dup: 0, terms: got2.map(function (t) { return t.w; }) };
                 seen[key] = h; hits.push(h);
             });
-        });
+        }
         // [2026-12-28 실측] 자재 번호만 물었더니 열린 프로젝트 하나만 찾고 '기록이 없다' 고 했다(다른 프로젝트에 메일이 있었다) → 프로젝트를 안 말했고 열린 것에서 0건이면 모든 프로젝트로 한 번 더
         if (!hits.length && srcs.length <= 1 && !men9 && !here9.test(ua || q) && !(args && args._all)) return window._qaAppSearchTool(Object.assign({}, args, { _all: 1 }));
         hits.sort(function (a, b) { return (b.n - a.n) || (b.ts - a.ts); });
