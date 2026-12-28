@@ -85,4 +85,19 @@ ok('답장은 원래 받는 사람·참조를 남긴다(나와 보낸 분은 뺌
 ok('다 못 실으면 몇 명만 남기지 않고 비운다', I.fitCc(Array.from({ length: 30 }, (_, i) => 'user' + i + '@kortek.co.kr')).length === 0 && I.fitCc(['a@b.co']).length === 1);
 ok('원래 메일을 아래에 붙인다(보안 문구는 뺌)', /Original Message[\s\S]*본문입니다$/.test(I.quote(CX)) && I.quote({ kind: 'apv' }) === '');
 ok('오늘 한 일 — 사람 이름이 붙은 물음은 안 가로챈다', A.done.test('오늘 한 일') && A.done.test('에이전트가 한 일 보여줘') && !A.done.test('홍길동 오늘 한 일') && !A.done.test('오늘 할 일 준비해줘'));
+{   // 부탁한 일에 온 답 → 다음 분께(이름은 지어낸 것)
+  const n0 = Date.now(), mk = (d, se, to, b, mine) => ({ t: n0 - d * 864e5, sj: '[견본] 시험 일정', se: se + '@kortek.co.kr', to: to.map(x => x + '@kortek.co.kr').join(', '), cc: '', w: se === 'ask' ? '박요청' : se, mine: !!mine, ps: [], k: 'k', m: { body2000: b }, b });
+  const q = mk(3, 'me', ['ask', 'a1'], '박요청 책임님 ! 일정 확인 부탁드립니다.', 1), a = mk(1, 'ask', ['me', 'a1', 'a2'], '다음 주 완료 예정입니다.');
+  const G9 = { T: { k: [q, a] }, R: {}, id: 'me', my: '홍길동', S: [], F: {}, AD: { 김하나: { 'a1@kortek.co.kr': 1 }, 이두리: { 'a2@kortek.co.kr': 1 }, 박요청: { 'ask@kortek.co.kr': 1 } } };
+  const c9 = { kind: 'reply', x: a, k: 'k', who: '박요청', to: 'ask@kortek.co.kr', no: '물은 것이 없음', sj: a.sj, t: a.t };
+  ok('내가 부탁한 일에 온 답을 알아본다', !!I.askedOf(G9, c9) && !I.askedOf({ ...G9, T: { k: [a] }, R: {} }, c9));
+  ok('전할 분에 나와 보낸 분은 없다', I.nextWho(G9, c9).join() === '김하나,이두리');
+  const p9 = I.pass(G9, c9, '김하나');
+  ok('다음 분께 전하는 글 — 받는 사람은 그분, 보낸 분은 참조, 원문이 붙는다', p9.to === 'a1@kortek.co.kr' && !p9.no && /확인 필요: 부탁할 일/.test(p9.body) && I.ccOf(G9, p9).includes('ask@kortek.co.kr') && /다음 주 완료/.test(I.quote(p9)));
+}
+{   // 여러 분께 간, 기한 지난 요청은 뒤로
+  const n0 = Date.now(), d3 = new Date(n0 - 3 * 864e5), mk = (n, d) => ({ t: n0 - 8 * 864e5, sj: '[자료 요청] 견본 준비', se: '박요청 <ask@kortek.co.kr>', to: ['me'].concat(Array.from({ length: n }, (_, i) => 'u' + i)).map(x => x + '@kortek.co.kr').join(), cc: '', w: '박요청', ps: [], b: '', m: { body2000: '자료를 ' + (d.getMonth() + 1) + '/' + d.getDate() + '까지 회신 부탁드립니다.' } });
+  const sc = x => I.dues({ T: { k: [x] }, R: {}, id: 'me', my: '홍길동', S: [], AD: {}, F: {} }, new Date(new Date().setHours(0, 0, 0, 0)).getTime(), { seen: {} }, { done: 0 }, [])[0].score;
+  ok('여러 분께 간 지난 요청은 뒤로, 나에게 온 것·아직 남은 것은 앞에', sc(mk(20, d3)) === 40 && sc(mk(2, d3)) > 900 && sc(mk(20, new Date(n0 + 3 * 864e5))) > 900);
+}
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
