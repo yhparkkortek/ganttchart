@@ -9285,6 +9285,8 @@ window._qaRecurAns = async function (q) {
         if (s.length < 45 && /(내가|제가)/.test(s) && /(해\s*주기로|하기로|준다고|보내기로|약속)/.test(s) && /지난|지났|늦|넘긴|못\s*지킨/.test(s) && !/고객|써\s*줘|초안|#G|\bLNW\b|메일\s*써/.test(s)) return { direct: '_qaMyPast9' };
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /(안|못)\s*(온|왔|들어온|들어왔|받은|받았)|미입고/.test(s) && /자재|샘플|부품|발주|물건/.test(s) && !/메일|회신|답장|답변|써\s*줘|초안|SAP|구매\s*오더|\bPO\b|#G|\d{6}/i.test(s)) return { direct: '_qaNotYet9' };
         if (s.length < 45 && /[A-Za-z]{3,}/.test(s) && /\d{1,2}\s*월(?!\s*\d)/.test(s) && /(까지|안에|기한)/.test(s) && /달라|줘야|보내|해야|주기로|기한|납품|제출/.test(s) && !/몇\s*(대|개)|양산|마일스톤|써\s*줘|초안|#G|등록|jira/i.test(s)) return { direct: '_qaMonthDue9' };
+        // 🗓 [2026-12-28] 고객이 매주 이어 쓰는 회의 노트 → 새로 적힌 말·우리 할 일·회의에서 할 말 — js/150
+        if (window._meetAns && s.length < 45 && !(window._qaIsProjWord && window._qaIsProjWord(s)) && !/써\s*줘|초안|#G|회의실|예약|회의록/.test(s) && (/(주간|고객|정기|위클리|weekly)\S*\s*(\S+\s*)?(회의|미팅|콜|meeting)\S*\s*(\S+\s*)?(준비|바뀐|달라진|새로|할\s*(일|말))/i.test(s) || /(회의|미팅)\s*노트\S*\s*.{0,8}(준비|바뀐|달라진|새로|할\s*(일|말))/.test(s))) return { direct: '_meetAns' };
         // 📑 [2026-12-28] 명단 메일(승인원 미등록·원가 업데이트처럼 표에 담당자가 적힌 것)에서 내 줄만 — js/149
         if (window._pmListAns && s.length < 50 && !/써\s*줘|초안|#G|\d{6}/.test(s) && (/명단|리스트|목록|표/.test(s) && /메일|알림|취합|회신/.test(s) && /(내|나|제)\s*(거|것|게|몫|이름|줄|담당)/.test(s) || /명단/.test(s) && /(내|제)\s*(거|것|게|몫|이름|줄)/.test(s) || /승인원/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /(안\s*올|미등록|미상신|못\s*올|남은|아직)/.test(s))) return { direct: '_pmListAns' };
         if (s.length < 50 && /UL/i.test(s) && /(파일|file)\s*(번호|넘버|no\b|number)|E\s*번호/i.test(s) && !/써\s*줘|초안/.test(s)) return { direct: '_qaUlFileNo9' };
