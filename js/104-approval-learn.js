@@ -650,7 +650,7 @@
             // 📝 [2026-12-09 실측] "인증추진 요청서 기안 작성해줘" — 카탈로그에 없는 양식이라 되묻기만 했다.
             //    이 프로젝트(없으면 내 기안함)에 그 양식 문서가 있으면 그걸 틀로 초안(표 + 문서 모양)을 연다. 손 카탈로그 양식은 옛 경로.
             var isCompose = !isStatus && !isMine && !isLearn && !isNext && q.length <= 80 && /기안|결재|신청서|요청서|의뢰서|품의서|보고서/.test(q)
-                && /작성|써\s*줘|써줘|만들어|초안/.test(q) && !(window._apvDocTypeHit && window._apvDocTypeHit(q));
+                && /작성|써\s*줘|써줘|만들어|초안/.test(q) && !(window._qaIsReplyAsk && window._qaIsReplyAsk(q)) && !(window._apvDocTypeHit && window._apvDocTypeHit(q));
             if (isCompose) {
                 var keyC = '', cand = null, where = '';
                 try {

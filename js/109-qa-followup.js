@@ -4253,6 +4253,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 편지함 목록은 보낸 사람이 이름뿐이라(505통 중 428통) 앱에 든 메일에서 배운 이름 → 사내(1)·밖(0) 으로 가린다. 둘 다로 쓰인 이름은 모름
     var NM8 = null; window._qaNameSide8 = function (g) { if (NM8 && NM8.g === g) return NM8.m; var m = {}; sumMails(g, t00() - 400 * DAY, t00() + DAY).forEach(function (o) { var se = String(o.se || ''); if (!/@/.test(se) || !/</.test(se)) return; var k = who9(se).toLowerCase(), v = /@kortek\./i.test(se) ? 1 : 0; if (k.length < 2) return; m[k] = m[k] === undefined || m[k] === v ? v : -1; }); NM8 = { g: g, m: m }; return m; };
     window._qaIsOurs8 = function (se, m) { se = String(se || ''); if (/@/.test(se)) return /@kortek\./i.test(se); return (m || {})[who9(se).toLowerCase()] === 1; };
+    window._qaBoxAfter8 = function (L, sj, t) { var k = THK(sj); return k.length < 6 ? [] : (L || []).filter(function (y) { return y.k === k && y.t > t + 6e4; }).sort(function (a, b) { return a.t - b.t; }).slice(-4); };
     window._qaBoxReply8 = function (L, sj, t, m) { var k = THK(sj); return k.length < 6 ? null : (L || []).filter(function (y) { return y.k === k && y.t > t + 6e4 && window._qaIsOurs8(y.f, m); }).sort(function (a, b) { return a.t - b.t; })[0] || null; };
     window._qaAsked = async function (q) {
         var C = window.QA_ASK, d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var q1 = String(q).replace(/([A-Za-z0-9.])(가|이|는|은|에서|한테|쪽에서|측에서)(?=\s)/g, '$1 '), ns = projIn(q1) || custIn(q1) || /\bLNW\b/i.test(q1) ? await projNames(q1, d.V) : [], hot = /급하|긴급|급한|urgent|asap/i.test(q), rev = /우리가.{0,14}(물어|질문|요청)/.test(q) && !/우리가\s*(아직\s*)?답/.test(q), pend = /아직|답\s*(안|못)|못\s*받은|안\s*온|미회신/.test(q), who = ns.length ? '' : (q1.match(/[A-Z][a-z]{2,}/g) || []).filter(function (x) { return !/Proto/.test(x); })[0] || ''; /* [2026-12-27 실측] 'LNW' 처럼 회사만 말하면 모든 고객이 섞였다 → 그 회사 주소로 거른다 */ var co9 = !ns.length ? (/(^|[^A-Za-z])(LNW|AMUSNET|ZITRO|KGI|KONAMI|UNIDESA|CTR|INTRALOT|MERKUR|IGT|BRIGHTGROUP)(?![A-Za-z])/i.exec(q1) || [])[2] || '' : '', cd9 = co9 ? (window.QA_CUST_DOM[co9.toUpperCase()] || co9.toLowerCase()) : ''; if (!ns.length) ns = d.V.map(function (v) { return v.name; });
@@ -8156,7 +8157,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/터치\S*\s*(없|안\s*(들어|쓰|되))|non-?touch|논터치/i.test(q) && /모델|제품|프로젝트|뭐|어떤/.test(q) && !projIn(q)) return '_qaNoTouch';
         if (/(올해|금년|작년|지난해)/.test(q) && /양산/.test(q) && /(들어간|들어갔|시작한|시작했|된|됐|했|간)/.test(q) && !projIn(q) && !/수량|몇\s*대/.test(q)) return '_qaMpDone';
         if (projIn(q) && /누구|누가/.test(q) && /포장|라벨|도면|인증|시험|견적|번역|운송|물류|구매|패킹|하네스|펌웨어|명세서|사양서/.test(q) && /담당|맡|설계|하고|해\??$|하지|만들/.test(q) && !/요청|보냈|물어|#G|jira/i.test(q)) return '_qaWhoDoes';
-        if (/(들어온|들어왔|입고\s*(된|됐|되었|한)|도착\s*(한|했|된|됐)|받은\s*(샘플|자재|시료|물건))/.test(q) && /(있어|있나|있었|뭐|알려|정리|목록|\?)/.test(q) && /(오늘|어제|이번|지난|최근|요즘|이달)/.test(q) && !projIn(q) && !/메일|이슈|jira|요청|문의|연락|#G|\d{6}/i.test(q)) return '_qaArrived';
+        if (/(들어온|들어왔|입고\s*(된|됐|되었|한)|도착\s*(한|했|된|됐)|받은\s*(샘플|자재|시료|물건))/.test(q) && /(있어|있나|있었|뭐|알려|정리|목록|\?)/.test(q) && /(오늘|어제|이번|지난|최근|요즘|이달)/.test(q) && !projIn(q) && !/메일|이슈|jira|요청|문의|연락|#G|\d{6}|성적서|리포트|report/i.test(q)) return '_qaArrived';
         if (otherRow(q)) return '_qaOtherRow';
         if (/^\s*(그|이|위)\s*(이슈|지라|jira)(들)?/i.test(q) && /상태|어때|어떻게\s*됐|진행/.test(q) && !/[A-Z]{3,}-\d/.test(q) && (String((lastAnswer() || {}).text || '').match(/\b[A-Z]{3,}-\d+\b/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; }).length > 1) return '_qaIssuesNow';
         if (/(이번|다음|지난)\s*주|오늘|내일/.test(q) && /일정/.test(q) && !/등록|추가|잡아|그룹웨어|프로젝트|회의실/.test(q) && !projIn(q) && roster().some(function (r) { return r && r.name && q.indexOf(r.name) >= 0 && r.active !== false; })) return '_qaBoardView';
@@ -9380,6 +9381,32 @@ window._qaRecurAns = async function (q) {
     // ✉️ [2026-12-28 실측] 물음 목록에서 "2번에 답장 써줘" 가 보드 납기 목록으로 갔다 — 따라온 고객 물음의 'lead time' 을 새 질문으로 읽었다 → 답장 초안 부탁이면 물음 글에 걸린 바로 답하기를 쓰지 않는다
     var RP9 = /메일에 보낼 답장 초안 써줘\. 그 메일의 물음:/, tp9 = window._qaFollowupResolve, tw9 = function (q) { var r9 = tp9.apply(this, arguments); if (r9 && r9.direct && !/draft|reply/i.test(r9.direct)) { if (RP9.test(r9.q || '')) return { q: r9.q }; if (RP9.test(String(q || ''))) return null; } return r9 || (window._qaMailTopicAsks9 && window._qaMailTopicAsks9(String(q || '').trim()) ? { direct: '_qaMailTopic9' } : window._qaPartUseAsks9 && window._qaPartUseAsks9(String(q || '').trim()) ? { direct: '_qaPartUse9' } : null); };
     Object.keys(tp9).forEach(function (k) { tw9[k] = tp9[k]; }); tw9._tp9 = 1; window._qaFollowupResolve = tw9;
+})();
+// 🧵 [2026-12-28 실측] 업무를 말로 이어 시키면 끊기던 곳 — ① 점(-) 목록을 "1번" 으로 부르면 목록이 없다고 함 ② "1번이랑 같은 문제가 있었던 제품" 에 그 메일 원문만 보임
+//    ③ 발송 확인을 기다리는 메일 초안에 "받는 사람은 … 으로" 라고 하면 초안은 두고 딴 답을 함 ④ 성적서를 물으면 2주 안에 없다고만 함
+(function taskChain9() {
+    var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._tc9) return;
+    /** 앞 답의 n번 줄 — 번호 줄이 있으면 그 번호, 없으면 바깥 점 줄을 차례로. {t, dot} */
+    window._qaNthLine9 = function (txt, n) {
+        var A = String(txt || '').split(/\n(?:💡|🛠|_🧠|---\s*\n🛠)/)[0].split('\n'), num = A.filter(function (l) { return /^\s{0,1}\d{1,2}[.)]\s+\S/.test(l); }), hit;
+        if (num.length) { hit = num.filter(function (l) { return parseInt(l.trim(), 10) === n; })[0]; return hit ? { t: hit.trim().replace(/^\d{1,2}[.)]\s+/, '').replace(/\*\*/g, ''), dot: false } : null; }
+        hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, ''), dot: true } : null;
+    };
+    var last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
+    var ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+    var w = function (q) {
+        var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:/.test(s)) return null;
+        if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
+            return { q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).slice(0, 2500) };
+        var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null;
+        if (x && /^(이?랑|하고|과|와|처럼)?\s*(같은|비슷한|똑같은)\s*(문제|이슈|불량|증상|현상|사례)/.test(s.slice(m[0].length).trim()))
+            return { q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.slice(0, 260) };
+        if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
+        var r = o.apply(this, arguments);
+        if (!r && x && x.dot) return { q: '"' + x.t.slice(0, 260) + '" — 앞 답의 이 줄에 대해: ' + s.slice(m[0].length).trim() };
+        return r;
+    };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._tc9 = 1; window._qaFollowupResolve = w;
 })();
 // 🧑‍💼 [2026-12-28 실측] 일일 노트에 한 일이 0건이면 "한 것이 없다" 로 읽혔다 → 그 사람이 그 기간에 직접 보낸 메일을 아래에 붙인다
 (function prSent9() {

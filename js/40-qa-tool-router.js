@@ -635,6 +635,8 @@
             L.push('  메일 제목: ' + h.subj);
             L.push('  보낸 사람: ' + (h.mr.sender || '-') + ' · 받는 사람: ' + (h.mr.to || '-') + (h.mr.cc ? ' · 참조: ' + h.mr.cc : '') + ' · 날짜: ' + (h.mr.date || '-'));
             if (h.weAsked) L.push('  ↔ 방향: 우리가 이 회사에 부탁한 일이다' + (isOwn(h.mr.sender) ? '(우리가 보낸 메일).' : ' — 이 메일은 그 회사의 답이다(이 사람이 우리에게 요청한 것이 아니다).'));
+            // 📬 [2026-12-28 실측] 원인·대책 요청 초안이 다음 날 메일에서 취소된 일을 아직 할 일로 적었다(편지함에만 있던 메일) → 같은 제목의 뒤 메일을 같이 준다
+            if (k === 0 && window._qaBoxLater9 && window._qaBoxAfter8) { try { var ts8 = Date.parse(h.mr.date || '') || h.ts || 0, AF8 = ts8 ? window._qaBoxAfter8(await window._qaBoxLater9(Date.now() - 14 * 864e5), h.subj, ts8) : []; if (AF8.length) L.push('  📬 이 메일 뒤에 같은 제목으로 오간 메일(편지함, 앞부분만) — 앞의 부탁을 바꾸거나 취소했으면 이것을 따르고, 끝난 일을 다시 부탁하지 마라:\n' + AF8.map(function (y) { return '     - ' + new Date(y.t).toLocaleString('sv').slice(5, 16) + ' ' + y.w + ': ' + String(y.c || '').slice(0, 260); }).join('\n')); } catch (e8) { } }
             var owners = who(h);
             L.push('  업무 담당자: ' + (owners.length ? owners.map(addr).join(', ') : '(담당 구분·담당자 없음)'));
             // 본문·요약에 나온 사람(이름+직함) — 주소록에서 찾은 메일 주소만 쓴다(지어내지 않게)

@@ -226,7 +226,10 @@
     //  ⚠️ 가장 **구체적인** 어휘가 이겨야 한다. '원자재'(승인 결과서)와 '원자재 코드 등록'
     //     (코드등록신청서)처럼 한쪽이 다른 쪽에 포함되는 말이 실제로 있어서, 먼저 걸린 걸
     //     쓰면 코드등록 요청이 승인원으로 샌다. 그래서 **맞은 어휘의 길이**로 점수를 준다.
+    // ✉️ [2026-12-28 실측] "2번 답장 써줘" 의 2번 줄에 '의뢰서 상신' 이 적혀 있어 기안 창이 열렸다 — 답장·회신을 써 달라는 말은 기안이 아니다
+    window._qaIsReplyAsk = function (q) { return /(답장|답변|회신)\s*(메일|초안|글)?\s*(을|를|도|좀|초안)?\s*(써|작성|만들|준비|해\s*줘)/.test(String(q || '')) && !/기안\s*(을|를|도|좀)?\s*(써|작성|올려|만들|준비)|전자\s*결재/.test(String(q || '')); };
     window._apvDocTypeHit = function (text) {
+        if (window._qaIsReplyAsk(text)) return null;
         var q = String(text || '');
         if (!q.trim() || !window._qaKwSeqHit) return null;
         // 🛑 [2026-12-12 실측] "JIRA 에 등록 안 된 STELLAR 이슈 있어?" — 묻는 말인데 'jira 등록' 어휘로 기안(JIRA 프로젝트 등록 요청서) 확인 화면이 열렸다.
