@@ -7,5 +7,7 @@ w.APPROVAL_FIELD_SOURCES = { '샘플 의뢰서': { 제품: { from: 'meta' }, 고
 const steps = [{ result: { rows: [{ docNum: 'AB1-2608-004', formName: '샘플 의뢰서', title: '지난 의뢰서' }] } }];
 const d = w._qaMakeWriteDraft('gw_approval_compose', { docNum: 'AB1-2608-004' }, { steps, question: '샘플 의뢰서 기안 준비해줘' }), t = w._qaWriteDraftText(d);
 T(d.ok && /양식: \*\*샘플 의뢰서/.test(t) && /지난 의뢰서/.test(t), '양식과 틀 문서'); T(/채울 칸 2개: 제품, 고객/.test(t) && /직접 적으실 칸\*\* 1개: 수량/.test(t), '채울 칸과 직접 적을 칸');
+T(/양식: \*\*샘플 의뢰서/.test(w._qaComposePreview({ docNum: 'AB1-9' }, [{ result: '- 다른 양식 1건 AB1-8\n- 샘플 의뢰서 3건 · 최근 AB1-9' }]).join()), '글로 온 조회 결과에서도 양식을 찾음');
+T(/양식: \*\*샘플 의뢰서/.test(w._qaComposePreview({ docNum: 'ZZ-1' }, [], '샘플 의뢰서 기안 준비해줘').join()), '질문에 적힌 양식');
 T(/아직 배우지 않았습니다/.test(w._qaComposePreview({ docNum: 'ZZ-1' }, []).join()), '모르는 양식은 모른다고 말함');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
