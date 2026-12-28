@@ -215,6 +215,9 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('사이에 다른 답이 끼어도 되는 것은 이름으로 부른 것뿐', I.callRef(R, '김견본 님 거 보여줘').who === true && !I.callRef(R, '마지막 거 보여줘').who && !I.callRef(R, '사용처 건 보여줘').who && !I.callRef(R, '그거 건너뛰어').who);
   ok('발송 확인 글에 확인 문구가 있다(없으면 js/41 이 옛 초안으로 보고 막는다)', /입력해야 나갑니다/.test(fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8')) && fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8').indexOf('누르거나 `발송` 을') > 0);
   ok('여러 번호를 한 번에 건너뛰는 말이 입구를 지난다', /var hit = [^\n]*manySkip\(norm9\(q\)\)/.test(fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8')) && I.manySkip('2·3·4·5번 건너뛰어').join('') === '2345');
+  { const T = +new Date(2026, 11, 29), S = '마무리 모임을 12/22(화) 15:00 에 대회의실에서 진행하겠습니다.', F = I.meetPast;
+    ok('지난 모임의 발표 준비는 뺀다', /12\/22/.test(F(['마무리 모임에서 활동 내역 발표를 준비해 주시기 바랍니다'], S, T)) && F(['모임에 참석 부탁드립니다'], '회의는 1/6 10:00 입니다', T) === '');
+    ok('지난 모임이라도 자료를 달라는 말은 남긴다', F(['발표 자료 송부 부탁드립니다'], S, T) === '' && F(['모임에서 발표 부탁드립니다', '활동 요약도 보내 주세요'], S, T) === '' && F(['발표 부탁드립니다'], '날짜 미정', T) === ''); }
   ok('이름 찾기가 최근 답 확인보다 먼저', /near9\(q\)\) \{ var r9[^\n]*\n\s*var h = window\._ganttQaHistory/.test(fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8').replace(/\r/g, '')));
   ok('목록에 없는 것은 원래 답으로', ['최없음 책임님 거 보여줘', '다른 메일 보여줘', '오늘 메일 보여줘', '회의록 보여줘', '다음 주 일정 보여줘', '전체 업무 보여줘', '샘플 메일 써줘', '결재 건 보여줘', '김견본 책임한테 메일 써줘', '다 됐어?', '이시험 연락처 알려줘'].every((q) => !I.callRef(R, q) || (console.log('   ', q, F(q)), false))); }
 { const nx = W.PM_AGENT ? W.PM_AGENT.next : null, re = nx || eval(/next: (\/.*\/),/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'))[1]);
