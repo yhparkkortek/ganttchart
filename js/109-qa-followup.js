@@ -9758,11 +9758,11 @@ window._qaPromise9 = function (plan, talk) {
 window.QA_SAME_THING9 = window.QA_SAME_THING9 || [/레진|resin/i, /브라켓|브래킷|bracket/i, /가스켓|개스킷|gasket/i, /캐스팅|casting/i, /라벨|label/i];
 window._qaTalkPrune9 = function (talk) {
     var B = String(talk || '').split(/(?=■ )/), dt = function (b) { var h = /■ (\d+)\/(\d+)/.exec(b); return h ? +h[1] * 100 + +h[2] : 0; }, us = function (b) { return /우리가 보냄/.test(b.split('\n')[0]); };
-    var W = B.filter(us).map(function (b) { return { d: dt(b), z: (b.match(/[^\n]*\bwe (will|'ll) use[^\n]*/gi) || []).join(' ') }; }).filter(function (x) { return x.z; });
-    return B.filter(function (b) { return !(us(b) && window.QA_SAME_THING9.some(function (k) { return k.test(b) && W.some(function (w) { return w.d > dt(b) && k.test(w.z); }); }) && !/we (will|'ll) use/i.test(b)); }).join('');
+    var W = B.filter(us).map(function (b) { return { d: dt(b), z: (b.match(/[^\n]*\bwe\s+(will|'ll)\s+use[^\n]*/gi) || []).join(' ') }; }).filter(function (x) { return x.z; });
+    return B.filter(function (b) { return !(us(b) && window.QA_SAME_THING9.some(function (k) { return k.test(b) && W.some(function (w) { return w.d > dt(b) && k.test(w.z); }); }) && !/we\s+(will|'ll)\s+use/i.test(b)); }).join('');
 };
 window._qaAskDone9 = function (list, talk) {
-    var W = String(talk || '').split(/(?=■ )/).filter(function (b) { return /우리가 보냄/.test(b.split('\n')[0]); }).map(function (b) { var h = /■ (\d+)\/(\d+)/.exec(b); return { d: h ? +h[1] * 100 + +h[2] : 0, z: (b.match(/[^\n]*\bwe (will|'ll) use[^\n]*/gi) || []).join(' ') }; }).filter(function (x) { return x.z; });
+    var W = String(talk || '').split(/(?=■ )/).filter(function (b) { return /우리가 보냄/.test(b.split('\n')[0]); }).map(function (b) { var h = /■ (\d+)\/(\d+)/.exec(b); return { d: h ? +h[1] * 100 + +h[2] : 0, z: (b.match(/[^\n]*\bwe\s+(will|'ll)\s+use[^\n]*/gi) || []).join(' ') }; }).filter(function (x) { return x.z; });
     var L = String(list || '').split('\n'), out = []; for (var i = 0; i < L.length; i++) { var m = /^- [^\d\n]{0,40}(\d+)\/(\d+)[ )]/.exec(L[i]), z = L[i] + ' ' + (L[i + 1] || ''), k = m && window.QA_SAME_THING9.filter(function (r) { return r.test(z); })[0]; if (k && W.some(function (w) { return w.d > +m[1] * 100 + +m[2] && k.test(w.z); })) { if (/^\s+- /.test(L[i + 1] || '')) i++; continue; } out.push(L[i]); }
     return out.join('\n');
 };
