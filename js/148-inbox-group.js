@@ -11,7 +11,8 @@
         notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
             'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내'],
         // 제품이 아니라 팀에 온 일(제목에서만, 제품 이름이 없을 때만) — 보관함과 이미 배치된 메일 3,934통에 돌려 제품 메일을 잘못 집은 것이 0건인 말만(2026-12-28)
-        teamWords: [/원가\s*추정|코드\s*생성\s*및/, /dummy\s*code/i, /ECO\s*일정\s*준수/i, /(수입|입고)\s*일정\s*(조정|협조)/, /^\s*\[공지\]/, /(마감|제출)\s*일정\s*(공유|안내)/, /정리\s*대상/, /권한\s*(승계|부여|신청)/],
+        teamWords: [/원가\s*추정|코드\s*생성\s*및/, /dummy\s*code/i, /ECO\s*일정\s*준수/i, /(수입|입고)\s*일정\s*(조정|협조)/, /^\s*\[공지\]/, /(마감|제출)\s*일정\s*(공유|안내)/, /정리\s*대상/, /권한\s*(승계|부여|신청)/,
+            /과제\s*이월|이월\s*여부/, /(업체\s*승인|SPL\s*\d+\s*종).{0,30}신뢰성|신뢰성.{0,40}(업체\s*승인|SPL\s*\d+\s*종)/i, /모델\s*정리/, /변경점\s*신고\s*접수/],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
         codeMin: 3, codeShare: 0.8,   // 번호 추천: 그 번호가 적힌 업무가 이만큼 있고 이 비율 넘게 한 프로젝트일 때만(대기 줄 60개로 재니 이 값에서 섞이는 것이 없었다)
@@ -198,6 +199,11 @@
                 chips = [h0.c].concat(chips.filter(function (c) { return c.drive_file_id !== h0.c.drive_file_id; })).slice(0, P.chipMax); if (kind !== 'pick') { kind = 'pick'; real = []; }
             }
             var sz = kind === 'out' ? null : sized(s0, nm); if (sz && !Object.keys(why).length) { chips = sz.slice(0, P.chipMax); if (sz.length === 1) { why[sz[0].drive_file_id] = T('제목의 제품 이름과 크기가 같습니다', 'Name and size in the subject match'); kind = 'pick'; real = []; } }
+            // 본문에 다른 제품의 관리번호도 적혀 있으면 한 곳만 추천하지 않는다(두 제품에 같이 쓰는 라벨을 한쪽으로 권했다)
+            if (Object.keys(why).length && window.mailRouteNamedIn && (cands || []).length) {
+                var bd = {}, bl = []; L.forEach(function (it) { (namedIn(it, it.mailRaw || {}, cands) || []).forEach(function (c) { if (!isCatch(c) && !bd[c.drive_file_id]) { bd[c.drive_file_id] = 1; bl.push(c); } }); });
+                if (bl.length > 1 && Object.keys(why).some(function (f) { return bl.some(function (c) { return c.drive_file_id !== f; }); })) { why = {}; kind = 'multi'; real = bl; chips = bl.slice(0, P.chipMax); }
+            }
             if (kind !== 'out' && !nm.length && !Object.keys(why).length && P.teamWords.some(function (re) { return re.test(s0.replace(P.replyPrefix, '')); })) { kind = 'team'; real = []; }
             var st = stateOf(L), prev = kind === 'out' || !HR.length ? null : before(L, s0, cands, HR);
             if (prev && kind !== 'out' && prev.targets.every(isCatch)) kind = 'team';   // 전에 공통으로 정한 이야기

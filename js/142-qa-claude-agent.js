@@ -211,6 +211,7 @@
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
+        if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
@@ -296,7 +297,7 @@
     /** 남에게 보낼 글(메일·보고·공지)로 써 달라고 했으면 앱 안에서만 쓰는 #G 번호를 뗀다 — 규칙만으로는 26개가 남았다(2026-12-28 실측). 맨 아래 '같이 보면 좋은 것' 은 둔다 */
     window._qaReportNoRow9 = function (q, t) {
         if (!(/넣어|추가|고쳐|빼|바꿔/.test(String(q || '')) && /^[^\n]{0,60}보고/.test(String(t || '').trim())) && !/(메일|보고|공지|안내문|회신|답장)[^?\n]{0,14}(써|작성|만들|준비)/.test(String(q || '').split(' — ')[0]) || !window._qaDropRowNo9) return t;
-        var i = t.search(/\n+(?:💡|---\s*\n🛠|_🧠)/), a = i < 0 ? t : t.slice(0, i); return a.replace(/\s*\((?:\s*(?:간트\s*)?#G\d+\s*[,·\/]?)+\)/g, '').split('\n').map(function (l) { return window._qaDropRowNo9(l).replace(/\(\s*(?:관련|업무)?\s*[,·]\s*/g, '(').replace(/\s*[,·]\s*\)/g, ')').replace(/\s*\(\s*(관련|업무)?\s*\)/g, '').replace(/[ \t]+$/, ''); }).join('\n') + (i < 0 ? '' : t.slice(i));
+        var i = t.search(/\n+(?:💡|---\s*\n🛠|_🧠)/), a = i < 0 ? t : t.slice(0, i); return a.replace(/\s*\((?:\s*(?:간트\s*)?#G\d+\s*[,·\/]?)+\)/g, '').split('\n').map(function (l) { return window._qaDropRowNo9(l).replace(/\(\s*(?:관련|업무)?\s*[,·]\s*/g, '(').replace(/\s*[,·]\s*\)/g, ')').replace(/\s*\(\s*(관련|업무)?\s*\)/g, '').replace(/\s*[·,]\s*(?=:)/g, '').replace(/\s*[:→]\s*\.(?=\s|$)/g, '.').replace(/의\s*,\s*(이|가)\s/g, ' ').replace(/(^|\s)[·,]\s+(?=[·,.]|$)/g, '$1').replace(/[ \t]+$/, ''); }).join('\n') + (i < 0 ? '' : t.slice(i));
     };
     /** 글로만 보여 준 초안도 서명 바로 아래 넉 줄 안의 메모를 뺀다 — 발송 초안의 정리(js/41 _qaCleanMail9)를 서명 토막에 그대로 쓴다 */
     window._qaCleanReply9 = function (t, name) {
@@ -325,8 +326,10 @@
     /** 📌 보고 글에 막힌·결정 대기 업무나 이슈 카드가 빠졌으면 코드가 붙인다 — 근거에 넣어 줘도 AI 가 옮기지 않았다(2026-12-28 실측) */
     window._qaReportMiss9 = async function (q, t) {
         if (!/(월간|주간)\s*(업무\s*)?보고/.test(String(q || '')) || !/준비|써|작성|만들|초안/.test(q) || !window._qaStuck9) return t;
-        try { var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t), L = (await window._qaStuck9(String(q).split(' — ')[0])).filter(function (x) { var n = z(x.n); return n && h.indexOf(n.slice(0, 12)) < 0; }); if (!L.length) return t;
-            var i = t.search(/\n+(?:💡|---\s*\n🛠)/), a = '\n\n**확인할 막힌 일·결정 대기** (앱에 적힌 그대로)\n' + L.slice(0, 8).map(function (x) { return x.s; }).join('\n'); return i < 0 ? t + a : t.slice(0, i) + a + t.slice(i); } catch (e) { return t; }
+        try { var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t), L = (await window._qaStuck9(String(q).split(' — ')[0])).filter(function (x) { var n = z(x.n); return n && ((n.length < 6 && /^- \[카드/.test(x.s)) || h.indexOf(n.slice(0, 12)) < 0); });   // '신뢰성' 처럼 짧은 제목은 본문의 흔한 말과 구별이 안 돼 늘 붙인다
+            var B = window._qaBigDone9 && /월간/.test(q) ? (await window._qaBigDone9(String(q).split(' — ')[0], 31)).filter(function (x) { return x.w.filter(function (w) { return h.indexOf(z(w)) >= 0; }).length < x.w.length * 0.45; }).slice(0, 5) : [];
+            if (!L.length && !B.length) return t;
+            var i = t.search(/\n+(?:💡|---\s*\n🛠)/), a = (B.length ? '\n\n**이달에 끝난 일 가운데 위에 없는 것** (메일 분석에 적힌 그대로)\n' + B.map(function (x) { return x.s; }).join('\n') : '') + (L.length ? '\n\n**확인할 막힌 일·결정 대기** (앱에 적힌 그대로)\n' + L.slice(0, 8).map(function (x) { return x.s; }).join('\n') : ''); return i < 0 ? t + a : t.slice(0, i) + a + t.slice(i); } catch (e) { return t; }
     };
     /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
     window._qaRowAfter9 = async function (q) {

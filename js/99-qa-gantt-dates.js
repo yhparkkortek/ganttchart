@@ -466,6 +466,13 @@
         var src = ((await sourcesFor(String(q || ''))).srcs || [])[0] || openSrc(); if ((src.gd || []).length < 2) return []; var L = healthLeaves(src).leaves.filter(function (x) { return x.kind === 'blocked' || x.kind === 'decision'; }).map(function (x) { return { n: cell(x.name), s: '- [' + (x.kind === 'blocked' ? '막힌 일' : '결정·요청') + '] ' + cell(x.name).slice(0, 70) + (x.who ? ' · ' + cell(x.who) : '') }; });
         (await window._qaCardLines9(src.file)).split('\n').forEach(function (l) { var m = /^- \[[^\]]*\] ([^·]+)/.exec(l); if (m) L.push({ n: m[1].trim(), s: l.replace(/^- \[/, '- [카드 · ') }); }); return L;
     };
+    /** 이달 끝난 일 가운데 보고에 빠지면 안 되는 것(발행·성적서·보완본·확정·출하) — [{s, w:[드문 말]}], 최근 것부터 */
+    window.QA_BIG_DONE = window.QA_BIG_DONE || /(eco|e\.c\.o)\s*발행|성적서|인증서|보완본|적용\s*확정|재질[^.]{0,30}확정|출하\s*완료|이관\s*완료/i;
+    window._qaBigDone9 = async function (q, days) {
+        var src = ((await sourcesFor(String(q || ''))).srcs || [])[0] || openSrc(), lo = Date.now() - (days || 31) * 864e5, seen = {};
+        return (src.gd || []).map(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (t < lo) return null; var c = String((window._mailContentParse(r[(src.ci || {}).content]) || {}).core || '').replace(/\s+/g, ' ').trim(), f = c.split(/(?<=[.다음임함])\s/)[0]; return window.QA_BIG_DONE.test(c) && window._qaDoneNews9(c) ? { t: t, c: c, n: cell(rowName(r, src.ci || {})) } : null; })
+            .filter(Boolean).sort(function (a, b) { return b.t - a.t; }).filter(function (x) { var k = x.n.slice(0, 14); if (seen[k]) return false; return seen[k] = 1; }).map(function (x) { var d = new Date(x.t); return { s: '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + x.c.slice(0, 130), w: (x.c.slice(0, 160).match(/[A-Za-z][A-Za-z0-9.\-']{3,}|\d{6}|[가-힣]{3,}/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 14) }; });
+    };
     window._qaWeekReviewTool = async function (args) {
         var q = String((args && args.q) || '');
         var got = await sourcesFor(q);
@@ -500,7 +507,7 @@
         var issues = [], facts = [], todos = [];
         leaves.forEach(function (x) {
             if (!x.mail || !inWk(x.s) || !x.mc) return;
-            if (x.mc.issue) issues.push({ x: x, t: x.mc.issue });
+            if (x.mc.issue) issues.push({ x: x, t: cell(x.mc.issue).slice(0, 90) + (x.mc.core ? ' ↳ ' + cell(x.mc.core).slice(0, 150) : ''), w: 1 });   // 문제 칸만 보이면 같은 메일에 적힌 해결(재질을 바꿔 완화됨)이 빠졌다
             else if (x.mc.core) facts.push({ x: x, t: x.mc.core });
             if (x.mc.todo && x.kind !== 'done') todos.push({ x: x, t: x.mc.todo });
         });
@@ -513,7 +520,7 @@
         var late = tasks.filter(function (x) { return x.kind !== 'done' && (window._ganttIsOverdue ? window._ganttIsOverdue(x.row, src.ci || {}, today) : (x.e && x.e < today)); });
         var wkName = base === 'lastmonth' ? '지난달' : base === 'thismonth' ? '이번 달' : base === 'lastweek' ? '지난주' : (early ? '지난주~이번 주' : '이번 주');
         var nw9 = window._qaLaterNews(src.gd, src.ci || {}, src.open), mr9 = (src.gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var c = window._mailContentParse(r[(src.ci || {}).content]) || {}, co = String(c.core || '').replace(/\s+/g, ' ').trim(); return { i: i, t: Date.parse(String(m.date || '').replace(' ', 'T')) || 0, x: m.subject + ' ' + co, core: co }; }).filter(Boolean), tn9 = window._qaKeyNews9(mr9, src.open), nNews = 0;
-        var fmtT = function (p) { var a = nw9(p.x.row), b = tn9((src.gd || []).indexOf(p.x.row)); if (a || b) nNews++; return hLine(p.x) + ' — ' + cell(p.t).slice(0, 90) + (a ? ' ▶ ' + a : '') + (b && a.indexOf(b.slice(-40)) < 0 ? ' ▶ ' + b : ''); };
+        var fmtT = function (p) { var a = nw9(p.x.row), b = tn9((src.gd || []).indexOf(p.x.row)); if (a || b) nNews++; return hLine(p.x) + ' — ' + cell(p.t).slice(0, p.w ? 245 : 90) + (a ? ' ▶ ' + a : '') + (b && a.indexOf(b.slice(-40)) < 0 ? ' ▶ ' + b : ''); };
         var newer = function (a, b) { return b.x.s - a.x.s; }; issues.sort(newer); facts.sort(newer); todos.sort(newer);   // 달 단위로 보면 앞 12건이 월초 것뿐이라 최근 일이 빠졌다
         var L = ['🗓 **' + srcName(src) + '** ' + (mine ? '내 업무 ' : '') + wkName + ' 돌아보기 (' + ymd(lo) + '~' + ymd(hi) + ') · 다음 주 준비 (' + ymd(nlo) + '~' + ymd(nhi) + ') — 간트 칸에서 코드가 모음, AI 0회', ''];
         L.push('【' + wkName + ' 주요 이슈】');
@@ -531,7 +538,7 @@
         L = L.concat(hSect('■ 다음 주 시작', nextStart.sort(function (a, b) { return a.s - b.s; }), null, max));
         L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남'); }, max));
         if (got.note) L.push('', got.note);
-        if (nNews) L.push('', '⚠️ ▶ 뒤가 더 새 소식이다. 보고 글에는 ▶ 와 확정·완료 소식의 상태로 적고, 앞 글을 지금 진행 중인 일처럼 쓰지 마라. 같은 일인지 모르면 둘 다 날짜를 붙여 적고 이었다고 하지 마라. 일부 모델만 끝났으면 어느 것이 남았는지 적어라.');
+        if (nNews) L.push('', '⚠️ ▶ 뒤가 더 새 소식이다. 보고 글에는 ▶ 와 확정·완료 소식의 상태로 적고, 앞 글을 지금 진행 중인 일처럼 쓰지 마라. 같은 일인지 모르면 둘 다 날짜를 붙여 적고 이었다고 하지 마라. 일부 모델만 끝났으면 어느 것이 남았는지 적어라. "24시간 안에" 처럼 이미 지난 조건은 앞일로 쓰지 말고 그 날짜와 "결과 확인 안 됨" 으로 적어라. 확정·완료된 일은 끝난 일 묶음에만 넣어라. 간트에서 오래 지연된 줄은 안 닫은 것일 수 있다고 함께 적어라.');
         L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');
         var cd9 = await window._qaCardLines9(src.file);
         return { summary: src.open ? L.join('\n') + cd9 : L.join('\n').replace(/#G\d+ /g, '') + cd9 };
