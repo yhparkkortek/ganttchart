@@ -1295,7 +1295,7 @@
     };
     // [2026-12-28 실측] 원문은 감사 인사 한 줄인데 메일 분석이 '회신 필요' 를 만들어 넣어, 고객이 이미 답한 것을 우리가 줘야 할 것이라 했다
     //    → 새로 쓴 부분(인용·서명 앞)이 짧고 부탁하는 말이 하나도 없으면 요청이 아니다. 본문이 비면 판단하지 않는다.
-    var MAIL_CUT_RE = /\n?\s*(?:From\s*:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
+    var MAIL_CUT_RE = /\n?\s*(?:From\s*:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人|Từ\s*:\s|Đã gửi\s*:)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
     var MAIL_ASK_RE = /[?？]|\b(please|pls|kindly|could|can you|would you|need|require|request|let me know|let us know|send|provide|confirm if|advise|share|update|when|what|which|asap|must|should|want|check|review|attached|link|can we|look(?:ing)? forward to (?:receiv|hear)\w*|prefer|change|add|remove|revise|modify|make sure)\b|[까나]요|부탁|요청|바랍|바람|주세요|주시|주십|알려|회신|요망|필요|검토|확인\s*(후|해|바)|까지|请|麻烦/i;
     window._qaMailOwn = function (body) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim().split(/[-=*_]{10,}|Confidentiality Statement|이\s*메시지\s*및\s*첨부/i)[0], m = /(배상|드림|올림)(?=[\s.,]|$)/.exec(w.slice(40)); return (m ? w.slice(0, 40 + m.index) : w).trim(); };
     // 제목 줄기 — 답장마다 뒤쪽 '> 꼬리' 를 바꾸는 사람이 있어 앞쪽만 본다. 'A>B>C' 처럼 앞 토막이 짧으면 12자가 될 때까지 이어 붙인다(회사 이름 하나로 묶이지 않게)
@@ -1305,7 +1305,10 @@
     };
     // '참조 바랍니다' · '요청하신 자료 송부' · 'please find' 는 부탁이 아니라 인사말이다
     window._qaMailAskText = function (body) { return window._qaMailOwn(body).replace(/[^.!?。]*(있으시면|있으면|있을\s*경우|생기면|발생\s*시|궁금하신|문의\s*사항)[^.!?。]*/g, function (z) { return /까지/.test(z) ? z : ' '; }).replace(/if you (have|need)[^.!?]*/ig, ' ').replace(/(참조|참고)\s*(만\s*)?(하여|하시어|하셔서|하시고|해)?\s*(주시기|주세요|주십시오|요청|부탁|바랍|바람|요망|하시기|되시기)\S*(\s*(바랍|부탁|드립)\S*)?/g, ' ').replace(/(요청|문의|부탁)\s*(하신|주신|드린|드렸던|하셨던)/g, ' ').replace(/please\s+(find|see|note|be advised)/ig, ' '); };
-    window._qaMailNoAsk = function (body, max) { var w = window._qaMailOwn(body); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(window._qaMailAskText(body)); };
+    window._qaMailNoAsk = function (body, max) {
+        var w = window._qaMailOwn(body), t9 = window._qaMailAskText(body), c9 = function (z) { var k = z.search(/감사합니다|감사드립니다|수고하(세요|십시오|십시요)/); return k > 0 && /TEL|FAX|H\.?P|E-?mail|@|Mobile/i.test(z.slice(k)) ? z.slice(0, k) : z; };   // 인사 뒤 회사 주소·전화까지 길이로 세면 두 줄 답장을 부탁으로 봤다
+        w = c9(w); return w.length > 0 && w.length < (max || 160) && !MAIL_ASK_RE.test(c9(t9));
+    };
     window._qaCommitmentsTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
         var got = await sourcesFor(q), lq9 = String((window._qaLoopQuestion || {}).q || '');
@@ -1420,10 +1423,10 @@
                 if (shut) { shut9[dir]++; dupK[dk] = { src: src, g: i }; continue; }
                 if (dir === 'owe' && (window._qaMailNoAsk(mrA.body2000) || /(별도의?\s*)?(추가\s*)?(조치|요청)\s*(사항)?[^.]{0,16}(없음|없으며|없습니다)|단순\s*(인사|감사)/.test(String(mc.todo || '')))) { noAsk9.push((src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + (window._qaMailOwn(mrA.body2000) ? ' — 원문 "' + cell(window._qaMailOwn(mrA.body2000)).slice(0, 50) + '"' : '') + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 // [2026-12-28 실측] 상대가 스스로 하겠다고 한 일("○○는 9일까지 만들어 보내야 함")·"문의가 있으면 연락" 을 우리가 줘야 할 것으로 셌다
-                if (dir === 'owe' && !topics.length) {
+                if (!inner && !topics.length) {
                     var td9 = String(mc.todo || '').trim(), fn9 = String(mc.from || '').replace(/\(.*?\)|(책임|선임|매니저|팀장|부장|과장|차장|대리|이사|대표|님)/g, ' ').split(/[,·&]/)[0].replace(/\s+/g, ' ').trim();
                     var his9 = fn9.length > 2 && td9.indexOf(fn9) === 0 && /^\s*[^\s가-힣]*\s*(은|는|이|가)\s/.test(td9.slice(fn9.length)) && !/요청/.test(td9), if9 = /(있을|필요할|발생\s*(할|한)?|생길|생기는)\s*(경우|시|때)[^.]{0,40}(연락|문의|회신)/.test(td9);
-                    if (his9 || if9) { his.push(cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
+                    if (his9 || if9) { if (dir === 'owe') his.push(cell(name).slice(0, 40) + ' (' + party.slice(0, 24) + ')'); dupK[dk] = { src: src, g: i }; continue; }
                 }
                 out[dir].push(dupK[dk] = { inner: inner, src: src, g: i, name: name, party: party, due: noDue ? 0 : dt, sent: s || (e <= today ? e : 0), fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: !noDue && dt && dt < today });
@@ -1436,7 +1439,8 @@
         ['wait', 'owe'].forEach(function (key) { out[key].forEach(function (x) {
             var row = x.src.gd[x.g], m = row && row._mailRaw; if (!m || !m.date) return; var t = tm(m.date), su = nz(m.subject), me = adr(m.sender)[0] || '', who = key === 'wait' ? adr(m.to) : null, txt0 = String(row[x.src.ci.content] || '').replace(/\[출처\][\s\S]*/, ''), cs = txt0.match(/(?:^|[^\d])(1\d{5})(?!\d)/g) || []; cs = cs.map(function (c) { return c.replace(/\D/g, ''); });
             var bs0 = window._qaSubjBase(m.subject), L9 = pool9(x.src, key).filter(function (o) {
-                if (o.t <= t || o.se === me) return false; // [2026-12-28 실측] 답장할 때마다 제목 뒤의 번호를 바꿔("○○ > 6" → "○○ > 7") 이미 답한 것을 답 안 했다고 했다 → 물은 사람에게 우리가 뒤에 보낸, 제목 앞말이 같은 메일도 답으로 본다
+                if (o.t <= t) return false; if (o.se === me) return key === 'owe' && !!me && ((o.su && o.su === su) || (bs0 && o.bs === bs0));   // 물은 사람이 같은 메일 줄기에서 뒤에 다시 썼으면 앞 물음은 그 메일로 넘어갔다(도면 확정·서류 도착을 기한 지난 것이라 했다)
+                // [2026-12-28 실측] 답장할 때마다 제목 뒤의 번호를 바꿔("○○ > 6" → "○○ > 7") 이미 답한 것을 답 안 했다고 했다 → 물은 사람에게 우리가 뒤에 보낸, 제목 앞말이 같은 메일도 답으로 본다
                 var ld = function (z) { z = String(z || '').split(/[>(\[\/]/)[0]; return z.length >= 3 ? z : ''; }, lead9 = key === 'owe' && me && o.t - t < 45 * 864e5 && o.to.indexOf(me) >= 0 && ld(su) && ld(su) === ld(o.su);
                 var same = lead9 || (o.su && o.su === su) || (m.key && o.rf.indexOf(m.key) >= 0) || (bs0 && o.bs === bs0 && me && (key === 'wait' || o.to.indexOf(me) >= 0)), code = cs.some(function (c) { return o.c.indexOf(c) >= 0; }); if (!same && !code) return false;
                 if (key === 'owe') return same && addrSide(o.se) === true;
@@ -1445,6 +1449,13 @@
             }).sort(function (a, b) { return b.t - a.t; });
             if (L9.length) x.news = ymd(L9[0].t) + ' ' + L9[0].sn + (x.src.open && L9[0].src === x.src ? ' #G' + L9[0].i : '') + ': ' + L9[0].core.replace(/\s+/g, ' ').trim().slice(0, 90);
         }); });
+        // [2026-12-28 실측] 부탁한 물건을 받아 놓고 사내 메일에만 "샘플 확인했습니다" 라고 적은 것을 아직 안 왔다고 했다 → 부탁한 사람이 뒤에 쓴 글에 같은 물건 이름과 받았다는 말이 있으면 소식으로 본다
+        var GEN9 = /^(샘플|시료|자재|제작|입고|요청|확인|일정|회신|검토|제출|공유|업데이트|문의|견적|sample|proto|the|for)$/i;
+        out.wait.forEach(function (x) {
+            if (x.news) return; var m = x.src.gd[x.g]._mailRaw; if (!m || !m.date) return; var t = tm(m.date), me = adr(m.sender)[0] || '', T9 = x.name.split(/[^0-9A-Za-z가-힣]+/).filter(function (w) { return w.length >= 3 && !GEN9.test(w); }).map(function (w) { return w.toLowerCase(); }); if (!T9.length) return;
+            var hit = mailsIn(x.src).filter(function (o) { if (!(o.t > t && o.t < t + 45 * 864e5) || o.se !== me) return false; var b = window._qaMailOwn(x.src.gd[o.i]._mailRaw.body2000).slice(0, 300); return /(샘플|시료|자재|부품|제품|물건)\S{0,2}\s*(은|는|을|를|이|가)?\s*(잘\s*)?(확인|수령|입고|도착)\s*(했|하였|완료|되었|됐)|잘\s*받았/.test(b) && T9.some(function (w) { return (o.su + ' ' + b.toLowerCase()).indexOf(w) >= 0; }); }).sort(function (a, b) { return a.t - b.t; })[0];
+            if (hit) x.news = ymd(hit.t) + ' ' + hit.sn + (x.src.open ? ' #G' + hit.i : '') + ': 받아서 확인했다고 적음 — ' + hit.core.replace(/\s+/g, ' ').trim().slice(0, 80);
+        });
         if (args && args._raw) return { out: out, name: srcName };
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
         var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (topics.length || persons.length ? '"' + topics.concat(persons).join(', ') + '" ' : '') + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
@@ -1458,7 +1469,8 @@
             var rk9 = function (x) { return (x.news ? 3 : 0) + (!x.due ? 2 : x.late ? 1 : 0); };
             a.sort(function (x, y) { return rk9(x) - rk9(y) || (!x.due ? (y.sent || 0) - (x.sent || 0) : 0) || (x.late ? (y.due || 0) - (x.due || 0) : (x.due || 9e15) - (y.due || 9e15)); });
             var lateN = a.filter(function (x) { return x.late && !x.news; }).length, newsN = a.filter(function (x) { return x.news; }).length;
-            L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (stale.length ? T(' (+오래된 ' + stale.length + ')', ' (+' + stale.length + ' stale)') : '') + (newsN ? T(' (그중 뒤에 소식이 온 것 ' + newsN + ', 소식 없는 것 ' + (a.length - newsN) + ')', ' (' + newsN + ' with later mail)') : '') + (lateN ? T(' (소식 없이 기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
+            if (multi) { var nn9 = a.filter(function (x) { return x.news; }).length; if (!nn9) return; L.push('', '■ 참고 — ' + title + ' 가운데 뒤에 소식이 온 것 ' + nn9 + '건' + (nn9 > 12 ? '(최근 12건만)' : '')); }
+            else L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (stale.length ? T(' (+오래된 ' + stale.length + ')', ' (+' + stale.length + ' stale)') : '') + (newsN ? T(' (그중 뒤에 소식이 온 것 ' + newsN + ', 소식 없는 것 ' + (a.length - newsN) + ')', ' (' + newsN + ' with later mail)') : '') + (lateN ? T(' (소식 없이 기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
             if (!a.length) { L.push(T('(없음)', '(none)')); return; }
             L.push('| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + (key === 'wait' ? T('받을 곳', 'From') : T('요청한 곳', 'Asked by')) + ' | ' + T('기한', 'Due') + ' | ' + T('담당', 'Owner') + ' | ' + T('할 일', 'To do') + ' | ' + T('그 뒤 소식', 'Later mail') + ' |',
                    '|' + '---|'.repeat(6 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
@@ -1467,16 +1479,16 @@
                 L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + (x.more ? T(' 외 ' + x.more + '개', ' +' + x.more) : '') + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + cell(x.name).slice(0, 50) + ' | ' + cell(x.party).slice(0, 30) + (x.inner ? T(' (사내)', ' (internal)') : '') + ' | '
                        + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : T('안 적힘(보낸 날 ', 'not stated (sent ') + ymd(x.sent) + ')') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' | ' + (x.news ? cell(x.news) : T('없음', 'none')) + ' |');
             });
-            if (a.length > (multi ? 12 : P.maxRows)) L.push(T('… 외 ' + (a.length - (multi ? 12 : P.maxRows)) + '건', '… more'));
-            if (stale.length) L.push(T('ℹ️ 기한이 ' + P.staleDays + '일 넘게 지난 ' + stale.length + '건은 표에서 뺐습니다(이미 끝났는데 상태를 안 바꾼 것일 수 있음 — 간트에서 한 일로 바꾸면 사라집니다).', 'ℹ️ ' + stale.length + ' stale items omitted.'));
+            if (!multi && a.length > P.maxRows) L.push(T('… 외 ' + (a.length - (multi ? 12 : P.maxRows)) + '건', '… more'));
+            if (!multi && stale.length) L.push(T('ℹ️ 기한이 ' + P.staleDays + '일 넘게 지난 ' + stale.length + '건은 표에서 뺐습니다(이미 끝났는데 상태를 안 바꾼 것일 수 있음 — 간트에서 한 일로 바꾸면 사라집니다).', 'ℹ️ ' + stale.length + ' stale items omitted.'));
         };
         // [2026-12-28 실측] 표가 길어 잘리면 AI 가 뒤 소식이 있는 줄을 "답 안 한 것" 으로 꼽았다 → 소식 없는 것만 맨 앞에 짧게 싣고, 표에서는 소식 있는 줄을 줄인다
         var stale9 = today - P.staleDays * 864e5, short9 = function (key, title) {
             var a = out[key].filter(function (x) { return !x.news && (rngD || !((x.sent || (x.due < today ? x.due : 0) || 0) < stale9 && !(x.due >= today))); }).sort(function (x, y) { return (y.sent || 0) - (x.sent || 0); }), sn9 = {};
             a = a.filter(function (x) { var k = x.name.replace(/\s+/g, '') + '|' + x.party; if (sn9[k]) return false; return sn9[k] = 1; });
-            L.push('', '▶ ' + title + ' — 그 뒤 소식이 없는 것 ' + a.length + '건' + (a.length ? '' : ' (모두 뒤에 메일이 있다)'));
+            L.push('', '▶ ' + title + ' — 그 뒤 소식이 없는 것 ' + a.length + '건(그중 기한 지난 것 ' + a.filter(function (x) { return x.late && x.fromText; }).length + '건)' + (a.length ? '' : ' (모두 뒤에 메일이 있다)'));
             a.slice(0, 15).forEach(function (x) { L.push('- ' + (x.src.open ? '#G' + x.g + ' ' : '') + '[' + cell(srcName(x.src)).slice(0, 40) + '] ' + cell(x.name).slice(0, 50) + ' · ' + cell(x.party).slice(0, 30) + ' · ' + (x.sent ? ymd(x.sent) + ' 메일' : '보낸 날 모름') + (x.due && x.fromText ? ' · 기한 ' + ymd(x.due) + (x.late ? '(지남)' : '') : '') + ' · 담당 ' + cell(x.who) + ' · ' + cell(x.todo).slice(0, 110)); });
-            if (a.length > 15) L.push('- … 외 ' + (a.length - 15) + '건');
+            if (a.length > 15) L.push('- (보낸 날이 더 이른 ' + (a.length - 15) + '건은 줄였다)');
         };
         if (multi) { if (wantO) short9('owe', '우리가 답해야 하는데'); if (wantW) short9('wait', '상대에게 부탁했는데'); L.push('(누가 답을 안 했는지 묻는 말이면 위 목록에서만 골라라 — 아래 표는 참고용이고, 소식이 있는 줄은 이미 답이 오갔다)'); }
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
