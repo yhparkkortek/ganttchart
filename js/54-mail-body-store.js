@@ -95,7 +95,7 @@
         if (!mr) return { body: '', source: 'preview' };
         if (mr.fileName && window._dsMailParse) {
             try {
-                var j = await window._dsMailParse(mr.fileName);
+                var j = await window._dsMailParse(mr.fileName, mr);
                 if (j && j.ok && j.body) return { body: j.body + (j.truncated ? '\n\n… (너무 길어 잘랐습니다)' : ''), source: 'nas', nas: j };
             } catch (e) { /* 외부 접속·백엔드 꺼짐·원본 없음 → Drive로 */ }
         }

@@ -773,3 +773,12 @@ AI 매칭(`_msBuildProjectMatchSection` → `_msResolveAiProjectMatch`)을 js/61
 - 📒 **(같은 날 2차 "나머지 제안도 맞는지") 남은 제안 세 줄(번호 12개)도 전부 기존 제품이었다** — 색상·VINA 이관 같은 파생 PN 이라 프로젝트 색인엔 없고 Project list 엔 있다.
   → `npKnownTokens` 가 Project list(`_plData.rows`)도 본다: 목록에 있고 **같은 고객사에 그 CABINET(제품군) 이름의 프로젝트가 이미 있을 때만** 아는 번호.
   목록에만 있고 프로젝트가 없으면 그대로 제안한다(정말 만들어야 할 수 있다). 실제 대기 카드로 네 사람 모두 제안 0줄 확인, `tests/rejudge-new-project.html` 13/13.
+
+## 📧 원본(.eml) 이름 겹침 — 다른 메일의 글·첨부가 열리던 것 (2026-12-28)
+
+보관 이름의 머리는 `날짜 + 제목 앞 20자` 라 같은 날 답장이 여럿이면 겹친다. `/doc/mail-*` 가 겹친 것 중 최신을 열어
+전문(`_mbFullBody`)과 첨부가 다른 메일 것으로 바뀌었다(표본 200통 중 19통, AI 문답·에이전트·원문 창 전부 이 길).
+
+- 백엔드 `_mail_find_file(cfg, fileName, key)` — 열쇠가 오면 꼬리 `__k<8자>` 가 같은 것, 꼬리 없는 옛 보관본은 Message-ID 로 확인된 것만. 없으면 404.
+- 화면 `_dsMailParse(fileName, mr)` 등은 **mr 를 같이 넘길 것**. 옛 백엔드가 다른 메일을 주면 `_dsMailIsOther` 가 걸러 저장된 앞부분을 쓴다.
+- 검증 `python -I -X utf8 tests/test_mail_find_by_key.py` 11/11 · `node tests/mail-original-match.test.js` 6/6

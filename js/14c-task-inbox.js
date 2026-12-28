@@ -2290,7 +2290,7 @@ window.inboxBatchRegisterMatched = async function() {
 //    위치(메일 분석기 오른쪽 패널, AI 문답 원문 팝업 등)에서도 재사용하기 위한 선택 인자.
 //    💡 [2026-10-26] showMailRawModal() 안쪽 지역함수였던 걸 모듈 최상위로 끌어올림 — 그 모달을
 //    한 번도 연 적 없는 다른 "원본 메일 보기" 위치에서 먼저 호출하면 undefined였던 순서 문제 수정.
-window._mailRawRenderAtts = function(atts, fileName, attDivOverride) {
+window._mailRawRenderAtts = function(atts, fileName, attDivOverride, mr) {
     var attDiv = attDivOverride || document.getElementById('inbox-mailraw-attachments');
     if (!attDiv) return;
     var _e = window._currentLang === 'en';
@@ -2315,7 +2315,7 @@ window._mailRawRenderAtts = function(atts, fileName, attDivOverride) {
         if (!fileName || !window._dsMailAttachUrl) {
             return '<span style="' + base + '">' + inner + '</span>';
         }
-        var url = window._dsMailAttachUrl(fileName, (a.idx === undefined ? i : a.idx));
+        var url = window._dsMailAttachUrl(fileName, (a.idx === undefined ? i : a.idx), mr);
         return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" title="'
             + escapeHtml(_e ? 'Open this attachment from the NAS original' : 'NAS 원본에서 이 첨부만 열어 봅니다')
             + '" style="' + base + 'cursor:pointer; text-decoration:none;"'
@@ -2359,6 +2359,9 @@ window._mailNasReasonHtml = function(e, en, retry) {
                  : '🔌 로컬 백엔드가 꺼져 있어 NAS 원본(.eml)을 열 수 없습니다 — kortek_backend 를 실행한 뒤 다시 시도하세요.';
     } else if (e && e.outdated) {
         msg = en ? '⚠️ The backend is outdated — restart it to open the NAS original.' : '⚠️ 백엔드가 옛 버전입니다 — 재시작해야 NAS 원본을 열 수 있습니다.';
+    } else if (e && e.other) {
+        msg = en ? '⚠️ Another mail has the same file name — showing the saved text only. Restart the backend to open the right original.'
+                 : '⚠️ 이름이 같은 다른 메일의 원본이라 열지 않고, 앱에 저장된 글만 보여 줍니다 — 백엔드를 재시작하면 맞는 원본을 엽니다.';
     } else {
         color = '#868e96';
         msg = en ? '📭 No stored original (.eml) for this mail — mails before NAS storage started have none.'
@@ -2388,13 +2391,13 @@ window._mailNasApplyAffordance = function(fileName, opts) {
         }).catch(function(e) { console.warn('[메일 원문] Drive 사본 읽기 실패 — 앞부분만 표시:', e.message || e); });
     };
     if (!fileName || !window._dsMailParse) { _driveFallback(); return; }
-    window._dsMailParse(fileName).then(function(j) {
+    window._dsMailParse(fileName, opts.mailRaw).then(function(j) {
         if (!j || !j.ok) { _driveFallback(); return; }
         if (opts.isStale && opts.isStale()) return; // 그 사이 다른 메일을 열었으면 덮어쓰지 않는다
         if (j.body && opts.setBody) {
             opts.setBody(j.body + (j.truncated ? ('\n\n' + (_en ? '… (truncated)' : '… (너무 길어 잘랐습니다)')) : ''));
         }
-        if (opts.attDiv && window._mailRawRenderAtts) window._mailRawRenderAtts(j.attachments || [], fileName, opts.attDiv);
+        if (opts.attDiv && window._mailRawRenderAtts) window._mailRawRenderAtts(j.attachments || [], fileName, opts.attDiv, opts.mailRaw);
         if (opts.metaEl) {
             opts.metaEl.innerHTML = '📎 ' + (_en ? 'NAS original' : 'NAS 원본') + (j.staged ? (_en ? ' (unassigned)' : ' (미분류)') : '');
         }
@@ -2406,17 +2409,17 @@ window._mailNasApplyAffordance = function(fileName, opts) {
                 // 💡 이 버튼이 토글 가능한 헤더(예: "📨 원본 메일 보기" 줄) 안에 있을 수 있어 —
                 //    여기서 직접 막아야 클릭이 부모로 번져 패널이 접히는 걸 막는다.
                 if (ev) ev.stopPropagation();
-                window._dsMailLaunch(fileName)
+                window._dsMailLaunch(fileName, opts.mailRaw)
                     .then(function() { if (window.showToast) window.showToast('📧 ' + (_en ? 'Opening in your mail app…' : '메일 프로그램에서 여는 중…'), 'info'); })
                     .catch(function(e) {
                         if (window.showToast) window.showToast('⚠️ ' + e.message + ' — ' + (_en ? 'downloading instead' : '내려받아서 엽니다'), 'warning', 6000);
-                        if (window._dsMailOpenUrl) window.open(window._dsMailOpenUrl(fileName), '_blank');
+                        if (window._dsMailOpenUrl) window.open(window._dsMailOpenUrl(fileName, opts.mailRaw), '_blank');
                     });
             };
         }
     }).catch(function(e) {
         // 백엔드 꺼짐은 사람이 고칠 수 있는 문제라 알린다(원본 없음은 흔하고 정상이라 조용히).
-        if (opts.metaEl && e && (e.offline || e.outdated) && !(opts.isStale && opts.isStale()) && window._mailNasReasonHtml) {
+        if (opts.metaEl && e && (e.offline || e.outdated || e.other) && !(opts.isStale && opts.isStale()) && window._mailNasReasonHtml) {
             opts.metaEl.innerHTML = window._mailNasReasonHtml(e, _en, false);
         }
         _driveFallback(); /* 백엔드가 꺼져 있거나 원본이 없으면 Drive 사본, 그것도 없으면 요약만 */
@@ -2523,7 +2526,7 @@ window.showMailRawModal = function(r) {
             }).catch(function(e) { console.warn('[메일 원문] Drive 사본 읽기 실패 — 앞부분만 표시:', e.message || e); });
         };
         if (!fn || !window._dsMailParse) { _driveFallback(); return; }
-        window._dsMailParse(fn).then(function(j) {
+        window._dsMailParse(fn, r).then(function(j) {
             if (!j || !j.ok) { _driveFallback(); return; }
             // 다른 메일을 그 사이에 열었으면 덮어쓰지 않는다(요청이 늦게 올 수 있다).
             if (!window._mailRawOpenFile || window._mailRawOpenFile !== fn) return;
@@ -2534,7 +2537,7 @@ window.showMailRawModal = function(r) {
                 ta.value = j.body + (j.truncated ? ('\n\n' + (_en2 ? '… (truncated)' : '… (너무 길어 잘랐습니다)')) : '');
             }
             // 첨부 — 이름뿐이던 pill 을 **누를 수 있는** 링크로.
-            window._mailRawRenderAtts(j.attachments || [], fn);
+            window._mailRawRenderAtts(j.attachments || [], fn, null, r);
             if (metaEl) {
                 metaEl.innerHTML += '&nbsp;&nbsp;|&nbsp;&nbsp;<span style="color:#1f6a3a; font-weight:bold;">📎 '
                     + (_en2 ? 'NAS original' : 'NAS 원본')
@@ -2547,12 +2550,12 @@ window.showMailRawModal = function(r) {
                 + '\n' + j.name + '\n' + (j.staged ? (_en2 ? '(not assigned yet)' : '(아직 프로젝트 미확정)') : j.project);
             emlBtn.onclick = function() {
                 if (!window._dsMailLaunch) return;
-                window._dsMailLaunch(fn)
+                window._dsMailLaunch(fn, r)
                     .then(function() { if (window.showToast) window.showToast('📧 ' + (_en2 ? 'Opening in your mail app…' : '메일 프로그램에서 여는 중…'), 'info'); })
                     .catch(function(e) {
                         // 백엔드가 못 열면 받아서 여는 길로 — 이땐 다운로드 사본이 생긴다.
                         if (window.showToast) window.showToast('⚠️ ' + e.message + ' — ' + (_en2 ? 'downloading instead' : '내려받아서 엽니다'), 'warning', 6000);
-                        if (window._dsMailOpenUrl) window.open(window._dsMailOpenUrl(fn), '_blank');
+                        if (window._dsMailOpenUrl) window.open(window._dsMailOpenUrl(fn, r), '_blank');
                     });
             };
         }).catch(function(e) {

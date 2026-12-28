@@ -210,7 +210,7 @@ function mailShowRightDetail(subject, sender, date, body, project, task, onInser
     const mailFileName = mailRaw && mailRaw.fileName;
     window._mailOriginalOpenFile = mailFileName || null;
     if (window._mailNasApplyAffordance) {
-        window._mailNasApplyAffordance(mailFileName, {
+        window._mailNasApplyAffordance(mailFileName, { mailRaw: mailRaw,
             setBody: function(text) { if (origBody) origBody.textContent = _mailOrigFormat(text); },
             attDiv: attDiv,
             btnEl: emlBtn,

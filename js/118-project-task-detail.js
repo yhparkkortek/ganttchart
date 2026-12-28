@@ -115,7 +115,7 @@
         if (gen !== _gen) return;   // 그 사이 다른 업무로 넘어갔다
         src.textContent = r && r.source !== 'preview' ? '' : String(mr.body2000 || '').length >= 1900 ? T('앞부분만 — 보관된 원본을 못 읽었습니다', 'Preview only — could not read the original') : '';
         if (r && r.body) body.textContent = r.body;
-        if (r && r.nas && window._mailRawRenderAtts) window._mailRawRenderAtts(r.nas.attachments || [], mr.fileName, att);
+        if (r && r.nas && window._mailRawRenderAtts) window._mailRawRenderAtts(r.nas.attachments || [], mr.fileName, att, mr);
         foldRows();
     }
     function isOpen() { var m = $('pjd-modal'); return !!m && m.style.display !== 'none'; }

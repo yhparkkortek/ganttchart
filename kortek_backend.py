@@ -14308,6 +14308,9 @@ def doc_mail_assign():
         cands = [n for n in names if mail_key and ('__k' + mail_key) in n]
         if not cands and key:
             cands = [n for n in names if n.startswith(key + '__')]
+            if mail_key:   # 열쇠가 다른 메일은 옮기지 않는다 — 꼬리 없는 옛 보관본만 Message-ID 로 확인해서
+                cands = [n for n in cands if not re.search(r'__k[0-9a-f]{8}\.eml$', n, re.I)
+                         and _mail_file_key(os.path.join(stage, n))[:8] in ('', mail_key)]
     except Exception as e:
         return jsonify({'ok': False, 'error': f'staging 조회 실패: {e}'}), 500
     if not cands:
@@ -14525,14 +14528,21 @@ def mail_stage_auto_gc():
     return _mail_gc_core(alive, int(DOCSTORE_GC_AUTO['days']), True, keys)
 
 
-def _mail_find_file(cfg, file_name):
+def _mail_find_file(cfg, file_name, mail_key=''):
     """fileName → (폴더명, 파일명). 못 찾으면 (None, None).
 
     보관 파일명은 `<키>__<sha8>.eml` 이고 **이동해도 이름이 안 바뀐다**(doc_mail_assign) —
     그래서 키 접두어로 staging 과 프로젝트 폴더를 훑으면 찾을 수 있다.
     ⚠️ 확정 보관본을 먼저 본다. 분류가 끝나도 같은 이름이 staging 에 남아 있을 수 있는데,
        그걸 먼저 집으면 "분류했는데 왜 미분류에서 열리지"가 된다.
+    🔑 [2026-12-28] fileName 은 '날짜 + 제목 앞 20자' 라 같은 날 답장이 여럿이면 겹친다 — 최신 하나를 집어
+       **다른 메일의 글·첨부**가 열리고 있었다(실측 200통 중 19통). mail_key(메일 고유 열쇠)가 오면
+       이름 꼬리 `__k<8자>` 가 같은 것, 꼬리 없는 옛 보관본은 Message-ID 로 낸 열쇠가 같은 것만 돌려준다.
+       맞는 것이 없으면 못 찾은 것으로 답한다(남의 메일을 여는 것보다 낫다).
     """
+    k8 = re.sub(r'[^0-9a-f]', '', str(mail_key or '').lower())[:8]
+    k8 = k8 if len(k8) == 8 else ''
+    plain = []
     mr = _docstore_mail_root(cfg)
     if not mr or not file_name:
         return None, None
@@ -14548,10 +14558,29 @@ def _mail_find_file(cfg, file_name):
             hits = [n for n in os.listdir(p) if n.startswith(prefix)]
         except Exception:
             continue
+        if k8:
+            exact = [n for n in hits if ('__k' + k8) in n]
+            if exact:
+                return d, exact[0]
+            plain += [(d, n) for n in hits if not re.search(r'__k[0-9a-f]{8}\.eml$', n, re.I)]
+            continue
         if hits:
             hits.sort(key=lambda n: os.path.getmtime(os.path.join(p, n)), reverse=True)
             return d, hits[0]
+    for d, n in plain[:20]:
+        if _mail_file_key(os.path.join(mr, d, n))[:8] == k8:
+            return d, n
     return None, None
+
+
+def _mail_file_key(path):
+    """보관된 .eml 의 열쇠 — 머리글의 Message-ID 로(수신 때 `_mail_key` 와 같은 규칙). 없으면 ''."""
+    try:
+        with open(path, 'rb') as f:
+            msg = email.message_from_bytes(re.split(rb'\r?\n\r?\n', f.read(262144), maxsplit=1)[0] + b'\n\n')
+        return _mail_key(msg, None, '', '') if str(msg.get('Message-ID') or '').strip() else ''
+    except Exception:
+        return ''
 
 
 @app.route('/doc/mail-find', methods=['GET'])
@@ -14559,7 +14588,7 @@ def doc_mail_find():
     """이 메일의 원본 .eml 이 보관돼 있는지 — 프런트가 버튼을 띄울지 정하는 데 쓴다.
     없는 게 흔하다(저장소 설정 전에 받은 메일) — 오류가 아니라 found:false 로 돌려준다."""
     cfg = _docstore_load()
-    d, n = _mail_find_file(cfg, request.args.get('fileName') or '')
+    d, n = _mail_find_file(cfg, request.args.get('fileName') or '', request.args.get('key') or '')
     if not n:
         return jsonify({'ok': True, 'found': False})
     fp = os.path.join(_docstore_mail_root(cfg), d, n)
@@ -14577,7 +14606,7 @@ def doc_mail_open():
     """원본 .eml 내려주기 — 받으면 메일 프로그램이 연다(본문 + **첨부까지**).
     앱 모달은 본문만 보여준다(수신 때 첨부는 메타만 남기고 버린다)."""
     cfg = _docstore_load()
-    d, n = _mail_find_file(cfg, request.args.get('fileName') or '')
+    d, n = _mail_find_file(cfg, request.args.get('fileName') or '', request.args.get('key') or '')
     if not n:
         return jsonify({'ok': False, 'error': '보관된 원본 .eml을 찾지 못했습니다.'}), 404
     path = os.path.join(_docstore_mail_root(cfg), d, n)
@@ -14599,9 +14628,9 @@ def _mail_attachment_parts(msg):
     return out
 
 
-def _mail_open_eml(cfg, file_name):
+def _mail_open_eml(cfg, file_name, mail_key=''):
     """보관된 .eml → (msg, 폴더, 파일명, 오류응답). 오류면 msg 가 None."""
-    d, n = _mail_find_file(cfg, file_name)
+    d, n = _mail_find_file(cfg, file_name, mail_key)
     if not n:
         return None, None, None, (jsonify({'ok': False, 'error': '보관된 원본 .eml을 찾지 못했습니다.'}), 404)
     try:
@@ -14623,7 +14652,7 @@ def doc_mail_parse():
     본문 추출은 수신 경로와 **같은 함수**(extract_body)를 쓴다 — 표 칸 구분(│)까지 똑같이 나온다.
     """
     cfg = _docstore_load()
-    msg, d, n, err = _mail_open_eml(cfg, request.args.get('fileName') or '')
+    msg, d, n, err = _mail_open_eml(cfg, request.args.get('fileName') or '', request.args.get('key') or '')
     if err:
         return err
     body = extract_body(msg) or ''
@@ -14661,7 +14690,7 @@ def doc_mail_attach():
     (.xlsx 를 inline 으로 줘 봐야 브라우저가 못 연다).
     """
     cfg = _docstore_load()
-    msg, _d, _n, err = _mail_open_eml(cfg, request.args.get('fileName') or '')
+    msg, _d, _n, err = _mail_open_eml(cfg, request.args.get('fileName') or '', request.args.get('key') or '')
     if err:
         return err
     try:
@@ -14699,7 +14728,7 @@ def doc_mail_launch():
         return jsonify({'ok': False, 'error': '이 기능은 Windows에서만 됩니다.'}), 400
     cfg = _docstore_load()
     req = request.get_json(force=True, silent=True) or {}
-    d, n = _mail_find_file(cfg, str(req.get('fileName') or ''))
+    d, n = _mail_find_file(cfg, str(req.get('fileName') or ''), str(req.get('key') or ''))
     if not n:
         return jsonify({'ok': False, 'error': '보관된 원본 .eml을 찾지 못했습니다.'}), 404
     path = os.path.join(_docstore_mail_root(cfg), d, n)

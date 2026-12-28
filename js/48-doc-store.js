@@ -1234,30 +1234,43 @@ window._dsAskAiOrNative = function (name) {
  *    "프로젝트를 나중에 만들고 과거 메일을 재분류"가 이 앱의 정상 워크플로다.
  */
 /** 이 메일의 원본 .eml 이 NAS 에 보관돼 있는지 → {found, project, name, staged, size} */
-window._dsMailFind = function (fileName) {
-    return _api('/doc/mail-find?fileName=' + encodeURIComponent(fileName));
+// 🔑 [2026-12-28] fileName 은 '날짜 + 제목 앞 20자' 라 같은 날 답장끼리 겹친다 — 메일 열쇠(mr.key)를 같이 보내 그 메일을 집게 하고,
+//    옛 백엔드(열쇠를 모름)가 다른 메일을 주면 여기서 걸러 낸다(다른 메일의 글이 200통 중 19통 섞여 나왔다).
+function _mailKeyQ(mr) { var k = String((mr && mr.key) || ''); return /^[0-9a-f]{16}$/.test(k) ? k : ''; }
+window._dsMailIsOther = function (j, mr) {
+    if (!j || !mr) return false;
+    var k = _mailKeyQ(mr), t = /__k([0-9a-f]{8})\.eml$/i.exec(String(j.name || '')); if (k && t) return t[1].toLowerCase() !== k.slice(0, 8);
+    var ad = function (x) { var m = /([\w.+-]+@[\w.-]+)/.exec(String(x || '')); return m ? m[1].toLowerCase() : ''; }, a = ad(j.from), b = ad(mr.sender); if (a && b && a !== b) return true;
+    // 시간대가 다르게 적힐 수 있어 분(分)만 — 30분 단위 시간대까지
+    var m1 = /\d{1,2}:(\d{2})/.exec(String(j.date || '')), m2 = /\d{1,2}:(\d{2})/.exec(String(mr.date || '')); if (!m1 || !m2) return false;
+    var d = Math.abs(m1[1] - m2[1]) % 30; return Math.min(d, 30 - d) > 1;
+};
+window._dsMailFind = function (fileName, mr) {
+    return _api('/doc/mail-find?fileName=' + encodeURIComponent(fileName) + '&key=' + _mailKeyQ(mr));
 };
 /** 보관된 .eml 을 풀어 전문 본문 + 첨부 목록을 받는다(PC에 사본을 안 만든다) */
-window._dsMailParse = function (fileName) {
-    return _api('/doc/mail-parse?fileName=' + encodeURIComponent(fileName));
+window._dsMailParse = async function (fileName, mr) {
+    var j = await _api('/doc/mail-parse?fileName=' + encodeURIComponent(fileName) + '&key=' + _mailKeyQ(mr));
+    if (window._dsMailIsOther(j, mr)) { var e = new Error(_t('같은 날 제목이 비슷한 다른 메일의 원본이라 쓰지 않았습니다.', 'The stored original belongs to another mail with a similar subject.')); e.other = true; throw e; }
+    return j;
 };
 /** 첨부 하나를 NAS 원본에서 바로 여는 주소 — PDF·그림은 브라우저에서 그냥 보인다 */
-window._dsMailAttachUrl = function (fileName, idx) {
-    return DS + '/doc/mail-attach?fileName=' + encodeURIComponent(fileName) + '&idx=' + encodeURIComponent(idx);
+window._dsMailAttachUrl = function (fileName, idx, mr) {
+    return DS + '/doc/mail-attach?fileName=' + encodeURIComponent(fileName) + '&idx=' + encodeURIComponent(idx) + '&key=' + _mailKeyQ(mr);
 };
 
 /** NAS 원본을 **그 자리에서** 아웃룩으로 — 백엔드가 연다(다운로드 사본이 안 생긴다) */
-window._dsMailLaunch = function (fileName) {
+window._dsMailLaunch = function (fileName, mr) {
     return _api('/doc/mail-launch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: fileName })
+        body: JSON.stringify({ fileName: fileName, key: _mailKeyQ(mr) })
     });
 };
 
 /** 그 .eml 을 통째로 받는 주소 — 메일 프로그램으로 열고 싶을 때(PC에 사본이 생긴다) */
-window._dsMailOpenUrl = function (fileName) {
-    return DS + '/doc/mail-open?fileName=' + encodeURIComponent(fileName);
+window._dsMailOpenUrl = function (fileName, mr) {
+    return DS + '/doc/mail-open?fileName=' + encodeURIComponent(fileName) + '&key=' + _mailKeyQ(mr);
 };
 
 window._dsMailGc = async function (apply) {
