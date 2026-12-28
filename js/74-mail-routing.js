@@ -56,6 +56,7 @@
         familyModelPrefixMin: 9,
         // [2026-11-25 실측] '강한 단서' 로 칠 숫자 — 제품 관리번호(5xxxxx)·고객 PN(7자리+)만. 반제품·원자재 코드(30xxxx·13xxxx)는
         //  여러 제품이 같이 쓴다 — SSBT 견적 메일 본문의 보드 코드 302601·303033 이 OBSIDIAN27 DB 로 끌고 갔다.
+        genericCodeRe: '^\\d{1,2}(\\.?\\d)?(inch|in|mvd|tvd|tpr|btn)$',   // 이 모양만으로는 프로젝트를 가르지 못한다
         strongNumRe: '^(?:5\\d{5}|\\d{7,})$',
         commonToCustomer: true,   // [2026-11-23 사용자 결정] 회의록·로드맵 같은 공통 건(제목 어휘 MAIL_ROUTING_COMMON_WORDS)이 한 고객사로 모이면 그 고객사 프로젝트 **전부**에
         commonCustomerMax: 20,    // 공통 건을 뿌릴 고객사 프로젝트 수 상한 — 넘으면 대기(사유에 적는다). 12 였는데 K27 등록으로 LNW 가 13곳이 되자 회의록이 조용히 대기로 빠졌다(2026-11-23)  // 같은 고객 + 모델명 앞부분(정규화)이 이만큼 같으면 형제('AMUSNET 55…' → 'amusnet55')
@@ -68,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-15a';
+    var RULE_V = '2026-12-28a';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -144,7 +145,7 @@
     // 모델명 낱말 조각에서 식별자로 삼지 않는 범용어(소문자·정규화). 데이터 — 늘려도 코드는 그대로.
     window.MAIL_ROUTING_STOPWORDS = window.MAIL_ROUTING_STOPWORDS || [
         // [2026-12-28 실측] 프로젝트 이름의 흔한 영어 낱말이 고유 이름으로 걸려 다른 고객 메일이 들어왔다
-        'content', 'contents', 'developer', 'developers',
+        'content', 'contents', 'developer', 'developers', 'development',
         'display', 'displays', 'series', 'model', 'project', 'board', 'panel', 'module', 'monitor', 'sample', 'system',
         'glass', 'touch', 'curved', 'flat', 'upright', 'topper', 'wheel', 'back', 'box', 'with', 'and', 'the', 'type',
         '모니터', '디스플레이', '프로젝트', '모델', '패널', '샘플', '시제품',
@@ -592,7 +593,11 @@
             if (js.decision === 'auto' && SUBJECT_FIRST_BASES[js.basis]) {
                 js.basis = 'subject_' + js.basis;
                 js.reason = T('제목: ', 'subject: ') + js.reason;
-                return customerGuard(sizeGuard(js, mail), mail, cands);
+                var sg = customerGuard(sizeGuard(js, mail), mail, cands), full;
+                if (sg.decision === 'auto' || sg.basis !== 'size_mismatch') return sg;
+                // 제목의 이름과 크기가 서로 다른 곳을 가리키면 본문의 번호까지 보고, 크기가 맞는 한 곳이 나올 때만 그곳으로
+                full = customerGuard(sizeGuard(judgeCore(mail, cands, aiTag), mail), mail, cands);
+                return full.decision === 'auto' && !(full.extra || []).length ? full : sg;
             }
         }
         return customerGuard(sizeGuard(commonToCustomer(judgeCore(mail, cands, aiTag), mail, cands), mail), mail, cands);
@@ -600,13 +605,19 @@
     /** 📐 [2026-11-25 실측] 제목에 크기가 적혀 있는데 자동 대상의 크기와 하나도 안 맞으면 대기 — 결재 가져오기(js/75)에만 있던
      *  크기 가드를 판정기 자체에 둔다. 배경 재판정은 이 함수만 거치므로, 없으면 'KONAMI>75" C Curved' 결재가
      *  'konami' 한 단어로 KGP-4(55") 에 들어갔다. 크기 읽기는 js/75 `_approvalSizesIn` 하나(규칙 두 벌 금지), 오차는 0.6(색인은 반올림). */
+    function codeSizes(t) {
+        var out = [], m, re = /(?:^|[^0-9A-Za-z.])(\d{2}(?:\.\d)?)\s?(?:tpr|mvd|tvd|btn)(?![a-z])|(?:tpr|mvd|tvd|btn)(?:-[a-z])?\s?\(\s?(\d{2}(?:\.\d)?)\s?\)/ig;
+        while ((m = re.exec(String(t || '')))) out.push(parseFloat(m[1] || m[2]));
+        return out;
+    }
     function sizeGuard(j, mail) {
         if (!j || j.decision !== 'auto' || !j.target || P.sizeGuard === false) return j;
         if (/common_customer/.test(j.basis || '')) return j;   // 공통 건(회의록 등)을 고객사 전부에 뿌리는 건 사람이 정한 규칙 — 크기로 막지 않는다
         //  형제 모두(family_all)는 막는다 — 'AMUSNET 43" 신규' 결재가 55" 형제 3곳에 들어갈 뻔했다(크기가 곧 '이 형제가 아니다'는 단서)
-        var f = window._approvalSizesIn; if (typeof f !== 'function') return j;
-        var tin = parseFloat(j.target.inch); if (!tin) return j;
-        var ss = f(String((mail && mail.subject) || '')) || [];
+        var f = window._approvalSizesIn;
+        var tin = parseFloat(j.target.inch) || codeSizes(j.target.model)[0]; if (!tin) return j;
+        // [2026-12-28 실측] '32TPR'·'BTN(15.6)' 처럼 인치 표시 없이 종류에 붙은 크기도 크기다 — 75" 프로젝트로 갈 뻔했다
+        var ss = ((typeof f === 'function' && f(String((mail && mail.subject) || ''))) || []).concat(codeSizes(mail && mail.subject));
         if (!ss.length || ss.some(function (x) { return Math.abs(parseFloat(x) - tin) <= (P.sizeTolerance || 0.6); })) return j;
         return { decision: 'wait', target: null, candidates: [j.target].concat(j.candidates || []).filter(function (c, i, a) { return a.indexOf(c) === i; }).slice(0, 6),
             basis: 'size_mismatch', family: j.family || null, hits: j.hits,
@@ -748,6 +759,13 @@
         if (_t0) { _rt.learnBuilds++; _rt.learnMs += performance.now() - _t0; }
         return map;
     }
+    /** 메일에 **분명히** 적힌 프로젝트들 — 제품 관리번호(strongNumRe)나 모델명 통째. 자동 배치에는 안 쓴다(사람 기록으로 재 보니 9건 중 3건은
+     *  사람이 전혀 다른 곳에 넣었다) — 보관함에서 사람이 누르는 단추가 무엇을 가리키는지에만 쓴다(js/148) */
+    window.mailRouteNamedIn = function (mail, cands) {
+        var j; try { j = window.mailRouteJudge(mail, cands, null); } catch (e) { return []; }
+        var u = (j && j.hits && j.hits.uniq) || [], re = new RegExp(P.strongNumRe || '^\\d{5,}$');
+        return u.length !== (cands || []).length ? [] : cands.filter(function (c, i) { var md = norm(c.model || ''); return (u[i] || []).some(function (t) { return re.test(t) || (t === md && md.length >= 5); }); });
+    };
     window.mailRouteLearnedAliases = function () { return Object.assign({}, learnedAliases()); };
     // ⏱ 판정 준비를 다시 만든 횟수·시간 — 시작 측정기(js/85)가 기록에 싣는다(동작과 무관, 세기만)
     var _rt = window._mailRouteTimingStats = { learnBuilds: 0, learnMs: 0, prepBuilds: 0, prepMs: 0, prepMaxMs: 0 };
@@ -781,13 +799,20 @@
         var idents = F.idents;
         // 어느 후보에도 겹치지 않는 "고유" 식별자 vs 공유 식별자
         var owner = PR.owner;
-        var uniqHits = cands.map(function () { return []; });
+        var uniqHits = cands.map(function () { return []; }), GCODE = new RegExp(P.genericCodeRe || '$^');
         var famHit = {};   // famId → hits
         idents.forEach(function (m, i) {
             for (var k in m) if (owner[k] === i && hit(hayNorm, hayRaw, k)) uniqHits[i].push(k);
+            // [2026-12-28 실측] '49inch'·'32tpr'·'4mvd' 처럼 크기+제품 종류뿐인 단서는 그 프로젝트의 고객사나 다른 이름이 같이 있을 때만 센다 —
+            //  다른 고객 메일의 '49inch' 가 이 프로젝트를 불러 와 충돌 대기가 됐다. 통째로 빼면 그 말로 불리는 프로젝트를 놓친다.
+            if (uniqHits[i].length && P.genericCodeRe && uniqHits[i].every(function (t) { return GCODE.test(t); })) {
+                var rt = customerRoot(cands[i].customer);
+                if (!(rt && !SELF[rt] && hit(hayNorm, hayRaw, rt))) uniqHits[i] = [];
+            }
         });
         Object.keys(F.fams).forEach(function (fid) {
             var hs = PR.famToks[fid].filter(function (k) { return hit(hayNorm, hayRaw, k); });
+            if (hs.length && P.genericCodeRe && hs.every(function (t) { return GCODE.test(t); })) return;   // 크기+종류뿐이면 가족 단서도 아니다
             if (hs.length) famHit[fid] = hs;
         });
         var famOfIdx = function (i) { var c = cands[i]; return F.famOf[c.drive_file_id || c.file_name || i]; };

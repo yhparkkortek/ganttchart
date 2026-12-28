@@ -66,6 +66,9 @@
             // 고객사만 아는 카드의 후보는 목록 순서일 뿐이라 답처럼 내놓지 않는다 — 제목에 이름이 나온 것만
             var weak = bases.customer_only && !bases.conflict && !bases.family_unresolved;
             var chips = nm.concat(weak ? [] : real).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax);
+            // 여러 프로젝트가 적힌 메일 — 관리번호나 이름이 분명히 적힌 곳만(판정 후보에는 스쳐 간 말로 걸린 곳도 섞여 있다)
+            var sure = kind === 'multi' && window.mailRouteNamedIn && (cands || []).length ? window.mailRouteNamedIn({ subject: s0, sender: (L[0].mailRaw || {}).sender || '', body: (L[0].mailRaw || {}).body2000 || '', refs: [] }, cands).filter(function (c) { return !isCatch(c); }) : [];
+            if (sure.length) { real = sure; chips = nm.concat(sure).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax); }
             return { key: k, kind: kind, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
