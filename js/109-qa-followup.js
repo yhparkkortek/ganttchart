@@ -9392,6 +9392,9 @@ window._qaRecurAns = async function (q) {
     window._qaNthLine9 = function (txt, n) {
         var A = String(txt || '').split(/\n(?:💡|🛠|_🧠|---\s*\n🛠)/)[0].split('\n'), below = function (h) { var i = A.indexOf(h), o = []; while (++i < A.length && /^\s{2,}\S/.test(A[i]) && o.length < 3) o.push(A[i].trim().replace(/^[-*•]\s+/, '')); return o.length ? ' — ' + o.join(' / ').replace(/\*\*/g, '') : ''; }, num = A.filter(function (l) { return /^\s{0,1}\d{1,2}[.)]\s+\S/.test(l); }), hit;
         if (num.length) { hit = num.filter(function (l) { return parseInt(l.trim(), 10) === n; })[0]; return hit ? { t: hit.trim().replace(/^\d{1,2}[.)]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: false } : null; }
+        // 표로 답했으면 표의 n번째 줄(머리 줄 이름을 붙여서)
+        var tb = A.filter(function (l) { return /^\s*\|.*\|\s*$/.test(l); }), cell9 = function (l) { return l.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.replace(/\*\*/g, '').trim(); }); };
+        if (tb.length > 2 && /^[\s:|-]+$/.test(tb[1])) { var hd = cell9(tb[0]), rw = tb.slice(2)[n - 1]; return rw ? { t: cell9(rw).map(function (c, i) { return c && c !== '-' ? (i && hd[i] ? hd[i] + ' ' : '') + c : ''; }).filter(Boolean).join(' · '), dot: false } : null; }
         hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: true } : null;
     };
     var last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
@@ -9401,12 +9404,12 @@ window._qaRecurAns = async function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
             return { q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꾸고, 본문에서 앞 받는 사람에게만 맞는 말(예: "책임님 차례", "보내 주신 메일")은 앞사람을 이름으로 가리키는 말로 고쳐라(예: "○○ 책임님 차례"). 새 받는 사람에게 무엇을 부탁하는지 앞 글로 알 수 없으면 지어내지 말고 그 자리를 [ ] 로 비워 둬라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };
-        var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null; if (x) pick = { t: x.t, at: Date.now() };
+        var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null; if (n) pick = x ? { t: x.t, at: Date.now() } : null;   // 번호를 말했는데 못 짚었으면 앞에 고른 것도 잊는다 — 엉뚱한 건을 알리는 글이 됐다(2026-12-28)
         var rest = m ? s.slice(m[0].length).trim() : s, ABT = function (l) { return ' — 무엇에 대한 것인지(앞 답에서 고른 줄): ' + l.slice(0, 300); };
         if (!n && pick && /[A-Za-z]{4,}|#G\d/.test(s)) pick = null;   // 다른 것을 이름으로 부르면 앞에서 고른 줄은 끝
         // [2026-12-28 실측] "1번 원인·대책 요청 메일 써줘" 에 원문만 보이고, 1번을 고른 뒤 "구매팀에 물어볼 메일 써줘"·"팀에도 알려줘" 에 무슨 건인지 되물었다
         if (x && /메일|안내\s*글|공지/.test(rest) && /써|작성|초안|만들/.test(rest) && !/답장|회신|원문/.test(rest)) return { q: rest + ABT(x.t) };
-        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 45 && !/^(그|이)\s*(건|문제|일|이슈|메일)/.test(s) && !/원문|보여|목록|몇|누가|누구|언제|\?/.test(s) && (/(메일|초안|안내\s*글|공지)\S*\s*(도\s*|좀\s*)?(써|작성|만들)/.test(s) || /^\S{1,8}(한테|에게|에|팀에)(도)?\s*(알려|공유|전달|보내)\s*(줘|주라|주세요)/.test(s))) { pick.at = Date.now(); return { q: s + ABT(pick.t) + ' (바로 앞 답에 적힌 필요한 값·날짜·할 일도 쓴다. 글은 초안까지만)' }; }
+        if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 45 && !/^(그|이)\s*(건|문제|일|이슈|메일)/.test(s) && !/원문|보여|목록|몇|누가|누구|언제|\?/.test(s) && (/(메일|초안|안내\s*글|공지)\S*\s*(도\s*|좀\s*)?(써|작성|만들)/.test(s) || /^\S{1,8}(한테|에게|에|팀에)(도)?\s*(알려|공유|전달|보내)\s*(줘|주라|주세요)/.test(s))) { pick.at = Date.now(); return { q: s + ABT(pick.t) + ' (바로 앞 답에 적힌 필요한 값·날짜·할 일도 쓴다. 글은 초안까지만. 게시판이라고 말하지 않았으면 게시판이 아니라 메일로)' }; }
         // '그 건' 을 앞 질문 글("1번이랑 같은 …")로 바꿔 넣어 번호 목록이 없다고 하던 것
         if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 60 && /^(그|이)\s*(건|문제|일|이슈|메일)\S*\s/.test(s) && /써\s*줘|작성|초안/.test(s)) return { q: s.replace(/^(그|이)\s*(건|문제|일|이슈|메일)\S*\s+/, '') + ' — 무엇에 대한 것인지: ' + pick.t.slice(0, 300) };
         if (x && /^(이?랑|하고|과|와|처럼)?\s*(같은|비슷한|똑같은)\s*(문제|이슈|불량|증상|현상|사례)/.test(s.slice(m[0].length).trim()))
