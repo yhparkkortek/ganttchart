@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-29b';
+    var RULE_V = '2026-12-29c';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -631,7 +631,9 @@
      *  ① 이슈 목록 메일(제목 jira/이슈 + 본문에 이슈 코드가 두 종류 넘게) — 표에 여러 제품이 있는데 이름이 걸린 한 곳으로만 갔다
      *  ② 제품 이름이 **옮겨 적은 옛 글에만** 있고 제목·이번에 쓴 글에는 없음 — "○○처럼 설계했다" 는 예로 든 이름이었다.
      *     관리번호(5xxxxx 등)는 예로 드는 일이 거의 없어 그대로 둔다. */
-    function weakEvidence(j, mail) {
+    function weakEvidence(j, mail, cands) {
+        var own8 = j && j.decision === 'auto' && j.target && P.weakEvidenceWait !== false ? numberOwner(j, mail, cands) : null;
+        if (own8) return Object.assign({}, j, { decision: 'wait', target: null, extra: [], candidates: [own8.c, j.target], basis: 'weak_evidence', reason: T('본문의 제품 번호 ' + own8.n + ' 는 다른 프로젝트에 등록돼 있음', 'product number ' + own8.n + ' is registered to another project') + ' — ' + j.reason });
         if (!j || j.decision !== 'auto' || !j.target || P.weakEvidenceWait === false) return j;
         var sb = String((mail && mail.subject) || ''), bd = String((mail && mail.body) || ''), why = '';
         if (/jira|이슈/i.test(sb)) { var K = {}; (bd.match(/\b[A-Z]{4,6}-\d{1,4}\b/g) || []).forEach(function (x) { K[x.split('-')[0]] = 1; }); if (Object.keys(K).length > 1) why = T('이슈 목록에 여러 제품이 함께 있음', 'issue list covers several products'); }
@@ -647,7 +649,15 @@
         if (!why) return j;
         return Object.assign({}, j, { decision: 'wait', target: null, extra: [], candidates: [j.target].concat((j.candidates || []).filter(function (c) { return c !== j.target; })), basis: 'weak_evidence', reason: why + ' — ' + j.reason });
     }
-    window.mailRouteJudge = function (mail, cands, aiTag) { return weakEvidence(aiTag ? judgeOnce(mail, cands, aiTag) : broad(weakParts(judgeOnce(mail, cands, null), mail, cands), mail), mail); };
+    /** 글에 적힌 제품 번호(50xxxx)가 등록된 프로젝트가 **한 곳뿐**인데 고른 곳이 아니면 그 프로젝트. 제목의 이름만 보고 이름이 비슷한 형제로 보냈다(실측) */
+    function numberOwner(j, mail, cands) {
+        var ns = {}, own = {}, n0 = ''; ((String((mail && mail.subject) || '') + '\n' + String((mail && mail.body) || '')).match(/(?:^|[^0-9A-Za-z.])5\d{5}(?![0-9A-Za-z])/g) || []).forEach(function (x) { ns[x.slice(-6)] = 1; });
+        var L = Object.keys(ns); if (!L.length || L.length > 12) return null;
+        (cands || []).forEach(function (c, i) { if (!c._numTxt9) { try { Object.defineProperty(c, '_numTxt9', { value: [c.file_name, c.model, c.customer, c.customer_model, c.ktkpn, c.KTKPN].concat(c.keywords || [], c.models ? JSON.stringify(c.models) : []).join(' ') + ' ', enumerable: false }); } catch (e) { return; } } var h = L.filter(function (n) { return new RegExp('(^|\\D)' + n + '(?!\\d)').test(c._numTxt9); })[0]; if (h) { own[i] = h; n0 = n0 || h; } });
+        var K = Object.keys(own); if (K.length !== 1) return null;
+        var c1 = cands[+K[0]]; return c1 === j.target || (j.extra || []).indexOf(c1) >= 0 ? null : { c: c1, n: n0 };
+    }
+    window.mailRouteJudge = function (mail, cands, aiTag) { return weakEvidence(aiTag ? judgeOnce(mail, cands, aiTag) : broad(weakParts(judgeOnce(mail, cands, null), mail, cands), mail), mail, cands); };
     function judgeOnce(mail, cands, aiTag) {
         // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
         var _drop = excludedByMail(mail, cands);

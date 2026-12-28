@@ -12,5 +12,8 @@ T(J('흙 방향 문의', 'ZINNIA 물 주기를 확인 부탁드립니다').decis
 T(J('흙 방향 문의', '확인 부탁드립니다' + Q('다른 화분 이야기')).basis === 'weak_evidence', '제목이 다른 옛 글에만 이름이 있으면 기다린다');
 T(J('RE: 흙 방향 문의', '확인 부탁드립니다' + Q('흙 방향 문의')).decision === 'auto', '같은 제목으로 이어 온 답장은 배치');
 T(J('jira issue 확인', 'ZINNIA │ ABCDE-1 │ 물\n다른 것 │ FGHIJ-2 │ 흙').basis === 'weak_evidence', '여러 제품이 든 이슈 목록은 기다린다');
+C[1].keywords.push('50' + '9001'); const J2 = (s, b) => w.mailRouteJudge({ subject: s, body: b, sender: 'x@example.com', refs: [] }, C.map(c => Object.assign({}, c)), null);
+{ const j = J2('ZINNIA 의뢰서', '제품 번호 50' + '9001 입니다'); T(j.basis === 'weak_evidence' && /MARIGOLD/.test(j.candidates[0].file_name), '본문 제품 번호가 다른 프로젝트 것이면 기다리고 그 프로젝트를 먼저 보인다'); }
+T(J2('ZINNIA 의뢰서', '제품 번호 50' + '9002 입니다').decision === 'auto', '모르는 번호는 막지 않는다');
 T(J('화분 규격 문서', '첨부: 화분 기준서 (Rev A).pdf').decision !== 'auto', 'Rev A 는 단서가 아니다');
 console.log(ok + '/' + (ok + bad)); if (bad) process.exit(1);
