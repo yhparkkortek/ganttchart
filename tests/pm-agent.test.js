@@ -233,6 +233,15 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('다른 물음은 가로채지 않는다', !['다음 달 계획 세워줘', '다음 주 일정 보여줘', '다음 마일스톤 뭐야', '남은 업무 알려줘', '더 싼 부품 있어?', '또 불량 났어?', '나머지 재고 몇 개야', '다음 회의 언제야'].some((q) => re.test(q)));
   const c = (state) => ({ state }), L = [c('sent'), c(''), c('')], N = I.nextPlan;
   ok('다음 카드 → 못 넣은 것 → 남은 번호', N({ L, cur: L[0], rest: [c('')] }, '다음 거').open === L[1] && N({ L, cur: null, rest: [c('')] }, '다음 거').add.length === 1 && N({ L, cur: L[0], rest: [c('')] }, '나머지도 해줘').add.length === 1 && N({ L, cur: L[2], rest: [] }, '다음 거').left.length === 2); }
+{   // 나만 할 수 있는 사내 알림과 반송(글과 이름은 지어낸 것)
+  const g = { id: 'me' }, n0 = Date.now(), at = (min) => n0 - min * 6e4, h = (o) => Object.assign({ t: at(60), sj: '근무계획 확인 요청의 건', b: '현재 이상근태가 발생되었으니 수정하여 주시기 바랍니다.', to: 'me@kortek.co.kr', se: 'hr@kortek.co.kr' }, o);
+  const okd = { t: at(10), sj: '[근무계획 수정 신청 / AA-1] 신청문서가 최종 승인되었습니다', b: '', to: 'me@kortek.co.kr' };
+  ok('나에게만 온 근태 요청은 넣고, 뒤에 승인됐으면 뺀다', I.sysNote(g, h(), []) && !I.sysNote(g, h(), [okd]) && I.sysNote(g, h(), [{ ...okd, t: at(90) }]));
+  ok('여럿에게 온 글·남에게 온 글·그냥 안내는 아니다', !I.sysNote(g, h({ to: 'me@kortek.co.kr, a1@kortek.co.kr' }), []) && !I.sysNote(g, h({ to: 'a1@kortek.co.kr' }), []) && !I.sysNote(g, h({ b: '근무계획을 사전등록하시기 바랍니다.' }), []) && !I.sysNote(g, h({ mine: 1 }), []));
+  ok('사내 앱의 기한 알람', I.sysNote(g, h({ sj: "[기한알람] '견본 대여' 앱의 알람", b: '반납 예정' }), []) && !I.sysNote(g, h({ sj: 'RE: 기한알람 문의', b: '' }), []));
+  const S = [{ t: at(31), sj: '견본 가', mine: 1 }, { t: at(200), sj: '견본 나', mine: 1 }, { t: at(30), sj: 'Delivery failure' }, { t: at(30), sj: 'Delivery failure' }, { t: at(120), sj: 'Delivery failure' }, { t: at(60 * 24 * 9), sj: 'Delivery failure' }], B = I.bounces(S, n0);
+  ok('반송은 바로 앞에 보낸 메일과 짝짓고, 겹친 알림은 한 번, 지난 것은 뺀다', B.length === 2 && B[0].Y.length === 1 && B[0].Y[0].sj === '견본 가' && B[1].Y.length === 0);
+  ok('같은 때 보낸 것이 둘이면 둘 다', I.bounces([...S, { t: at(32), sj: '견본 다', mine: 1 }], n0)[0].Y.length === 2); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
