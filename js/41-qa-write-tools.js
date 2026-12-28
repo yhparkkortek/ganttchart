@@ -360,6 +360,19 @@
     // 시간(HH:MM) 검증 — 읽기 쪽 스키마에 없는 타입이라 여기서 보탠다
     var TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
+    /** 📌 초안을 만들 때 어느 프로젝트의 어느 줄인지 적어 둔다 — 번호만 기억하면 확인하는 사이 메일이 배치돼 줄이 밀리거나 프로젝트를 바꿨을 때 다른 업무를 바꾸고 지운다(2026-12-29) */
+    var kidsOf9 = function (gd, i) { var lv = gd[i]._level, n = 0; for (var j = i + 1; j < gd.length && gd[j] && gd[j]._level > lv; j++) n++; return n; };
+    window._qaRowPin9 = function (list) {
+        var gd = window.globalData || [], pm = window.projectMeta || {};
+        return { file: window.currentDriveFileId || '', name: String(pm.프로젝트명 || pm.모델명 || ''), gd: gd, rows: list.map(function (i) { var r = gd[i]; if (!r) return null; if (!r._rowUid && window._newRowUid) r._rowUid = window._newRowUid(); return { ref: r, uid: r._rowUid || '', kids: kidsOf9(gd, i) }; }) };
+    };
+    /** 적어 둔 줄이 지금 몇 번인지. 프로젝트가 다르거나 줄이 없어졌으면 멈춘다 */
+    window._qaRowUnpin9 = function (pin, del) {
+        var gd = window.globalData || []; if (!pin) return { ok: false, message: '이 초안이 어느 줄의 것인지 알 수 없어 멈췄습니다. 다시 요청해 주세요.' };
+        if ((window.currentDriveFileId || '') !== pin.file || (!pin.file && pin.gd !== gd && !pin.rows.some(function (x) { return x && gd.indexOf(x.ref) >= 0; }))) return { ok: false, message: '이 초안은 ' + (pin.name ? '"' + pin.name + '" ' : '다른 ') + '프로젝트 것이라 실행하지 않았습니다. 그 프로젝트를 열고 다시 요청해 주세요.' };
+        var out = []; for (var k = 0; k < pin.rows.length; k++) { var x = pin.rows[k]; if (!x) return { ok: false, message: '초안의 줄을 찾지 못해 멈췄습니다. 다시 요청해 주세요.' }; var i = gd.indexOf(x.ref); if (i < 0 && x.uid) { var U = []; gd.forEach(function (r, j) { if (r && r._rowUid === x.uid) U.push(j); }); if (U.length === 1) i = U[0]; } if (i < 1) return { ok: false, message: '초안을 만든 뒤 그 업무가 지워졌거나 바뀌어 멈췄습니다. 다시 요청해 주세요.' }; if (del && kidsOf9(gd, i) !== x.kids) return { ok: false, message: '초안을 만든 뒤 그 아래 하위 업무 수가 달라져 지우지 않았습니다. 다시 요청해 주세요.' }; out.push(i); }
+        return { ok: true, idx: out };
+    };
     // #G 번호(= globalData 자리) → 열린 프로젝트의 실제 업무. 없는 번호·그룹 줄은 막는다(지어낸 번호로 엉뚱한 행이 켜지지 않게)
     function _qaPinResolve(list) {
         var gd = window.globalData || [], ci = window.colIdx || {};
@@ -621,6 +634,12 @@
         for (var i = H.length - 1; i >= 0 && H[i].role !== 'user'; i--) if (String(H[i].text || '').indexOf('`' + ph + '`') >= 0) return false;
         return true;
     };
+    /** 바로 앞 답이 그 초안(메일·간트)을 보여 준 답인가 */
+    window._qaDraftShown9 = function (key, id) {
+        var H = (window._ganttQaHistory || []).slice(); while (H.length && H[H.length - 1].role === 'user') H.pop();
+        for (var i = H.length - 1; i >= 0 && H[i].role !== 'user'; i--) if (H[i][key] === id) return true;
+        return false;
+    };
     window._qaMakeWriteDraft = function (id, rawArgs, context) {
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
@@ -780,6 +799,7 @@
             nonce: nonce, blocked: (tool.verified !== 'live'), preview: (typeof pinPreview !== 'undefined' ? pinPreview : null),
             at: Date.now()
         };
+        if (/^(setStatus|dailyAdd|moveForeign|deleteRow|pinAlarm)$/.test(tool.exec || '')) draft.pin = window._qaRowPin9(String(v.args.rows).split(',').map(Number));
         window._qaPendingWrite = draft;      // 실행기는 이 nonce만 받아들인다
         return draft;
     };
@@ -840,6 +860,7 @@
             return { ok: false, id: t.id,
                      message: '확인 문구가 일치하지 않아 중단했습니다(필요: "' + t.confirmPhrase + '").' };
         }
+        if (/^(setStatus|dailyAdd|moveForeign|deleteRow|pinAlarm)$/.test(t.exec || '')) { var up9 = window._qaRowUnpin9(d.pin, t.exec === 'deleteRow'); if (!up9.ok) return { ok: false, id: t.id, args: d.args, message: up9.message }; d.args = Object.assign({}, d.args, { rows: up9.idx.join(',') }); }
         // 로그인 선검사 — 읽기(js/40)와 같은 게이트를 쓴다. 끊겨 있으면 저장된 계정으로
         // **1회만** 자동 로그인한다(재시도 금지 가드는 게이트 안에 있다 — CLAUDE.md).
         var gate = (t.requires === 'insa') ? window._insaEnsureLogin

@@ -4235,6 +4235,7 @@ ${docsJson}`;
     };
 
     window._aiApplyGanttEditDraft = function(draft) {
+        if (window._qaRowUnpin9) { const up = window._qaRowUnpin9(draft._pin); if (!up.ok) return { ok: false, error: up.message }; draft.rowIdx = up.idx[0]; }   // 번호가 아니라 초안을 만들 때의 그 줄
         const row = (typeof globalData !== 'undefined' && globalData) ? globalData[draft.rowIdx] : null;
         if (!row || row._level === undefined) return { ok: false, error: '해당 업무를 더 이상 찾을 수 없습니다.' };
         const ci = window.colIdx || {};
@@ -4363,6 +4364,7 @@ ${docsJson}`;
     window._aiApplyGanttAddDraft = function(draft) {
         const gd = typeof globalData !== 'undefined' ? globalData : null;
         if (!gd || gd.length < 1) return { ok: false, error: '데이터 없음' };
+        if (window._qaRowUnpin9) { const up = window._qaRowUnpin9(draft._pin); if (!up.ok) return { ok: false, error: up.message }; if (up.idx.length) draft.position = up.idx[0]; }
         const ci = window.colIdx || {};
         const insertAfterIdx = (draft.position !== null && draft.position >= 1 && draft.position < gd.length) ? draft.position : gd.length - 1;
         const refRow = gd[insertAfterIdx] || gd[1];
@@ -4641,6 +4643,10 @@ ${docsJson}`;
                 // (2026-09-29: "참조인 제외" 후 확인 없이 바로 발송되던 버그 방어)
             } else if (!window._ganttQaPendingMailDraft) {
                 text += '\n\n⚠️ 아직 확정할 메일 초안이 없습니다. 먼저 메일 작성을 요청해주세요.';
+            } else if (window._qaDraftShown9 && !window._qaDraftShown9('mailDraftId', window._ganttQaPendingMailDraft.id)) {
+                // 🛑 [2026-12-29] 다른 이야기를 한 뒤 "응 보내줘" 하면 화면에 없는 앞 메일이 나갔다 — 보내지 않고 다시 보여 준다
+                mailDraftIdThisTurn = window._ganttQaPendingMailDraft.id;
+                text = '🛑 **아직 보내지 않았습니다.** 이 초안 뒤에 다른 이야기를 하셔서 남아 있던 글을 다시 보여 드립니다. 맞으면 보내 달라고 한 번 더 말씀해 주세요.\n\n' + window._aiMailDraftPreviewMd(window._ganttQaPendingMailDraft);
             } else {
                 const pending = window._ganttQaPendingMailDraft;
                 const sendRes = await window._aiSendMailFromDraft(pending);
@@ -4719,6 +4725,7 @@ ${docsJson}`;
             if (!gEditDraft.ok) {
                 text = text.replace(mGanttEdit[0], '⚠️ 해당 업무 행을 찾지 못해 수정 초안을 만들 수 없습니다.').trim();
             } else {
+                if (window._qaRowPin9) gEditDraft._pin = window._qaRowPin9([gEditDraft.rowIdx]);
                 window._ganttQaPendingEditDraft = gEditDraft;
                 ganttEditDraftIdThisTurn = gEditDraft.id;
                 text = text.replace(mGanttEdit[0], window._aiGanttEditDraftPreviewMd(gEditDraft)).trim();
@@ -4745,6 +4752,7 @@ ${docsJson}`;
         if (mGanttAdd) {
             const parsedGAdd = window._parseGanttAddDraftBlock(mGanttAdd[1]);
             const gAddDraft = { ok: true, id: 'ganttAdd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...parsedGAdd };
+            if (window._qaRowPin9) gAddDraft._pin = window._qaRowPin9(gAddDraft.position !== null && gAddDraft.position >= 1 && globalData[gAddDraft.position] ? [gAddDraft.position] : []);
             window._ganttQaPendingAddDraft = gAddDraft;
             ganttAddDraftIdThisTurn = gAddDraft.id;
             text = text.replace(mGanttAdd[0], window._aiGanttAddDraftPreviewMd(gAddDraft)).trim();
@@ -9921,6 +9929,7 @@ ${docsJson}`;
             _clrBtn.onclick = function() { window.sendGanttQaMessage(); };
         }
         window._ganttQaHistory = [];
+        window._qaPendingWrite = null; window._ganttQaPendingEditDraft = null; window._ganttQaPendingAddDraft = null; window._ganttQaPendingConfirmButtons = null;
         window._ganttQaPendingMailDraft = null; // 💡 대화를 지우면 남아있던 메일 초안도 함께 무효화
         window._ganttQaPendingNoticeDraft = null; // 💡 공지 초안도 함께 무효화
         window._ganttQaPendingAlarmDraft = null; // 💡 알람 세부 설정 초안도 함께 무효화

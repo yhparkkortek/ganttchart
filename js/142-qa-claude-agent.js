@@ -373,8 +373,10 @@
         if (!/(월간|주간)\s*(업무\s*)?보고/.test(String(q || '')) || !/준비|써|작성|만들|초안/.test(q) || !window._qaStuck9) return t;
         try { var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t), L = (await window._qaStuck9(String(q).split(' — ')[0])).filter(function (x) { var n = z(x.n); return n && ((n.length < 6 && /^- \[카드/.test(x.s)) || h.indexOf(n.slice(0, 12)) < 0); });   // '신뢰성' 처럼 짧은 제목은 본문의 흔한 말과 구별이 안 돼 늘 붙인다
             var B = window._qaBigDone9 && /월간/.test(q) ? (await window._qaBigDone9(String(q).split(' — ')[0], 31)).filter(function (x) { if (x.w.some(function (w) { return /\d/.test(w) && w.length > 5 && h.indexOf(z(w)) >= 0; })) return false; return x.w.filter(function (w) { return h.indexOf(z(w)) >= 0; }).length < x.w.length * 0.45; }).slice(0, 5) : [];
-            if (!L.length && !B.length) return t;
-            var i = t.search(/\n+(?:💡|---\s*\n🛠)/), a = (B.length ? '\n\n**이달에 끝난 일 가운데 위에 없는 것** (메일 분석에 적힌 그대로)\n' + B.map(function (x) { return x.s; }).join('\n') : '') + (L.length ? '\n\n**확인할 막힌 일·결정 대기** (앱에 적힌 그대로)\n' + L.slice(0, 8).map(function (x) { return x.s; }).join('\n') : ''); return i < 0 ? t + a : t.slice(0, i) + a + t.slice(i); } catch (e) { return t; }
+            // ⚠️ 통관·보증·재작업·안 온 입고처럼 우리에게 불리한 일이 월간 보고에서 통째로 빠졌다(2026-12-29 실측) — 열린 프로젝트 것만 붙인다
+            var K = []; if (window._qaLead9 && window._qaLeadMiss9 && (((await window._qaSourcesFor(String(q).split(' — ')[0])).srcs || [])[0] || {}).open) { await window._qaLead9(); K = window._qaLeadMiss9(t).filter(function (l) { return /#G\d/.test(l) && !/^- \[(막힌 일|결정|카드)/.test(l); }).slice(0, 6); }
+            if (!L.length && !B.length && !K.length) return t;
+            var i = t.search(/\n+(?:💡|---\s*\n🛠)/), a = (B.length ? '\n\n**이달에 끝난 일 가운데 위에 없는 것** (메일 분석에 적힌 그대로)\n' + B.map(function (x) { return x.s; }).join('\n') : '') + (L.length ? '\n\n**확인할 막힌 일·결정 대기** (앱에 적힌 그대로)\n' + L.slice(0, 8).map(function (x) { return x.s; }).join('\n') : '') + (K.length ? '\n\n**위에 빠진 위험·안 온 것** (메일 분석에 적힌 그대로)\n' + K.map(function (l) { return window._qaCutSent9 ? window._qaCutSent9(l, 260) : l.slice(0, 260); }).join('\n') : ''); return i < 0 ? t + a : t.slice(0, i) + a + t.slice(i); } catch (e) { return t; }
     };
     /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
     window._qaRowAfter9 = async function (q) {

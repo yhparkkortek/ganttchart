@@ -42,6 +42,7 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
       const L = ['- 12/3 #G19 구름 "화분 서류": 화분 흙 성분표 보완 요청, 서명용 서류 43개 작성 필요', '- [카드 · 막힘] 화분 받침 갈라짐 · 할 일: 운송 충격 완화 검토'];
       T(/부탁: 구름 → 바람 \(물 주기\)/.test(v._qaWho9('[요청] [구름 → 바람] 2026\n[To do]물 주기')) && !v._qaWho9('흙'), '누가 누구에게 맡겼는지');
       T(v._qaLeadMiss9('화분 흙 갈이 요청은 업체 확인', ['- [막힌 일] A_b · 화분 흙 갈이 요청 — 재료 수량 납기 색상 모양 크기 무게 포장 운송 확인']).length === 0, '뒤에 붙은 설명 때문에 빠졌다고 다시 붙이지 않는다');
+      { const q9 = {}; new Function('window', g.slice(g.indexOf('    window.QA_ASK_END = '), g.indexOf('    window._qaBigDone9 = ')))(q9); T(q9.QA_ASK_END.test('화분 변경서 발행(첨부)에 따른 흙 갈이 요청. 1월에 반영') && !q9.QA_ASK_END.test('요청한 화분 성적서 발행 완료'), '부탁으로 끝난 글은 끝난 일이 아니다'); }
       T(v._qaDueFill9('끝\n[[마감표]]') === '끝\n- 화분: 1/5 물' && v._qaLeadMiss9('받침 갈라짐은 운송 충격 완화 검토 중', L).join() === L[0] && !v._qaLeadMiss9('#G19 보완, 받침 갈라짐 운송 충격 완화', L).length && !v._qaLeadMiss9('흙 성분표 보완, 서명용 서류 43개, 받침 갈라짐 운송 충격 완화', L).length, '마감표와 빠진 줄은 코드가 채운다'); }
     { const a = s.indexOf('    window.QA_PRIVATE_SENDER = '), v = { globalData: [] }, mk = (se, sj) => { const r = ['']; r._mailRaw = { sender: se, subject: sj }; return r; }; v.globalData = [null, mk('a@garden.kr', '흙 바꾸기'), mk('x <noreply@trip.com>', '여행 관련 중요 정보')];
       new Function('window', 'colIdx', s.slice(a, s.indexOf('\n    };', s.indexOf('window._qaNoPriv9 = ', a)) + 7))(v, {}); const o = v._qaNoPriv9('- #G1 흙 바꾸기\n- #G2 1/7 떠남\n- 여행 관련 중요 정보 1/7\n- #G21 화분\n예약번호(PNR): AB');
