@@ -16,6 +16,8 @@
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
         codeMin: 3, codeShare: 0.8,   // 번호 추천: 그 번호가 적힌 업무가 이만큼 있고 이 비율 넘게 한 프로젝트일 때만(대기 줄 60개로 재니 이 값에서 섞이는 것이 없었다)
+        // 결재 문서의 핵심 한 줄 — 본문 표에서 앞의 것부터 찾는다(머리말 '기안 … 완료/결재' 로는 무슨 일인지 모른다)
+        apvGist: [/기타\s*특이사항\s*:\s*(.{10,110})/, /수정\s*내역\s*-?\s*(.{8,100})/, /(?:생성|변경|등록)\s*사유\s*[-:]?\s*(.{4,90})/, /요청\s*자재상태\s*(.{4,60})/, /내\s*용\s*:?\s*(.{10,110})/],
         likeChars: 14,   // 제목 앞 글자가 이만큼 같으면 붙여 놓고 '같이 고르기' 를 준다 — 배치된 메일로 재니 열에 하나는 다른 프로젝트라 합치지는 않는다(2026-12-29)
         chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 40,   // 같은 파일에 쓰는 것은 한 묶음(40)으로 모인다(js/15b MS_HEADLESS_MAX_JOBS) — 4장씩 보내면 파일을 열 배 자주 다시 썼다
        
@@ -83,6 +85,7 @@
     window._inboxGist = function (L) {
         var it = L.slice().sort(function (a, b) { return tsOf(b) - tsOf(a); })[0] || {}, m = it.mailRaw || {}, pc = (window._mailContentParse && window._mailContentParse((it.task || {})['상세내용'] || '')) || {}, g = String(pc.core || (/\[핵심내용\]\s*([^\n]*)/.exec(String((it.task || {})['상세내용'] || '')) || [])[1] || '').replace(/🔗\s*\S+/g, '').replace(/\s+/g, ' ').trim();
         if (g.length < 12) g = String((window._qaMailOwn && window._qaMailOwn(m.body2000 || m.body || '')) || '').replace(/\s+/g, ' ').replace(/^(안녕하(세요|십니까)\S*\s*)+/, '').trim();
+        if (m.approval) { var ab = (String(m.body2000 || '').split(/본문\(그룹웨어\)\s*[─-]*/)[1] || '').replace(/\s+/g, ' '), ax = ''; P.apvGist.some(function (re) { var h = re.exec(ab); if (h) ax = h[1].trim(); return !!h; }); var pc9 = (/(?:^|\D)(50\d{4})(?!\d)/.exec(ab) || [])[1]; g = [m.approval.formName, pc9, ax].filter(Boolean).join(' · ') || g; }
         var w = String(m.sender || '').replace(/<.*$/, '').replace(/['"]/g, '').trim() || String(m.sender || '').replace(/[<>]/g, '').split('@')[0], d = tsOf(it);
         return { w: w.slice(0, 16), d: d ? mdOf(d) : '', g: g.slice(0, 150) };
     };
@@ -214,7 +217,7 @@
             }
             // 🏷 제목이나 이번 글에 적힌 제품 번호가 한 프로젝트에만 등록돼 있으면 그곳을 맨 앞에
             var pd9 = kind === 'out' ? null : window._inboxProdCode(s0, cands) || window._inboxProdCode(L.map(function (it) { var b = (it.mailRaw || {}).body2000 || ''; return (it.mailRaw || {}).approval ? b : (window._qaMailOwn && window._qaMailOwn(b)) || ''; }).join(' '), cands);
-            if (pd9) { why = {}; why[pd9.c.drive_file_id] = T('제품 번호 ' + pd9.code + ' 이(가) 이 프로젝트에 등록돼 있습니다', 'Product code ' + pd9.code + ' is registered here'); chips = [pd9.c].concat(chips.filter(function (c) { return c.drive_file_id !== pd9.c.drive_file_id; })).slice(0, P.chipMax); if (kind === 'none' || kind === 'team') kind = 'pick'; }
+            if (pd9) { why = {}; why[pd9.c.drive_file_id] = T('제품 번호 ' + pd9.code + ' 이(가) 이 프로젝트에 등록돼 있습니다', 'Product code ' + pd9.code + ' is registered here'); chips = [pd9.c].concat(kind === 'multi' ? chips.filter(function (c) { return c.drive_file_id !== pd9.c.drive_file_id; }) : []).slice(0, P.chipMax); /* 번호가 맞으면 짐작 후보는 치운다 — '다른 프로젝트…' 에서 고를 수 있다 */ if (kind === 'none' || kind === 'team') kind = 'pick'; }
             // 🔢 제목에 단서가 없으면 본문의 번호로도 — 답장 글에 적힌 번호가 한 프로젝트에만 몰려 있을 때(사람·자동 배치와 맞춰 보니 41건 중 38건이 맞았다). 추천만 한다
             if (kind === 'pick' && !Object.keys(why).length) {
                 var bt9 = L.map(function (it) { var b = (it.mailRaw || {}).body2000 || ''; return (window._qaMailOwn && window._qaMailOwn(b)) || ''; }).join(' '), bh9 = bt9 ? window._inboxCodeHome(bt9, cands) : [];
