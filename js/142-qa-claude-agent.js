@@ -232,7 +232,7 @@
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
-                if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g += window._qaSentClaim9(g); }
+                if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
@@ -286,6 +286,13 @@
     window._qaSentOnly9 = function (t) { var m = /[^\n.]*(이미|앞서|지난번에)\s*[^\n.]{0,30}(공유|전달|송부|발송|보내)\s*(드렸|했|드린|한\s*바|렸)[^\n.]*|[^\n.]*\b(already|previously)\s+(been\s+)?(shared|sent|provided|forwarded)\b[^\n.]*/i.exec(String(t || '')); return m ? '\n\n⚠️ 초안에 이미 보냈다는 말이 있습니다: "' + m[0].trim().slice(0, 120) + '" — 그 메일의 받는 사람에 상대가 들어 있었는지 꼭 확인해 주세요.' : ''; };
     /** 📏 [2026-12-28 실측] 초안에 근거 없는 "철회합니다·동의합니다·준비 중입니다" 가 들어가고, 내가 받는 사람이 아닌 메일(10건 모두)인데 아무 말이 없었다 → 코드가 원문·조회 결과와 맞춰 초안 밖에 알린다 */
     window.QA_MAIL_CLAIMS = window.QA_MAIL_CLAIMS || [[/철회|withdraw/i, '철회'], [/동의(합|하|드)|\bagree\b|\baccept\b/i, '동의'], [/준비\s*(중|하고\s*있)|\bpreparing\b/i, '준비 중'], [/진행\s*(중|하고\s*있)|in progress|under way/i, '진행 중'], [/검토\s*(중|하고\s*있)|\breviewing\b/i, '검토 중'], [/승인(했|하였|되었|완료)|\bapproved\b/i, '승인']];
+    /** 글로만 보여 준 초안도 서명 바로 아래 넉 줄 안의 메모를 뺀다 — 발송 초안의 정리(js/41 _qaCleanMail9)를 서명 토막에 그대로 쓴다 */
+    window._qaCleanReply9 = function (t, name) {
+        name = name || (window.getActiveUserName && window.getActiveUserName()) || ''; if (!name || !window._qaCleanMail9) return t;
+        var L = String(t || '').split('\n'), i = -1; L.forEach(function (l, n) { if (i < 0 && l.trim().indexOf(name) === 0 && l.trim().length < 40) i = n; }); if (i < 0) return t;
+        var e = i + 1; while (e < L.length && e <= i + 4 && L[e].trim() && !/^\s*(---|\*\*|#|💡|ℹ️|⚠️|[-*•]\s|\d+[.)]\s)/.test(L[e])) e++;
+        return L.slice(0, i).concat(window._qaCleanMail9(L.slice(i, e).join('\n'), name).split('\n'), L.slice(e)).join('\n');
+    };
     window._qaSentClaim9 = function (t) {
         var o = window._qaSentOnly9(t), E = window._qaDraftEv9, M = window._qaReplyMeta9, A = []; t = String(t || '');
         if (E && Date.now() - E.at < 6e4) window.QA_MAIL_CLAIMS.forEach(function (c) { if (c[0].test(t) && !c[0].test(E.t)) { var s = t.split(/(?<=[.!?。])\s+|\n+/).filter(function (x) { return c[0].test(x); })[0]; if (s) A.push('"' + s.trim().slice(0, 110) + '"'); } });

@@ -14,4 +14,7 @@ w._qaDraftEv9 = { at: Date.now(), t: '일정을 검토 중입니다' }; w._qaRep
 const z = w._qaSentClaim9('요청을 철회합니다. 검토 중입니다.');
 T(/철회합니다/.test(z) && !/"검토 중/.test(z) && /받는 사람은 김아무개/.test(z) && /참조로 받으신/.test(z), '근거 없는 말과 받는 사람 관계를 초안 밖에 알린다');
 T(w._qaSentClaim9('감사합니다.') === '', '알릴 것이 없으면 아무 말도 안 붙임');
+cut('142-qa-claude-agent.js', 'window._qaCleanReply9 = ', '\n    };');
+const cr = w._qaCleanReply9('초안\n\n홍길동 드림\nboss1 / me@corp.example\n12/3 메일 참조\n\n**확인할 것**\n- 12/3 메일 참조', '홍길동');
+T(/\nme@corp\.example\n\n\*\*확인할 것/.test(cr) && /- 12\/3 메일 참조$/.test(cr), '글로 보여 준 초안도 서명 메모만 빼고 아래 안내는 둔다');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
