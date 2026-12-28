@@ -59,4 +59,5 @@ ok('서명의 직함', I.sigTitle('홍길동', '견본전자 영업부 / 부장 
 const FG = { my: '김견본', AD: { '홍길동': { 'a@kortek.co.kr': 1 }, '이중복': { 'b@kortek.co.kr': 1, 'c@kortek.co.kr': 1 } } }, FC = { sj: 'RE: 시험 방식 문의', who: '박가상', t: Date.now(), txt: '시험 방식을 공유해 주세요', x: { b: '시험 방식을 공유해 주세요' } }, F1 = I.forward(FG, FC, '홍길동 책임님');
 ok('다른 분께 넘기는 글 — 받은 글 그대로', F1.to === 'a@kortek.co.kr' && F1.subject === 'FW: 시험 방식 문의' && /받은 메일[\s\S]*시험 방식을 공유해 주세요/.test(F1.body));
 ok('주소가 둘이거나 모르는 이름이면 안 넘긴다', !I.forward(FG, FC, '이중복').to && !I.forward(FG, FC, '모르는').to);
+ok('품번 속 두 자리는 근거가 아니다', g.ground('99매 보냅니다', '품번 2499798 건').n === 1 && g.ground('1,200매 · 27" · 3.0', '1200매 27인치 3.0형').n === 0 && g.ground('품번 2499798', '품번 2499798-1').n === 0);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);

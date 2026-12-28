@@ -388,10 +388,12 @@
     }
     // 자료에 없는 숫자(날짜·수량)는 비운다
     function ground(body, src) {
-        var z = String(src).replace(/[,\s]/g, ''), n = 0, d = new Date(), today = [d.getMonth() + 1 + '/' + d.getDate()];
+        var z = String(src).replace(/[,\s]/g, ''), n = 0, num = {}, d = new Date(), today = [d.getMonth() + 1 + '/' + d.getDate()];
+        // 짧은 수는 통째로 같을 때만 — 품번 가운데 두 자리와 우연히 맞는 것을 근거로 보지 않는다
+        (String(src).match(/\d[\d,.]*/g) || []).forEach(function (h) { h = h.replace(/,/g, '').replace(/\.+$/, ''); num[h] = 1; h.split('.').forEach(function (p) { num[p] = 1; }); num[String(+h)] = 1; });
         var has = function (a, b) { return new RegExp('(^|\\D)0?' + a + '[\\/.월\\-]0?' + b + '(\\D|$)').test(z); };
         var out = String(body).replace(/(\d{1,2})\s*(?:\/|월\s*)\s*(\d{1,2})(\s*일)?/g, function (h, a, b) { a = +a; b = +b; if (a > 12 || b > 31 || today.indexOf(a + '/' + b) >= 0 || has(a, b)) return h.replace(/\d+/g, function (y) { return y + '\u0001'; }); n++; return '[확인 필요: 날짜]'; });
-        out = out.replace(/\d[\d,.]*(?!\u0001)/g, function (h, i, all) { if (all.charAt(i + h.length) === '\u0001' || h.replace(/\D/g, '').length < 2 || z.indexOf(h.replace(/,/g, '').replace(/\.$/, '')) >= 0) return h; n++; return '[확인 필요: 숫자]'; });
+        out = out.replace(/\d[\d,.]*(?!\u0001)/g, function (h, i, all) { if (all.charAt(i + h.length) === '\u0001' || h.replace(/\D/g, '').length < 2 || num[h.replace(/,/g, '').replace(/\.$/, '')] || num[String(+h.replace(/,/g, ''))] || (h.replace(/\D/g, '').length >= 5 && z.indexOf(h.replace(/,/g, '').replace(/\.$/, '')) >= 0)) return h; n++; return '[확인 필요: 숫자]'; });
         return { t: out.replace(/\u0001/g, ''), n: n };
     }
     // 자료에 없는 약속("바로 반영하겠습니다")은 문장째 뺀다 — 같은 일을 하겠다고 내가 적은 적이 있으면 둔다
