@@ -203,6 +203,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
       ok(a.rows.length === 3 && a.data.mails.length === 3 && a.count === 3 && /Delivery/.test(a.rows[0].subject), '답장할 목록에서 자동 알림을 뺀다(못 간 메일 알림·JIRA 는 남긴다)'); ok(b.rows.length === 5, '그냥 목록이면 그대로');
       const D = '초안입니다\n안녕하십니까', P = s => w._qaPreviewOnly9('두 번째 거 답장 써줘', D, s, '');
       ok(/^⚠️/.test(P([{ ok: true, id: 'gw_mail', count: 3 }])) && P([{ ok: true, id: 'gw_mail', count: 3 }, { ok: true, id: 'qa_mail_context', count: 1 }]) === D && /^⚠️/.test(P([])) && w._qaPreviewOnly9('#G12 답장 써줘', D, [], '') === D, '미리보기만 읽고 쓴 답장이면 맨 앞에 알린다'); { const G = '1) 화분\n번호로 골라 주시면 초안을 만들겠습니다.'; ok(w._qaPreviewOnly9('답장 써줘', G, [{ ok: true, id: 'gw_mail', count: 3 }], '') === G, '고르라고 묻는 답에는 경고를 붙이지 않는다'); } w._qaIsReplyAsk = o; w.QA_INBOX9 = C; }
+    { const x = await w._qaReportMiss9('이관하려면 뭐가 남았어?', '- 흙 결과 없음. ⛔ 코드 판정. 담당 확인\n- 물 〔부탁받은 분 나무꽃 책임〕'); ok(!/코드 판정|〔/.test(x) && /담당 확인/.test(x) && /\(부탁받은 분 나무꽃 책임\)/.test(x), '재료의 꼬리표는 답에서 정리한다: ' + x); }
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();
