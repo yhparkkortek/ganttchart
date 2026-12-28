@@ -446,7 +446,7 @@
         var f = window._qaFollowupResolve;
         if (typeof f !== 'function' || f._claudeSynth) return;
         var w = function (q) {
-            if (window._qaClaudeAgentSynth(q)) { if (!window.QA_CLAUDE_AGENT.synthRule.test(q)) return null; var r9 = f.apply(this, arguments); return r9 && r9.agent ? r9 : null; }   // 따로 정한 지시가 있는 물음(달 계획)만 그 지시로
+            if (window._qaClaudeAgentSynth(q)) { if (!(window._qaSynthRule9 ? window._qaSynthRule9(q) : window.QA_CLAUDE_AGENT.synthRule.test(q))) return null; var r9 = f.apply(this, arguments); return r9 && r9.agent ? r9 : null; }   // 따로 정한 지시가 있는 물음(달 계획)만 그 지시로
             var r = f.apply(this, arguments);
             // 🧠 코드 답 위에 Haiku 요약 — 판정(이름)은 그대로 두고 고른 답 함수를 감싼다(두 질문 나누기처럼 이름을 보는 곳이 있다)
             if (r && r.direct && typeof window[r.direct] === 'function' && !window[r.direct]._polish) {

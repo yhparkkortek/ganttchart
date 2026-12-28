@@ -1929,7 +1929,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q)) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
-            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q) && !((window.QA_CLAUDE_AGENT || {}).synthRule || /$^/).test(q)) && !(window._qaHardQ && window._qaHardQ(q))) {   /* 🧩 붙여 넣은 긴 글·답장 써 달라는 말은 코드 답을 건너뛰고 AI 로(js/142 _qaHardQ) */
+            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1' && !(window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q) && !window._qaSynthRule9(q)) && !(window._qaHardQ && window._qaHardQ(q))) {   /* 🧩 붙여 넣은 긴 글·답장 써 달라는 말은 코드 답을 건너뛰고 AI 로(js/142 _qaHardQ) */
                 var a3d = null; try { a3d = await window._qa3dAnswer(q); } catch (e) { a3d = null; }
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
@@ -9570,6 +9570,10 @@ window.QA_WORK9 = window.QA_WORK9 || [
     { id: 'audit', hit: [/감사|심사|실사|audit/i, /고객|거래선|바이어|audit/i, /준비|뭘|뭐|어떻게|해야/], ask: '고객이 우리 회사를 살피러 오는 일이다. "감사합니다" 같은 인사말을 찾지 마라. 준비표를 낸다: 무엇 · 지금 상태(자료에 있는 것만) · 맡을 쪽. 볼 것: 열린 이슈와 재발 방지, 진행 중인 설계변경, 성적서·인증, 고객이 보완을 부탁한 서류, 신뢰성 시험 결과와 불량, 작업 표준과 검사 기록, 자재 추적, 현장 정리와 안내. 앱에 자료가 없는 칸은 "확인 필요". 고객과 날짜는 빈칸으로 두고 맨 끝에 한 번만 물어라. 열린 프로젝트 하나만 본다. 많아야 12줄.\n⟦막힌 일⟧' },
     { id: 'claim', hit: [/불만|클레임|항의/, /재발|대책/, /정리|만들|세워|어떻게|뭘/], ask: '순서: 무슨 일인지(언제·어떤 조건·몇 대) → 확인된 원인과 아직 모르는 것 → 당장 막을 것 → 다시 안 나게 할 것 → 어떻게 확인할지. 메일에 정해졌다고 적힌 대책과 네가 제안하는 것을 갈라 적어라. 다른 고객의 비슷한 일은 맨 아래 "비슷한 사례" 두 줄로만. 이미 닫힌 이슈를 지금 문제로 적지 마라. 많아야 15줄.\n⟦같은 현상⟧' }
 ];
+/** 판단을 묻는 말이라도 따로 정한 지시가 있는 일 — 달 계획, QA_WORK9, 방금 받은 불량·단종 */
+window._qaSynthRule9 = function (q) {
+    q = String(q || ''); return ((window.QA_CLAUDE_AGENT || {}).synthRule || /$^/).test(q) || (q.length < 200 && !/#G|써\s*줘/.test(q) && (window.QA_WORK9.some(function (x) { return x.hit.every(function (re) { return re.test(q); }); }) || /(불량|고장|단종|EOL)[^\n]{0,40}(접수|들어왔|연락|통보|왔)/i.test(q)));
+};
 (function taskChain9() {
     var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._tc9) return;
     /** 앞 답의 n번 줄 — 번호 줄이 있으면 그 번호, 없으면 바깥 점 줄을 차례로. {t, dot} */
