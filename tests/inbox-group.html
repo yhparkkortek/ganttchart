@@ -61,7 +61,18 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         G.drive_file_id = 'fBAD'; btn(st(/튜닝/), /공통으로/).click(); await sleep(100); ok(window.TaskInbox.load().filter(function (x) { return x.uid === 'u5'; })[0].status === '대기', '쓰기가 실패하면 대기로 남음');
         var S9 = window._inboxStories(['Acme weekly call minutes > KTK > updates 2', 'Acme weekly call minutes_17DEC25 > KTK > New part', 'Acme weekly call minutes > KTK > updates 3', 'ACME>Alpha>label', 'ACME>Alpha>panel'].map(function (s, i) { return { uid: 'h' + i, status: '대기', mailRaw: { subject: s }, matchedProject: {} }; }), [A, B]);
         ok(S9.length === 3, '머리말이 긴 정기 회의록만 한 줄로, 짧은 고객>제품 제목은 따로: ' + S9.length);
-        window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length >= 5, '카드로 보기로 돌아감');
+        // ☑ 여러 줄을 골라 한 번에
+        G.drive_file_id = 'fG'; window.renderTaskInbox({ force: true });
+        var bar = function () { return document.getElementById('ig-bar'); }, chk = function (re) { return st(re).querySelector('.ig-chk'); };
+        ok(bar().style.display === 'none', '고르기 전에는 고른 줄 단추가 안 보임');
+        chk(/재고/).click(); chk(/튜닝/).click(); ok(bar().style.display === 'flex' && /고른 2줄 · 메일 3통/.test(bar().textContent) && st(/재고/).querySelector('.ig-cards').style.display === 'none', '두 줄을 고르면 단추가 나오고 줄은 안 펼쳐짐: ' + bar().textContent.slice(0, 30));
+        window.renderTaskInbox({ force: true }); ok(chk(/튜닝/).checked && /고른 2줄/.test(bar().textContent), '다시 그려도 고른 것이 남음');
+        put = []; btn(bar(), /고르기 풀기/).click(); ok(!chk(/튜닝/).checked && bar().style.display === 'none' && !put.length, '고르기 풀기는 아무것도 안 바꿈');
+        chk(/재고/).click(); chk(/튜닝/).click(); btn(bar(), /공통으로/).click(); await sleep(300);
+        ok(put.length === 3 && put.every(function (x) { return />fG>true$/.test(x); }) && !st(/튜닝/) && bar().style.display === 'none', '한 번 눌러 고른 줄 모두 배치: ' + put.join());
+        var ca = pn().querySelector('.ig-chk-all[data-kind="none"]'), nN = window._inboxStories(window.TaskInbox.load(), [A, B, Z, G]).filter(function (x) { return x.kind === 'none'; }).length; ca.click();
+        ok(new RegExp('고른 ' + nN + '줄').test(bar().textContent), '묶음 머리의 체크로 그 묶음 모두: ' + nN); btn(bar(), /고르기 풀기/).click();
+        window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length === window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }).length && window.TaskInbox.load().length > 0, '카드로 보기로 돌아감');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });
     if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);

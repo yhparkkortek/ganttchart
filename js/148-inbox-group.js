@@ -15,7 +15,7 @@
         // 이름 비교에서 뺄 흔한 말(프로젝트를 가르지 못한다)
         common: ['display', 'monitor', 'main', 'proto', 'sample', 'request', 'update', 'label', 'board', 'panel', 'touch', 'test', 'weekly', 'call', 'minutes', 'the', 'for', 'and', 'new', 'btn', 'tpr', 'mvd', 'tvd', 'dual']
     };
-    var P = window.INBOX_GROUP, VIEW = 'gantt_inbox_view_v1', DIS = 'gantt_inbox_notproj_v1', _open = {}, _stories = [], _cands = [], _busy = false;
+    var P = window.INBOX_GROUP, VIEW = 'gantt_inbox_view_v1', DIS = 'gantt_inbox_notproj_v1', _open = {}, _sel = {}, _stories = [], _cands = [], _busy = false;
     var en = function () { return window._currentLang === 'en'; }, T = function (k, e) { return en() ? e : k; };
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     var off = function () { try { return localStorage.getItem('gantt_inbox_group_off') === '1'; } catch (e) { return false; } };
@@ -92,13 +92,13 @@
     function storyHtml(s, i) {
         var a = function (f) { return 'onclick="window._inboxGroupDo(' + i + ',\'' + f + '\')"'; }, n = s.items.length;
         var h = '<div class="ig-story" data-ig="' + i + '" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:7px 10px; margin-bottom:5px; background:#fff;">'
-            + '<div style="display:flex; gap:6px; align-items:center; cursor:pointer;" onclick="window._inboxGroupDo(' + i + ',\'open\')"><span class="ig-arrow" style="color:#888; font-size:11px;">▸</span>'
+            + '<div style="display:flex; gap:6px; align-items:center; cursor:pointer;" onclick="window._inboxGroupDo(' + i + ',\'open\')"><input type="checkbox" class="ig-chk" data-ig-chk="' + i + '"' + (_sel[s.key] ? ' checked' : '') + ' onclick="event.stopPropagation(); window._inboxGroupSel(' + i + ', this.checked)" title="' + T('여러 줄을 골라 한 번에 정하기', 'Select several rows') + '" style="width:14px; height:14px; margin:0; flex:none;"><span class="ig-arrow" style="color:#888; font-size:11px;">▸</span>'
             + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
             + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
         s.chips.forEach(function (c, ci) { h += pill('➡️ ' + nameOf(c), a('c' + ci), T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
         if (s.all.length > 1) h += pill(T('적힌 ' + s.all.length + '곳 모두', 'All ' + s.all.length), a('all'), s.all.map(nameOf).join(', '));
-        if (s.kind === 'team' || s.kind === 'none') h += pill(T('개발팀 공통으로', 'Team-wide'), a('team'), T('특정 모델이 아닌 개발팀 업무', 'Not tied to one model'));
+        if (s.kind !== 'pick' && s.kind !== 'out') h += pill(T('개발팀 공통으로', 'Team-wide'), a('team'), T('특정 모델이 아닌 개발팀 업무', 'Not tied to one model'));
         h += '<select onchange="window._inboxGroupPick(' + i + ', this)" style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + ' max-width:150px;"><option value="">' + T('다른 프로젝트…', 'Other project…') + '</option></select>';
         h += pill(T('프로젝트 메일 아님', 'Not project mail'), a('out'), T('보관함에서 치웁니다(↩ 삭제 취소로 되돌림). 같은 제목으로 다시 오면 아래 묶음으로 갑니다', 'Remove from inbox (undo available)'), 'danger');
         return h + '</div><div class="ig-cards" style="display:none; margin-top:7px;"></div></div>';
@@ -114,9 +114,10 @@
             + '<button type="button" onclick="window._inboxGroupView(\'group\')" style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + T('묶어 보기', 'Grouped') + '</button>'
             + '<button type="button" onclick="window._inboxGroupView(\'cards\')" style="' + (window._uiPillStyle ? window._uiPillStyle(!on) : '') + '">' + T('카드로 보기', 'Cards') + '</button>'
             + '<span style="margin-left:6px;">' + T('대기 ' + n + '장 · 이야기 ' + S.length + '가지', n + ' cards · ' + S.length + ' threads') + '</span></div>';
+        if (on) h += '<div id="ig-bar" style="display:none; position:sticky; top:0; z-index:3; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; margin-bottom:5px; background:var(--ui-head-tint, #e0f5f7); border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px;"></div>';
         if (on) KINDS.forEach(function (K) {
             var L = S.filter(function (s) { return s.kind === K[0]; }); if (!L.length) return;
-            h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
+            h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><input type="checkbox" class="ig-chk-all" data-kind="' + K[0] + '" onclick="window._inboxGroupSel(\'' + K[0] + '\', this.checked)" title="' + T('이 묶음 모두 고르기', 'Select all in this group') + '" style="width:14px; height:14px; margin:0 0 0 11px; flex:none;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
                 + (K[0] === 'out' ? pill(T('모두 치우기', 'Clear all'), 'onclick="window._inboxGroupAll(\'out\')"', T('↩ 삭제 취소로 되돌릴 수 있습니다', 'Undo available'), 'danger') : '')
                 + (K[0] === 'team' ? pill(T('모두 개발팀 공통으로', 'All to team-wide'), 'onclick="window._inboxGroupAll(\'team\')"', T('아래 메일을 모두 개발팀 공통 프로젝트에 배치', 'Place all in the team project')) : '') + '</div>'
                 + L.map(function (s) { return storyHtml(s, S.indexOf(s)); }).join('');
@@ -128,7 +129,34 @@
             if (_open[s.key]) { into.style.display = ''; el.querySelector('.ig-arrow').textContent = '▾'; }
             var sel = el.querySelector('select'); sel.onfocus = sel.onmousedown = function () { fill(sel, s); };
         });
+        if (on) bar();
     }
+    /** ☑ 여러 줄을 골라 한 번에 — 사람이 정한 기록을 보면 특정 모델이 아닌 메일을 하루에 몰아서 같은 곳에 넣고 있었다 */
+    var picked = function () { return _stories.filter(function (s) { return _sel[s.key]; }); };
+    function bar() {
+        var b = document.getElementById('ig-bar'); if (!b) return;
+        var L = picked(), n = L.reduce(function (a, s) { return a + s.items.length; }, 0);
+        Array.prototype.forEach.call(document.querySelectorAll('#ig-panel .ig-chk-all'), function (c) { var K = _stories.filter(function (s) { return s.kind === c.dataset.kind; }), k = K.filter(function (s) { return _sel[s.key]; }).length; c.checked = k === K.length; c.indeterminate = k > 0 && k < K.length; });
+        b.style.display = L.length ? 'flex' : 'none'; if (!L.length) return;
+        b.innerHTML = '<b style="font-size:12px; color:#333; margin-right:4px;">' + T('고른 ' + L.length + '줄 · 메일 ' + n + '통', L.length + ' rows · ' + n + ' mails') + '</b>'
+            + pill(T('개발팀 공통으로', 'Team-wide'), 'onclick="window._inboxGroupSelDo(\'team\')"', T('고른 줄을 모두 개발팀 공통 프로젝트에 배치', 'Place in the team project'))
+            + '<select onchange="window._inboxGroupSelDo(\'pick\', this.value)" style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + ' max-width:150px;"><option value="">' + T('한 프로젝트로…', 'To one project…') + '</option></select>'
+            + pill(T('프로젝트 메일 아님', 'Not project mail'), 'onclick="window._inboxGroupSelDo(\'out\')"', T('보관함에서 치웁니다(↩ 삭제 취소로 되돌림)', 'Remove (undo available)'), 'danger')
+            + pill(T('고르기 풀기', 'Clear selection'), 'onclick="window._inboxGroupSelDo(\'none\')"', '');
+        var sel = b.querySelector('select'); sel.onfocus = sel.onmousedown = function () { fill(sel, { subject: L.map(function (s) { return s.subject; }).join(' ') }); };
+    }
+    window._inboxGroupSel = function (i, on) {
+        (typeof i === 'number' ? [_stories[i]] : _stories.filter(function (s) { return s.kind === i; })).forEach(function (s) { if (!s) return; if (on) _sel[s.key] = 1; else delete _sel[s.key]; });
+        _stories.forEach(function (s, k) { var c = document.querySelector('#ig-panel [data-ig-chk="' + k + '"]'); if (c) c.checked = !!_sel[s.key]; }); bar();
+    };
+    window._inboxGroupSelDo = function (act, fid) {
+        var L = picked(); if (_busy && act !== 'none') return place(L, []);
+        if (act === 'pick' && !fid) return;
+        _sel = {}; if (act === 'none') return bar2(); if (!L.length) return;
+        if (act === 'out') return clear(L);
+        return place(L, act === 'team' ? team() : _cands.filter(function (c) { return c.drive_file_id === fid; }));
+    };
+    function bar2() { Array.prototype.forEach.call(document.querySelectorAll('#ig-panel .ig-chk'), function (c) { c.checked = false; }); bar(); }
     /** 고르기 목록은 처음 누를 때 채운다(줄마다 프로젝트 50개를 미리 넣지 않는다). 제목의 고객사 프로젝트가 위로 */
     function fill(sel, s) {
         if (sel.options.length > 1) return; var W = words(s.subject);
