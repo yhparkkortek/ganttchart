@@ -9804,7 +9804,7 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
         if (!r && s.length < 60) { var N9 = (s.match(/\d{1,2}(?=\s*번(?!\d))/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i; }), LL = N9.length > 1 ? N9.map(function (k) { return { k: k, x: window._qaNthLine9(last(), +k) }; }) : []; if (LL.length && LL.every(function (y) { return y.x; })) return { agent: 1, q: s + '\n(앞 답의 줄: ' + LL.map(function (y) { return y.k + ' = "' + y.x.t.slice(0, 160) + '"'; }).join(' / ') + ')' }; }
         // ✉️ [2026-12-29 실측] "○○ 책임한테 … 묻는 메일 써줘" 80마디 중 18마디가 불량 분석·업무 목록·결재 현황 답으로 빠졌다 → 누구에게 쓸 메일이면 초안 쪽으로
         // 🚚 운송장·발송을 알리는 메일은 발송 공지를 목적지·수량과 함께 먼저 준다
-        if (s.length < 140 && /운송장|송장\s*번호|AWB|tracking/i.test(s) && /메일|답장/.test(s) && /써|작성|만들/.test(s) && s.indexOf(' — ') < 0 && (!r || r.direct)) return { agent: 1, q: s + ' — 아래 발송 공지 가운데 상대가 물은 목적지와 수량이 맞는 것의 번호만 써라. 목적지가 다른 발송의 번호는 절대 넣지 말고, 맞는 것이 없으면 [ ] 로 두어라. 상대가 말한 수량과 다르면 초안 밖에 한 줄로 짚어라.\n⟦발송 공지⟧' };
+        if (s.length < 140 && /운송장|송장\s*번호|AWB|tracking/i.test(s) && /메일|답장/.test(s) && /써|작성|만들/.test(s) && s.indexOf(' — ') < 0 && (!r || r.direct)) return { agent: 1, q: s + ' — 아래 발송 공지 가운데 말한 목적지로 간 발송을 골라 송장·운송장 번호, 편명이나 일정, 수량을 공지에 적힌 대로 모두 채워라(번호가 아래에 있으면 [ ] 로 두지 마라). 목적지가 다른 발송의 번호는 절대 넣지 말고, 그 목적지로 간 발송이 아래에 없을 때만 [ ] 로 두어라. 상대가 말한 수량과 공지의 수량이 다르면 번호는 그대로 쓰되 초안 밖에 한 줄로 짚어라.\n⟦발송 공지⟧' };
         if (r && r.direct && window._qaMailTo9 && window._qaMailTo9(s) && !/Mail|Draft|Reply|Notice|Letter/i.test(r.direct)) return { agent: 1, q: s };
         return r;
     };
