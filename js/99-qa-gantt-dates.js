@@ -706,6 +706,7 @@
         T9 = T9.sort(function (a, b) { return b.t - a.t; }).slice(0, 2).map(function (v) { return v.x; });
         var OD9 = ''; try { OD9 = String(await window._qaMailHits9(/제작\s*(을\s*)?요청|발주(?!\s*마감|발주서\s*마감)|입고\s*요청|납품\s*(예정|요청)|사출물|다이\s*캐스팅|\bNCT\b/i, { days: 60, max: 10 }) || ''); } catch (e) { OD9 = ''; }
         var me9 = String((window.projectMeta || {})['기구담당자'] || '').trim(); if (me9) OW9 += '\n- 사출물·NCT·다이캐스팅·브라켓·포장 같은 기구 부품 → ' + me9 + ' (기구)';
+        window._qaCameList9 = { at: Date.now(), L: String(IN9.join ? IN9.join('\n') : IN9).split('\n').filter(function (l) { return /입고\s*(처리\s*(가|는)?\s*)?(완료|했|됐|되)/.test(l); }) };
         A = V.sort(function (a, b) { return b.t - a.t; }).slice(0, 4).map(function (v) { return v.x; }).concat(A || []).join('\n');
         return (T9.length ? '[출장 신청서 — 조립 날짜가 여기 적혀 있을 수 있다. 전자결재 문서 내용 도구에 docId 나 문서 번호를 넣어 열고 날짜를 먼저 확인해라(많아야 2건). 간트의 조립 날짜와 다르면 둘 다 적어라]\n' + T9.join('\n') + '\n' : '') + '[조립 이야기가 적힌 신청서와 메일 — 신청서의 날짜를 먼저 보아라]\n' + (A || '- 찾지 못함') + '\n[자재의 요청·출고·입고 메일 — 요청만 있으면 왔다는 뜻이 아니다]\n' + (B || '- 찾지 못함') + '\n[왔다는 말이 든 메일 — 어떤 품목이 왔는지 글에 적힌 것만 "왔다고 적힘" 으로 하고 표에서 빠뜨리지 마라]\n' + (String(IN9.join ? IN9.join('\n') : IN9) || '- 찾지 못함') + '\n[발주했거나 제작·입고를 부탁한 메일 — 자재인 것은 모두 표에 한 줄씩 넣어라(반납·취소·견적만 물은 것은 빼라)]\n' + (OD9 || '- 찾지 못함') + '\n[담당 — 이 표대로만 적고 표에 없는 자재는 "담당 확인 필요"]\n' + (OW9 || '- 없음') + '\n[간트에서 앞뒤 3주에 마감이고 아직 닫지 않은 줄]\n' + (G.join('\n') || '- 없음');
     };
