@@ -832,6 +832,7 @@
         });
         if (!Object.keys(draft.args).length) lines.push('- (인자 없음)');
         if (draft.preview && draft.preview.length) { lines.push(''); lines.push(t.exec === 'approvalCompose' ? '이렇게 준비합니다:' : '대상 업무:'); draft.preview.forEach(function (x) { lines.push('- ' + x); }); }
+        if (draft.info) { lines.push(''); lines.push('📨 ' + draft.info); }
         if (draft.notes && draft.notes.length) {
             lines.push('');
             lines.push('⚠️ ' + draft.notes.join(' / '));
