@@ -36,4 +36,6 @@ const w3 = M.addRoster({ us: ['kortek'], them: ['omar'] }, ['nari', 'may', 'omar
 T(w3.us.join() === 'kortek,nari', '노트에 이름처럼 적힌 동료만: ' + w3.us);
 T(c('Kortek says the pot is late due to rain from the north to reach the shop').ours.length === 0, '까닭 속의 to 는 할 일이 아님');
 T(M.spaced([30, 29.9, 29, 25, 24, 18].map(x => ({ t: x * 864e5 })), 3).map(x => x.t / 864e5).join() === '30,25,18', '사흘 넘게 떨어진 것을 고름');
+const task = { x: 'Nari to repaint the fence', ctx: '' }, mail = (sj, body) => ({ sj, body });
+T(M.sayFits(task, [mail('garden', 'The fence is half done.')], ['nari']) && !M.sayFits(task, [mail('garden', 'Nari bought soil.')], ['nari']), '근거에 할 일 낱말이 없으면 말을 버림(사람 이름은 낱말로 안 침)');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

@@ -14,7 +14,7 @@
         pastDays: 3, staleAge: 4,                                                     // 적힌 날짜가 이만큼 지남 · 이만큼 넘게 같은 말
         rosterMin: 3, notName: /^(team|sales|engineering|quality|purchasing|design|support|service|center|group|korea|admin|info|customer|technical|product|project|manager|dev|moving|iqc|vqa|account|system|office)$/,
         loadFirst: 4, loadOverlap: 0.25,                                              // 먼저 몇 통만 전문을 읽고 겹치는 묶음만 더 읽는다
-        boxStop: /^(team|will|with|from|that|this|have|been|provide|update|send|sent|working|checking|sample|samples|units|unit|proto|order|quote|date|today|week|next|once|also|they|their|need|needs|waiting|shared|confirm|review)$/
+        boxStop: /^(team|will|with|from|that|this|have|been|provide|update|send|sent|working|checking|sample|samples|units|unit|proto|order|quote|date|today|week|next|once|also|they|their|need|needs|waiting|shared|issue|sets|released|updated|existing|using|feedback|necessary|confirm|review)$/
     };
     var DAY = 864e5, MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
     var nz = function (s) { return String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); };
@@ -113,6 +113,12 @@
         if (!W.length || !W.every(function (w) { return z.indexOf(w) >= 0; })) return false;
         return ((o.x + ' ' + (o.ctx || '')).toLowerCase().match(/[a-z]{4,}|\d{5,}/g) || []).some(function (w) { return W.indexOf(w) < 0 && !P.boxStop.test(w) && P.ownWords.indexOf(w) < 0 && z.indexOf(w) >= 0; });
     }
+    /** 회의에서 할 말의 근거 메일이 그 할 일을 말하나 — 할 일의 낱말이나 번호가 하나는 있어야 한다(사람 이름·흔한 말은 빼고) */
+    function sayFits(o, refs, names) {
+        var skip = (names || []).concat(P.ownWords), W = ((o.x + ' ' + (o.ctx || '')).toLowerCase().match(/[a-z]{4,}|\d{4,}/g) || []).filter(function (w) { return !P.boxStop.test(w) && skip.indexOf(w) < 0; });
+        var z = (refs || []).map(function (m) { return (m.sj + ' ' + own(m.body)).toLowerCase(); }).join(' ');
+        return W.some(function (w) { return z.indexOf(w) >= 0; });
+    }
     /** 먼저 읽을 몇 통 — 서로 사흘 넘게 떨어진 것(같은 노트의 답장·전달만 고르지 않게). L 은 최근 먼저 */
     function spaced(L, n) {
         var o = [];
@@ -134,7 +140,7 @@
             return n && h / n >= P.overlap ? { key: k, sj: a.sj, L: U.reverse() } : null;
         }).filter(Boolean).sort(function (a, b) { return b.L[0].t - a.L[0].t; });
     }
-    var API = { items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
+    var API = { items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
 
@@ -173,12 +179,14 @@
     var nums = function (s) { return String(s || '').match(/\d[\d,.]*/g) || []; };
     /** 순수에 가까운 검사 — AI 글의 숫자가 근거에 다 있어야 통과 */
     function grounded(t, src) { var z = src.replace(/,/g, ''); return nums(t).every(function (n) { n = n.replace(/,/g, '').replace(/[.]$/, ''); return n.length < 2 || z.indexOf(n) >= 0; }); }
-    async function answer(s, r, E) {
+    async function answer(s, r, E, names) {
         var ours = r.ours.slice(0, P.itemMax), news = r.news.slice(0, 40);
         var sys = '너는 카지노 디스플레이 개발 PM 의 비서다. 고객과의 주간 회의를 준비한다. JSON 만 적어라: {"items":[{"n":번호,"ko":"우리가 할 일 한국어 한 문장","say":"회의에서 할 영어 한두 문장","ref":[메일번호]}],"news":[{"ko":"이번 주에 새로 적힌 것 한국어 한 문장","ref":[새말번호]}]}\n규칙: 짧게 쓴다. items 에는 모든 번호를 적는다. say 는 [메일]에 그 일의 진행이 실제로 적혀 있을 때만 쓰고 그 메일 번호를 ref 에 적는다. 없으면 say 는 빈 글, ref 는 빈 배열. 짐작·약속·새 날짜 금지. news 는 중요한 것부터 최대 6개, 같은 제품의 같은 일만 묶고(다른 표의 날짜·수량을 한 문장에 섞지 마라), 반드시 새말 번호를 적는다. 제품 이름과 사람 이름은 원문 그대로.';
         var tx = '[우리 할 일]\n' + ours.map(function (o, i) { return (i + 1) + '. (' + o.h + ') ' + (o.ctx ? o.ctx.slice(0, 120) + ' → ' : '') + o.x.slice(0, 300); }).join('\n') + '\n\n[새말]\n' + news.map(function (o, i) { return (i + 1) + '. (' + o.h + ') ' + o.x.slice(0, 260); }).join('\n') + '\n\n[메일 — 노트 뒤에 온 것]\n' + (E.map(function (e, i) { return (i + 1) + '. ' + md(e.m.t) + ' ' + nm(e.m.sender) + ': ' + e.x.slice(0, 420); }).join('\n') || '없음');
         var out = await root._qaPlainAi9(sys, tx, 8000); if (!out) throw new Error('AI 답이 비었습니다'); var j = JSON.parse((/\{[\s\S]*\}/.exec(out) || ['{}'])[0]), R = { items: {}, news: [] };
-        (j.items || []).forEach(function (x) { var o = ours[x.n - 1]; if (!o) return; var ref = (x.ref || []).filter(function (k) { return E[k - 1]; }), src = o.x + ' ' + o.ctx + ' ' + o.h + ' ' + ref.map(function (k) { return E[k - 1].x + ' ' + md(E[k - 1].m.t); }).join(' '); R.items[x.n - 1] = { ko: grounded(x.ko, src) ? one(x.ko) : '', say: ref.length && x.say && grounded(x.say, src) ? one(x.say) : '', ref: ref.map(function (k) { return E[k - 1].m; }) }; });
+        (j.items || []).forEach(function (x) { var o = ours[x.n - 1]; if (!o) return; var ref = (x.ref || []).filter(function (k) { return E[k - 1]; }), src = o.x + ' ' + o.ctx + ' ' + o.h + ' ' + ref.map(function (k) { return E[k - 1].x + ' ' + md(E[k - 1].m.t); }).join(' '); var fits = ref.length && sayFits(o, ref.map(function (k) { return E[k - 1].m; }), names);
+            if (!fits) ref = [];
+            R.items[x.n - 1] = { ko: grounded(x.ko, src) ? one(x.ko) : '', say: fits && x.say && grounded(x.say, src) ? one(x.say) : '', ref: ref.map(function (k) { return E[k - 1].m; }) }; });
         (j.news || []).slice(0, 6).forEach(function (x) { var ref = (x.ref || []).filter(function (k) { return news[k - 1]; }); if (ref.length && x.ko && grounded(x.ko, ref.map(function (k) { return news[k - 1].x + ' ' + news[k - 1].h; }).join(' '))) R.news.push({ ko: one(x.ko), h: news[ref[0] - 1].h }); });
         return R;
     }
@@ -194,7 +202,7 @@
         try { BX = ((root._qaBoxLater9 && await root._qaBoxLater9(c.t)) || []).filter(function (y) { return y.t > c.t && series(y.sj) !== s.key && !had[nz(y.sj).slice(0, 60) + '|' + Math.floor(y.t / 6e4)]; }); } catch (e) { /* 편지함 없이 */ }
         var boxOf = function (o) { return BX.filter(function (y) { return sameTask(o, y.sj); }).sort(function (a, b) { return b.t - a.t; }).slice(0, 2); };
         var inner = function (m) { return (String([m.sender, m.to, m.cc].join(' ')).match(/@[\w.-]+/g) || []).every(function (d) { return P.own.test(d); }); };
-        if (r.ours.length + r.news.length && root._qaPlainAi9) try { ai = await answer(s, r, E); } catch (e) { err = String(e && e.message || e).slice(0, 80); } LAST.ai = ai;
+        if (r.ours.length + r.news.length && root._qaPlainAi9) try { ai = await answer(s, r, E, who.us.concat(who.them)); } catch (e) { err = String(e && e.message || e).slice(0, 80); } LAST.ai = ai;
         var t0 = new Date(); t0 = +new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()); var due = function (o) { if (!o.due) return ''; var d = Math.round((o.due - t0) / DAY); return ' · 기한 ' + md(o.due) + (d < 0 ? ' (**' + -d + '일 지남**)' : d === 0 ? ' (**오늘**)' : ' (' + d + '일 남음)'); };
         var row = function (o, i) {
             var a = ai && ai.items[i] || {}, t = '\n' + (i + 1) + '. **' + cut(a.ko || o.x, 170) + '**' + due(o) + (o.h ? ' — ' + cut(o.h.replace(/\(.*/, ''), 40) : '') + (o.age >= P.staleAge ? ' · ' + (o.age + 1) + '번째 노트까지 같은 말' : '');
