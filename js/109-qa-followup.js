@@ -9758,6 +9758,8 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
     var side9 = function (s) { return s.length < 40 && !/고객|거래선|불량|문제|이상|요청|업체|달라|반품|접수/.test(s); };   // 곁가지로 묻는 짧은 말 — 새 사건일 수 있는 말은 아니다
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
+        // [2026-12-29 실측] '그럼 이번 주에 내가 할 일 뭐야' 를 앞 답의 부품 이름에 묶어 0건이라고 했다 → 날짜와 할 일을 말하면 새 이야기다
+        var fr9 = /^\s*(?:그럼|그러면|근데|그런데)\s+((?:이번|다음|지난)\s*(?:주|달)|오늘|내일)(.*)$/.exec(String(q || '')); if (fr9 && /할\s*일|업무|마감|일정\s*(뭐|알려|있)|회의/.test(fr9[2]) && !/그거|그\s|앞|위/.test(fr9[2])) { var fq9 = (fr9[1] + fr9[2]).trim(); var fz9 = w(fq9); return fz9 && fz9.then ? fz9.then(function (x) { return x || { q: fq9 }; }) : fz9 || { q: fq9 }; }
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
         // 사건(불량·변경 요청·업체 평가)은 그 이야기를 이어 갈 때만 기억한다 — 30분 기억하다가 다른 불량·다른 요청의 초안 네 통을 앞 불량으로 썼다(2026-12-28 실측)
         var ev9 = DF9 || CR9 || VE9 || QT9 || TF9 || EL9 || XV9;
@@ -9975,8 +9977,6 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
 (function prSent9() {
     var o = window._qaPersonReview; if (typeof o !== 'function' || o._ps9) return;
     var w = async function (q) {
-        // [2026-12-29 실측] '그럼 이번 주에 내가 할 일 뭐야' 를 앞 답의 부품 이름에 묶어 0건이라고 했다 → 날짜와 할 일을 말하면 새 이야기다
-        var fr9 = /^\s*(?:그럼|그러면|근데|그런데)\s+((?:이번|다음|지난)\s*(?:주|달)|오늘|내일)(.*)$/.exec(String(q || '')); if (fr9 && /할\s*일|업무|마감|일정\s*(뭐|알려|있)|회의/.test(fr9[2]) && !/그거|그\s|앞|위/.test(fr9[2])) { var fq9 = (fr9[1] + fr9[2]).trim(); return (await w(fq9)) || { q: fq9 }; }
         var a = await o.apply(this, arguments);
         try {
             // 노트에 담긴 메일 글이 남에게 시킨 일이면(이름이 적혀 있고 본인이 아니면) 따로 묶는다
