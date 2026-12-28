@@ -78,6 +78,21 @@
         return true;
     }
     window._inboxBoxFill = boxFill;
+    /** 🔗 [2026-12-28 실측] 같은 이야기인데 앞머리 표시([협조 요청]/[일정 업데이트])나 끝말만 달라 여러 줄로 나뉘던 것 — 앞머리·날짜를 떼고 남은 낱말이
+     *  4개 넘게, 짧은 쪽의 80% 넘게 겹치면 한 줄. 제목 721가지로 재니 걸린 434쌍 중 386쌍이 같은 곳에 배치돼 있었고, 갈린 것도 읽어 보니 같은 이야기였다.
+     *  둘 다 코드가 적혔는데 겹치는 코드가 없으면 다른 이야기. 화면에서 묶기만 한다 */
+    var SAME = { min: 4, share: 0.8, union: 0.3, common: /^(요청|확인|건|re|fw|for|and|the|of|공유|관련|안내|문의|협조|업데이트|검토|송부|회신|진행|일정)$/ };
+    function gist(k) {
+        var t = String(k || '').toLowerCase().replace(/^(\s*(\[[^\]]*\]|\d{6}[_\s]))+/, '').replace(/\([^)]*(순위|주차|까지)[^)]*\)/g, ' '), W = {};
+        (t.match(/[a-z0-9.\-]{2,}|[가-힣]{2,}/g) || []).forEach(function (w) { w = w.replace(/(요청의?|드립니다|의|건)$/, ''); if (w.length > 1 && !SAME.common.test(w)) W[w] = 1; });
+        return { w: Object.keys(W), c: String(k || '').match(/(?<!\d)\d{5,7}(?!\d)/g) || [] };
+    }
+    function sameStory(a, b) {
+        var m = Math.min(a.w.length, b.w.length); if (m < SAME.min) return false;
+        var n = a.w.filter(function (x) { return b.w.indexOf(x) >= 0; }).length; if (n < SAME.min || n / m < SAME.share || n / (a.w.length + b.w.length - n) < SAME.union) return false;
+        return !(a.c.length && b.c.length && !a.c.some(function (x) { return b.c.indexOf(x) >= 0; }));
+    }
+    window._inboxSameStory = function (a, b) { return sameStory(gist(a), gist(b)); };
     /** 순수 함수 — 대기 카드들을 이야기로 묶고 까닭별로 나눈다 */
     window._inboxStories = function (items, cands) {
         var G = {}, order = [], D = dismissed();
@@ -91,6 +106,10 @@
         var H = {}; order = order.filter(function (k) {
             var i = k.indexOf('>'), h = i > 0 ? k.slice(0, i).replace(/\d{2,}[a-z]{3}\d{2,}|\d+/g, '').trim() : k.replace(/\d+/g, '').trim(); if (h.length < P.headMin || (i < 0 && !H[h])) return true;
             if (H[h]) { G[H[h]] = G[H[h]].concat(G[k]); return false; } H[h] = k; return true;
+        });
+        var gs = {}, kept = []; order = order.filter(function (k) {
+            var g = gs[k] = gist(k), to = kept.filter(function (x) { return !D[x] === !D[k] && sameStory(gs[x], g); })[0];
+            if (to) { G[to] = G[to].concat(G[k]); return false; } kept.push(k); return true;
         });
         return order.map(function (k) {
             var L = G[k], s0 = subjOf(L[0]), by = {}, cs = [], bases = {};
