@@ -49,4 +49,10 @@ T(/Owner: Customer \(Omar\)/.test(mt2) && /Owner: Kortek\n/.test(mt2), '담당 �
 T(/plant ten roses and\s+two ferns/.test(M.own('We will plant ten roses and\nHenry two ferns'.replace('Henry ', ''))) && M.own('Buy soil and\n- water').split('\n').length === 2, '끊긴 말은 잇고 새 항목 줄은 그대로');
 const S3 = [{ sj: 'Weekly Rose Meet Updates' }, { sj: 'Fern garden weekly' }];
 T(M.pick(S3, 'fern 주간 회의 준비해줘') === S3[1] && M.pick(S3, '주간 회의 준비해줘') === S3[0] && M.pick(S3, 'weekly meeting 준비') === S3[0], '이름을 넣으면 그 정기 글, 아니면 첫째');
+const R5 = { ours: [{ h: 'Rose (R1)', x: 'Nari to buy soil by 12/20', ctx: '', due: +new Date(2026, 11, 20) }, { h: 'Rose (R1)', x: 'Kortek will check the pots', ctx: '' }], theirs: [{ h: 'Fern', x: 'Omar to send the seeds', ctx: 'Seeds are missing' }, { h: 'Fern', x: 'Waiting on the van', ctx: '' }] };
+const B = M.byOwner(R5, { us: ['kortek', 'nari'], them: ['omar'] });
+T(B.people.length === 2 && B.people[0].who === 'Nari' && B.people[1].who === 'Omar' && B.us.length === 1 && B.them.length === 1, '이름이 적힌 것만 사람에게, 나머지는 따로');
+const BT = M.byOwnerText(B, +new Date(2026, 11, 18), 'Weekly Rose', +new Date(2026, 11, 28));
+T(/^1\. \*\*Nari\*\*/m.test(BT) && /^2\. \*\*Omar\*\*/m.test(BT) && /\n   - Nari to buy soil by 12\/20 · 기한 12\/20 \(\*\*8일 지남\*\*\)/.test(BT) && /Seeds are missing → Omar/.test(BT) && /우리 쪽 1건 \(담당/.test(BT), '번호 줄 아래 들여 쓴 할 일·기한');
+T(M.asksByOwner('방금 끝난 회의 회의록에서 사람별 할 일 나눠줘') && M.asksByOwner('회의 담당자별 할일') && M.asksByOwner('사람별 할 일 회의에서 나온 것') && !M.asksByOwner('지난주 회의록 요약') && !M.asksByOwner('담당자한테 회의 일정 메일 써줘'), '사람별 질문만 이 답으로');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
