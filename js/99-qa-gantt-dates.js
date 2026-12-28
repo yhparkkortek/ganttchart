@@ -415,7 +415,7 @@
         L.push('');
         L = L.concat(sect('■ 막힌 일', blocked, function (x) { return line(x) + news9(x); }));
         L = L.concat(sect('■ 결정·요청 대기', decision));
-        L = L.concat(sect('■ 지연(마감 지남, 메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남'); }));
+        L = L.concat(sect('■ 지연(마감 지남, 메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(gd, ci); return function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })()));
         L = L.concat(sect('■ ' + H.soonDays + '일 안 마감', soon.sort(function (a, b) { return a.e - b.e; })));
         L.push('');
         L.push('■ 놓치기 쉬운 것');
@@ -468,10 +468,19 @@
     };
     /** 이달 끝난 일 가운데 보고에 빠지면 안 되는 것(발행·성적서·보완본·확정·출하) — [{s, w:[드문 말]}], 최근 것부터 */
     window.QA_BIG_DONE = window.QA_BIG_DONE || /(eco|e\.c\.o)\s*발행|성적서|인증서|보완본|적용\s*확정|재질[^.]{0,30}확정|출하\s*완료|이관\s*완료/i;
+    // 📑 지연된 간트 줄 옆에 붙일 최근 소식 — 인증은 다 받았는데 줄을 안 닫아 '47일 지연, 가장 큰 리스크' 라고 썼다(2026-12-28 실측). 줄 이름의 말 ↔ 메일의 말
+    window.QA_LATE_NEWS = window.QA_LATE_NEWS || [{ name: '인증', task: /(^|[^A-Za-z])(UL|CB|CE|FCC|CCC|KC)([^A-Za-z]|$)|인증|certif/i, news: /인증서|인증\s*자료|성적서|certificate/i, got: /최종|취합|전달|송부|첨부|발행|제공\s*완료/, not: /누락|오류|재전달을?\s*요청|못했|draft\s*(재|요청)/i }];
+    window._qaLateNews9 = function (gd, ci) {
+        var M = {}, F = function (k) { if (M[k] !== undefined) return M[k]; var K = window.QA_LATE_NEWS[k], L = (gd || []).map(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, c = String((window._mailContentParse(r[ci.content]) || {}).core || '').replace(/\s+/g, ' ').trim(); return t && K.news.test(c) && K.got.test(c) && !K.not.test(c) ? { t: t, c: c } : null; }).filter(Boolean).sort(function (a, b) { return b.t - a.t; }); return M[k] = L[0] || null; };
+        return function (name, end) { for (var k = 0; k < window.QA_LATE_NEWS.length; k++) if (window.QA_LATE_NEWS[k].task.test(name)) { var x = F(k); if (!x || (end && x.t < end - 30 * 864e5)) return ''; var d = new Date(x.t); return ' ▶ 최근 ' + window.QA_LATE_NEWS[k].name + ' 소식 ' + (d.getMonth() + 1) + '/' + d.getDate() + ': ' + window._qaCutSent9(x.c, 200) + ' (받았는데 간트 줄을 안 닫은 것일 수 있다 — 지연·리스크로 단정하지 말고 이 소식을 함께 적어라)'; } return ''; };
+    };
+    /** 글을 문장 끝에서 자른다 — 안 되면 낱말 사이에서 … */
+    window._qaCutSent9 = function (t, n) { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; var c = t.slice(0, n), i = Math.max(c.lastIndexOf('. '), c.lastIndexOf('다. ')); if (i > n * 0.4) return c.slice(0, i + 1); i = c.lastIndexOf(' '); return c.slice(0, i > n * 0.5 ? i : n).replace(/[\s,(:]+$/, '') + '…'; };
     window._qaBigDone9 = async function (q, days) {
+        var CT = /인증서|성적서|인증\s*자료/, CG = /최종|취합|전달|송부|발행/, CN = (window.QA_LATE_NEWS[0] || {}).not || /$^/;
         var src = ((await sourcesFor(String(q || ''))).srcs || [])[0] || openSrc(), lo = Date.now() - (days || 31) * 864e5, seen = {};
-        return (src.gd || []).map(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (t < lo) return null; var c = String((window._mailContentParse(r[(src.ci || {}).content]) || {}).core || '').replace(/\s+/g, ' ').trim(), f = c.split(/(?<=[.다음임함])\s/)[0]; return window.QA_BIG_DONE.test(c) && window._qaDoneNews9(c) ? { t: t, c: c, n: cell(rowName(r, src.ci || {})) } : null; })
-            .filter(Boolean).sort(function (a, b) { return b.t - a.t; }).filter(function (x) { var k = x.n.slice(0, 14); if (seen[k]) return false; return seen[k] = 1; }).map(function (x) { var d = new Date(x.t); return { s: '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + x.c.slice(0, 130), w: (x.c.slice(0, 160).match(/[A-Za-z][A-Za-z0-9.\-']{3,}|\d{6}|[가-힣]{3,}/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 14) }; });
+        return (src.gd || []).map(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (t < lo) return null; var c = String((window._mailContentParse(r[(src.ci || {}).content]) || {}).core || '').replace(/\s+/g, ' ').trim(); return (CT.test(c) ? CG.test(c) && !CN.test(c) : window.QA_BIG_DONE.test(c) && window._qaDoneNews9(c)) ? { ct: CT.test(c), t: t, c: c, n: cell(rowName(r, src.ci || {})) } : null; })
+            .filter(Boolean).sort(function (a, b) { return b.t - a.t; }).filter(function (x) { var k = x.ct ? '인증' : x.n.slice(0, 14); if (seen[k]) return false; return seen[k] = 1; }).map(function (x) { var d = new Date(x.t); return { s: '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + window._qaCutSent9(x.c, 190), w: (x.c.slice(0, 160).match(/[A-Za-z][A-Za-z0-9.\-']{3,}|\d{6}|[가-힣]{3,}/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 14) }; });
     };
     window._qaWeekReviewTool = async function (args) {
         var q = String((args && args.q) || '');
@@ -536,7 +545,7 @@
         L = L.concat(hSect('■ ' + wkName + ' 메일로 받은 할 일(안 닫힘)', todos, fmtT, max));
         L = L.concat(hSect('■ 다음 주 마감', nextDue.sort(function (a, b) { return a.e - b.e; }), null, max));
         L = L.concat(hSect('■ 다음 주 시작', nextStart.sort(function (a, b) { return a.s - b.s; }), null, max));
-        L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남'); }, max));
+        L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(src.gd, src.ci || {}); return function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })(), max));
         if (got.note) L.push('', got.note);
         if (nNews) L.push('', '⚠️ ▶ 뒤가 더 새 소식이다. 보고 글에는 ▶ 와 확정·완료 소식의 상태로 적고, 앞 글을 지금 진행 중인 일처럼 쓰지 마라. 같은 일인지 모르면 둘 다 날짜를 붙여 적고 이었다고 하지 마라. 일부 모델만 끝났으면 어느 것이 남았는지 적어라. "24시간 안에" 처럼 이미 지난 조건은 앞일로 쓰지 말고 그 날짜와 "결과 확인 안 됨" 으로 적어라. 확정·완료된 일은 끝난 일 묶음에만 넣어라. 간트에서 오래 지연된 줄은 안 닫은 것일 수 있다고 함께 적어라.');
         L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');

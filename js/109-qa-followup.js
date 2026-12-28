@@ -5176,9 +5176,15 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window._qaSidePart9 = function (txt, side) {
         var A = String(txt || '').split('\n'), on = false, O = [], n = 0; for (var i = 1; i < A.length; i++) { var h = /^###\s+(.+)$/.exec(A[i]); if (h) { on = h[1].indexOf(side) === 0; if (on) O.push('', A[i]); continue; } if (/^(이름은|💡|_|---)/.test(A[i].trim())) break; if (on && A[i].trim()) { O.push(A[i]); if (/^\s*-\s/.test(A[i])) n++; } } return n ? { head: A[0], body: O.join('\n').trim(), n: n } : null;
     };
+    /** "회의 끝났어. 우리가 할 일만 정리해서 담당자한테 메일 써줘" — 회의록 할 일은 코드가 먼저 뽑아 근거로 붙인다(AI 가 찾다 47초 걸리고 못 가져왔다) */
+    window._qaHardPrep9 = async function (q) {
+        if (String(q).indexOf('⟦회의 할 일⟧') < 0) return q; var t = window._meetByOwnerAns ? await window._meetByOwnerAns('회의록 할 일 담당자별로') : '', z = window._qaSidePart9(t, '우리 쪽');
+        if (!z) return String(q).replace('⟦회의 할 일⟧', /어느 회의/.test(t) ? '회의가 여럿이다. 아래 목록을 그대로 보여 주고 어느 회의인지 번호로 물어라.\n' + t : '회의록에서 우리 쪽 할 일을 찾지 못했다. 그렇게만 말해라.');
+        return String(q).replace('⟦회의 할 일⟧', '아래가 마지막 회의록에서 코드가 뽑은 우리 회사 쪽 할 일 전부다. 다른 메일을 더 찾지 말고 이것만 써라. 담당 이름이 적힌 일은 그 사람에게, 이름이 없는 일은 "담당 확인 필요" 로 따로 적어라. 영어 이름은 주소록에서 한글 이름·부서·주소를 확인하고(한 사람으로 정해지지 않으면 물어라), 기한이 지난 일은 지났다고 적어라. 우리 회사 쪽이라고 다 우리 팀은 아니다.\n\n' + z.head + '\n' + z.body);
+    };
     window._qaSideOnly9 = async function (q) {
         var side = /고객|상대/.test(q) ? '고객 쪽' : '우리 쪽', a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && /^### 우리 쪽/m.test(String(m.text || '')); }).pop(), z = a && window._qaSidePart9(a.text, side); if (!z) return null;
-        return '🔗 앞 답에서 **' + side + ' 할 일 ' + z.n + '건**만 골랐습니다.\n' + z.head.replace(/^👥\s*/, '') + '\n\n' + z.body + '\n\n💡 이어서: "이 내용으로 담당자들한테 알리는 메일 써줘"' + T0;
+        return '🔖 🔗 앞 답에서 **' + side + ' 할 일 ' + z.n + '건**만 골랐습니다.\n' + z.head.replace(/^👥\s*/, '') + '\n\n' + z.body + '\n\n💡 이어서: "이 내용으로 담당자들한테 알리는 메일 써줘"' + T0;
     };
     // 🧺 [2026-12-28 실측] "○○ 자료 내가 맡은 항목 뭐야?" 에 간트 담당 칸만 보고 없다고 했다 → 그 자료를 부탁한 메일에서 '항목: 맡은 팀·사람' 줄을 읽고, 내가 팀에 부탁한 뒤 답한 사람·답 없는 팀원까지
     window._qaItemOwners9 = function (tx) {   // 붙여 쓴 글("…: 가팀나 항목: 나팀")도 읽는다
@@ -9539,6 +9545,7 @@ window._qaRecurAns = async function (q) {
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
+        if (s.length < 90 && /회의/.test(s) && /할\s*일|할\s*것|액션|action/i.test(s) && /메일|안내|공지/.test(s) && /써|작성|만들/.test(s) && !/#G|회의실|준비/.test(s) && window._meetByOwnerAns) { pick = null; return { agent: 1, q: s + ' — ⟦회의 할 일⟧' }; }
         if (s.length < 40 && /(우리|고객|상대)\s*(팀|쪽|측)?\S*\s*[^?]{0,12}(만|할\s*(것|거|일))/.test(s) && !/메일|써\s*줘|회의|#G|기안|노트/.test(s) && /^### 우리 쪽/m.test(last()) && /^### 고객 쪽/m.test(last())) { pick = null; return { direct: '_qaSideOnly9' }; }
         if (!P && window._apvPending && window._apvVoiceKind && window._apvVoiceKind(s)) { pick = null; return { direct: '_qaApvVoice' }; }   // 기안 창이 열려 있으면 말한 칸에 넣는다(js/104)
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
