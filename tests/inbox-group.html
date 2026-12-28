@@ -35,7 +35,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         localStorage.removeItem('gantt_inbox_view_v1'); localStorage.removeItem('gantt_inbox_notproj_v1');
         localStorage.setItem('gantt_task_inbox', JSON.stringify([
             card('ACME Bravo V75 parts request', 'customer_only', [A, B]), card('RE: ACME Bravo V75 parts request', 'customer_only', [A, B]), card('Re: Re: ACME Bravo V75 parts request', 'none', []),
-            card('Alpha32 and Zulu 생산 일정', 'conflict', [A, Z]), card('터치 튜닝 현황 일정', 'ai_low', [G]), card('12월 사무용품 신청', 'ai_low', [G]), card('부품 재고 문의', 'none', []), card('OO', 'none', []), card('OO', 'none', []), card('부품 재고 문의 > 확인했습니다 > 추가', 'none', [])]));
+            card('Alpha32 and Zulu 생산 일정', 'conflict', [A, Z]), card('터치 튜닝 현황 일정', 'ai_low', [G]), card('12월 사무용품 신청', 'ai_low', [G]), card('부품 재고 문의', 'none', []), card('RFQ', 'none', []), card('RFQ', 'none', []), card('부품 재고 문의 > 확인했습니다 > 추가', 'none', [])]));
         var put = []; window._msAutoRegisterToProject = async function (uid, task, fid, fn, raw, x, al, o) { put.push([uid, fid, !!(o && o.byHuman)].join('>')); await sleep(5); return fid === 'fBAD' ? { ok: false, reason: 'x' } : { ok: true }; };
         window.TaskInbox.syncNow = async function () { return 'ok'; };
         var nmd = []; window.mailRouteNamedIn = function (m, c) { return /Alpha32/.test(m.subject) ? c.filter(function (x) { return nmd.indexOf(x.model) >= 0; }) : []; };
@@ -72,6 +72,11 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(put.length === 3 && put.every(function (x) { return />fG>true$/.test(x); }) && !st(/튜닝/) && bar().style.display === 'none', '한 번 눌러 고른 줄 모두 배치: ' + put.join());
         var ca = pn().querySelector('.ig-chk-all[data-kind="none"]'), nN = window._inboxStories(window.TaskInbox.load(), [A, B, Z, G]).filter(function (x) { return x.kind === 'none'; }).length; ca.click();
         ok(new RegExp('고른 ' + nN + '줄').test(bar().textContent), '묶음 머리의 체크로 그 묶음 모두: ' + nN); btn(bar(), /고르기 풀기/).click();
+        // 🔢 같은 부품 코드로 추천 · 뜻 없는 제목
+        window.mailRouteCodeSeen = function (t) { return /303999/.test(t) ? [{ fid: 'fZ', n: 3, of: 3, code: '303999' }] : []; };
+        var mk = function (t) { return window._inboxStories([{ uid: 'q', status: '대기', mailRaw: { subject: t }, matchedProject: { routing: { basis: 'none' } } }], [A, B, Z, G])[0]; };
+        var q1 = mk('303999 자재 문의'); ok(q1.kind === 'pick' && q1.chips.length === 1 && q1.chips[0].model === 'Zulu' && /3건 중 3건/.test(q1.why.fZ), '코드가 적힌 다른 메일이 있는 곳을 근거와 함께 추천');
+        ok(!Object.keys(mk('Alpha32 303999 자재').why).length && mk('OO').kind === 'out' && mk('재고 문의').kind === 'none', '제품 이름이 있으면 코드 추천 없음 · 뜻 없는 제목은 프로젝트 메일 아님');
         window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length === window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }).length && window.TaskInbox.load().length > 0, '카드로 보기로 돌아감');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });

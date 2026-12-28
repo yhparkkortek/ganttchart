@@ -63,7 +63,7 @@
             });
             var low = s0.toLowerCase(), kind;
             var real = cs.filter(function (c) { return !isCatch(c); }), nm = named(s0, (cands || []).filter(function (c) { return !isCatch(c); }));
-            if (D[k] || P.notProject.some(function (w) { return low.indexOf(w) >= 0; })) kind = 'out';
+            if (D[k] || low.replace(/[^a-z0-9가-힣ㄱ-ㅎ]/g, '').length < 3 || P.notProject.some(function (w) { return low.indexOf(w) >= 0; })) kind = 'out';
             else if (cs.length && !real.length) kind = 'team';
             else if (bases.conflict) kind = 'multi';
             else if (bases.customer_only || bases.family_unresolved || real.length) kind = 'pick';
@@ -78,7 +78,12 @@
                 real = sure;   // 분명히 적힌 곳이 없으면 '모두' 단추도 없다
                 if (sure.length) chips = nm.concat(sure).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax);
             }
-            return { key: k, kind: kind, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
+            // 🔢 제목에 제품 이름이 없으면 부품 코드로 — 같은 코드가 적힌 다른 메일이 배치된 곳을 근거와 함께 추천(저절로 배치하지 않는다)
+            var why = {}; if (kind !== 'out' && !nm.length && window.mailRouteCodeSeen) {
+                var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
+                if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
+            }
+            return { key: k, kind: kind, why: why, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
     var KINDS = [
@@ -96,7 +101,7 @@
             + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
             + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
-        s.chips.forEach(function (c, ci) { h += pill('➡️ ' + nameOf(c), a('c' + ci), T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
+        s.chips.forEach(function (c, ci) { h += pill((s.why && s.why[c.drive_file_id] ? '🔢 ' : '➡️ ') + nameOf(c), a('c' + ci), (s.why && s.why[c.drive_file_id] ? s.why[c.drive_file_id] + '\n' : '') + T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });
         if (s.all.length > 1) h += pill(T('적힌 ' + s.all.length + '곳 모두', 'All ' + s.all.length), a('all'), s.all.map(nameOf).join(', '));
         if (s.kind !== 'pick' && s.kind !== 'out') h += pill(T('개발팀 공통으로', 'Team-wide'), a('team'), T('특정 모델이 아닌 개발팀 업무', 'Not tied to one model'));
         h += '<select onchange="window._inboxGroupPick(' + i + ', this)" style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + ' max-width:150px;"><option value="">' + T('다른 프로젝트…', 'Other project…') + '</option></select>';

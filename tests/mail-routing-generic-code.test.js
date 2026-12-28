@@ -33,4 +33,7 @@ const w2 = Object.assign({}, w); vm.runInContext(fs.readFileSync(path.join(__dir
 T(B('ZETA Whiskey 펌웨어 확인', 'ORCHIDA 보드 적용') === 'za', '다른 고객 제품이 적혀 있으면 그 제품으로(전엔 ' + old + '): ' + B('ZETA Whiskey 펌웨어 확인', 'ORCHIDA 보드 적용'));
 T(B('ORCHIDA-8LP 샘플 제작') === 'bd', '제목에 보드 이름뿐이면 예전처럼 보드 프로젝트로: ' + B('ORCHIDA-8LP 샘플 제작'));
 T(B('ZETA 라벨 요청', 'ORCHIDA 보드 적용') !== 'bd', '본문의 보드 이름 하나로 다른 고객 메일을 끌고 가지 않음: ' + B('ZETA 라벨 요청', 'ORCHIDA 보드 적용'));
+const E9 = [['p1', 'fA', '303777 재고 문의'], ['p2', 'fA', 'BOM(303777) 변경'], ['p3', 'fB', '[ECO] 303777 멀티 등록'], ['p4', 'fC', '1303777 다른 번호']].map(e => ({ type: 'placed', key: e[0], subj: e[2].replace(/\s/g, ''), s: e[2], fid: e[1] }));
+const cs = w.mailRouteCodeSeen('RE: 303777 단종', E9); T(cs.length === 1 && cs[0].fid === 'fA' && cs[0].n === 2 && cs[0].of === 3, '같은 코드 메일이 많이 있는 곳: ' + JSON.stringify(cs));
+T(!w.mailRouteCodeSeen('RE: 303777 단종', E9.concat({ type: 'correct', key: 'p1', fid: 'fA' }, { type: 'correct', key: 'p2', fid: 'fA' })).some(x => x.fid === 'fA') && !w.mailRouteCodeSeen('재고 문의', E9).length, '사람이 뺀 기록은 안 세고, 코드가 없으면 추천 없음');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

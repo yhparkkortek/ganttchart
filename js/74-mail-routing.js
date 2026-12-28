@@ -831,6 +831,23 @@
         var u = (j && j.hits && j.hits.uniq) || [], re = new RegExp(P.strongNumRe || '^\\d{5,}$');
         return u.length !== (cands || []).length ? [] : cands.filter(function (c, i) { var md = norm(c.model || ''); return (u[i] || []).some(function (t) { return re.test(t) || (t === md && md.length >= 5); }); });
     };
+    /** 🔢 [2026-12-28 실측] 제목의 6자리 부품·제품 코드가 적힌 다른 메일이 배치된 곳 → [{fid, n(이야기 수), of, code}] 많은 순.
+     *  가장 많은 곳이 맞은 비율 88%(기록이 셋 이상이면 95%) — 저절로 배치하기엔 모자라 보관함의 추천 단추(js/148)에만 쓴다. */
+    var CODE_RE = /(?:^|[^\d.])(1[0-3]\d{4}|30\d{4}|50\d{4})(?!\d)/g;
+    function codesIn(t) { var o = {}, m; CODE_RE.lastIndex = 0; while ((m = CODE_RE.exec(String(t || '')))) { o[m[1]] = 1; CODE_RE.lastIndex = m.index + m[0].length; } return Object.keys(o); }
+    window.mailRouteCodeSeen = function (subject, entries) {
+        var C = codesIn(subject), bad = {}, seen = {}, E = entries || _routes.entries || []; if (!C.length) return [];
+        E.forEach(function (e) { if (e && (e.type === 'correct' || e.type === 'undo') && e.fid) bad[(e.key || e.subj || '') + '|' + e.fid] = 1; });
+        E.forEach(function (e) {
+            if (!e || e.type !== 'placed' || !e.fid || !e.subj || bad[(e.key || e.subj) + '|' + e.fid]) return;
+            var L = codesIn(e.s || e.subj); C.forEach(function (c) { if (L.indexOf(c) >= 0) { seen[c] = seen[c] || {}; (seen[c][e.fid] = seen[c][e.fid] || {})[e.subj] = 1; } });
+        });
+        var out = {}; Object.keys(seen).forEach(function (c) {
+            var F = seen[c], all = {}; Object.keys(F).forEach(function (f) { Object.keys(F[f]).forEach(function (x) { all[x] = 1; }); }); var of = Object.keys(all).length;
+            Object.keys(F).forEach(function (f) { var n = Object.keys(F[f]).length; if (n / of >= 0.6 && (!out[f] || out[f].n < n)) out[f] = { fid: f, n: n, of: of, code: c }; });
+        });
+        return Object.keys(out).map(function (f) { return out[f]; }).sort(function (a, b) { return b.n - a.n; });
+    };
     window.mailRouteLearnedAliases = function () { return Object.assign({}, learnedAliases()); };
     // ⏱ 판정 준비를 다시 만든 횟수·시간 — 시작 측정기(js/85)가 기록에 싣는다(동작과 무관, 세기만)
     var _rt = window._mailRouteTimingStats = { learnBuilds: 0, learnMs: 0, prepBuilds: 0, prepMs: 0, prepMaxMs: 0 };
