@@ -715,13 +715,13 @@
     /** 출장 신청서 글에서 할 일 대목만 — 출장비와 사람별 금액은 넘기지 않는다 */
     window._qaTripWork9 = function (t) { t = String(t || '').replace(/\\n/g, ' ').replace(/\\+"/g, '"').replace(/\s+/g, ' '); var i = t.search(/상세\s*업무\s*\|/); if (i < 0) i = t.search(/출장\s*목적\s*\|/); if (i < 0) return ''; var z = t.slice(i, i + 1100), e = z.slice(10).search(/출장자\s*\||구\s*분\s*\||항공료|숙박비|일비/); return (e >= 0 ? z.slice(0, e + 10) : z).trim(); };
     /** 📦 입고·제작을 부탁한 메일에서 품목·수량·날짜를 코드가 뽑는다 — AI 가 줄을 고를 때마다 빠뜨리는 줄이 바뀌었다(2026-12-29 실측). 표는 "코드 │ 품목 │ 3 EA" 모양이고 견적·계정대체·재고 문의의 표는 뺀다 */
-    window._qaMatRows9 = function (gd, now) {
+    window._qaMatRows9 = function (gd, now, not) {   // not = 다른 고객 이름(소문자) — 제목에 그것만 있고 우리 이름이 없으면 뺀다
         var R = {}, V = [], md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, nm = function (x) { return cell(String(x || '').split(/[,;](?=\s*['"]?[^<>]*<)/)[0].replace(/<[^>]*>/g, '').replace(/["']/g, '')).slice(0, 20) || cell(x).slice(0, 24); }, ask = /(입고|제작|납품)\s*(을\s*)?(부탁|바랍|요청)|발주\s*(드립|합니다|진행)/;
         (gd || []).forEach(function (r, i) {
             var m = r && r._mailRaw; if (!m || m.approval) return; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (!t || now - t > 62 * 864e5) return;
             var sj = String(m.subject || ''), b = String(m.body2000 || m.body || '').split(/-{2,}\s*Original Message|보낸\s*사람\s*:|\n\s*From\s*:|\nTừ\s*:/i)[0], base = (window._qaSubjBase ? window._qaSubjBase(sj) : sj) || sj, out = !/@([\w-]+\.)*kortek\./i.test(String(m.sender || ''));
             if (out) { var v = /([^.\n]{0,60}(발송|출고|납품|입고|선적)\s*(예정|가능)[^.\n]{0,40})/.exec(b.slice(0, 700)); if (v) V.push({ t: t, x: '- ' + md(t) + ' #G' + i + ' ' + nm(m.sender) + ' "' + cell(sj).slice(0, 50) + '": ' + cell(v[1]) }); return; }
-            if (!ask.test(b) || /계정\s*대체|반납/.test(sj)) return;
+            if (!ask.test(b) || /계정\s*대체|반납/.test(sj)) return; if (not) { var lj = sj.toLowerCase(); if (!not.own.some(function (w) { return lj.indexOf(w) >= 0; }) && not.oth.some(function (w) { return lj.indexOf(w) >= 0; })) return; }
             var L = [], re = /^\s*(\d{6}|x{4,6})\s*│\s*([^│\n]+?)\s*│\s*([\d,]+)\s*(EA|SETs?|대|PCS)/gim, h; while ((h = re.exec(b))) L.push({ c: /^x/i.test(h[1]) ? '' : h[1], n: cell(h[2]).replace(/(,-)+$/, '').slice(0, 46), q: h[3] + h[4].toUpperCase() });
             if (!L.length) { h = /수량\s*[:：]\s*([\d,]+)\s*(EA|SETs?|대|PCS|개)/i.exec(b); var h2 = h ? null : /([가-힣A-Za-z][가-힣A-Za-z ]{1,24}?)\s*([\d,]+)\s*(EA|SETs?|대|PCS|개)\s*(를|을)?\s*(제작|입고|납품)/i.exec(b); if (h) L.push({ c: '', n: cell(sj.replace(/^((re|fw|fwd)\s*:\s*)+/i, '')).replace(/\s*(제작|입고)?\s*(요청|부탁)의?\s*건?\s*$/, '').slice(0, 60), q: h[1] + h[2] }); else if (h2) L.push({ c: (/^\s*(\d{6})\s*│/m.exec(b) || [])[1] || '', n: cell(h2[1]), q: h2[2] + h2[3] }); }
             if (!L.length) return;
@@ -733,13 +733,16 @@
     };
     /** 자재 확인 답 아래에 붙이는 표 — 줄은 코드가 정한다(AI 는 판단만 쓴다). 제목에 다른 프로젝트 고객 이름만 있는 줄은 뺀다 */
     window._qaMatTable9 = function (M, meta, O, came, now) {
-        var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, own = String((meta || {}).메일키워드 || '').toLowerCase().split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }), oth = {}, mine = String((meta || {}).고객사 || '').toLowerCase();
-        try { (((window._projectIndexCache || {}).data || {}).projects || []).forEach(function (p) { String(p.customer || '').toLowerCase().split(/[^a-z]+/).forEach(function (w) { if (w.length >= 4 && mine.indexOf(w) < 0) oth[w] = 1; }); }); } catch (e) { oth = {}; }
-        var L = ((O || {}).L || []).filter(function (k) { var z = k.sj.toLowerCase(); return own.some(function (w) { return z.indexOf(w) >= 0; }) || !Object.keys(oth).some(function (w) { return z.indexOf(w) >= 0; }); }), old = L.filter(function (k) { return now - (k.dt || k.t) > 30 * 864e5; }), nw = L.filter(function (k) { return old.indexOf(k) < 0; });
+        var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, L = ((O || {}).L || []), old = L.filter(function (k) { return now - (k.dt || k.t) > 30 * 864e5; }), nw = L.filter(function (k) { return old.indexOf(k) < 0; });
         var W = String(window._qaMatOwner9 ? window._qaMatOwner9(M, meta) : '').split('\n').map(function (l) { var x = /^- (.*) → (.*)$/.exec(l); return x ? [x[1], x[2]] : null; }).filter(Boolean), one = function (k) { return (k.x.c ? k.x.c + ' ' : '') + k.x.n; };
         return (nw.length ? '**입고·제작을 부탁한 것** (메일에서, 최근 것부터 — 부탁한 기록이지 왔다는 뜻이 아닙니다)\n\n| 품목 | 수량 | 부탁한 날 | 받기로 한 날 | 누가 → 누구에게 | 근거 |\n|---|---|---|---|---|---|\n' + nw.map(function (k) { return '| ' + [one(k), k.x.q, md(k.t), k.dt ? md(k.dt) + (k.dt < now - 864e5 ? ' (지남)' : '') : '안 적힘', k.f + ' → ' + k.to, '#G' + k.i].join(' | ') + ' |'; }).join('\n') : '')
             + (old.length ? '\n\n받기로 한 날이 한 달 넘게 지난 부탁 ' + old.length + '줄: ' + old.map(function (k) { return one(k).slice(0, 26) + ' ' + k.x.q + '(#G' + k.i + ')'; }).join(', ') : '')
             + (W.length ? '\n\n**주요 자재** (프로젝트 개요의 부품)\n\n| 자재 | 왔다는 메일 | 맡은 분 |\n|---|---|---|\n' + W.map(function (w) { var c = (/\d{6}/.exec(w[0]) || [])[0]; return '| ' + w[0] + ' | ' + (c && String(came || '').indexOf(c) >= 0 ? '있음' : '못 찾음 — SAP 재고 확인') + ' | ' + w[1] + ' |'; }).join('\n') : '');
+    };
+    window._qaNotUs9 = async function (meta) {
+        var own = String((meta || {}).메일키워드 || '').toLowerCase().split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }), mine = (String((meta || {}).고객사 || '') + ' ' + own.join(' ')).toLowerCase(), oth = {};
+        try { var X = (await window._msLoadProjectIndex()) || []; (X.projects || X).forEach(function (p) { String(p.customer || '').split('>')[0].toLowerCase().split(/[^a-z]+/).forEach(function (w) { if (w.length >= 4 && !/^(kortek|mediatek|realtek|scaler|game)$/.test(w) && mine.indexOf(w) < 0) oth[w] = 1; }); }); } catch (e) { oth = {}; }
+        return { own: own, oth: Object.keys(oth) };
     };
     window._qaMatReady9 = async function () {
         var OW9 = '', IN9 = []; try { OW9 = window._qaMatOwner9((window._dgCollect() || {}).materials, window.projectMeta); } catch (e) { OW9 = ''; } try { IN9 = await window._qaMailHits9(/입고\s*(처리\s*(가|는)?\s*)?(완료|했|됐|되었|되어\s*있)|(도착|수령)\s*(완료|했|하였|함)|잘\s*받았|샘플\s*(을\s*)?확인\s*했/i, { days: 60, max: 8 }) || []; } catch (e) { IN9 = []; }
@@ -754,7 +757,7 @@
         var DX9 = await Promise.all(T9.map(async function (v) { try { var d = await Promise.race([window._qaApprDocSafe(v.a.id ? { docId: String(v.a.id) } : { docNum: v.a.docNum }), new Promise(function (z) { setTimeout(function () { z(null); }, 7000); })]); return d ? window._qaTripWork9(typeof d === 'string' ? d : JSON.stringify(d)) : ''; } catch (e) { return ''; } })), allRead9 = !T9.length || DX9.every(Boolean);
         T9 = T9.map(function (v, i) { return v.x + (DX9[i] ? ' (' + (v.d.getMonth() + 1) + '/' + v.d.getDate() + ' 올림): ' + DX9[i] : ''); });
         var OD9 = ''; try { OD9 = String(await window._qaMailHits9(/제작\s*(을\s*)?요청|발주(?!\s*마감|발주서\s*마감)|입고\s*요청|납품\s*(예정|요청)|사출물|다이\s*캐스팅|\bNCT\b/i, { days: 60, max: 8 }) || ''); } catch (e) { OD9 = ''; }
-        var MR9 = null; try { MR9 = window._qaMatRows9((src && src.gd) || [], now); } catch (e) { MR9 = null; }
+        var MR9 = null; try { MR9 = window._qaMatRows9((src && src.gd) || [], now, await window._qaNotUs9(window.projectMeta)); } catch (e) { MR9 = null; }
         try { window._qaMatTbl9 = { at: Date.now(), x: window._qaMatTable9((window._dgCollect() || {}).materials, window.projectMeta, MR9, String(IN9.join ? IN9.join('\n') : IN9), now) }; } catch (e) { window._qaMatTbl9 = null; }
         var me9 = String((window.projectMeta || {})['기구담당자'] || '').trim(); if (me9) OW9 += '\n- 사출물·NCT·다이캐스팅·브라켓·포장 같은 기구 부품 → ' + me9 + ' (기구)';
         window._qaCameList9 = { at: Date.now(), L: String(IN9.join ? IN9.join('\n') : IN9).split('\n').filter(function (l) { return /입고\s*(처리\s*(가|는)?\s*)?(완료|했|됐|되)/.test(l) && !/마감\s*자료|취소/.test(l); }) };
