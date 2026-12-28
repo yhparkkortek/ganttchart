@@ -122,6 +122,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(window._inboxSameStory('[협조 요청] ALPHA 화분 10종 심는 날 확인 및 미리 준비', '[12월 일정 업데이트] ALPHA 화분 10종 심는 날 확인 및 미리 준비')
             && window._inboxSameStory('132001 BRAVO-4.3 화분 무늬 넣는 건 그림 보냅니다.', '132001 BRAVO-4.3 화분 무늬 넣는 건 봐 주세요.')
             && !window._inboxSameStory('303001 화분 두 곳 등록 문의', '303002 화분 두 곳 등록 문의') && !window._inboxSameStory('샘플 요청 건', '[긴급] 샘플 요청 건'), '앞머리·끝말만 다르면 한 이야기, 코드가 다르거나 너무 짧으면 아님');
+        var lk = window._inboxLike([{ subject: '봄맞이 화분 흙 성분표와 거름 보완 요청 1차' }, { subject: '물통' }, { subject: '봄맞이 화분 흙 성분표와 거름 보완 요청 2차' }, { subject: '화분 받침 갈라짐 확인 부탁' }]); ok(lk.map(function (x) { return x[1]; }).join('') === '2011' && /2차/.test(lk[1][0].subject), '제목 앞부분이 같은 줄은 붙여 놓고 같이 고르기: ' + lk.map(function (x) { return x[1]; }).join(''));
         // 📬 기한 있는 줄에 내가 이미 회신했는지는 편지함에서 본다
         var T0 = Date.now() - 864e5, sd = function (k) { return { key: k, due: Date.now() + 5 * 864e5, mine: 0, items: [{ mailRaw: { sender: '김요청 <ask@x.kr>', date: new Date(T0).toISOString() } }] }; };
         window._qaBoxLater9 = async function () { return [{ t: T0 + 36e5, sj: 'RE: 현황 조사 요청', w: 'me@x.kr', f: 'me@x.kr', to: "'김요청'" }, { t: T0 + 36e5, sj: 'RE: 자료 취합 요청', w: 'you@x.kr', f: 'you@x.kr', to: '김요청' }, { t: T0 + 36e5, sj: '자료 취합 요청', w: 'me@x.kr', f: 'me@x.kr', to: "'우리팀'" }, { t: T0 - 36e5, sj: '예전 회신 요청', w: 'me@x.kr', f: 'me@x.kr', to: '김요청' }]; };
