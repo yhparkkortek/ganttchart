@@ -285,6 +285,14 @@
         }
         return { leaves: leaves, cnt: cnt };
     }
+    /** 결정·요청 대기 정리 — 같은 제목의 알림이 뒤에 또 온 옛 줄은 빼고, 45일 넘은 것은 뒤로(전체 알림이 석 달째 1번에 왔다, 2026-12-29 실측) */
+    function decisionTidy(list, gd) {
+        var sj = function (r) { var m = r && r._mailRaw; return m && m.subject && !/^\s*(re|fw|fwd|답장|회신|전달)\s*:/i.test(m.subject) ? { k: String(m.subject).replace(/\s+/g, ''), t: Date.parse(String(m.date || '').replace(' ', 'T')) || 0 } : null; }, last = {};
+        (gd || []).forEach(function (r) { var o = sj(r); if (o && o.t > (last[o.k] || 0)) last[o.k] = o.t; });
+        var old = Date.now() - 45 * 864e5, out = list.filter(function (x) { var o = sj(x.row); return !(o && o.t && last[o.k] - o.t > 864e5); });
+        return out.filter(function (x) { return !(x.s < old); }).concat(out.filter(function (x) { return x.s < old; }));
+    }
+    window._qaDecisionTidy = decisionTidy;
     function hLine(x, extra) { return '- #G' + x.g + ' ' + cell(x.name).slice(0, 60) + ' (' + ymd(x.s) + '~' + ymd(x.e) + (x.who ? ' · ' + cell(x.who) : '') + (extra ? ' · ' + extra : '') + ')'; }
     function hSect(title, arr, fmt, max) {
         if (!arr.length) return [title + ': 없음'];
@@ -357,7 +365,7 @@
         var open = leaves.filter(function (x) { return x.kind !== 'done'; });
         var tasks = open.filter(function (x) { return !(x.mail && window._ganttMailSkipped(x.row, ci)); });   // 메일 행은 사건 — 지연·마감에선 뺀다(핀셋 켠 것은 넣음, 지연 판정과 같은 규칙)
         var blocked = open.filter(function (x) { return x.kind === 'blocked'; });
-        var decision = open.filter(function (x) { return x.kind === 'decision'; });
+        var decision = decisionTidy(open.filter(function (x) { return x.kind === 'decision'; }), src.gd);
         var late = tasks.filter(function (x) { return window._ganttIsOverdue ? window._ganttIsOverdue(x.row, ci, today) : (x.e && x.e < today); });
         var soon = tasks.filter(function (x) { return x.e && x.e >= today && x.e <= today + H.soonDays * DAY; });
         var noDate = tasks.filter(function (x) { return !x.s && !x.e; });
@@ -873,7 +881,7 @@
         var tasks = leaves.filter(function (x) { return !(x.mail && window._ganttMailSkipped(x.row, src.ci || {})); });
         var doneWk = tasks.filter(function (x) { return x.kind === 'done' && inWk(x.e || x.s); });
         var blocked = leaves.filter(function (x) { return x.kind === 'blocked'; });
-        var decision = leaves.filter(function (x) { return x.kind === 'decision'; });
+        var decision = decisionTidy(leaves.filter(function (x) { return x.kind === 'decision'; }), src.gd);
         var nextDue = tasks.filter(function (x) { return x.kind !== 'done' && inNext(x.e); });
         var nextStart = tasks.filter(function (x) { return x.kind !== 'done' && inNext(x.s) && !inNext(x.e); });
         var late = tasks.filter(function (x) { return x.kind !== 'done' && (window._ganttIsOverdue ? window._ganttIsOverdue(x.row, src.ci || {}, today) : (x.e && x.e < today)); });

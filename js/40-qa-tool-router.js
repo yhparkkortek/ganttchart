@@ -605,6 +605,17 @@
         srcs.forEach(function (src) { (src.gd || []).forEach(function (row) { var m = row && row._mailRaw, t = m && Date.parse(m.date || ''); if (!m || !m.subject || !t) return; var b = base(m.subject); if (!began[b] || t < began[b].t) began[b] = { t: t, own: isOwn(m.sender), ext: /@(?!kortek\.)[\w\-]+\./i.test(String(m.to || '')), re: /^\s*(re|답장|회신)\s*:/i.test(m.subject) }; }); });
         var asker = /(요청|부탁|문의|물어)\S*\s*(하신\s*|한\s*)?(분|사람|쪽|곳|고객|업체)|(요청|문의)\s*(온|받은|들어온)/.test(q + ' ' + String((window._ganttQaHistory || []).filter(function (h) { return h.role === 'user'; }).slice(-1).map(function (h) { return h.text; })));
         hits.forEach(function (h) { var b = began[base(h.subj)]; h.weAsked = !!b && (b.own && b.ext || !isOwn(h.mr.sender) && !b.own && b.re); if (asker && h.weAsked) h.score -= 100; });
+        // 🔗 [2026-12-29 실측] "그거 관련 메일" 에 앞 답의 일은 다른 프로젝트 것인데 부품 이름이 같은 열린 프로젝트 메일을 냈다 → 앞 답에 프로젝트 이름이 있으면 그 프로젝트 메일만
+        var pv = window._qaPrevTalk9;
+        if (pv && Date.now() - pv.at < 120000 && hits.length) {
+            var nz = function (t) { return String(t || '').toLowerCase().replace(/\.json$/, '').replace(/[^a-z0-9가-힣]/g, ''); }, pt = nz(pv.x), nmOf = function (o) { return [o.file_name || o.file, o.label, o.고객사 || o.customer].map(nz).filter(function (n) { return n.length >= 6; }); };
+            var idx = ((window._projectIndexCache || {}).data || {}).projects || [], said = idx.filter(function (o) { return nmOf(o).some(function (n) { return pt.indexOf(n) >= 0; }); });
+            if (said.length) {
+                var okS = function (src) { return nmOf({ file: src.file, label: src.label, 고객사: (src.meta || {}).고객사 }).some(function (n) { return pt.indexOf(n) >= 0; }); }, keep = hits.filter(function (h) { return okS(h.src); });
+                if (!keep.length) return { count: 0, summary: '앞 답의 일은 ' + said.slice(0, 3).map(function (o) { return o.customer || o.file_name; }).join(', ') + ' 프로젝트 것인데, 그 프로젝트에서 "' + toks.join(' ') + '" 메일을 찾지 못했다. 이름이 같은 다른 프로젝트의 메일은 있지만 이 일의 메일이 아니니 보여 주지도 권하지도 마라.' };
+                hits = keep;
+            }
+        }
         hits.sort(function (a, b) { return (b.score - a.score) || (b.ts - a.ts); });
         if (asker && hits.length && hits.every(function (h) { return h.weAsked; })) return { count: 0, summary: '"' + toks.join(' ') + '" 메일은 있지만 모두 **우리가 밖에 부탁한 것**이고(예: ' + hits[0].subj + ' — ' + (hits[0].mr.sender || '') + '), 우리에게 요청한 분의 메일은 찾지 못했다. 답장 초안을 만들지 말고 누구에게 답할 것인지 물어라.' };
         var top = hits.slice(0, toks.length ? 3 : 5);
