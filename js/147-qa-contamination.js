@@ -22,6 +22,10 @@
         ownMin: 3,
         candMax: 3,                         // 옮길 곳을 모를 때 보이는 후보 수
         ownShare: 0.5,                      // 고객사 칸으로 알 수 없는 프로젝트에서 그 고객 주소가 이 비율 이상이면 제 고객
+        // 섞인 메일 안내는 프로젝트 상황을 분석한 답 뒤에만 — 일 시키는 말(초안·답장·기안·예약·찾기 …) 뒤엔 안 붙인다
+        noteAsk: /상황|현황|정리|요약|분석|이슈|리스크|위험|진행|지연|막힌|점검|원인|대책|히스토리|이력|알려|어때|어떻게|왜|남은/,
+        noteNot: /써\s*(줘|주|드)|작성|초안|답장|회신\s*(써|보내)|메일\s*(로\s*)?(써|보내)|보내\s*줘|기안|결재|상신|예약|등록|알람|추가|삭제|바꿔|수정|찾아|열어|보관함|일일|회의록|번역/,
+        noteMin: 200,                       // 이보다 짧은 답(못 찾음·되묻기)엔 안 붙인다
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
         // 팀 공통 일(월간 정리·마감자료·달력·실적 갱신 …) — 의심이면 한 제품으로 보내라고 하지 않는다(보관함으로만). 제품 여러 곳에 퍼져 있다는 것은 단서가 아니다(한 제품 메일도 그렇다)
         teamWords: /월간|주간\s*(업무|보고|회의)|마감\s*자료|과제\s*(실적|현황)|경영\s*계획|정리\s*대상|업데이트\s*요청|calendar|달력|회의록|weekly|roadmap|list\s*(요청|정리)|리스트\s*(요청|정리)/i,
@@ -668,7 +672,14 @@
         } finally { _busy.run = 0; }
     };
 
-    var _shown = {};
+    /** 이 답 뒤에 섞인 메일 안내를 붙일까 — 분석 답일 때, 같은 대화에서 처음일 때만 */
+    function noteWorthy(q, added, history) {
+        if (C.noteNot.test(q) || !C.noteAsk.test(q)) return false;
+        if (window._qaPendingWrite || window._ganttQaPendingNoticeDraft) return false;
+        if (history.some(function (m) { return m && m.contamNote; })) return false;
+        var t = added.filter(function (m) { return m && m.role === 'ai'; }).map(function (m) { return String(m.text || '').replace(/<[^>]*>/g, ' '); }).join('\n');
+        return t.replace(/\s+/g, ' ').length >= C.noteMin && !/(^|\n)\s*(Subject|제목)\s*:/i.test(t);
+    }
     (function wrapSend(tries) {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function') { if (tries > 0) setTimeout(function () { wrapSend(tries - 1); }, 500); return; }
@@ -686,19 +697,21 @@
                 try { await answerAsk(q); } catch (e) { say('⚠️ ' + T('섞인 메일을 찾지 못했습니다: ', 'failed: ') + (e && e.message)); }
                 return;
             }
-            var mine = _active = {};
+            var mine = _active = {}, before = (window._ganttQaHistory || []).length;
             _targets = [];
             try { var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; if (men && men.entries) _targets = men.entries.map(function (e) { return bare(e.file_name); }); } catch (e) { /* 이름 없음 */ }
             try { return await orig.apply(this, arguments); }
             finally {
                 _active = null;
                 var found = Object.keys(mine).map(function (k) { return mine[k]; });
-                if (found.length) {
-                    var sure = found.filter(function (f) { return f.level === 'sure'; }).length;
-                    var sig = found.map(function (f) { return f.src + f.key; }).sort().join('|');
-                    var head = '🧫 ' + T('다른 프로젝트 메일로 보이는 것 ', 'Looks like another project: ') + found.length + T('건', '') + (sure ? T(' — 확실한 ' + sure + '건은 이 분석에서 뺐습니다', ' — ' + sure + ' left out of this analysis') : '');
-                    if (_shown[sig]) say(head + T('. "섞인 메일 찾아줘" 로 다시 볼 수 있습니다.', '.'));
-                    else { _shown[sig] = 1; found.sort(function (a, b) { return (a.level === 'sure' ? 0 : 1) - (b.level === 'sure' ? 0 : 1); }); say(cardHtml(found, head), true); }
+                var sure = found.filter(function (f) { return f.level === 'sure'; });
+                var H = window._ganttQaHistory || [];
+                if (sure.length && noteWorthy(q, H.slice(before), H.slice(0, before))) {
+                    found.sort(function (a, b) { return (a.level === 'sure' ? 0 : 1) - (b.level === 'sure' ? 0 : 1); });
+                    var line = '🧫 ' + T('확실히 다른 프로젝트 메일 ' + sure.length + '건은 빼고 답했습니다', sure.length + ' mail(s) from another project left out');
+                    say('<details><summary style="cursor:pointer;font-size:12px;color:#555;">' + line + ' — <span style="color:var(--ui-accent,#00707d);">' + T('[보기]', '[show]') + '</span></summary>'
+                        + cardHtml(sure, '🧫 ' + T('빼고 답한 메일 ', 'left out: ') + sure.length + T('건', '')) + '</details>', true);
+                    window._ganttQaHistory[window._ganttQaHistory.length - 1].contamNote = true;
                 }
             }
         };

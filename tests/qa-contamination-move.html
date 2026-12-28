@@ -9,8 +9,8 @@ var KEYS = ['gantt_qa_contam_keep_v1', 'gantt_qa_contam_log_v1', 'gantt_storage_
 KEYS.forEach(function (k) { localStorage.removeItem(k); }); localStorage.setItem('gantt_storage_backend', 'drive');
 window._t = function (ko) { return ko; }; window.__toasts = []; window.showToast = function (m) { window.__toasts.push(m); };
 var _rf = window.fetch.bind(window); window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new Response('{}', { status: 404 }); return _rf.apply(null, arguments); };
-window.sendGanttQaMessage = async function () { window.__passed = 1; };
-window._qaSourcesFor = async function () { return { srcs: [] }; };
+window.sendGanttQaMessage = async function () { window.__passed = 1; if (window.__ans) await window.__ans(); };
+window._qaSourcesFor = async function () { return window.__g ? window.__g() : { srcs: [] }; };
 ['../js/04a-core-app-globals.js', '../js/14b-ai-mail-analysis-2.js', '../js/15b-mail-server-tab-1.js', '../js/74-mail-routing.js', '../js/147-qa-contamination.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
 </script>
 <script>
@@ -165,6 +165,16 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         ok(/프로젝트 \d+곳 · 확실 \d+건/.test(sm) && /_qaContamProj\('show'/.test(sm), '전체 요약: ' + sm.replace(/<[^>]+>/g, ' ').slice(0, 70));
         document.getElementById('chat').innerHTML = sm; document.querySelector('[onclick*="_qaContamProj(\'show\'"]').click(); await sleep(50);
         ok(/_qaContamAct\(/.test((window._ganttQaHistory.slice(-1)[0] || {}).text || ''), '보기를 누르면 그 프로젝트 카드');
+        // 답 뒤에 붙는 안내 — 분석 답에만 한 줄, 초안·짧은 답 뒤엔 없음, 같은 대화에 한 번
+        reset(); window.__g = function () { return window._qaAllSourcesFor(''); };
+        var long = '진행 상황을 정리하면 이렇습니다. '.repeat(20);
+        var say1 = async function (q, text) { window.__ans = async function () { await window._qaSourcesFor(q); window._ganttQaHistory.push({ role: 'ai', text: text }); }; document.getElementById('gantt-qa-input').value = q; await window.sendGanttQaMessage(); return window._ganttQaHistory.filter(function (m) { return m.contamNote; }); };
+        var quiet = async function (q, t) { window._ganttQaHistory = []; return (await say1(q, t)).length === 0; };
+        ok(await quiet('이 부품 단종 건으로 고객한테 보낼 안내 메일 영어로 써줘', long) && await quiet('요청한 분께 답장 써줘', long) && await quiet('BRAVOTWO 상황 알려줘', '번호 매긴 목록이 없습니다') && await quiet('BRAVOTWO 상황 알려줘', 'Subject: x' + '\n' + long), '초안·답장·짧은 답·메일 초안 뒤엔 안 붙음');
+        window._ganttQaHistory = []; var N1 = await say1('이 프로젝트 상황 알려줘', long), note = N1[0] && N1[0].text || '';
+        ok(N1.length === 1 && /<summary[^>]*>[^<]*확실히 다른 프로젝트 메일 \d+건은 빼고/.test(note) && /\[보기\]/.test(note) && !/<details open/.test(note), '분석 답엔 접힌 한 줄 [보기]: ' + note.replace(/<[^>]+>/g, ' ').slice(0, 60));
+        var N2 = await say1('이 프로젝트 지연 정리해줘', long); ok(N2.length === 1, '같은 대화에서 다시 붙지 않음');
+        window.__ans = null; window.__g = null;
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
