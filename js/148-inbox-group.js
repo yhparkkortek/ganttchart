@@ -406,7 +406,9 @@
         _stories.forEach(function (s, k) { var c = document.querySelector('#ig-panel [data-ig-chk="' + k + '"]'); if (c) c.checked = !!_sel[s.key]; }); bar();
     };
     /** '여러 프로젝트' 줄 가운데 분명히 적힌 곳이 하나도 없는 것 — 낱말 규칙으로 저절로 보내면 틀린다(출장 보고·회의록은 대부분 한 프로젝트 것) → 체크만 해 주고 사람이 보낸다 */
-    function zero9(s) { return s.kind === 'multi' && !(s.all || []).length; }
+    function zero9(s) { return s.kind === 'multi' && !(s.all || []).length && !window._inboxHasProduct(s.subject, _cands); }
+    /** 제목에 제품을 가리키는 말이 있나 — 관리번호(50xxxx)·크기(31.5")·짧은 모델(12J)·프로젝트 이름. 있으면 '제품 없는 줄' 로 고르지 않는다 */
+    window._inboxHasProduct = function (t, cands) { t = String(t || ''); return /(^|\D)50\d{4}(?!\d)|\d{1,2}(\.\d)?\s*(["”″]|인치|inch)|(^|[^0-9A-Za-z])\d{2}[A-Z](?![A-Za-z])/i.test(t) || named(t, (cands || []).filter(function (c) { return !isCatch(c); })).length > 0; };
     window._inboxGroupSelZero = function () { _sel = {}; _stories.forEach(function (s) { if (zero9(s)) _sel[s.key] = 1; }); window._inboxGroupSel(-1, false); };
     window._inboxGroupSelDo = function (act, fid) {
         var L = picked(); if (_busy && act !== 'none') return place(L, []);
