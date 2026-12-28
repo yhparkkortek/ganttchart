@@ -9618,6 +9618,8 @@ window._qaLocalPeople9 = async function (srcs) {
 window._qaSynthRule9 = function (q) {
     q = String(q || ''); if (window._qaWorkLive9 && window._qaWorkLive9(q)) return true; return ((window.QA_CLAUDE_AGENT || {}).synthRule || /$^/).test(q) || (q.length < 200 && !/#G|써\s*줘/.test(q) && (window.QA_WORK9.some(function (x) { return x.hit.every(function (re) { return re.test(q); }); }) || /(불량|고장|단종|EOL)[^\n]{0,40}(접수|들어왔|연락|통보|왔)/i.test(q)));
 };
+/** 누구에게 묻거나 부탁하는 메일을 써 달라는 말인가 */
+window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 && /(한테|에게|님께|책임께|팀장께|께|에)\s.{0,80}(묻는|물어보는|묻고|확인하는|확인\s*부탁|부탁하는|요청하는|알리는|재촉하는|독촉하는|문의하는|전하는)\s*(이?메일|글)\s*(초안\s*)?(을\s*)?(좀\s*)?(써|작성|만들|적어)/.test(s); };
 (function taskChain9() {
     var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._tc9) return;
     /** 앞 답의 n번 줄 — 번호 줄이 있으면 그 번호, 없으면 바깥 점 줄을 차례로. {t, dot} */
@@ -9799,6 +9801,8 @@ window._qaSynthRule9 = function (q) {
         if (!r && !/^\s*\S{0,2}\d/.test(s) && s.length < 40 && /(답|답장|답변|회신)\s*(을|를)?\s*(안|못)\s*(한|했던|보낸)\s*(내\s*)?(메일|거|것)|(밀린|남은)\s*(답장|회신)/.test(s) && !/고객|거래선|업체|우리|팀|누가|몇|중에|만\s*$|만\s|[A-Za-z]{3,}|써\s*줘/.test(s) && !/^[가-힣]{2,4}\s*(책임|선임|매니저|수석|님|이|가)\s/.test(s)) return { direct: '_qaReplyDue' };
         // "2번 3번은 내일 할게" — 여러 줄을 한 번에 부르면 줄 글을 붙여 AI 에게 넘긴다(점 목록엔 번호가 안 보여 AI 도 못 센다)
         if (!r && s.length < 60) { var N9 = (s.match(/\d{1,2}(?=\s*번(?!\d))/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i; }), LL = N9.length > 1 ? N9.map(function (k) { return { k: k, x: window._qaNthLine9(last(), +k) }; }) : []; if (LL.length && LL.every(function (y) { return y.x; })) return { agent: 1, q: s + '\n(앞 답의 줄: ' + LL.map(function (y) { return y.k + ' = "' + y.x.t.slice(0, 160) + '"'; }).join(' / ') + ')' }; }
+        // ✉️ [2026-12-29 실측] "○○ 책임한테 … 묻는 메일 써줘" 80마디 중 18마디가 불량 분석·업무 목록·결재 현황 답으로 빠졌다 → 누구에게 쓸 메일이면 초안 쪽으로
+        if (r && r.direct && window._qaMailTo9 && window._qaMailTo9(s) && !/Mail|Draft|Reply|Notice|Letter/i.test(r.direct)) return { agent: 1, q: s };
         return r;
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._tc9 = 1; window._qaFollowupResolve = w;
