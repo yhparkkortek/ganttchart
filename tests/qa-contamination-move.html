@@ -11,7 +11,7 @@ window._t = function (ko) { return ko; }; window.__toasts = []; window.showToast
 var _rf = window.fetch.bind(window); window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new Response('{}', { status: 404 }); return _rf.apply(null, arguments); };
 window.sendGanttQaMessage = async function () { window.__passed = 1; };
 window._qaSourcesFor = async function () { return { srcs: [] }; };
-['../js/04a-core-app-globals.js', '../js/14b-ai-mail-analysis-2.js', '../js/74-mail-routing.js', '../js/147-qa-contamination.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+['../js/04a-core-app-globals.js', '../js/14b-ai-mail-analysis-2.js', '../js/15b-mail-server-tab-1.js', '../js/74-mail-routing.js', '../js/147-qa-contamination.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
 </script>
 <script>
 (async function () {
@@ -48,6 +48,36 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         reset(); await ask(); var first = snap(), cells = JSON.stringify(globalData);
         ok(document.querySelectorAll('[data-contam]').length === 2 && !window.__passed, '섞인 메일 2통만 카드로(이 프로젝트 메일은 아님): ' + document.getElementById('chat').textContent.slice(0, 160));
         ok(snap() === first && saves === 0, '찾기만 하면 아무것도 안 바뀜');
+        var origReg = window._msAutoRegisterToProject;
+        // 50통을 한 번에 — 저쪽 쓰기는 진짜 js/15b 묶음 줄(_msHeadlessEnqueue)을 지난다(가짜는 파일 한 번 쓰기)
+        var writes = 0, wrote = 0, N0 = 0; window.MS_HEADLESS_BATCH_MS = 30;
+        window._msHeadlessWriteBatch = async function (fid, jobs) { writes++; return jobs.map(function (j) { if (there.some(function (x) { return x.key === j.mailRaw.key; })) return { ok: true, alreadyPlaced: true }; wrote++; there.push({ key: j.mailRaw.key, r: row(j.task['업무명'], j.mailRaw, 4, j.task['상세내용']) }); return { ok: true }; }); };
+        window._msAutoRegisterToProject = async function (u, task, fid, fn, raw, a, al, o) { await sleep(1); return window._msHeadlessEnqueue(fid, { task: task, mailRaw: raw, opts: o, fileName: fn }); };
+        var big = function () {
+            reset(); globalData.length = 2;
+            for (var i = 0; i < 50; i++) { var m = M('BRAVOTWO 500222 케이블 ' + String.fromCharCode(0xAC00 + i) + ' 승인', 'bk' + i); globalData.push(row('건' + i, m)); if (i % 3 === 0) globalData.push(row('사이' + i, null)); if (i < 20) there.push({ key: 'bk' + i, r: row('이미' + i, m) }); }
+            var own = M('ALPHAONE 500111 패널 일정', 'own'); own.sender = 'y@acmeco-example.com'; globalData.push(row('우리 건', own)); N0 = globalData.length;
+            writes = 0; wrote = 0;
+        };
+        var wait = async function (re) { for (var n = 0; n < 200; n++) { await sleep(20); var bx = document.querySelector('[data-contam-bulk]'); if (bx && re.test(bx.textContent)) return bx; } throw new Error('묶음 처리 안 끝남 ' + document.querySelector('[data-contam-bulk]').textContent); };
+        var bpress = function (re) { var b = [].filter.call(document.querySelector('[data-contam-bulk]').querySelectorAll('button'), function (x) { return re.test(x.textContent); })[0]; if (!b) throw new Error('묶음 단추 없음 ' + re + ' ' + document.querySelector('[data-contam-bulk]').textContent); b.click(); };
+        big(); await ask(); var b0 = snap(), c0 = JSON.stringify(globalData), head = document.querySelector('[data-contam-bulk]').textContent;
+        ok(/저쪽에도 있음 20통/.test(head) && /저쪽에 없음 30통/.test(head), '요약 줄: ' + head.slice(0, 80));
+        var t1 = performance.now(); bpress(/모두 여기서 빼기 20/); await wait(/20통\(업무 20건\)/); var ms1 = performance.now() - t1;
+        ok(saves === 1 && wrote === 0 && writes === 1 && globalData.length === N0 - 20, '모두 여기서 빼기 20통 — 저장 ' + saves + ' · 저쪽 묶음 ' + writes + '(새로 쓴 것 ' + wrote + ') · ' + Math.round(ms1) + 'ms');
+        writes = 0; var t2 = performance.now(); bpress(/모두 옮기기 30/); await wait(/30통\(업무 30건\)/); var ms2 = performance.now() - t2;
+        ok(saves === 2 && wrote === 30 && writes === 1 && globalData.length === N0 - 50, '모두 옮기기 30통 — 저장 ' + saves + ' · 저쪽 파일 쓰기 ' + writes + ' · ' + Math.round(ms2) + 'ms');
+        bpress(/모두 되돌리기/); await wait(/50건을 되돌렸/);
+        ok(snap() === b0 && JSON.stringify(globalData) === c0 && saves === 3, '모두 되돌리기 — 처음과 같음(두 번의 묶음을 한 번에)');
+        // 간트 Ctrl+Z 로 이미 돌아온 뒤에 눌러도 겹치지 않는다
+        big(); await ask(); b0 = snap(); var copy = globalData.slice(); bpress(/모두 여기서 빼기/); await wait(/20통\(업무/); globalData = window.globalData = copy.map(function (r) { var n = r.slice(); Object.keys(r).forEach(function (k) { if (!/^\d+$/.test(k)) n[k] = r[k]; }); return n; });
+        bpress(/모두 되돌리기/); await wait(/건을 되돌렸/); ok(snap() === b0, '이미 돌아와 있으면 다시 넣지 않음');
+        // 체크한 줄만
+        big(); await ask(); var picks = document.querySelectorAll('[data-contam-pick]'); picks[0].checked = true; picks[1].checked = true; bpress(/^빼기$/); await wait(/2통\(업무/); ok(globalData.length === N0 - 2, '체크한 2줄만 뺌: ' + globalData.length);
+        // 일부가 실패하면 그것만 남는다
+        big(); await ask(); var W = window._msHeadlessWriteBatch; window._msHeadlessWriteBatch = async function (fid, jobs) { var r = await W(fid, jobs); return r.map(function (x, i) { return /bk2[0-4]$/.test(jobs[i].mailRaw.key) ? { ok: false } : x; }); };
+        bpress(/모두 옮기기/); await wait(/25통\(업무 25건\)/); ok(/5통은 남음/.test(document.querySelector('[data-contam-bulk]').textContent) && globalData.length === N0 - 25, '못 넣은 5통은 여기 남음');
+        window._msAutoRegisterToProject = origReg; reset(); await ask(); first = snap(); cells = JSON.stringify(globalData);
 
         await press(card(/케이블/), /옮기기/);
         ok(there.length === 1 && there[0].fid === 'fB' && there[0].human, '옮기기 = 저쪽에 한 번, 사람이 한 배치로');

@@ -330,21 +330,23 @@
         var sure = found.filter(function (f) { return f.level === 'sure'; }).length;
         var h = '<div class="qa-contam" style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;margin-bottom:4px;">' + esc(head) + '</div>';
         h += '<div style="color:#888;font-size:11px;margin-bottom:6px;">' + T('확실 ', 'certain ') + sure + T('건 · 의심 ', ' · doubtful ') + (found.length - sure) + T('건 — 버튼을 누를 때만 바뀝니다', ' — nothing changes unless you press') + '</div>';
+        var sid = 's' + (++_seq), S = _sets[sid] = { found: found, ids: {}, gone: {}, undo: null };
+        if (found.length > 1) h += '<div data-contam-bulk="' + sid + '" style="margin-bottom:6px;">' + bulkHtml(sid) + '<!--e--></div>';
         var all = group(found), groups = all.filter(function (g) { return !g.every(folded); }), weak = all.filter(function (g) { return g.every(folded); });
         var card = function (g) {
-            var id = 'c' + (++_seq), f = g[0], many = g.length > 1; _items[id] = g;
+            var id = 'c' + (++_seq), f = g[0], many = g.length > 1; _items[id] = g; S.ids[id] = 1;
             var sureN = g.filter(function (x) { return x.level === 'sure'; }).length, tasks = g.reduce(function (n, x) { return n + x.n; }, 0);
             var allThere = g.every(function (x) { return x.alsoThere; }), someThere = g.filter(function (x) { return x.alsoThere; }).length;
             var lv = sureN === g.length ? T('확실', 'certain') : sureN ? T('확실 ' + sureN + '·의심 ' + (g.length - sureN), 'certain ' + sureN + ' · doubtful ' + (g.length - sureN)) : T('의심', 'doubtful');
             // 접힌 두 줄: 제목 · 갈 곳과 짧은 까닭 + 단추. 긴 까닭은 제목 줄을 눌러 펼친다
             var brief = sureN ? '' : T.apply(null, BRIEF[f.kind] || BRIEF.T), dest = f.toName || (f.cands && f.cands.length ? T('후보 ', 'maybe ') + f.cands.join(', ') : T('옮길 곳 모름', 'destination unknown'));
             h += '<div data-contam="' + id + '" style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:5px 0;">'
-                + '<details><summary style="cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b>' + lv + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + '</summary>'
-                + '<div style="color:#555;font-size:11.5px;">' + esc(f.subject) + (many ? T(' · 같은 제목 ' + g.length + '통', ' · ' + g.length + ' mails') : '') + (tasks > 1 ? T(' · 업무 ' + tasks + '개', ' · ' + tasks + ' tasks') : '') + '<br>' + esc(f.src) + ' · ' + esc(f.why.join(' / ')) + (!f.toFid && f.cands && f.cands.length ? esc(T(' · 후보: ', ' · maybe: ') + f.cands.join(', ')) : '') + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div></details>'
+                + '<div style="display:flex;gap:5px;align-items:flex-start;"><input type="checkbox" data-contam-pick="' + id + '" style="width:14px;height:14px;margin:2px 0 0;flex:none;"><details style="flex:1;min-width:0;"><summary style="cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b>' + lv + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + '</summary>'
+                + '<div style="color:#555;font-size:11.5px;">' + esc(f.subject) + (many ? T(' · 같은 제목 ' + g.length + '통', ' · ' + g.length + ' mails') : '') + (tasks > 1 ? T(' · 업무 ' + tasks + '개', ' · ' + tasks + ' tasks') : '') + '<br>' + esc(f.src) + ' · ' + esc(f.why.join(' / ')) + (!f.toFid && f.cands && f.cands.length ? esc(T(' · 후보: ', ' · maybe: ') + f.cands.join(', ')) : '') + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div></details></div>'
                 + '<div data-contam-btns style="margin-top:2px;"><span style="color:#888;font-size:11px;margin-right:6px;">' + esc(f.src) + ' → ' + esc(dest) + (many ? T(' · ' + g.length + '통', ' · ' + g.length) : '') + (brief ? ' · ' + brief : '') + (allThere ? T(' · 저쪽에 있음', ' · already there') : '') + '</span>'
                 + (f.toFid ? btn(allThere ? (many ? T('모두 여기서 빼기(저쪽에 있음)', 'remove all (already there)') : T('여기서 빼기(저쪽에 있음)', 'remove (already there)')) : (many ? T('모두 옮기기', 'move all') : T('옮기기', 'move')), 'move', id) : '')
                 + (sureN === g.length && f.toFid ? '' : allThere ? '' : btn(many ? T('모두 보관함으로', 'all to inbox') : T('보관함으로', 'to inbox'), 'box', id))
-                + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
+                + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '<!--e--></div></div>';
         };
         groups.slice(0, C.listMax).forEach(card);
         if (groups.length > C.listMax) h += '<div style="color:#888;font-size:11px;">' + T('…외 ', '… +') + (groups.length - C.listMax) + T('묶음 — 위를 처리한 뒤 "섞인 메일 찾아줘" 로 이어 보세요', ' more') + '</div>';
@@ -420,24 +422,26 @@
         return card.uid;
     }
 
-    /** 메일 한 통을 옮기거나 뺀다(저장은 부르는 쪽에서 한 번) — 저쪽에 못 넣으면 여기 것은 그대로 */
-    async function takeOne(f, act) {
+    /** 저쪽에 넣기 — 여럿이면 한꺼번에 보내야 파일마다 한 번 받아 한 번 쓴다(js/15b 묶음 쓰기) */
+    async function send(f) {
         var ats = findRows(f);
         if (!ats.length) return { why: 'missing' };
         if (ats.some(hasChildren)) return { why: 'children' };
-        var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0], there = false;
-        // '저쪽에 이미 있음' 은 훑을 때의 기억이다 — 그 사이 저쪽에서 지워졌으면 양쪽에서 사라지므로 빼기 직전에 늘 넣어 본다(있으면 alreadyPlaced)
-        if (act === 'move') {
-            if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') return { why: 'nodest' };
-            var task = taskOf(f, rows);
-            var res = await window._msAutoRegisterToProject(null, task, f.toFid, f.toFile, row._mailRaw, 0, false, { byHuman: true });
+        if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') return { why: 'nodest' };
+        var rows = ats.map(function (i) { return globalData[i]; });
+        try {
+            var res = await window._msAutoRegisterToProject(null, taskOf(f, rows), f.toFid, f.toFile, rows[0]._mailRaw, 0, false, { byHuman: true, noTopicRegen: true });
             if (!res || !(res.ok || res.alreadyPlaced)) return { why: 'fail' };
-            if (String(window.currentDriveFileId || '') !== f.fid) return { why: 'switched' };
-            there = !!res.alreadyPlaced;
-            // 기다리는 동안 표가 다시 읽혔을 수 있다 — 옛 행 말고 지금 표에서 다시 찾는다
-            rows = findRows(f).map(function (i) { return globalData[i]; });
-        }
-        var box = '';
+            return { why: '', there: !!res.alreadyPlaced };
+        } catch (e) { console.warn('[섞인 메일] 저쪽에 넣기 실패', e); return { why: 'error', msg: e && e.message }; }
+    }
+    /** 여기 표에서 빼기(저장은 부르는 쪽에서 한 번) */
+    function take(f, act, there) {
+        if (String(window.currentDriveFileId || '') !== f.fid) return { why: 'switched' };
+        var ats = findRows(f);                       // 기다리는 동안 표가 다시 읽혔을 수 있다 — 지금 표에서 다시 찾는다
+        if (!ats.length) return { why: act === 'move' ? 'gone' : 'missing' };
+        if (ats.some(hasChildren)) return { why: 'children' };
+        var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0], box = '';
         if (act === 'box') { box = toBox(f, rows); if (!box) return { why: 'box' }; }
         var taken = [];
         rows.forEach(function (r) { var at = globalData.indexOf(r); if (at < 1) return; var prev = globalData[at - 1]; taken.push({ row: r, at: at, prevUid: (prev && prev._rowUid) || '', f: f }); globalData.splice(at, 1); });
@@ -446,6 +450,24 @@
         var L = load(C.logKey); L.push({ at: new Date().toISOString(), act: act, fid: f.fid, toFid: act === 'move' ? f.toFid : '', n: taken.length, subject: String(f.subject).slice(0, 200) }); store(C.logKey, L, C.logMax);
         return { why: 'ok', taken: taken, copied: act === 'move' && !there, box: box };
     }
+    /** list(모두 열린 프로젝트의 메일)를 act 로 — 넣기는 한꺼번에, 빼기는 차례로, 저장 한 번 */
+    async function run(list, act) {
+        var R = { done: [], taken: [], boxed: [], copied: 0, left: [], ok: true };
+        var sent = act === 'move' ? await Promise.all(list.map(send)) : list.map(function () { return { why: '' }; });
+        list.forEach(function (f, i) {
+            var x = sent[i];
+            if (x.why) { R.left.push({ f: f, why: x.why, msg: x.msg }); return; }
+            var r;
+            try { r = take(f, act, x.there); } catch (e) { console.warn('[섞인 메일] 처리 실패', e); r = { why: 'error', msg: e && e.message }; }
+            if (r.why !== 'ok') { R.left.push({ f: f, why: r.why, msg: r.msg }); return; }
+            R.done.push(f); if (r.copied) R.copied++; if (r.box) R.boxed.push(r.box); R.taken = R.taken.concat(r.taken);
+        });
+        if (R.done.length) {
+            var f0 = R.done[0];
+            R.ok = await commit('섞인 메일 업무 ' + R.taken.length + '건을 ' + (R.copied ? (R.done.every(function (f) { return f.toName === f0.toName; }) ? f0.toName + ' 로' : '다른 프로젝트로') + ' 옮김: ' : R.boxed.length ? '업무 보관함으로: ' : '뺌: ') + String(f0.subject).slice(0, 60) + (R.done.length > 1 ? ' 외 ' + (R.done.length - 1) + '통' : ''));
+        }
+        return R;
+    }
     var WHY = {
         missing: ['표에서 그 업무를 못 찾았습니다(이미 바뀐 것 같습니다)', 'task not found', 'warning'], children: ['하위 업무가 있어 자동으로 빼지 않습니다 — 간트에서 직접 정리해 주세요', 'has sub-tasks', 'warning'],
         nodest: ['옮길 곳이 없습니다', 'no destination', 'warning'], fail: ['저쪽에 넣지 못해 여기 것은 그대로 두었습니다', 'could not add there — left as is', 'error'],
@@ -453,72 +475,136 @@
         box: ['보관함에 넣지 못해 여기 것은 그대로 두었습니다(보관함을 불러온 뒤 다시 눌러 주세요)', 'could not add to inbox — left as is', 'error'],
         error: ['처리하지 못했습니다', 'failed', 'error']
     };
+    var _sets = {}, _undo = {};   // 카드 묶음 · 되돌릴 것(카드 id 또는 묶음 id 마다)
+    var cssEsc = function (x) { return x.replace(/[^\w-]/g, ''); };
+    /** 화면과 대화 기록의 같은 자리를 바꾼다(다시 그려도 남게) */
+    function put(attr, id, open, html) {
+        var box = document.querySelector('[' + attr + '="' + cssEsc(id) + '"]' + (attr === 'data-contam' ? ' [data-contam-btns]' : ''));
+        if (box) box.innerHTML = html;
+        (window._ganttQaHistory || []).forEach(function (m) {
+            if (!m || !m.rawHtml || m.text.indexOf(attr + '="' + id + '"') < 0) return;
+            m.text = m.text.replace(new RegExp('(' + attr + '="' + id + '"' + open + ')[\\s\\S]*?(<!--e-->)'), function (_, a, b) { return a + html + b; });
+        });
+    }
+    var done = function (id, t) { put('data-contam', id, '[\\s\\S]*?<div data-contam-btns[^>]*>', t); };
+    var bulkSay = function (sid, t) { put('data-contam-bulk', sid, '[^>]*>', t); };
+    var toast = function (t, k) { if (window.showToast) window.showToast(t, k || 'info', 8000); };
+    function whyText(left, n) { var w = WHY[left[0].why] || WHY.error; return T(w[0], w[1]) + (n > 1 ? T(' (' + n + '통)', '') : '') + (left[0].why === 'error' && left[0].msg ? ': ' + left[0].msg : ''); }
+    var doneWord = function (R) { return R.copied ? T('✓ 옮겼습니다', '✓ moved') : R.boxed.length ? T('✓ 업무 보관함으로 보냈습니다', '✓ sent to inbox') : T('✓ 뺐습니다', '✓ removed'); };
+    var saveNote = function (R) { return R.ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)'); };
+
     window._qaContamAct = async function (act, id) {
-        var g = _items[id], done = function (t) {
-            var box = document.querySelector('[data-contam="' + id + '"] [data-contam-btns]');
-            if (box) box.innerHTML = t;
-            var H = window._ganttQaHistory || [];
-            H.forEach(function (m) { if (m && m.rawHtml && m.text.indexOf('data-contam="' + id + '"') >= 0) m.text = m.text.replace(new RegExp('(data-contam="' + id + '"[\\s\\S]*?<div data-contam-btns[^>]*>)[\\s\\S]*?(</div></div>)'), function (_, a, b) { return a + t + b; }); });
-        };
-        var toast = function (t, k) { if (window.showToast) window.showToast(t, k || 'info', 8000); };
-        if (!g || _busy[id]) return;
-        _busy[id] = 1;
+        var g = _items[id];
+        if (!g || _busy.run) return;
+        _busy.run = 1;
         try {
             var f = g[0];
             if (act === 'keep') {
                 var K = load(C.keepKey); g.forEach(function (x) { K.push(x.key + '|' + x.fid, 's:' + subjKey(x.subject) + '|' + x.fid); }); store(C.keepKey, K, C.keepMax);
                 g.forEach(placedHere); _scanCache = {};
-                done(note(T('✓ 여기 맞음으로 기억했습니다', '✓ remembered') + (g.length > 1 ? ' (' + g.length + T('통', '') + ')' : '')));
+                done(id, note(T('✓ 여기 맞음으로 기억했습니다', '✓ remembered') + (g.length > 1 ? ' (' + g.length + T('통', '') + ')' : '')));
                 return;
             }
-            if (act === 'undo') { await undo(g, done, toast); return; }
+            if (act === 'undo') { if (await undo(_undo[id], toast, function (t) { done(id, note(t)); })) delete _undo[id]; return; }
             if (!isOpenRow(f)) { toast(T('이 업무는 ' + f.src + ' 에 있습니다 — 그 프로젝트를 열고 "섞인 메일 찾아줘" 를 다시 해 주세요', 'Open ' + f.src + ' first'), 'warning'); return; }
-            var taken = [], mails = 0, copied = 0, left = [], why = '', boxed = [];
-            for (var i = 0; i < g.length; i++) {
-                var r;
-                try { r = await takeOne(g[i], act); } catch (e) { console.warn('[섞인 메일] 처리 실패', e); r = { why: 'error', msg: e && e.message }; }
-                if (r.why === 'ok') { mails++; if (r.copied) copied++; if (r.box) boxed.push(r.box); taken = taken.concat(r.taken); continue; }
-                why = r.why; left.push(r);
-                if (r.why === 'switched') break;                                    // 다른 프로젝트 표를 건드리지 않는다
-            }
-            if (!mails) {
-                var w = WHY[why] || WHY.error;
-                toast(T(w[0], w[1]) + (g.length > 1 ? T(' (' + g.length + '통)', '') : '') + (why === 'error' && left[0].msg ? ': ' + left[0].msg : ''), w[2]);
-                if (why === 'gone') done(note(T('✓ 여기엔 이미 없습니다', '✓ already gone')));
+            var R = await run(g, act);
+            if (!R.done.length) {
+                toast(whyText(R.left, g.length), (WHY[R.left[0].why] || WHY.error)[2]);
+                if (R.left[0].why === 'gone') done(id, note(T('✓ 여기엔 이미 없습니다', '✓ already gone')));
                 return;
             }
-            f.undo = taken; f.copied = copied; f.boxed = boxed;
-            var ok = await commit((copied ? '섞인 메일 업무 ' + taken.length + '건을 ' + f.toName + ' 로 옮김: ' : '섞인 메일 업무 ' + taken.length + (boxed.length ? '건을 업무 보관함으로: ' : '건을 뺌: ')) + String(f.subject).slice(0, 60));
-            var rest = g.length - mails;
-            if (rest) toast(T(mails + '통은 처리했고 ' + rest + '통은 여기 남았습니다 — ' + (WHY[why] || WHY.error)[0], mails + ' done, ' + rest + ' left here'), 'warning');
-            done(note((copied ? T('✓ 옮겼습니다', '✓ moved') : boxed.length ? T('✓ 업무 보관함으로 보냈습니다', '✓ sent to inbox') : T('✓ 뺐습니다', '✓ removed')) + (g.length > 1 ? T(' ' + mails + '통', ' ' + mails) + (rest ? T(' · ' + rest + '통은 남음', ' · ' + rest + ' left') : '') : taken.length > 1 ? ' (' + taken.length + ')' : '') + (ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)')) + ' ') + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
+            _undo[id] = R;
+            var rest = R.left.length;
+            if (rest) toast(T(R.done.length + '통은 처리했고 ' + rest + '통은 여기 남았습니다 — ' + (WHY[R.left[0].why] || WHY.error)[0], R.done.length + ' done, ' + rest + ' left here'), 'warning');
+            done(id, note(doneWord(R) + (g.length > 1 ? T(' ' + R.done.length + '통', ' ' + R.done.length) + (rest ? T(' · ' + rest + '통은 남음', ' · ' + rest + ' left') : '') : R.taken.length > 1 ? ' (' + R.taken.length + ')' : '') + saveNote(R) + ' ') + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
         } catch (e) {
             console.warn('[섞인 메일] 처리 실패', e); toast(T('처리하지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
-        } finally { delete _busy[id]; }
+        } finally { _busy.run = 0; }
     };
-    async function undo(g, done, toast) {
-        var f = g[0];
-        if (!f.undo) return;
-        if (!isOpenRow(f)) { toast(T('그 프로젝트를 다시 열고 눌러 주세요', 'open that project first'), 'warning'); return; }
-        // 뺀 순서의 반대로 넣으면 자리가 그대로 돌아온다
-        var put = [];
-        f.undo.slice().reverse().forEach(function (u) {
-            if (globalData.indexOf(u.row) >= 0 || (u.row._rowUid && globalData.some(function (r) { return r && r._rowUid === u.row._rowUid; }))) return;
+
+    // ── 묶음으로 ──
+    var isThere = function (f) { return f.level === 'sure' && f.toFid && f.alsoThere; }, isMove = function (f) { return f.level === 'sure' && f.toFid && !f.alsoThere; };
+    function pickList(sid, act) {
+        var S = _sets[sid], list = [];
+        if (act === 'there') list = S.found.filter(isThere);
+        else if (act === 'move-sure') list = S.found.filter(isMove);
+        else {   // 체크한 줄
+            [].forEach.call(document.querySelectorAll('[data-contam-pick]'), function (c) { if (c.checked && S.ids[c.getAttribute('data-contam-pick')]) list = list.concat(_items[c.getAttribute('data-contam-pick')]); });
+        }
+        return list.filter(function (f) { return !S.gone[f.src + '|' + f.key]; });
+    }
+    window._qaContamBulk = async function (act, sid) {
+        var S = _sets[sid];
+        if (!S || _busy.run) return;
+        _busy.run = 1;
+        try {
+            if (act === 'undo') {
+                var ok = await undo(S.undo, toast, function () {});
+                if (!ok) return;
+                Object.keys(S.ids).forEach(function (id) { if (_items[id].some(function (f) { return S.gone[f.src + '|' + f.key]; })) done(id, note(T('↩ 되돌렸습니다 — 다시 하려면 "섞인 메일 찾아줘"', '↩ restored'))); });
+                S.gone = {}; var u = S.undo; S.undo = null;
+                bulkSay(sid, bulkHtml(sid) + note(T(' ↩ ' + u.taken.length + '건을 되돌렸습니다', ' ↩ restored ' + u.taken.length)));
+                return;
+            }
+            var all = pickList(sid, act);
+            if (!all.length) { toast(T('고른 것이 없습니다', 'nothing selected'), 'info'); return; }
+            var mine = all.filter(isOpenRow);
+            if (!mine.length) { toast(T('열려 있는 프로젝트의 업무가 아닙니다 — 그 프로젝트를 열고 눌러 주세요', 'open that project first'), 'warning'); return; }
+            var kind = act === 'there' || act === 'move-sure' || act === 'move' ? 'move' : act;
+            // 옮길 곳이 없는 줄은 '옮기기' 에서 뺀다
+            var go = kind === 'move' ? mine.filter(function (f) { return f.toFid; }) : mine;
+            var skipped = mine.length - go.length;
+            var R = await run(go, kind);
+            R.done.forEach(function (f) { S.gone[f.src + '|' + f.key] = 1; });
+            if (R.done.length) S.undo = S.undo ? { done: S.undo.done.concat(R.done), taken: S.undo.taken.concat(R.taken), boxed: S.undo.boxed.concat(R.boxed), copied: S.undo.copied + R.copied } : R;
+            Object.keys(S.ids).forEach(function (id) {
+                var n = _items[id].filter(function (f) { return R.done.indexOf(f) >= 0; }).length;
+                if (n) done(id, note(doneWord(R) + (_items[id].length > 1 ? ' ' + n + '/' + _items[id].length : '')));
+            });
+            var msg = (R.done.length ? doneWord(R) + T(' ' + R.done.length + '통(업무 ' + R.taken.length + '건)', ' ' + R.done.length) : T('처리한 것이 없습니다', 'nothing done'))
+                + (R.left.length ? T(' · ' + R.left.length + '통은 남음: ', ' · ' + R.left.length + ' left: ') + whyText(R.left, 1) : '')
+                + (skipped ? T(' · 옮길 곳 없는 ' + skipped + '통은 건너뜀', ' · ' + skipped + ' skipped') : '')
+                + (all.length > mine.length ? T(' · 다른 프로젝트 ' + (all.length - mine.length) + '통은 안 건드림', ' · other projects untouched') : '') + saveNote(R);
+            toast(msg, R.left.length ? 'warning' : 'success');
+            bulkSay(sid, bulkHtml(sid) + note(' ' + esc(msg)));
+        } catch (e) {
+            console.warn('[섞인 메일] 묶음 처리 실패', e); toast(T('처리하지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
+        } finally { _busy.run = 0; }
+    };
+    function bulkHtml(sid) {
+        var S = _sets[sid], left = S.found.filter(function (f) { return !S.gone[f.src + '|' + f.key]; }), mine = left.filter(isOpenRow);
+        var a = mine.filter(isThere).length, b = mine.filter(isMove).length, other = left.length - mine.length;
+        var bb = function (label, act) { return '<button type="button" onclick="window._qaContamBulk(\'' + act + '\',\'' + sid + '\')" style="font-family:inherit;font-size:11px;height:22px;padding:0 9px;margin:2px 4px 0 0;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">' + label + '</button>'; };
+        var h = '<div style="font-size:11.5px;color:#555;">' + T('열린 프로젝트: 확실하고 저쪽에도 있음 ' + a + '통 · 확실한데 저쪽에 없음 ' + b + '통 · 그 밖 ' + (mine.length - a - b) + '통', 'open project: ' + a + ' / ' + b + ' / ' + (mine.length - a - b)) + (other ? T(' — 다른 프로젝트 ' + other + '통은 그 프로젝트를 열어야 바꿉니다', ' — ' + other + ' in other projects') : '') + '</div>';
+        if (mine.length) h += (a ? bb(T('모두 여기서 빼기 ' + a, 'remove all ' + a), 'there') : '') + (b ? bb(T('모두 옮기기 ' + b, 'move all ' + b), 'move-sure') : '')
+            + '<span style="color:#888;font-size:11px;margin:0 6px;">' + T('체크한 줄:', 'checked:') + '</span>' + bb(T('옮기기', 'move'), 'move') + bb(T('빼기', 'remove'), 'remove') + bb(T('보관함으로', 'to inbox'), 'box');
+        if (S.undo) h += bb(T('↩ 모두 되돌리기', '↩ undo all'), 'undo');
+        return h;
+    }
+    /** 뺀 순서의 반대로 넣으면 자리가 그대로 돌아온다. 간트 Ctrl+Z 로 이미 돌아온 것은 다시 넣지 않는다 */
+    async function undo(U, toast, say) {
+        if (!U || !U.taken.length) return false;
+        var f = U.taken[0].f;
+        if (!isOpenRow(f)) { toast(T('그 프로젝트를 다시 열고 눌러 주세요', 'open that project first'), 'warning'); return false; }
+        var back = [];
+        U.taken.slice().reverse().forEach(function (u) {
+            var name = nameOfRow(u.row);
+            if (globalData.indexOf(u.row) >= 0 || globalData.some(function (r) { return r && (u.row._rowUid ? r._rowUid === u.row._rowUid : r._mailRaw && mkey(r._mailRaw) === u.f.key && nameOfRow(r) === name); })) return;
             var at = Math.min(u.at, globalData.length);
             if (u.prevUid) for (var j = 1; j < globalData.length; j++) if (globalData[j] && globalData[j]._rowUid === u.prevUid) { at = j + 1; break; }
-            globalData.splice(at, 0, u.row); put.push(u.f);
+            globalData.splice(at, 0, u.row); back.push(u.f);
         });
-        f.undo = null;
-        if (!put.length) { done(note(T('이미 돌아와 있습니다', 'already back'))); return; }
-        put.filter(function (x, i) { return put.indexOf(x) === i; }).forEach(placedHere);
         // 보관함 카드는 아직 '대기' 일 때만 지운다(사람이 거기서 이미 정했으면 둔다)
         var boxKept = 0;
-        (f.boxed || []).forEach(function (uid) {
+        (U.boxed || []).forEach(function (uid) {
             var c = window.TaskInbox && window.TaskInbox.load().filter(function (x) { return x.uid === uid; })[0];
             if (c && c.status === '대기') window.TaskInbox.remove(uid); else if (c) boxKept++;
         });
+        if (!back.length) { say(T('이미 돌아와 있습니다', 'already back')); return true; }
+        back.filter(function (x, i) { return back.indexOf(x) === i; }).forEach(placedHere);
         var ok = await commit('섞인 메일 처리를 되돌림: ' + String(f.subject).slice(0, 60));
-        done(note(T('↩ 되돌렸습니다', '↩ restored') + (f.copied ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (boxKept ? T(' (보관함에서 이미 정한 카드는 그대로 둡니다)', ' (placed inbox card kept)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)'))));
+        say(T('↩ 되돌렸습니다', '↩ restored') + (U.copied ? T(' (' + (U.done.length > 1 ? '저쪽' : f.toName) + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (copies stay in the other project)') : '') + (boxKept ? T(' (보관함에서 이미 정한 카드는 그대로 둡니다)', ' (placed inbox card kept)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)')));
+        return true;
     }
 
     // ── 문답 입구 ───────────────────────────────────────────────────────────
