@@ -89,6 +89,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         return m ? m[0] : '';
     }
     function nameOf(r) {
+        if (r.cells && /^\d+(통|건)$/.test(String(r.cells[1] || '').trim()) && String(r.cells[0] || '').trim()) return String(r.cells[0]).replace(/\*\*/g, '').trim().slice(0, 60);   // '주제 | 몇 통' 표는 첫 칸이 이름
         if (r.cells) {   // 가장 긴 칸(번호·날짜·상태 말고)이 이름
             var c = r.cells.filter(function (x) { return x && !/^(#G\d+|[A-Z][A-Z0-9]{1,9}-\d+|\d{1,2}|\d{1,2}\/\d{1,2}.*|할 일|한 일|막힌 일|결정·요청|열림|닫힘|진행.*)$/.test(x); });
             c.sort(function (a, b) { return b.length - a.length; });
