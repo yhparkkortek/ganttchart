@@ -494,6 +494,15 @@
             .filter(Boolean).sort(function (a, b) { return b.t - a.t; }).filter(function (x) { var k = x.ct ? '인증' : x.n.slice(0, 14); if (seen[k]) return false; return seen[k] = 1; }).map(function (x) { var d = new Date(x.t); return { s: '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + window._qaCutSent9(x.c, 190), w: (x.c.slice(0, 160).match(/[A-Za-z][A-Za-z0-9.\-']{3,}|\d{6}|[가-힣]{3,}/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 14) }; });
     };
     /** 🗓 한 달 마감 — 내가 PM 인 프로젝트마다 그 달에 끝난 것 / 마감이 지났는데 남은 것(코드가 센다). [2026-12-28 실측] AI 가 프로젝트마다 물어 조회 상한에 닿고, 받은 인증을 '남은 일' 이라 했다 */
+    // 🧾 [2026-12-28 실측] 팀장 보고 초안이 이미 보낸 신청서를 "전달 확인", 끝난 회신을 "회신 예정" 이라 적었다 → 앞 답에 나온 #G 줄마다 같은 제목 줄기의 마지막 메일을 붙인다(편지함까지, AI 0회)
+    window._qaThreadNews9 = async function (text, max) {
+        var src = openSrc(), gd = src.gd || [], G = {}, out = []; (String(text || '').match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; }); G = Object.keys(G).slice(0, max || 25); if (!G.length || gd.length < 2) return '';
+        var ts = function (v) { return Date.parse(String(v || '').replace(' ', 'T')) || 0; }, by = {}, put = function (sj, t, w, c) { var k = window._qaSubjBase(sj); if (k && t && c && (!by[k] || by[k].t < t)) by[k] = { t: t, w: w, c: c }; };
+        gd.forEach(function (r) { var m = r && r._mailRaw; if (m && !m.approval) { var pc = window._mailContentParse(r[(src.ci || {}).content]) || {}; put(m.subject, ts(m.date), pc.from || '', String(pc.core || '')); } });
+        try { var g = window._pmAgent && window._pmAgent.mails ? await Promise.race([window._pmAgent.mails(src.file, { days: 45 }), new Promise(function (z) { setTimeout(z, 9000); })]) : null; ((g && g.L) || []).forEach(function (x) { if (x.src !== 'app') put(x.sj, x.t, x.mine ? '우리' : x.who, String((window._qaMailOwn && window._qaMailOwn(x.body)) || x.body || '')); }); } catch (e) { /* 간트에 든 메일만으로 */ }
+        G.forEach(function (i) { var r = gd[i], m = r && r._mailRaw; if (!m || m.approval) return; var h = by[window._qaSubjBase(m.subject)]; if (!h || h.t <= ts(m.date) + 6e4) return; var d = new Date(h.t); out.push('- #G' + i + ' "' + cell(rowName(r, src.ci || {})).slice(0, 40) + '" → 그 뒤 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + cell(h.w).slice(0, 20) + ': ' + window._qaCutSent9(h.c, 150)); });
+        return out.length ? '[앞 답에 나온 업무의 같은 제목 줄기에서 가장 나중 메일 — 앞 답과 어긋나면 이것이 지금 상태다]\n' + out.join('\n') : '';
+    };
     window._qaMonthClose9 = async function (y, mo) {
         var CM = {}, NO9 = /요청\S*\s*(접수|드립|드림|함|됨|$)|요청합니다|무라|불량|발생/, lo = +new Date(y, mo - 1, 1), hi = +new Date(y, mo, 1), me = String((window.getActiveUserName && window.getActiveUserName()) || ''), IX = {}, O = [], quiet = [];
         ((await window._msLoadProjectIndex()) || []).forEach(function (e) { if (!e.completed) IX[String(e.file_name).replace(/\.json$/i, '')] = String(e.assignee || ''); });
