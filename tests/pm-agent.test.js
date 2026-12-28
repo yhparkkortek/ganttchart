@@ -48,4 +48,15 @@ ok('늘 건너뛰는 종류는 뒤로', cl({ nudge: { asis: 0, edited: 1, skip: 
 ok('몇 번 안 겪었거나 자주 쓰면 그대로', cl({ nudge: { asis: 0, edited: 0, skip: 3 } }, 'nudge') === 0 && cl({ nudge: { asis: 3, edited: 1, skip: 4 } }, 'nudge') === 0 && cl({}, 'nudge') === 0);
 const mg = g._in.merge({ seen: { a: { at: 9, how: 'asis' }, b: { at: 1, how: 'skip' } }, cnt: { reply: { asis: 2, edited: 0, skip: 1 } }, style: [{ t: '짧게', at: 5 }], at: 9 }, { seen: { a: { at: 3, how: 'skip' }, c: { at: 4, how: 'skip' } }, cnt: { reply: { asis: 1, edited: 3, skip: 1 } }, style: [{ t: '짧게', at: 2 }, { t: '존댓말로', at: 3 }], at: 4 });
 ok('두 PC 기록 합치기 — 양쪽 다 남고 같은 건은 최근 것', mg.seen.a.how === 'asis' && !!mg.seen.b && !!mg.seen.c && mg.cnt.reply.asis === 2 && mg.cnt.reply.edited === 3 && mg.style.length === 2 && mg.at === 9);
+const I = g._in;
+ok('전문이 다른 메일이면 안 믿는다', !I.sameMail('안녕하세요 전혀 다른 분의 다른 이야기입니다 확인 바랍니다', '견본 케이블이 몇 개 남았는지 알려 주세요') && I.sameMail('[머리] 견본 케이블이 몇 개 남았는지 알려 주세요. 뒤 글', '견본 케이블이 몇 개 남았는지 알려 주세요'));
+const B1 = '안녕하십니까 홍길동 입니다.\n1. 영향 여부: [확인 필요: 회로 영향 여부]\n2. 수량: [확인 필요: 보유 수량]\n수고하십시요.', O1 = I.options('회로 영향 여부 | 문제 없습니다. | 확인 후 회신드리겠습니다.\n보유 수량 | 40개입니다. | 보유분이 없습니다. | 확인 중입니다.', B1, '자료 26매');
+ok('빈칸마다 고를 답 · 없는 숫자가 든 답은 버린다', O1.length === 2 && O1[0].a.length === 2 && O1[1].a.join() === '보유분이 없습니다.,확인 중입니다.' && !I.options('보유 수량 | 없습니다.', '[확인 필요: 보유 수량]', '').length);
+ok('고른 답이 그 빈칸에만 들어간다', I.fillBlank(B1, O1[0].b, O1[0].a[0]).indexOf('영향 여부: 문제 없습니다.\n2. 수량: [확인') > 0 && I.fillBlank('방식은 [확인 필요: 방식] 입니다.', '[확인 필요: 방식]', '견적만 부탁드립니다.') === '방식은 견적만 부탁드립니다.');
+ok('확인했다고만 끝난 답은 부탁한 말을 빈칸으로', /\[확인 필요: "시험 방식을 공유해/.test(I.holdAck('안녕하십니까 홍길동 입니다.\n시험 방식 관련 내용 확인했습니다.\n수고하십시요.', ['시험 방식을 공유해 달라는 요청입니다'])));
+ok('답이 든 글은 그대로', I.holdAck('안녕하십니까.\n임시 견적으로 주시면 됩니다.\n수고하십시요.', ['견적만 받으면 되나요']).indexOf('확인 필요') < 0);
+ok('서명의 직함', I.sigTitle('홍길동', '견본전자 영업부 / 부장 홍길동 경북') === '부장' && I.sigTitle('홍길동', '안녕하세요') === '');
+const FG = { my: '김견본', AD: { '홍길동': { 'a@kortek.co.kr': 1 }, '이중복': { 'b@kortek.co.kr': 1, 'c@kortek.co.kr': 1 } } }, FC = { sj: 'RE: 시험 방식 문의', who: '박가상', t: Date.now(), txt: '시험 방식을 공유해 주세요', x: { b: '시험 방식을 공유해 주세요' } }, F1 = I.forward(FG, FC, '홍길동 책임님');
+ok('다른 분께 넘기는 글 — 받은 글 그대로', F1.to === 'a@kortek.co.kr' && F1.subject === 'FW: 시험 방식 문의' && /받은 메일[\s\S]*시험 방식을 공유해 주세요/.test(F1.body));
+ok('주소가 둘이거나 모르는 이름이면 안 넘긴다', !I.forward(FG, FC, '이중복').to && !I.forward(FG, FC, '모르는').to);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
