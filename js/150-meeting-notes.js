@@ -160,7 +160,7 @@
             L.push('', h);
             G[h].forEach(function (x) {
                 var o = x.o, due = o.due ? (new Date(o.due).getMonth() + 1) + '/' + new Date(o.due).getDate() : '';
-                L.push('- ' + one(o.x) + (o.past ? '  (date passed — done?)' : ''), '  Decision: ', '  Action: ', '  Owner: ' + x.who + (function (n) { return n ? ' (' + n + ')' : ''; })(named(o, who && (x.who === 'Customer' ? who.them : who.us))), '  Due: ' + due);
+                L.push('- ' + (o.ctx && nz(o.ctx) !== nz(o.x) ? one(o.ctx) + ' → ' : '') + one(o.x) + (o.past ? '  (date passed — done?)' : ''), '  Decision: ', '  Action: ', '  Owner: ' + x.who + (function (n) { return n ? ' (' + n + ')' : ''; })(named(o, who && (x.who === 'Customer' ? who.them : who.us))), '  Due: ' + due);
             });
         });
         L.push('', 'New items', '- ', '  Decision: ', '  Action: ', '  Owner: ', '  Due: ');
