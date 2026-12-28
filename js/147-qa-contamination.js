@@ -17,6 +17,7 @@
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
         nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
         ownMin: 5,
+        candMax: 3,                         // 옮길 곳을 모를 때 보이는 후보 수
         ownShare: 0.5,                      // 고객사 칸으로 알 수 없는 프로젝트에서 그 고객 주소가 이 비율 이상이면 제 고객
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
         keepKey: 'gantt_qa_contam_keep_v1', // [여기 맞음] 기억
@@ -50,6 +51,14 @@
         var byFile = {}, byFid = {};
         cands.forEach(function (c) { byFile[bare(c.file_name)] = c; byFid[c.drive_file_id] = c; });
         var candOf = function (s) { return s.open ? byFid[String(window.currentDriveFileId || '')] || byFile[s.file] : (byFid[s.fid] || byFile[s.file]); };
+        var addrs = {};     // 바깥 주소 → {fid: 통 수} — 옮길 곳을 모를 때 후보를 고르는 근거
+        (srcs || []).forEach(function (s) {
+            var c = candOf(s); if (!c || catchAll(c)) return;
+            (s.gd || []).forEach(function (r) {
+                var m = r && r._mailRaw; if (!m || m.approval) return;
+                external(m).forEach(function (a) { var o = addrs[a] = addrs[a] || {}; o[c.drive_file_id] = (o[c.drive_file_id] || 0) + 1; });
+            });
+        });
         var shares = {};
         (srcs || []).forEach(function (s) {
             var c = candOf(s); if (!c) return;
@@ -84,7 +93,19 @@
             if (e.s) humanHere['s:' + subjKey(e.s) + '|' + f] = 1;
         });
         var keep = {}; load(C.keepKey).forEach(function (x) { keep[x] = 1; });
-        return { cands: cands, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
+        return { cands: cands, addrs: addrs, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
+    }
+
+    var external = function (m) { return ([m.sender, m.to, m.cc].join(' ').toLowerCase().match(/[\w.+-]+@[\w.-]+/g) || []).filter(function (a, i, L) { return a.indexOf('kortek') < 0 && L.indexOf(a) === i; }); };
+
+    /** 옮길 곳을 모를 때 — 같은 바깥 주소와 메일이 많이 오간, 그 고객의 다른 프로젝트 */
+    function nearby(ctx, mr, me, other) {
+        var n = {};
+        external(mr).forEach(function (a) { var o = (ctx.addrs || {})[a] || {}; Object.keys(o).forEach(function (f) { n[f] = (n[f] || 0) + o[f]; }); });
+        return Object.keys(n).filter(function (f) {
+            var c = ctx.byFid[f], r = c && alpha(rootOf(c));
+            return c && f !== me.drive_file_id && r && other.some(function (t) { return t.indexOf(r) === 0 || r.indexOf(t) === 0; });
+        }).sort(function (a, b) { return n[b] - n[a]; }).slice(0, C.candMax).map(function (f) { return fileNameOf(ctx.byFid[f]); });
     }
 
     function addressOf(ctx, mr, me) {
@@ -182,7 +203,7 @@
         if (!level) return null;
         var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
         if (target && ctx.catchAll(target)) target = null;
-        return { level: level, to: target, why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
+        return { level: level, to: target, cands: !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
     }
 
     /** srcs 중 names(파일 이름, 없으면 전부)를 훑는다 — 읽기만 */
@@ -199,7 +220,7 @@
                 var gk = s.file + '|' + mkey(m);
                 if (byMail[gk]) { byMail[gk].ats.push(i); byMail[gk].n++; return; }   // 같은 메일에서 나온 업무는 한 건으로
                 out.push(byMail[gk] = { row: r, at: i, ats: [i], n: 1, src: s.file, fid: me.drive_file_id, open: !!s.open, key: mkey(m), subject: m.subject, date: m.date, sender: m.sender, to: m.to, cc: m.cc,
-                           level: v.level, toFid: v.to ? v.to.drive_file_id : '', toName: v.to ? fileNameOf(v.to) : '', toFile: v.to ? v.to.file_name : '', why: v.why, alsoThere: v.alsoThere, task: nameOfRow(r) });
+                           level: v.level, toFid: v.to ? v.to.drive_file_id : '', toName: v.to ? fileNameOf(v.to) : '', toFile: v.to ? v.to.file_name : '', why: v.why, cands: v.cands, alsoThere: v.alsoThere, task: nameOfRow(r) });
             });
         });
         out.sort(function (a, b) { return (a.level === 'sure' ? 0 : 1) - (b.level === 'sure' ? 0 : 1) || String(b.date || '').localeCompare(String(a.date || '')); });
@@ -283,7 +304,7 @@
             var lv = sureN === g.length ? T('확실', 'certain') : sureN ? T('확실 ' + sureN + '·의심 ' + (g.length - sureN), 'certain ' + sureN + ' · doubtful ' + (g.length - sureN)) : T('의심', 'doubtful');
             h += '<div data-contam="' + id + '" style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:6px 0;">'
                 + '<div><b>' + lv + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + (many ? T(' · 같은 제목 ' + g.length + '통', ' · ' + g.length + ' mails') : '') + (tasks > 1 ? T(' · 업무 ' + tasks + '개', ' · ' + tasks + ' tasks') : '') + '</div>'
-                + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div>'
+                + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (!f.toFid && f.cands && f.cands.length ? esc(T(' · 후보: ', ' · maybe: ') + f.cands.join(', ')) : '') + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div>'
                 + '<div data-contam-btns style="margin-top:3px;">'
                 + (f.toFid ? btn(allThere ? (many ? T('모두 여기서 빼기(저쪽에 있음)', 'remove all (already there)') : T('여기서 빼기(저쪽에 있음)', 'remove (already there)')) : (many ? T('모두 옮기기', 'move all') : T('옮기기', 'move')), 'move', id) : '')
                 + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';

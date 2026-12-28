@@ -99,6 +99,10 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         var mr = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: many, ci: colIdx }], null);
         ok(!mr.found.length, '고객사 칸이 빈 프로젝트는 메일 대부분이 오는 고객을 남으로 안 봄: ' + mr.found.length); A.customer = cust;
         j = await look('샘플 일정 문의'); ok(j && j.level === 'doubt', '고객사가 있으면 다른 고객 주소는 의심');
+        // 옮길 곳을 모르면 후보만 — 같은 바깥 주소와 메일이 있는 그 고객의 프로젝트
+        var q = M('일정 확인 부탁', 'kq'); var nb = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('건', q)], ci: colIdx }, { file: 'ZETA_BRAVOTWO_55', fid: 'fB', gd: [row('딴 건', M('다른 이야기', 'kr'))], ci: colIdx }], ['ACME_ALPHAONE_32']);
+        var f0 = nb.found[0]; ok(f0 && !f0.toFid && f0.cands && f0.cands.join() === 'ZETA_BRAVOTWO_55', '옮길 곳 모름 → 후보만: ' + (f0 && f0.cands));
+        window._ganttQaHistory = []; reset(); globalData.push(row('모름 건', M('일정 확인 부탁', 'kq'))); there.push({ key: 'kr', r: row('딴 건', M('다른 이야기', 'kr')) }); await ask(); var c9 = card(/일정 확인/); ok(c9 && /후보: ZETA_BRAVOTWO_55/.test(c9.textContent) && !/옮기기/.test(c9.textContent), '카드에 후보를 적고 옮기기 단추는 없음');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
