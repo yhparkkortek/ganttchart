@@ -116,7 +116,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         window._qaBoxLater9 = async function () { return null; }; ok(await window._inboxBoxFill([sd('다른 요청 건')]) === false, '편지함을 못 읽으면 모른다고 알림'); delete window._qaBoxLater9;
         var wl = window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }); window.mailRouteJudge = function (m) { return { decision: m.subject === (wl[0].mailRaw || {}).subject ? 'auto' : 'wait' }; };
         HRT = [rt('q1', wl[wl.length - 1].mailRaw.subject, 'fB', 'me', '2026-11-20')]; var _tiTmp = Date.now; window._msLoadProjectIndex = async function () { return {}; };
-        Date.now = function () { return _tiTmp.call(Date) + 7e5; }; window.renderTaskInbox({ force: true }); Date.now = _tiTmp;
+        Date.now = function () { return _tiTmp.call(Date) + 7e5; }; window.renderTaskInbox({ force: true }); Date.now = _tiTmp; await sleep(200);
         ok(document.querySelector('#ig-panel details.ig-auto .ig-story') && /스스로 배치할 것/.test(pn().textContent), '스스로 배치할 카드는 접힌 묶음으로');
         var pb = btn(pn(), /지난번처럼/); put = []; if (pb) pb.click(); await sleep(400); ok(pb && put.length && put.every(function (x) { return /fB>true/.test(x); }), '[지난번처럼] 한 번으로 그곳에(사람이 배치한 것으로): ' + put.join()); delete window.mailRouteJudge; HRT = [];
         window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length === window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }).length && window.TaskInbox.load().length > 0, '카드로 보기로 돌아감');

@@ -82,7 +82,9 @@
      *  4개 넘게, 짧은 쪽의 80% 넘게 겹치면 한 줄. 제목 721가지로 재니 걸린 434쌍 중 386쌍이 같은 곳에 배치돼 있었고, 갈린 것도 읽어 보니 같은 이야기였다.
      *  둘 다 코드가 적혔는데 겹치는 코드가 없으면 다른 이야기. 화면에서 묶기만 한다 */
     var SAME = { min: 4, share: 0.8, union: 0.3, common: /^(요청|확인|건|re|fw|for|and|the|of|공유|관련|안내|문의|협조|업데이트|검토|송부|회신|진행|일정)$/ };
-    function gist(k) {
+    var _gm = {}, _gn = 0;   // 같은 제목을 줄마다 다시 풀지 않는다(90줄 × 배치 기록 200건이면 1.1초였다)
+    function gist(k) { k = String(k || ''); if (!_gm[k]) { if (++_gn > 4000) { _gm = {}; _gn = 0; } _gm[k] = gist0(k); } return _gm[k]; }
+    function gist0(k) {
         var t = String(k || '').toLowerCase().replace(/^(\s*(\[[^\]]*\]|\d{6}[_\s]))+/, '').replace(/\([^)]*(순위|주차|까지)[^)]*\)/g, ' '), W = {};
         (t.match(/[a-z0-9.\-]{2,}|[가-힣]{2,}/g) || []).forEach(function (w) { w = w.replace(/(요청의?|드립니다|의|건)$/, ''); if (w.length > 1 && !SAME.common.test(w)) W[w] = 1; });
         return { w: Object.keys(W), c: String(k || '').match(/(?<!\d)\d{5,7}(?!\d)/g) || [] };
@@ -98,9 +100,10 @@
     function plain(t) { return String(t || '').toLowerCase().replace(/^((re\d*|fw|fwd|답장|전달|회신)\s*:\s*)+/i, '').replace(/[^a-z0-9가-힣]+/g, ''); }
     function before(L, s0, cands, R) {
         var me = String(window._appUserKey || window._nasAccount || '').toLowerCase(), K = {}, g = gist(storyKey(L[0])), pn = plain(s0), by = {};
+        if (!R.p) R.p = R.map(function (e) { return e.s ? { p: plain(e.s), g: gist(e.s.replace(P.replyPrefix, '')) } : null; });
         L.forEach(function (it) { var k = window.mailKeyOf ? window.mailKeyOf(it.mailRaw || {}) : ''; if (k) K[k] = 1; });
-        R.forEach(function (e) {
-            if (K[e.key] || !(e.s ? plain(e.s) === pn || sameStory(gist(e.s.replace(P.replyPrefix, '')), g) : e.subj === pn)) return;
+        R.forEach(function (e, i) {
+            var q = R.p[i]; if (K[e.key] || !(q ? q.p === pn || sameStory(q.g, g) : e.subj === pn)) return;
             var k = (e.key || e.subj) + '|' + e.by, o = by[k] = by[k] || { at: '', by: e.by, f: {} }; o.f[e.fid] = 1; if (e.at > o.at) o.at = e.at;
         });
         var A = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.by === me) - (a.by === me) || (b.at > a.at ? 1 : -1); }), o = A[0]; if (!o) return null;
@@ -282,18 +285,23 @@
         return h + '</div><div class="ig-cards" style="display:none; margin-top:7px;"></div></div>';
     }
     /** 지금 규칙으로 앱이 스스로 배치할 카드인가 — 사람에게 고르라고 내놓지 않는다(후보 목록이 같은 동안 기억) */
-    var _au = null;
-    function isAuto(it) {
-        if (!window.mailRouteJudge) return false; if (!_au || _au.c !== _cands || Date.now() - _au.t > 6e5) _au = { c: _cands, t: Date.now(), m: {} };
-        if (_au.m[it.uid] === undefined) { var m = it.mailRaw || {}; try { _au.m[it.uid] = window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto'; } catch (e) { _au.m[it.uid] = false; } }
-        return _au.m[it.uid];
+    var _au = null, _auBusy = false;
+    function isAuto(it) { if (!_au || _au.c !== _cands || Date.now() - _au.t > 6e5) _au = { c: _cands, t: Date.now(), m: {} }; return _au.m[it.uid] === true; }
+    /** 200장을 판정하면 1초라 화면을 막지 않게 나눠서 하고, 다 되면 한 번 다시 그린다 */
+    async function autoFill(items) {
+        if (_auBusy || !window.mailRouteJudge || !_cands.length) return; var A = _au, L = items.filter(function (it) { return A.m[it.uid] === undefined; }); if (!L.length) return; _auBusy = true; var any = false, t = Date.now();
+        for (var i = 0; i < L.length; i++) {
+            var m = L[i].mailRaw || {}; try { A.m[L[i].uid] = window.mailRouteJudge({ subject: m.subject || '', sender: m.sender || '', to: m.to, cc: m.cc, body: m.body2000 || '', refs: m.refs || [], key: m.key, date: m.date }, _cands, null).decision === 'auto'; } catch (e) { A.m[L[i].uid] = false; }
+            any = any || A.m[L[i].uid]; if (Date.now() - t > 40) { await new Promise(function (r) { setTimeout(r, 0); }); t = Date.now(); }
+        }
+        _auBusy = false; if (any && _au === A && !_busy && !picked().length && !window._tiRenderStale) window.renderTaskInbox();
     }
     function paint() {
         var list = document.getElementById('inbox-list'); if (!list || off()) return;
         var old = document.getElementById('ig-panel'); if (old) old.remove();
         var cardOf = {}; Array.prototype.forEach.call(list.children, function (el) { var d = el.querySelector && el.querySelector('[id^="inbox-detail-"]'); if (d) cardOf[d.id.slice(13)] = el; });
         var items = window.TaskInbox.load().filter(function (it) { return cardOf[it.uid]; });
-        var au = {}; if (_cands.length) items.forEach(function (it) { if (isAuto(it)) au[it.uid] = 1; });
+        var au = {}; if (_cands.length) { items.forEach(function (it) { if (isAuto(it)) au[it.uid] = 1; }); setTimeout(function () { autoFill(items); }, 0); }
         var S = _stories = window._inboxStories(items.filter(function (it) { return !au[it.uid]; }), _cands).concat(window._inboxStories(items.filter(function (it) { return au[it.uid]; }), _cands).map(function (s) { s.key = 'auto:' + s.key; s.kind = 'auto'; return s; })); S.forEach(function (s) { var a = _ai[s.key]; if (a) { s.kind = a.k; s.ai = a; } }); var n = S.reduce(function (a, s) { return a + s.items.length; }, 0); if (!n) return;
         var on = grouped(), box = document.createElement('div'); box.id = 'ig-panel';
         var h = '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; font-size:11px; color:#555;">'
