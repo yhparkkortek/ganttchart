@@ -46,4 +46,5 @@ T(/^Meeting Notes\n12\/24\/2026/.test(mt) && mt.indexOf('Rose') < mt.indexOf('Fe
 T(/Owner: Kortek\n {2}Due: 12\/20/.test(mt) && /buy soil {2}\(date passed — done\?\)\n {2}Decision: \n {2}Action: \n {2}Owner: Customer\n {2}Due: \n/.test(mt) && /New items/.test(mt), '담당·기한은 노트 것, 나머지는 빈칸');
 const mt2 = M.minutes(rr, 'x', new Date(2026, 11, 17).getTime(), 'Kortek', { us: ['kortek', 'nari'], them: ['omar'] });
 T(/Owner: Customer \(Omar\)/.test(mt2) && /Owner: Kortek\n/.test(mt2), '담당 칸에 그 줄에 적힌 이름');
+T(/plant ten roses and\s+two ferns/.test(M.own('We will plant ten roses and\nHenry two ferns'.replace('Henry ', ''))) && M.own('Buy soil and\n- water').split('\n').length === 2, '끊긴 말은 잇고 새 항목 줄은 그대로');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
