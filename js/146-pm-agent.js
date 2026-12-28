@@ -112,6 +112,23 @@
 
     // 받은·보낸 편지함 30일치. 한 번에 500통이 상한이라 닷새씩 나눠 읽는다(5분 기억). 못 간 날짜는 from 으로 알린다
     var BXC = null;
+    // 📚 한 프로젝트의 메일을 편지함·보관함까지 합쳐서(다른 파일도 쓴다). 편지함 메일은 프로젝트가 안 적혀 있어 같은 제목 고리로 잇는다 — 그 고리가 여러 프로젝트에 걸리면 many, 넷이 넘으면 뺀다
+    // [{ t, sj, from, who, to, cc, body, mine, src:'app'|'card'|'box', part(앞부분만), by:'own'|'guess'|'thread', many, m }] 새 것부터
+    function mailsIn(T, file, from) {
+        var L = []; Object.keys(T || {}).forEach(function (k) {
+            var U = {}; T[k].forEach(function (x) { x.ps.forEach(function (p) { U[p] = 1; }); }); var n = Object.keys(U).length;
+            T[k].forEach(function (x) {
+                if (from && x.t < from) return; var by = x.ps.length ? (x.ps.indexOf(file) >= 0 ? 'own' : '') : x.guess ? (x.guess === file ? 'guess' : '') : k !== '-' && U[file] && n <= 4 ? 'thread' : ''; if (!by) return;
+                L.push({ t: x.t, sj: x.sj, from: x.se, who: x.w, to: x.to, cc: x.cc, body: x.b, mine: !!x.mine, src: x.part ? 'box' : x.card ? 'card' : 'app', part: x.part ? 1 : 0, by: by, many: by === 'own' ? x.ps.length : by === 'thread' ? n : 1, m: x.m || null });
+            });
+        });
+        return L.sort(function (a, b) { return b.t - a.t; });
+    }
+    var MC9 = null;
+    async function mails(file, o) {
+        o = o || {}; var f = String(file || '').replace(/\.json$/i, ''); if (!MC9 || Date.now() - MC9.at > 18e4) { var p = gather(function () { }); MC9 = { at: Date.now(), p: p }; p.catch(function () { MC9 = null; }); } var G = await MC9.p;
+        return { ok: G.S.some(function (s) { return s.file === f; }), box: G.box, boxFrom: G.boxFrom, L: mailsIn(G.T, f, o.days ? Date.now() - o.days * DAY : 0) };
+    }
     async function boxAll(days) {
         if (BXC && Date.now() - BXC.at < 3e5) return BXC; if (window._gwEnsureLogin) { var l = await window._gwEnsureLogin(function () { }); if (l && l.ok === false) return null; }
         var ymd = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, U = {}, t0 = t00(), low = 0;
@@ -444,7 +461,7 @@
                     if (other(s.slice(0, m.index))) continue;
                     var a = new Date(y0, +m[1] - 1, +m[2]), b = new Date(y0, +(m[3] || m[1]) - 1, +m[4]); if (+m[1] > 12 || +(m[3] || 1) > 12 || +m[2] > 31 || +m[4] > 31) continue;
                     if (x.t - a > 180 * DAY) { a.setFullYear(y0 + 1); b.setFullYear(y0 + 1); } if (b < a) b.setFullYear(b.getFullYear() + 1); if (b - a > 45 * DAY) continue;
-                    var w = (P.awayRe.exec(s.slice(m.index + m[0].length, m.index + m[0].length + 40)) || P.awayRe.exec(s.slice(0, m.index)) || P.awayRe.exec(s) || [''])[0]; F.push({ a: +a, b: +b, w: /[가-힣]/.test(w) ? w : '부재', t: x.t });
+                    var w = (P.awayRe.exec(s.slice(m.index + m[0].length, m.index + m[0].length + 40)) || P.awayRe.exec(s.slice(0, m.index)) || P.awayRe.exec(s) || [''])[0]; F.push({ a: +a, b: +b, w: /[가-힣]/.test(w) ? w : '부재', t: x.t, x: x });
                 }
             });
             if (F.length) O[e] = (O[e] || []).filter(function (o) { return !F.some(function (f) { return f.a <= o.b && o.a <= f.b; }); }).concat(F);   // 같은 때를 다시 적었으면 나중 것이 맞다
@@ -935,7 +952,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, owns: owns, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { VERB: VERB, awayOf: awayOf, awayText: awayText, formAsks: formAsks, hid: hid, manyLater: manyLater, sentList: sentList, attSay: attSay, attFiles: attFiles, vowed: vowed, gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
+    window._pmAgent = { run: run, owns: owns, mails: mails, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { VERB: VERB, mailsIn: mailsIn, awayOf: awayOf, awayText: awayText, formAsks: formAsks, hid: hid, manyLater: manyLater, sentList: sentList, attSay: attSay, attFiles: attFiles, vowed: vowed, gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();

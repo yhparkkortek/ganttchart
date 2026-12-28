@@ -184,6 +184,9 @@ ok('올려야 할 기안을 묻는 말', ['내가 올려야 할 기안 뭐 있�
   const two = I.awayOf([M('1.4일 ~ 1.9일까지 출장입니다', { t: N - 9 * 864e5 }), M('1.4 ~ 1.13일까지 출장이 예정 되어 있습니다')])['a@example.com'];
   ok('다시 적은 기간은 나중 것', two.length === 1 && two[0].b === at(2027, 1, 13));
   const G = { T: { a: [M('1/4 ~ 1/13 출장입니다')] } }; ok('부탁의 기한 안에 겹칠 때만', /1\/4~1\/13 출장/.test(I.awayText({ to: 'a@example.com, b@example.com', due: at(2027, 1, 12) }, G, N)) && I.awayText({ to: 'b@example.com', due: at(2027, 1, 12) }, G, N) === '' && I.awayText({ to: 'a@example.com' }, G, at(2026, 12, 10)) === '' && I.awayText({ to: 'a@example.com' }, G, at(2027, 1, 14)) === ''); }
+{ const x = (t, ps, o) => Object.assign({ t, sj: '견본', se: 'a@example.com', w: '김견본', to: '', cc: '', b: 'x', ps, m: ps.length ? {} : null }, o), T = { a: [x(1, ['P1']), x(2, [], { part: 1 }), x(3, ['P2'])], b: [x(4, [], { part: 1 })], c: [x(5, [], { card: 1, guess: 'P1' }), x(6, [], { card: 1, guess: 'P2' })], d: ['P1', 'Q1', 'Q2', 'Q3', 'Q4'].map((p, i) => x(10 + i, [p])).concat([x(20, [], { part: 1 })]) }, L = I.mailsIn(T, 'P1');
+  ok('프로젝트 메일에 편지함 답을 같은 고리로 잇는다', L.map((y) => y.t).join() === '10,5,2,1' && L[2].by === 'thread' && L[2].many === 2 && L[2].src === 'box' && L[1].by === 'guess' && L[3].by === 'own');
+  ok('다른 프로젝트 메일·고리를 모르는 편지함 메일·여러 프로젝트 공통 고리는 안 넣는다', ![3, 4, 6, 20].some((t) => L.some((y) => y.t === t)) && I.mailsIn(T, 'P1', 5).length === 2); }
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
