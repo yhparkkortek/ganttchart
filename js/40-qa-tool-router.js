@@ -2917,6 +2917,8 @@
             }
         }
 
+        // 📮 보낸편지함을 낱말로 찾으면 서버가 받은편지함 것을 돌려준다(2026-12-29 실측) → 낱말 없이 받아 여기서 거른다
+        var kw9 = id === 'gw_mail' && v.args.folder && v.args.folder !== 'Inbox' ? String(v.args.keyword || '').toLowerCase() : ''; if (kw9) { v.args = Object.assign({}, v.args, { limit: 80 }); delete v.args.keyword; }
         var qs = Object.keys(v.args).map(function (k) {
             return encodeURIComponent(k) + '=' + encodeURIComponent(v.args[k]);
         }).join('&');
@@ -2931,6 +2933,7 @@
                 return { ok: false, id: id, args: v.args, notes: v.notes, message: (d && d.message) || ('HTTP ' + res.status) };
             }
             var rows = tool.pick ? (d[tool.pick] || []) : d;
+            if (kw9 && Array.isArray(rows)) rows = rows.filter(function (x) { var h = JSON.stringify(x).toLowerCase(); return kw9.split(/\s+/).every(function (k) { return h.indexOf(k) >= 0; }); });
             _qaDropDupIds(rows);
             // [2026-12-14 실측] 결재 문서 검색 결과의 상태가 'INPROGRESS' 영문 코드 그대로 답에 나왔다 — 그룹웨어 상태 코드를 우리말로
             if (/^gw_approval/.test(id) && Array.isArray(rows)) {
