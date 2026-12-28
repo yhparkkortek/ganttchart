@@ -53,6 +53,14 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(!/3번 형식/.test(reqs[0].system) && /판단 지침/.test(reqs[0].system), '판단 지침 빌려 씀');
     ok(Array.isArray(reqs[1].messages[1].content) && reqs[1].messages[1].content[0].type === 'tool_use', '응답 내용 통째로 되돌림(thinking·tool_use 블록 그대로)');
     ok(reqs[0].betas && reqs[0].fallbacks === 'default', 'Sonnet 은 fallbacks');
+    // ①-2 재료를 다 준 계획: Haiku 만 생각을 끄고, 글자 한도에 걸리면 한 번만 다시
+    { const pm = w._aiProviderPreferredModel, end = t => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: {} }), run = async (m, q, f) => { reqs.length = 0; w._aiProviderPreferredModel = () => m; w._qaClaudeAgentClient = fakeClient(f); return w._qaToolLoop(q, {}); };
+      await run('claude-haiku-5-5', '계획 기간은 1/1 ~ 1/31. 화분 계획 분석', () => end('화분에 물 주기')); ok(reqs[0].thinking && reqs[0].thinking.type === 'disabled' && reqs[0].output_config.effort === 'low', 'Haiku 계획은 생각 끔');
+      await run('claude-haiku-5-5', '화분 일정 분석해줘', () => end('화분에 물 주기')); ok(!reqs[0].thinking, '다른 질문은 그대로');
+      await run('claude-sonnet-5-6', '계획 기간은 1/1 ~ 1/31. 화분 계획 분석', () => end('화분에 물 주기')); ok(!reqs[0].thinking, 'Sonnet 은 생각을 끌 수 없다');
+      let n = 0; const c = await run('claude-haiku-5-5', '화분 일정 분석해줘', () => (n++ ? end('화분에 물 주기 끝까지') : { stop_reason: 'max_tokens', content: [{ type: 'text', text: '화분에 물' }], usage: {} })); ok(n === 2 && /끝까지/.test(c.reply), '잘린 답은 한 번 더');
+      const d = await run('claude-haiku-5-5', '화분 일정 분석해줘', () => ({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '첫 줄\n둘째 줄 반' }], usage: {} })); ok(reqs.length === 2 && /끊겼습니다/.test(d.reply) && !/둘째 줄 반/.test(d.reply), '또 잘리면 밝힌다');
+      w._aiProviderPreferredModel = pm; reqs.length = 0; ran.length = 0; }
     // ② 로그인 실패 — 게이트 한 번, 도구 안 돌림
     ran.length = 0; reqs.length = 0;
     w._qaClaudeAgentClient = fakeClient((q, hasRes, last) => hasRes
