@@ -164,7 +164,8 @@
         var u9 = window._qaUserAsked, ua = u9 && u9.q && Date.now() - u9.at < 120000 ? String(u9.q) : '', many = /(어느|어떤|무슨)\s*프로젝트|프로젝트\S{0,2}\s*(있어|있나|있니|있는지|뭐|어디|몇)/;
         // [2026-12-28 실측] "고객 승인 받기 전에 먼저 만든 거 있어" 처럼 프로젝트 없이 '…거 있어' 를 물으면 열린 것 하나만 찾았다 → 모든 진행 중 프로젝트(이 프로젝트라고 했거나 앞 답을 가리키면 그대로)
         var any9 = /(거|것|일|건|곳|데|제품|부품|업체|사람)\s*(이|가|은|는|들)?\s*(뭐\s*)?(있어|있나|있니|있는지|있을까|있음)|뭐\s*(뭐\s*)?있/, here9 = /(이|우리|지금|현재|열린)\s*프로젝트|#G|^\s*(그|이|저)(거|것|건|중)?\s|여기/;
-        if ((many.test(ua || q) || (any9.test(ua) && !here9.test(ua))) && !(window._qaProjMentioned && (await window._qaProjMentioned(ua || q) || (ua && await window._qaProjMentioned(q))))) pq = '모든 프로젝트 ' + q;
+        var men9 = !!(window._qaProjMentioned && (await window._qaProjMentioned(ua || q) || (ua && await window._qaProjMentioned(q))));
+        if (args && args._all) pq = '모든 프로젝트 ' + q; else if ((many.test(ua || q) || (any9.test(ua) && !here9.test(ua))) && !(window._qaProjMentioned && (await window._qaProjMentioned(ua || q) || (ua && await window._qaProjMentioned(q))))) pq = '모든 프로젝트 ' + q;
         var got = sf ? await sf(pq) : { srcs: [], note: '' };
         var srcs = got.srcs || [];
         var terms = termsOf(String((args && args.keyword) || '').trim() || q, srcs);
@@ -186,6 +187,8 @@
                 seen[key] = h; hits.push(h);
             });
         });
+        // [2026-12-28 실측] 자재 번호만 물었더니 열린 프로젝트 하나만 찾고 '기록이 없다' 고 했다(다른 프로젝트에 메일이 있었다) → 프로젝트를 안 말했고 열린 것에서 0건이면 모든 프로젝트로 한 번 더
+        if (!hits.length && srcs.length <= 1 && !men9 && !here9.test(ua || q) && !(args && args._all)) return window._qaAppSearchTool(Object.assign({}, args, { _all: 1 }));
         hits.sort(function (a, b) { return (b.n - a.n) || (b.ts - a.ts); });
         var multi = srcs.length > 1;
         var L = ['🔎 **' + T('앱 자료 찾기', 'App search') + '** — "' + terms.map(function (t) { return t.w; }).join(' · ') + '" · '
