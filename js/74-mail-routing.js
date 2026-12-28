@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28fg';
+    var RULE_V = '2026-12-28h';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -639,6 +639,7 @@
         }
         if (P.subjectFirst !== false && mail && mail.subject) {
             var js = judgeCore({ subject: mail.subject, body: '', sender: mail.sender, refs: [], noThread: mail.noThread }, cands, null, true);
+            js = addShortSibs(js, mail.subject, cands);
             if (js.decision === 'auto' && SUBJECT_FIRST_BASES[js.basis]) {
                 js.basis = 'subject_' + js.basis;
                 js.reason = T('제목: ', 'subject: ') + js.reason;
@@ -654,6 +655,17 @@
     /** 📐 [2026-11-25 실측] 제목에 크기가 적혀 있는데 자동 대상의 크기와 하나도 안 맞으면 대기 — 결재 가져오기(js/75)에만 있던
      *  크기 가드를 판정기 자체에 둔다. 배경 재판정은 이 함수만 거치므로, 없으면 'KONAMI>75" C Curved' 결재가
      *  'konami' 한 단어로 KGP-4(55") 에 들어갔다. 크기 읽기는 js/75 `_approvalSizesIn` 하나(규칙 두 벌 금지), 오차는 0.6(색인은 반올림). */
+    /** 🔡 [2026-12-28 실측] 제목에 '12F / 12C-R21 / 12J-R15' 처럼 짧은 이름과 긴 이름이 섞이면 짧은 쪽이 빠졌다 → 제목에 적힌 형제를 더한다.
+     *  이미 정해진 곳을 빼지는 않는다 */
+    function addShortSibs(j, subject, cands) {
+        if (!j || j.decision !== 'auto' || !j.target || !/^(identifier|multi_named|family_named)$/.test(j.basis)) return j;
+        var fm = prepared(cands).F, f = null; Object.keys(fm.fams).forEach(function (k) { if (fm.fams[k].members.some(function (i) { return cands[i] === j.target; })) f = fm.fams[k]; });
+        if (!f || f.members.length < 2 || f.members.length > (P.familyAllMax || 3)) return j;
+        var M = f.members.map(function (i) { return cands[i]; }), now = [j.target].concat(j.extra || []); if (now.some(function (c) { return M.indexOf(c) < 0; })) return j;
+        var S = window._mailRouteShortSibs(subject, M).map(function (i) { return M[i]; }); if (!S.length) return j;
+        var add = S.filter(function (c) { return now.indexOf(c) < 0; }); if (!add.length) return j;
+        return Object.assign({}, j, { extra: (j.extra || []).concat(add), candidates: M, basis: 'family_named', reason: T('제목에 적힌 형제 ' + (now.length + add.length) + '곳에', (now.length + add.length) + ' siblings named in the subject') });
+    }
     function codeSizes(t) {
         var out = [], m, re = /(?:^|[^0-9A-Za-z.])(\d{2}(?:\.\d)?)\s?(?:tpr|mvd|tvd|btn)(?![a-z])|(?:tpr|mvd|tvd|btn)(?:-[a-z])?\s?\(\s?(\d{2}(?:\.\d)?)\s?\)/ig;
         while ((m = re.exec(String(t || '')))) out.push(parseFloat(m[1] || m[2]));
@@ -1306,7 +1318,7 @@
         var hit = members.map(function (c, i) { return i; }).filter(function (i) {
             return Object.keys(K[i]).some(function (k) {
                 if (K.some(function (o, j) { return j !== i && o[k]; })) return false; var n = k.slice(0, 2), a = k.slice(2);
-                return new RegExp('(^|[^0-9A-Za-z])' + n + '[0\\s]?' + a + '(?![A-Za-z])', 'i').test(s) || new RegExp('(^|[^0-9A-Za-z])' + a + '[\\s-]?(curved?|type)(?![A-Za-z])', 'i').test(s);
+                return new RegExp('(^|[^0-9A-Za-z])' + n + '[0\\s]?' + a + '(?![A-Za-z])', 'i').test(s) || new RegExp('(^|[^0-9A-Za-z])' + a + '(\\s*[&,/]\\s*[A-Z](?![A-Za-z]))*[\\s-]?(curved?|type)(?![A-Za-z])', 'i').test(s);
             });
         });
         // 다른 형제가 짧은 말로 적힌 줄에 'Flat' 처럼 이름으로 적힌 형제도 함께('Flat, J Curved, C Curved 3종') — 이 말만으로는 가르지 않는다(flat cable)
