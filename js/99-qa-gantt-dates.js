@@ -448,7 +448,7 @@
             if (late.length) hItems.push({ label: T('지연(메일 행 제외)', 'Late'), value: late.length, color: 'var(--doc-label-mark, #e03131)' });
             hv = window._qaViz.bars({ title: src.label + ' — 업무 현황(리프)', items: hItems, unit: T('건', '') });
         }
-        var cd9 = await window._qaCardLines9(src.file) + await window._qaBoxNews9(src.file, String((window._qaLoopQuestion || {}).q || ''));
+        var cd9 = await window._qaCardLines9(src.file), bx9 = await window._qaBoxNews9(src.file, String((window._qaLoopQuestion || {}).q || '')); if (bx9) L.splice(1, 0, bx9 + '\n');   // 맨 끝에 두면 글자 수 상한에 잘려 AI 가 못 읽었다
         return { summary: src.open ? L.join('\n') + cd9 : L.join('\n').replace(/#G\d+ /g, '') + cd9 /* 열리지 않은 프로젝트의 번호를 누르면 열린 프로젝트의 엉뚱한 줄로 갔다(2026-12-28) */, foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length, visual: hv ? { html: hv } : null };
     };
 
@@ -464,8 +464,9 @@
         if (!/인계|보고|처음 맡|새로 온|파악/.test(q) || !(window._pmAgent && window._pmAgent.mails)) return '';
         var g = null; try { g = await Promise.race([window._pmAgent.mails(file, { days: 21 }), new Promise(function (z) { setTimeout(z, 15000); })]); } catch (e) { return ''; } if (!g || !g.ok) return '';
         var app = {}, S = {}, B = function (x) { return window._qaSubjBase ? window._qaSubjBase(x.sj) || x.sj : x.sj; }; g.L.forEach(function (x) { if (x.src === 'app') app[B(x)] = Math.max(app[B(x)] || 0, x.t); });
-        var L = g.L.filter(function (x) { var k = B(x); if (x.src === 'app' || S[k] || x.t <= (app[k] || 0) || x.many > 1) return false; return S[k] = 1; }).slice(0, 10); if (!L.length) return '';
-        return '\n\n■ 간트에는 아직 없고 편지함에만 있는 최근 소식 ' + L.length + '건 (간트 줄보다 새 소식이다 — 위 내용과 어긋나면 이쪽이 지금 상태)\n' + L.map(function (x) { var d = new Date(x.t); return '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + (x.mine ? '우리가 보냄' : x.who || x.from) + ' "' + cell(x.sj).slice(0, 70) + '"' + (x.by === 'own' ? '' : ' (이 프로젝트로 추정)') + ': ' + window._qaCutSent9(window._qaMailOwn ? window._qaMailOwn(x.body) || x.body : x.body, 180) + (x.part ? ' (앞부분만 읽음)' : ''); }).join('\n');
+        var own9 = function (x) { return String((window._qaMailOwn && window._qaMailOwn(x.body)) || x.body || '').replace(/\s+/g, ' ').replace(/^.{0,120}?(안녕\S*\s?(니까|세요|십니까)?[.,!]?\s*)/, '').replace(/^\S{0,12}\s?\S{0,8}\s?(책임|선임|매니저|팀장|수석)?\s?입니다[.,!]?\s*/, '').replace(/^(수고\S*\s?\S{0,8}[.,!]?\s*)+/, '').trim(); };
+        var L = g.L.filter(function (x) { var k = B(x); if (x.src === 'app' || S[k] || x.t <= (app[k] || 0) || x.many > 1 || own9(x).length < 12) return false; return S[k] = 1; }).slice(0, 10); if (!L.length) return '';
+        return '\n\n■ 간트에는 아직 없고 편지함에만 있는 최근 소식 ' + L.length + '건 (간트 줄보다 새 소식이다 — 위 내용과 어긋나면 이쪽이 지금 상태)\n' + L.map(function (x) { var d = new Date(x.t); return '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + (x.mine ? '우리가 보냄' : x.who || x.from) + ' "' + cell(x.sj).slice(0, 70) + '"' + (x.by === 'own' ? '' : ' (이 프로젝트로 추정)') + ': ' + window._qaCutSent9(own9(x), 220) + (x.part ? ' (앞부분만 읽음)' : ''); }).join('\n');
     };
     window._qaDoneNews9 = function (o) { var D = window.QA_DONE_NEWS, x = String(o || ''); return D.yes.test(x) && !D.no.test(x); };
     window._qaKeyNews9 = function (rows, open) {   // rows = [{i, t, x(제목+글), core}] → 같은 이슈 번호로 뒤에 온 마무리 소식
@@ -559,7 +560,7 @@
         if (got.note) L.push('', got.note);
         if (nNews) L.push('', '⚠️ ▶ 뒤가 더 새 소식이다. 보고 글에는 ▶ 와 확정·완료 소식의 상태로 적고, 앞 글을 지금 진행 중인 일처럼 쓰지 마라. 같은 일인지 모르면 둘 다 날짜를 붙여 적고 이었다고 하지 마라. 일부 모델만 끝났으면 어느 것이 남았는지 적어라. "24시간 안에" 처럼 이미 지난 조건은 앞일로 쓰지 말고 그 날짜와 "결과 확인 안 됨" 으로 적어라. 확정·완료된 일은 끝난 일 묶음에만 넣어라. 간트에서 오래 지연된 줄은 안 닫은 것일 수 있다고 함께 적어라.');
         L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');
-        var cd9 = await window._qaCardLines9(src.file) + await window._qaBoxNews9(src.file, String((window._qaLoopQuestion || {}).q || ''));
+        var cd9 = await window._qaCardLines9(src.file), bx9 = await window._qaBoxNews9(src.file, String((window._qaLoopQuestion || {}).q || '')); if (bx9) L.splice(1, 0, bx9 + '\n');   // 맨 끝에 두면 글자 수 상한에 잘려 AI 가 못 읽었다
         return { summary: src.open ? L.join('\n') + cd9 : L.join('\n').replace(/#G\d+ /g, '') + cd9 };
     };
 
