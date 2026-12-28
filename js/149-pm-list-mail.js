@@ -29,7 +29,8 @@
         var b = String(body || '').split(/-{2,}\s*Original Message|\n\s*From\s*:|\n\s*보낸\s*사람\s*:/i)[0];
         return b.split('\n').filter(function (l) { return l.indexOf('│') < 0; }).map(norm).filter(function (l) { return l.length > 6 && l.length < 160 && (/요청\s*드|부탁|바랍|주세요|주시|제출|상신/.test(l) || /경우|충족|해당\s*(사항|시)|이상|이하|예정인|제외/.test(l)); }).slice(0, 6);
     }
-    var codesOf = function (r) { var o = []; r.forEach(function (c) { (c.match(/(?<!\d)\d{6}(?!\d)/g) || []).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); }); return o; };
+    // 코드는 줄에서 처음 나오는 칸 하나에서만 — 뒤쪽 금액(300000)도 여섯 자리라, 다 읽으면 남의 결재와 맞아 끝난 것으로 빠진다
+    var codesOf = function (r) { var o = []; r.forEach(function (c) { if (o.length) return; (c.match(/(?<!\d)\d{6}(?!\d)/g) || []).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); }); return o; };
     /** 회신 기한 — 제목에 적힌 것만("12/21 까지"·"~12/21"). 해는 메일 날짜에서 */
     function dueOf(subject, t) {
         var m = /(\d{1,2})\s*[\/월]\s*(\d{1,2})\s*일?\s*(?:\([^)]*\)\s*)?(?:\d{1,2}시\s*)?까지|[~∼]\s*(\d{1,2})\/(\d{1,2})/.exec(String(subject || '')); if (!m) return 0;
