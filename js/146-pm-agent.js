@@ -772,6 +772,7 @@
     var VERB = /^\s*(\d)\s*번\s*(?:은|는|을|를|건은|건|거|메일)?\s*(?:그\s*(?:사람|분)\s*(?:한테|에게|께)\s*)?(?:좀\s*)?(이대로\s*)?(답장|회신|초안|문의|빼|제외|준비|보내|발송|건너|넘어가|되돌|취소|보여|펼쳐|열어|넘겨|전달|고쳐|수정|바꿔)([^:：]{0,14}?)(?:[:：]\s*([\s\S]+))?$/;
     /** 다른 길(js/109)이 먼저 물어보는 곳 — "이 말은 지금 할 일 목록의 번호를 가리키나". 참이면 그대로 이 파일로 넘겨야 한다 */
     function owns(q0) {
+        if (on() && ['ask', 'stat', 'close', 'mail', 'apv', 'team'].some(function (k) { return P[k].test(String(q0 || '')); })) return true;   // 목록을 새로 만드는 말 — 다른 길이 먼저 받으면 나를 이름으로 부른 메일이 빠진 답이 나왔다
         if (!on() || !RUN || !RUN.L.length || Date.now() - RUN.at > 6 * 36e5 || ((window._qaSaidList || {}).at || 0) > RUN.at || !mine9()) return false; var q = norm9(q0);
         return VERB.test(q) || manySkip(q).length > 0 || manyLater(q).length > 0 || ((P.again.test(q) || P.sheet.test(q)) && RUN.L.some(function (c) { return c.deleg; }));
     }
