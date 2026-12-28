@@ -691,6 +691,7 @@
             ['subject', 'body'].forEach(function (k) { if (v.args[k]) v.args[k] = window._qaDropRowNo9(v.args[k]); });
             // 바깥으로만 나가는 메일의 제목에서 사내 머리말([…팀 의견추가]·[내부])을 뺀다
             if (v.args.subject && !/@kortek\./i.test(String(v.args.to || ''))) v.args.subject = window._qaOutSubject9(v.args.subject, v.args.body);
+            if (v.args.body) v.args.body = String(v.args.body).replace(/\[\s*(가능|불가능?|유상|무상|예|아니오|있음|없음|완료|미정|가능\s*여부|[^\]\n]{0,14}\s*(기재|입력|기입))\s*\]/g, '[ ]');   // 빈칸에 답처럼 보이는 말이 들어 있었다
             if (v.args.body) v.args.body = window._qaCleanMail9(v.args.body, window.getActiveUserName && window.getActiveUserName());
         }
 
