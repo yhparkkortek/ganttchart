@@ -24,7 +24,10 @@
     function own(b) {
         b = String(b || '').replace(/\r\n(?=\s*[a-z(])/g, ' ').replace(/\r/g, '');
         var f = /^\s*(?:-{2,}[^\n]*\n)?\s*From\s*:[\s\S]*?\nSubject\s*:[^\n]*\n/i.exec(b); if (f) b = b.slice(f[0].length);
-        return b.split(/-{2,}\s*Original Message|\n\s*(?:From|发件人|寄件者|Từ|보낸\s*사람)\s*[:：]|\n_{10,}|\nOn [^\n]{8,90}wrote:/i)[0];
+        b = b.split(/-{2,}\s*Original Message|\n\s*(?:From|发件人|寄件者|Từ|보낸\s*사람)\s*[:：]|\n_{10,}|\nOn [^\n]{8,90}wrote:/i)[0];
+        // 맨 끝의 맺음말 아래(이름·직함·전화)는 노트가 아니다 — 끝부분에 있을 때만 자른다
+        var g = /\n[ \t]*(?:best regards|kind regards|warm regards|regards|respectfully|sincerely)[ ,!.]*(?=\n)/ig, m, at = -1; while ((m = g.exec(b))) at = m.index;
+        return at > 0 && b.length - at < 500 ? b.slice(0, at) : b;
     }
     /** 며칠 간격으로 되풀이되나 — 오가는 답장 줄기(하루에도 몇 통)는 회의 노트가 아니다 */
     function regular(T) {

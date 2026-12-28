@@ -38,4 +38,6 @@ T(c('Kortek says the pot is late due to rain from the north to reach the shop').
 T(M.spaced([30, 29.9, 29, 25, 24, 18].map(x => ({ t: x * 864e5 })), 3).map(x => x.t / 864e5).join() === '30,25,18', '사흘 넘게 떨어진 것을 고름');
 const task = { x: 'Nari to repaint the fence', ctx: '' }, mail = (sj, body) => ({ sj, body });
 T(M.sayFits(task, [mail('garden', 'The fence is half done.')], ['nari']) && !M.sayFits(task, [mail('garden', 'Nari bought soil.')], ['nari']), '근거에 할 일 낱말이 없으면 말을 버림(사람 이름은 낱말로 안 침)');
+T(M.own('Water the roses on Monday.\n\nBest Regards,\nNari Doe\nGardener\nMobile: 000') === 'Water the roses on Monday.\n', '끝의 맺음말 아래 서명은 노트에서 뺌');
+T(/Weed/.test(M.own('Regards,\n' + 'Weed the north bed before the rain comes. '.repeat(20))), '앞쪽의 맺음말은 안 자름');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
