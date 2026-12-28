@@ -29,7 +29,8 @@
     var grouped = function () { try { return localStorage.getItem(VIEW) !== 'cards'; } catch (e) { return true; } };
     var subjOf = function (it) { return String((it.mailRaw || {}).subject || (it.task || {})['업무명'] || ''); };
     var isCatch = function (c) { return !!(window._mailRouteIsCatchAll && window._mailRouteIsCatchAll(c)); };
-    var nameOf = function (c) { return [String(c.model || c.customer || c.file_name || '').slice(0, 34), c.inch && String(c.model || '').indexOf(String(c.inch)) < 0 ? c.inch + '"' : ''].filter(Boolean).join(' '); };
+    // 모델 칸에 품번이 적힌 프로젝트는 단추만 보고 알아볼 수 없다 → 파일 이름(고객_모델_크기)으로
+    var nameOf = function (c) { if (/P\s*\/?\s*N\s*[:.]|REF\s|^\d{5,}/i.test(String(c.model || '')) && c.file_name) return String(c.file_name).replace(/\.json$/i, '').replace(/_/g, ' ').slice(0, 34); return [String(c.model || c.customer || c.file_name || '').slice(0, 34), c.inch && String(c.model || '').indexOf(String(c.inch)) < 0 ? c.inch + '"' : ''].filter(Boolean).join(' '); };
     var dismissed = function () { try { return JSON.parse(localStorage.getItem(DIS) || '{}') || {}; } catch (e) { return {}; } };
 
     /** 같은 이야기의 열쇠 — 답장·전달 꼬리표를 벗긴 제목. 너무 짧은 제목('OO')은 남과 묶지 않는다 */
@@ -72,6 +73,18 @@
             var F = M[c] || {}, L = Object.keys(F).map(function (f) { return { c: (cands || []).filter(function (y) { return y.drive_file_id === f; })[0], n: F[f] }; }).filter(function (x) { return x.c && !isCatch(x.c); }).sort(function (a, b) { return b.n - a.n; }), of = L.reduce(function (a, x) { return a + x.n; }, 0);
             if (L.length && L[0].n >= P.codeMin && L[0].n / of >= P.codeShare) { var id = L[0].c.drive_file_id; if (!out[id] || out[id].n < L[0].n) out[id] = { c: L[0].c, n: L[0].n, of: of, code: c }; }
         }); return Object.keys(out).map(function (k) { return out[k]; }).sort(function (a, b) { return b.n - a.n; });
+    };
+    /** 🏷 글에 적힌 제품 번호(50xxxx)가 등록된 프로젝트 — 한 곳일 때만. 이름이 비슷한 형제보다 번호가 먼저다 */
+    window._inboxProdCode = function (text, cands) {
+        var H = {}, m, re = /(?:^|\D)(50\d{4})(?!\d)/g, t = String(text || ''); while ((m = re.exec(t))) { (cands || []).forEach(function (c) { if (!isCatch(c) && new RegExp('(^|\\D)' + m[1] + '(?!\\d)').test([c.model, c.customer].concat(c.keywords || []).join(' '))) H[c.drive_file_id] = { c: c, code: m[1] }; }); re.lastIndex = m.index + 6; }
+        var K = Object.keys(H); return K.length === 1 ? H[K[0]] : null;
+    };
+    /** 줄에 보일 한마디 — 보낸 사람 · 날짜 · 핵심(메일 분석이 적은 첫 문장, 없으면 이번 글의 앞부분) */
+    window._inboxGist = function (L) {
+        var it = L.slice().sort(function (a, b) { return tsOf(b) - tsOf(a); })[0] || {}, m = it.mailRaw || {}, pc = (window._mailContentParse && window._mailContentParse((it.task || {})['상세내용'] || '')) || {}, g = String(pc.core || (/\[핵심내용\]\s*([^\n]*)/.exec(String((it.task || {})['상세내용'] || '')) || [])[1] || '').replace(/🔗\s*\S+/g, '').replace(/\s+/g, ' ').trim();
+        if (g.length < 12) g = String((window._qaMailOwn && window._qaMailOwn(m.body2000 || m.body || '')) || '').replace(/\s+/g, ' ').replace(/^(안녕하(세요|십니까)\S*\s*)+/, '').trim();
+        var w = String(m.sender || '').replace(/<.*$/, '').replace(/['"]/g, '').trim() || String(m.sender || '').replace(/[<>]/g, '').split('@')[0], d = tsOf(it);
+        return { w: w.slice(0, 16), d: d ? mdOf(d) : '', g: g.slice(0, 150) };
     };
     /** ⏰ 글에 적힌 회신 기한 → 'MM/DD' 날짜(ms). '~12/21까지' · '기한 : ~ 12/29(수)' · '12월 24일까지' · '회신기한 12/21' */
     function dueOf(t, base) {
@@ -199,6 +212,9 @@
                 var h0 = hm[0]; if (!why[h0.c.drive_file_id]) why[h0.c.drive_file_id] = T('제목의 번호 ' + h0.code + ' 이(가) 적힌 업무 ' + h0.of + '건 중 ' + h0.n + '건이 여기 있습니다', h0.n + ' of ' + h0.of + ' tasks with ' + h0.code + ' are here');
                 chips = [h0.c].concat(chips.filter(function (c) { return c.drive_file_id !== h0.c.drive_file_id; })).slice(0, P.chipMax); if (kind !== 'pick') { kind = 'pick'; real = []; }
             }
+            // 🏷 제목이나 이번 글에 적힌 제품 번호가 한 프로젝트에만 등록돼 있으면 그곳을 맨 앞에
+            var pd9 = kind === 'out' ? null : window._inboxProdCode(s0, cands) || window._inboxProdCode(L.map(function (it) { var b = (it.mailRaw || {}).body2000 || ''; return (it.mailRaw || {}).approval ? b : (window._qaMailOwn && window._qaMailOwn(b)) || ''; }).join(' '), cands);
+            if (pd9) { why = {}; why[pd9.c.drive_file_id] = T('제품 번호 ' + pd9.code + ' 이(가) 이 프로젝트에 등록돼 있습니다', 'Product code ' + pd9.code + ' is registered here'); chips = [pd9.c].concat(chips.filter(function (c) { return c.drive_file_id !== pd9.c.drive_file_id; })).slice(0, P.chipMax); if (kind === 'none' || kind === 'team') kind = 'pick'; }
             // 🔢 제목에 단서가 없으면 본문의 번호로도 — 답장 글에 적힌 번호가 한 프로젝트에만 몰려 있을 때(사람·자동 배치와 맞춰 보니 41건 중 38건이 맞았다). 추천만 한다
             if (kind === 'pick' && !Object.keys(why).length) {
                 var bt9 = L.map(function (it) { var b = (it.mailRaw || {}).body2000 || ''; return (window._qaMailOwn && window._qaMailOwn(b)) || ''; }).join(' '), bh9 = bt9 ? window._inboxCodeHome(bt9, cands) : [];
@@ -337,6 +353,7 @@
             + '<div style="display:flex; gap:6px; align-items:center; cursor:pointer;" onclick="window._inboxGroupDo(' + i + ',\'open\')"><input type="checkbox" class="ig-chk" data-ig-chk="' + i + '"' + (_sel[s.key] ? ' checked' : '') + ' onclick="event.stopPropagation(); window._inboxGroupSel(' + i + ', this.checked)" title="' + T('여러 줄을 골라 한 번에 정하기', 'Select several rows') + '" style="width:14px; height:14px; margin:0; flex:none;"><span class="ig-arrow" style="color:#888; font-size:11px;">▸</span>'
             + '<span style="flex:1; min-width:0; font-size:12.5px; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.subject + (s.reason ? '\n' + s.reason : '')) + '">' + esc(s.subject) + '</span>'
             + aiHtml(s) + stateHtml(s) + (n > 1 ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + T('메일 ' + n + '통', n + ' mails') + '</span>' : '') + '</div>'
+            + (function () { var g = window._inboxGist(s.items); return g.w || g.g ? '<div class="ig-gist" style="font-size:11px; color:#555; margin:3px 0 0 34px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(g.g) + '"><span style="color:#888;">' + esc([g.w, g.d].filter(Boolean).join(' · ')) + '</span>' + (g.g ? ' — ' + esc(g.g) : '') + '</div>' : ''; })()
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">';
         if (s.prev) h += pill('🕘 ' + T('지난번처럼 ', 'As before ') + (s.prev.targets.length > 1 ? s.prev.targets.length + T('곳', '') : s.prev.targets.every(isCatch) ? T('공통으로', 'team') : nameOf(s.prev.targets[0])), a('prev'), mdOf(Date.parse(s.prev.at)) + T(' 에 ' + (s.prev.mine ? '내가' : s.prev.by + ' 님이') + ' 같은 이야기의 메일을 넣은 곳: ', ' — placed by ' + s.prev.by + ': ') + s.prev.targets.map(nameOf).join(', '));
         s.chips.forEach(function (c, ci) { if (s.prev && s.prev.targets.length === 1 && s.prev.targets[0].drive_file_id === c.drive_file_id) return; h += pill((s.why && s.why[c.drive_file_id] ? '🔢 ' : '➡️ ') + nameOf(c), a('c' + ci), (s.why && s.why[c.drive_file_id] ? s.why[c.drive_file_id] + '\n' : '') + T('이 줄의 메일 ' + n + '통을 모두 ' + nameOf(c) + ' 에 배치', 'Place all ' + n + ' here')); });

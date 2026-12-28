@@ -558,7 +558,7 @@
     /** 먼저 볼 것 가운데 답에 안 나온 줄 — 넣어 줘도 돌릴 때마다 다른 것이 빠졌다 */
     window._qaLeadMiss9 = function (t, L) {
         L = L || (LD9 && Date.now() - LD9.at < 6e5 && LD9.L) || []; var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t);
-        return L.filter(function (l) { var g = /#G\d+/.exec(l); if (g && new RegExp(g[0] + '(?!\\d)').test(t)) return false; var W = (l.replace(/^- (\[[^\]]*\]\s*)?/, '').replace(/마지막 메일\S*의 할 일\(이미 했을 수 있다\)/, '').replace(/[A-Za-z]+_[^\s·)]+/g, '').slice(0, 260).match(/[A-Za-z][A-Za-z0-9.\-']{2,}|\d{6}|[가-힣]{3,}/g) || []).map(function (w) { return z(w.replace(/(으로|에서|에게|하여|까지|부터|함|을|를|은|는|이|가|의|에)$/, '')); }).filter(function (w, i, a) { return w.length > 1 && a.indexOf(w) === i; }).slice(0, 14); return W.length > 1 && W.filter(function (w) { return h.indexOf(w) >= 0; }).length < W.length * 0.3; });
+        return L.filter(function (l) { var g = /#G\d+/.exec(l); if (g && new RegExp(g[0] + '(?!\\d)').test(t)) return false; var W = (l.replace(/^- .*?": /, '').replace(/^- (\[[^\]]*\]\s*)?/, '').replace(/마지막 메일\S*의 할 일\(이미 했을 수 있다\)/, '').replace(/[A-Za-z]+_[^\s·)]+/g, '').slice(0, 260).match(/[A-Za-z][A-Za-z0-9.\-']{2,}|\d{6}|[가-힣]{3,}/g) || []).map(function (w) { return z(w.replace(/(으로|에서|에게|하여|까지|부터|함|을|를|은|는|이|가|의|에)$/, '')); }).filter(function (w, i, a) { return w.length > 1 && a.indexOf(w) === i; }).slice(0, 14); return W.length > 1 && W.filter(function (w) { return h.indexOf(w) >= 0; }).length < W.length * 0.3; });
     };
     /** 📅 내가 PM 인 프로젝트마다 그 기간에 마감인 간트 줄 — AI 가 고르면 돌릴 때마다 다른 프로젝트가 빠졌다(2026-12-28 실측) */
     window._qaRangeDue9 = async function (lo, hi) {
