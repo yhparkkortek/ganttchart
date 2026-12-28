@@ -681,6 +681,118 @@
         } finally { _busy.run = 0; }
     };
 
+    // ── "잘못 배치된 메일 정리해줘" — 지금 규칙이 다른 곳을 가리키는 옛 배치를 '있는 곳 → 갈 곳' 쌍으로 ─────
+    //  [2026-12-28 사용자 요청] 처음엔 아무것도 고르지 않는다. 옮기기·되돌리기는 위의 run/undo(열린 프로젝트의 행만) 그대로.
+    //  확실 = 제목의 이름이 갈 곳 이름에도 있을 때. 부품 번호·업체 이름·공용 자료 이름이 근거면 '확인 필요', 휠 제품은 물어보는 중(권하지 않음).
+    C.pairAsk = C.pairAsk || /(잘못\s*배치|오\s*배치)\S{0,4}\s*(메일|업무).{0,8}(정리|옮)/;
+    C.pairHold = C.pairHold || /wheel|휠/i;
+    C.pairRows = C.pairRows || 40;
+    var pairTier = function (tokens, to) {
+        if (!to) return 'check';
+        if (tokens.some(function (t) { return C.pairHold.test(t); })) return 'hold';
+        var name = norm(fileNameOf(to) + ' ' + (to.model || ''));
+        return tokens.some(function (t) { var n = norm(t); return n.length >= 4 && !/^\d+$/.test(n) && name.indexOf(n) >= 0; }) ? 'sure' : 'check';
+    };
+    async function pairScan(srcs) {
+        var ctx = await context(srcs), human = {}, placed = {}, list = [], i = 0, at = Date.now();
+        if (window._mailRoutes) window._mailRoutes().forEach(function (e) { if (e && e.type === 'placed' && e.how === 'human') human[e.key + '|' + e.fid] = 1; });
+        var keep = load(C.keepKey);
+        (srcs || []).forEach(function (s) {
+            var me = ctx.candOf(s); if (!me || ctx.catchAll(me)) return;
+            var seen = {};
+            (s.gd || []).forEach(function (r) {
+                var m = r && r._mailRaw; if (!m || m.approval || !m.subject) return;
+                var k = mkey(m); (placed[k] = placed[k] || {})[me.drive_file_id] = 1;
+                if (seen[k]) { seen[k].n++; return; }
+                list.push(seen[k] = { row: r, src: s.file, fid: me.drive_file_id, key: k, m: m, n: 1 });
+            });
+        });
+        var out = [];
+        for (; i < list.length; i++) {
+            var x = list[i], m = x.m;
+            if (human[x.key + '|' + x.fid] || keep.indexOf(x.key + '|' + x.fid) >= 0) continue;
+            var v = judge({ subject: m.subject, sender: m.sender, to: m.to, cc: m.cc, body2000: m.body2000 || '', body: m.body2000 || '', refs: [], key: 'pair' + i, date: m.date }, ctx.cands);
+            if (Date.now() - at > 50) { await new Promise(function (z) { setTimeout(z, 0); }); at = Date.now(); }
+            if (!v || v.decision !== 'auto' || !v.target || !/identifier|name_size|inch/.test(String(v.basis || ''))) continue;
+            var to = [v.target].concat(v.extra || []);
+            if (to.some(function (c) { return placed[x.key][c.drive_file_id]; })) continue;   // 갈 곳 가운데 하나에 이미 있으면 틀린 배치로 보지 않는다
+            var tm = /식별자 일치[^:]*:\s*([^()·]+)/.exec(String(v.reason || '')), tokens = tm ? tm[1].split(',').map(function (t) { return t.trim(); }) : [];
+            var one = to.length === 1 ? to[0] : null;
+            out.push({ row: x.row, src: x.src, fid: x.fid, key: x.key, n: x.n, subject: m.subject, date: m.date, level: 'doubt', kind: 'P', cands: [], tokens: tokens,
+                why: [String(v.reason || '')], toFid: one ? one.drive_file_id : '', toFile: one ? one.file_name : '', toName: to.map(fileNameOf).join(' + '),
+                tier: tokens.some(function (t) { return C.pairHold.test(t); }) ? 'hold' : pairTier(tokens, one) });
+        }
+        return out;
+    }
+    window._qaPairScan = pairScan;
+    function pairGroups(found) {
+        var by = {}, L = [], rank = { sure: 0, check: 1, hold: 2 };
+        found.forEach(function (f) {
+            var k = f.tier + '|' + f.src + '|' + f.toName, p = by[k];
+            if (!p) L.push(p = by[k] = { tier: f.tier, src: f.src, fid: f.fid, to: f.toName, movable: !!f.toFid, rows: [] });
+            p.rows.push(f);
+        });
+        L.forEach(function (p) { p.rows.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); }); });
+        return L.sort(function (a, b) { return rank[a.tier] - rank[b.tier] || b.rows.length - a.rows.length; });
+    }
+    var TIER = { sure: ['확실한 쌍', 'likely right'], check: ['확인 필요 — 근거가 부품 번호·업체·공용 자료 이름', 'check first'], hold: ['물어보는 중 — 권하지 않음', 'on hold — not recommended'] };
+    var pbtn = function (label, act, sid, i) { return '<button type="button" onclick="window._qaPairAct(\'' + act + '\',\'' + sid + '\',' + i + ')" style="font-family:inherit;font-size:11px;height:22px;padding:0 9px;margin:2px 4px 0 0;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">' + label + '</button>'; };
+    function pairCard(found) {
+        var sid = 'q' + (++_seq), P = pairGroups(found), tier = '', h = '<div style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;">🧫 ' + T('지금 규칙이 다른 곳을 가리키는 메일 ' + found.length + '통 · 쌍 ' + P.length + '개', found.length + ' mails · ' + P.length + ' pairs') + '</div>'
+            + '<div style="color:#888;font-size:11px;margin-bottom:4px;">' + T('아무것도 골라 두지 않았습니다. 쌍을 펼쳐 옮길 줄만 고른 뒤 [선택 옮기기] 를 누르세요(지금 있는 프로젝트를 열어야 합니다). 판정이 틀릴 수 있습니다.', 'Nothing is preselected. Open a pair, tick rows, then move.') + '</div>';
+        _sets[sid] = { pairs: P };
+        P.forEach(function (p, i) {
+            if (p.tier !== tier) { tier = p.tier; h += '<div style="margin-top:6px;font-weight:600;font-size:12px;color:#555;">' + T.apply(null, TIER[tier]) + '</div>'; }
+            var ex = p.rows.slice(0, 3).map(function (f) { return '· ' + esc(String(f.subject).slice(0, 60)) + ' <span style="color:#888;">— ' + esc(String(f.why[0]).slice(0, 60)) + '</span>'; }).join('<br>');
+            h += '<details style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:4px 0;"><summary style="cursor:pointer;"><b>' + esc(p.src) + ' → ' + esc(p.to) + '</b> · ' + p.rows.length + T('통', '') + '<div style="font-size:11.5px;color:#555;padding-left:14px;">' + ex + '</div></summary><div data-pair-rows="' + sid + '-' + i + '">'
+                + p.rows.slice(0, C.pairRows).map(function (f, j) { return '<label style="display:flex;gap:5px;align-items:flex-start;font-size:11.5px;"><input type="checkbox" data-pair-pick="' + sid + '-' + i + '" value="' + j + '" style="width:14px;height:14px;margin:2px 0 0;flex:none;"><span style="min-width:0;">' + esc(String(f.date || '').slice(5, 10)) + ' ' + esc(f.subject) + '</span></label>'; }).join('')
+                + (p.rows.length > C.pairRows ? '<div style="color:#888;font-size:11px;">' + T('…외 ' + (p.rows.length - C.pairRows) + '통 — 처리한 뒤 다시 물어 보세요', (p.rows.length - C.pairRows) + ' more') + '</div>' : '')
+                + '</div><div>' + (p.movable ? pbtn(T('선택 옮기기', 'move checked'), 'move', sid, i) : '<span style="color:#888;font-size:11px;">' + T('갈 곳이 여럿이라 여기서 옮기지 않습니다 ', 'several targets ') + '</span>') + pbtn(T('선택은 여기 맞음', 'checked belong here'), 'keep', sid, i)
+                + (String(window.currentDriveFileId || '') === p.fid ? '' : pbtn(T('이 프로젝트 열기', 'open'), 'open', sid, i)) + pbtn(T('↩ 되돌리기', 'undo'), 'undo', sid, i) + ' <span data-pair-note="' + sid + '-' + i + '" style="color:#888;font-size:11px;"></span></div></details>';
+        });
+        return h + '</div>';
+    }
+    var pairNote = function (sid, i, t) { var el = document.querySelector('[data-pair-note="' + sid + '-' + i + '"]'); if (el) el.textContent = t; };
+    window._qaPairAct = async function (act, sid, i) {
+        var S = _sets[sid], p = S && S.pairs && S.pairs[i];
+        if (!p) { toast(T('예전 화면의 카드라 누를 수 없습니다 — "잘못 배치된 메일 정리해줘" 를 다시 해 주세요', 'Ask again — this card is old'), 'warning'); return; }
+        if (_busy.run) return;
+        _busy.run = 1;
+        try {
+            if (act === 'open') {
+                if (String(window.currentDriveFileId || '') !== p.fid) await window.executeLoadFile(p.fid, p.src + '.json', true);
+                pairNote(sid, i, String(window.currentDriveFileId || '') === p.fid ? T('열었습니다 — 고른 뒤 [선택 옮기기]', 'opened') : T('열지 못했습니다', 'could not open'));
+                return;
+            }
+            if (act === 'undo') {
+                if (!p.undo) { pairNote(sid, i, T('되돌릴 것이 없습니다', 'nothing to undo')); return; }
+                if (await undo(p.undo, toast, function (t) { pairNote(sid, i, t); })) p.undo = null;
+                return;
+            }
+            var pick = [].filter.call(document.querySelectorAll('[data-pair-pick="' + sid + '-' + i + '"]'), function (c) { return c.checked && !c.disabled; }), list = pick.map(function (c) { return p.rows[+c.value]; });
+            if (!list.length) { toast(T('고른 것이 없습니다', 'nothing selected'), 'info'); return; }
+            if (act === 'keep') {
+                var K = load(C.keepKey); list.forEach(function (x) { K.push(x.key + '|' + x.fid); }); store(C.keepKey, K, C.keepMax);
+                pick.forEach(function (c) { c.disabled = true; }); _scanCache = {};
+                pairNote(sid, i, T(list.length + '통은 여기 맞음으로 기억했습니다', list.length + ' remembered'));
+                return;
+            }
+            if (!list.every(isOpenRow)) { toast(T(p.src + ' 를 열고 눌러 주세요', 'open ' + p.src + ' first'), 'warning'); return; }
+            var R = await run(list, 'move');
+            R.done.forEach(function (f) { var j = p.rows.indexOf(f); pick.forEach(function (c) { if (+c.value === j) { c.disabled = true; c.checked = false; } }); });
+            if (R.done.length) p.undo = p.undo ? { done: p.undo.done.concat(R.done), taken: p.undo.taken.concat(R.taken), boxed: p.undo.boxed, copied: p.undo.copied + R.copied } : R;
+            var msg = (R.done.length ? T('✓ ' + R.done.length + '통 옮겼습니다', '✓ moved ' + R.done.length) + saveNote(R) : T('옮긴 것이 없습니다', 'nothing moved')) + (R.left.length ? T(' · ' + R.left.length + '통은 남음: ', ' · left: ') + whyText(R.left, 1) : '');
+            pairNote(sid, i, msg); toast(msg, R.left.length ? 'warning' : 'success');
+        } catch (e) {
+            console.warn('[섞인 메일] 쌍 처리 실패', e); toast(T('처리하지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
+        } finally { _busy.run = 0; }
+    };
+    async function pairAsk() {
+        var all = await window._qaAllSourcesFor('모든 프로젝트 업무'), found = await pairScan(all.srcs);
+        if (!found.length) return say('🧫 ' + T('지금 규칙으로 다른 곳이 확실한 배치는 없습니다.', 'No mail that clearly belongs elsewhere.'));
+        say(pairCard(found), true);
+    }
+
     /** 이 답 뒤에 섞인 메일 안내를 붙일까 — 분석 답일 때, 같은 대화에서 처음일 때만 */
     function noteWorthy(q, added, history) {
         if (C.noteNot.test(q) || !C.noteAsk.test(q)) return false;
@@ -699,11 +811,12 @@
             if (!q || off() || _active) return orig.apply(this, arguments);
             var F = window.GANTT_FOREIGN_CLEANUP || {};
             var theirs = ['qaPreview', 'qaRestore', 'qaRedo', 'qaCopies'].some(function (k) { return F[k] && F[k].test(q); });
-            if (!theirs && C.ask.test(q)) {
+            var pairs = C.pairAsk.test(q);
+            if (!theirs && (pairs || C.ask.test(q))) {
                 var H = window._ganttQaHistory = window._ganttQaHistory || [];
                 if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
                 input.value = ''; H.push({ role: 'user', text: q });
-                try { await answerAsk(q); } catch (e) { say('⚠️ ' + T('섞인 메일을 찾지 못했습니다: ', 'failed: ') + (e && e.message)); }
+                try { await (pairs ? pairAsk() : answerAsk(q)); } catch (e) { say('⚠️ ' + T('섞인 메일을 찾지 못했습니다: ', 'failed: ') + (e && e.message)); }
                 return;
             }
             var mine = _active = {}, before = (window._ganttQaHistory || []).length;

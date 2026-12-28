@@ -180,6 +180,20 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         ok(N1.length === 1 && /<summary[^>]*>[^<]*확실히 다른 프로젝트 메일 \d+건은 빼고/.test(note) && /\[보기\]/.test(note) && !/<details open/.test(note), '분석 답엔 접힌 한 줄 [보기]: ' + note.replace(/<[^>]+>/g, ' ').slice(0, 60));
         var N2 = await say1('이 프로젝트 지연 정리해줘', long); ok(N2.length === 1, '같은 대화에서 다시 붙지 않음');
         window.__ans = null; window.__g = null;
+
+        // "잘못 배치된 메일 정리해줘" — 있는 곳 → 갈 곳 쌍. 처음엔 아무것도 안 골라 두고, 고른 줄만 옮긴다
+        reset(); window._ganttQaHistory = []; document.getElementById('gantt-qa-input').value = '잘못 배치된 메일 정리해줘'; await window.sendGanttQaMessage();
+        var pc = (window._ganttQaHistory.slice(-1)[0] || {}).text || ''; document.getElementById('chat').innerHTML = pc;
+        var picks9 = document.querySelectorAll('[data-pair-pick]');
+        ok(/_qaPairAct\(/.test(pc) && picks9.length === 2 && ![].some.call(picks9, function (c) { return c.checked; }) && /ZETA_BRAVOTWO_55/.test(pc), '쌍 카드: 2통, 아무것도 안 골라 둠 ' + picks9.length);
+        first = snap(); var btn9 = function (re) { return [].filter.call(document.querySelectorAll('#chat button'), function (b) { return re.test(b.textContent); })[0]; };
+        btn9(/선택 옮기기/).click(); await sleep(60);
+        ok(snap() === first && /고른 것이 없/.test(window.__toasts.join()), '고른 것 없이 누르면 안 옮김');
+        picks9[0].checked = true; btn9(/선택 옮기기/).click(); await sleep(200);
+        ok(there.length === 1 && there[0].fid === 'fB' && globalData.length < 8 && saves === 1, '고른 1통만 저쪽에 넣고 여기서 뺌: ' + there.length + ' ' + snap());
+        btn9(/되돌리기/).click(); await sleep(150);
+        ok(snap() === first, '되돌리면 표가 처음 그대로: ' + snap());
+        ok(window.QA_CONTAM.pairAsk.test('잘못 배치된 메일 정리해줘') && !window.QA_CONTAM.pairAsk.test('섞인 메일 찾아줘') && window.QA_CONTAM.pairHold.test('digitalwheel'), '부르는 말과 보류 낱말');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     KEYS.forEach(function (k, i) { if (SAVED[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[i]); });
     document.getElementById('out').textContent = R.join('\n') + '\n' + R.filter(function (x) { return x[0] === '✅'; }).length + '/' + R.length;
