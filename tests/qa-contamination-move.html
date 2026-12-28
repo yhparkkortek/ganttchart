@@ -110,11 +110,11 @@ window._qaSourcesFor = async function () { return { srcs: [] }; };
         ok(!det.contains(card(/케이블/)), '확실한 것은 밖에');
         // 배치 근거가 흔한 낱말이었던 것과 그 뒤를 따라간 것
         var rm = window._mailRoutes, rs = window._mailRouteRootStale; reset();
-        window._mailRoutes = function () { return [{ type: 'placed', how: 'auto', key: 'd1', fid: 'fA', subj: 't', routing: { basis: 'identifier' } }, { type: 'placed', how: 'auto', key: 'd2', fid: 'fA', subj: 't', routing: { basis: 'thread' } }, { type: 'placed', how: 'human', key: 'd3', fid: 'fA', subj: 'u', routing: { basis: 'identifier' } }]; };
+        window._mailRoutes = function () { return [{ type: 'placed', how: 'auto', key: 'd1', fid: 'fA', subj: 't', s: '흔한 낱말 뿌리 줄기', routing: { basis: 'identifier' } }, { type: 'placed', how: 'auto', key: 'd2', fid: 'fA', subj: 't', routing: { basis: 'thread' } }, { type: 'placed', how: 'human', key: 'd3', fid: 'fA', subj: 'u', routing: { basis: 'identifier' } }]; };
         window._mailRouteRootStale = function (e) { return e.how !== 'human' && e.key === 'd1'; };
         var inner = function (k) { var m = M('챔버 예약 문의 건', k); m.sender = 'z@kortek.co.kr'; return m; };
-        var dr = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('뿌리', inner('d1')), row('따라옴', inner('d2')), row('사람', inner('d3')), row('관계없음', inner('d4'))], ci: colIdx }], null);
-        ok(dr.found.length === 2 && dr.found.every(function (f) { return f.level === 'doubt' && f.kind === 'R'; }), '흔한 낱말 뿌리와 따라온 것만 의심(사람 배치·다른 메일은 아님): ' + dr.found.map(function (f) { return f.key + f.kind; }).join());
+        var dr = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('뿌리', inner('d1')), row('따라옴', inner('d2')), row('사람', inner('d3')), row('관계없음', inner('d4')), row('기록 없는 회신', (function () { var m = inner('d5'); m.subject = 'RE: 흔한 낱말 뿌리 줄기'; return m; })())], ci: colIdx }], null);
+        ok(dr.found.length === 3 && dr.found.every(function (f) { return f.level === 'doubt' && f.kind === 'R'; }), '흔한 낱말 뿌리와 따라온 것(기록 없는 같은 제목 포함)만 의심(사람 배치·다른 메일은 아님): ' + dr.found.map(function (f) { return f.key + f.kind; }).join());
         window._mailRoutes = rm; window._mailRouteRootStale = rs;
         // 보관함으로 — 가짜 보관함(메모리)
         var IB = [], ready = true; window.TaskInbox = { isReady: function () { return ready; }, load: function () { return JSON.parse(JSON.stringify(IB)); }, save: function (l) { IB = JSON.parse(JSON.stringify(l)); },

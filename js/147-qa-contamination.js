@@ -58,6 +58,10 @@
             var k = e.subj + '|' + e.fid, s = stale(e, cands);
             if (s || (follows(e) && bad[k] && !good[k])) out[e.key + '|' + e.fid] = s ? 'stale' : 'follow';
         });
+        // 배치 기록이 없는 같은 줄기의 메일도 뿌리가 무효면 따라온 것으로 본다(사람이 넣은 줄기는 good 이라 빠진다)
+        var rec = {}; E.forEach(function (e) { rec[e.key + '|' + e.fid] = 1; });
+        E.forEach(function (e) { var k = e.subj + '|' + e.fid; if (e.s && bad[k] && !good[k]) out['s:' + subjKey(e.s) + '|' + e.fid] = 'follow'; });
+        out.recorded = rec;
         return out;
     }
 
@@ -219,7 +223,7 @@
         // 공통 건(회의록·roadmap 등)은 여러 프로젝트에 같이 두는 것이 정상 — 남의 고객 주소가 아니면 의심으로 띄우지 않는다
         if (level === 'doubt' && !(ad.other.length && !ad.own) && window._mailRouteIsCommonSubject && window._mailRouteIsCommonSubject(mr.subject)) level = '';
         if (level === 'sure' && alsoBody) { level = 'doubt'; why.push(T('본문엔 이 프로젝트 것도 적혀 있음', 'this project is also mentioned in the body')); }
-        var dead = (ctx.dead || {})[mk + '|' + fid];
+        var D0 = ctx.dead || {}, dead = D0[mk + '|' + fid] || ((D0.recorded || {})[mk + '|' + fid] ? '' : D0['s:' + sk + '|' + fid]);
         if (dead && level !== 'sure' && !inSubject(mr.subject, me, to0 || {})) {
             level = 'doubt';
             why.unshift(dead === 'stale' ? T('들어올 때 근거가 흔한 낱말이었고 지금 규칙으로는 이 프로젝트 것이 아님', 'placed on a generic word') : T('흔한 낱말로 잘못 들어간 같은 제목을 따라 들어옴', 'followed a wrongly placed thread'));
