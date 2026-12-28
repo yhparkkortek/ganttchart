@@ -145,4 +145,5 @@ ok('메일을 보낸 본인에게는 넘기지 않는다', I.forward(FG, { ...FC
   M.shown[id].n = 3; ok('세 번 나온 것은 뒤로', I.stale({ key: 'k1', score: 60 }, M).score === 20 && I.stale({ key: 'k1', score: 60 }, M).many === 3);
   ok('기한이 남은 것·계속 보기로 한 것은 그대로', I.stale({ key: 'k1', score: 60, dleft: 2 }, M).score === 60 && (M.shown[id].keep = 1) && I.stale({ key: 'k1', score: 60 }, M).score === 60);
 }
+ok('앱이 모르는 사실을 묻는 빈칸은 고를 답이 없다', I.fact('[확인 필요: 모델별 사용처]') && I.fact('[확인 필요: ABC270XYZ01]') && !I.fact('[확인 필요: 협의 가능 여부]') && !I.fact('[확인 필요: 보유 수량]'));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);

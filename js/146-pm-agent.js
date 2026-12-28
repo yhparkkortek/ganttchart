@@ -9,7 +9,7 @@
 (function () {
     'use strict';
     window.PM_AGENT = window.PM_AGENT || {
-        folder: 'App_Config/PmAgent', max: 5, tryMax: 16, lookDays: 45, nudgeMin: 3, nudgeMax: 30, apvMin: 3, hideDays: 7, directTo: 5, duePast: 7, bigTo: 12, manyMax: 3, manyBy: 40, inside: /원가|마진|이익률|재료비|판가|단가|품의|기안|결재|사내|대외비|\[(?:코텍\s*)?내부\]|\[코텍내부\]|\[Kortek Internal\]|\bmargin\b|\bcost breakdown\b|\binternal(?:ly)? (?:use|only|cost|approval)\b/gi, gotDays: 14, ccMax: 300, quoteMax: 2500,
+        folder: 'App_Config/PmAgent', max: 5, tryMax: 16, lookDays: 45, nudgeMin: 3, nudgeMax: 30, apvMin: 3, hideDays: 7, directTo: 5, duePast: 7, bigTo: 12, manyMax: 3, firstShow: 2, manyBy: 40, inside: /원가|마진|이익률|재료비|판가|단가|품의|기안|결재|사내|대외비|\[(?:코텍\s*)?내부\]|\[코텍내부\]|\[Kortek Internal\]|\bmargin\b|\bcost breakdown\b|\binternal(?:ly)? (?:use|only|cost|approval)\b/gi, gotDays: 14, ccMax: 300, quoteMax: 2500,
         done: /^\s*(?=.*(오늘|에이전트))(오늘\s*)?(에이전트(로|가)?\s*)?(오늘\s*)?(내가\s*)?(한|처리한|끝낸)\s*(일|것)\s*(들)?\s*(을|를|은)?\s*(좀\s*)?(뭐\S*|보여\S*|알려\S*|정리\S*)?\s*(줘|해\s*줘)?\s*[.?!]*\s*$/, apvOld: 60, apvPast: 4, coolMin: 4, coolRate: 0.7, coolBy: 12, perProject: 3, minScore: 35,
         ask: /^\s*(오늘|내일)?\s*(내가\s*)?(할|해야\s*할)\s*일\s*(들)?\s*(을|를)?\s*(좀\s*)?(미리\s*)?(준비|대신|처리)\S*\s*(해|둬|놔)?\S*\s*[.!?]*\s*$|^\s*내\s*(할\s*)?일\s*(을|를)?\s*(좀\s*)?대신\s*(좀\s*)?(해|처리)\S*\s*[.!?]*\s*$|^\s*오늘\s*(업무|일)\s*(을|를)?\s*(좀\s*)?(미리\s*)?준비\s*(해|좀)\S*\s*[.!?]*\s*$/,
         stat: /^\s*(할\s*일\s*준비|업무\s*에이전트|에이전트)\s*(기록|성적|통계)\s*(좀)?\s*(보여|알려)?\s*(줘)?\s*[.?]*\s*$/,
@@ -558,6 +558,8 @@
     // 주소록에 직함이 없으면 그 메일의 서명에서 — "부장 홍길동" · "홍길동 부장"
     function sigTitle(n, b) { if (!/^[가-힣]{2,4}$/.test(n)) return ''; var T = '(대표이사|대표|사장|이사|부장|차장|과장|팀장|책임|선임|수석|매니저|대리)', m = new RegExp(T + '\\s*' + n + '|' + n + '\\s*' + T).exec(b); return m ? m[1] || m[2] : ''; }
     // 빈칸마다 고를 답 — 자료에 없는 숫자가 든 답은 버린다
+    // 앱이 모르는 사실(사용처·원인·번호…)을 묻는 빈칸에는 고를 답을 두지 않는다 — "없습니다" 를 눌러 보내면 틀린 답이 된다
+    function fact(b) { var s = String(b).replace(/^\[확인 필요:?\s*|\]$/g, '').trim(); return !/여부|가능|상태|진행|의견|결과|선행/.test(s) && (/(사용처|원인|번호|날짜|버전|사양|주소)$/.test(s) || /^[A-Z0-9][A-Z0-9_>.,@\-\/ ]*$/.test(s)); }
     var CK9 = '[확인 필요: 확인한 결과]';
     function options(t, body, src) {
         var B = blanks(body), z = function (s) { return String(s).replace(/^\[?확인 필요:?/, '').replace(/[^0-9A-Za-z가-힣]+/g, ''); }, L = String(t || '').split('\n').map(function (l) { return l.replace(/^\s*[-·*\d.)]+\s+/, '').split('|').map(function (s) { return s.trim(); }); }).filter(function (p) { return p.length > 1; });
@@ -565,8 +567,8 @@
             var p = L.filter(function (x) { var k = z(x[0]); return k && (z(b).indexOf(k) >= 0 || k.indexOf(z(b)) >= 0); })[0] || (L.length === B.length ? L[i] : null), h = {};
             if (b === CK9) return { b: b, a: ['확인했습니다. 특이 사항 없습니다.', '검토 후 따로 회신드리겠습니다.'] };
             return { b: b, a: (p ? p.slice(1) : []).filter(function (s) { if (!/[가-힣]/.test(String(body).replace(/\[확인 필요[^\]]*\]/g, '')) && /[가-힣]/.test(s)) return false;   // 영어 글에 한국어 답을 넣지 않는다
-                return s.length >= 3 && s.length <= 90 && !/[\[\]]/.test(s) && !h[s] && (h[s] = 1) && ground(s, src).n === 0; }).slice(0, 3) };
-        }).filter(function (o) { return o.a.length > 1; });   // 하나뿐이면 고를 것이 아니다
+                return s.length >= 3 && s.length <= 90 && !/[\[\]]/.test(s) && !/(아래|하기|다음)(와|과)\s*같/.test(s) && !h[s] && (h[s] = 1) && ground(s, src).n === 0; }).slice(0, 3) };
+        }).filter(function (o) { return o.a.length > 1 && !fact(o.b); });   // 하나뿐이면 고를 것이 아니다
     }
     function fillBlank(body, b, a) { var i = String(body).indexOf(b); if (i < 0) return body; var rest = body.slice(i + b.length); if (/[.!?]$/.test(a)) rest = rest.replace(/^\s*(입니다|임)?\s*\./, '').replace(/^\s*입니다(?=\s|$)/, ''); if (/[A-Za-z][A-Za-z ,\d]*,\s*$/.test(body.slice(0, i))) a = a.replace(/^(We|The|It|This|Our|These|There)\b/, function (w) { return w.toLowerCase(); }); return body.slice(0, i) + a + rest; }
     // ➡️ 내 일이 아닌 것을 다른 분께 — 글은 코드가 쓴다(부탁한 말과 받은 글을 그대로). 누구에게 넘길지는 사람이 정한다
@@ -628,7 +630,7 @@
             + '<div style="margin-top:4px;font-size:11.5px;color:#888;">' + (RUN.L.some(function (c) { return c.cool; }) ? '자주 건너뛰신 종류는 뒤로 보냈습니다. ' : '') + (RUN.box ? (RUN.boxFrom ? '받은 편지함은 ' + md(RUN.boxFrom) + '부터 봤습니다. ' : '') : '') + (d.apv ? d.apv + '. ' : '') + (d.apvSoon ? '결재 ' + d.apvSoon + '건은 그 양식이 보통 걸리는 날수 안이라 뺐습니다. ' : '') + (d.list ? d.list + '. ' : '') + '전화나 메신저로 끝난 일은 알 수 없습니다. 말로도 됩니다: "2번 준비해줘" · "1번 건너뛰어" · "3번 고쳐줘: 더 짧게" · "1번 넘겨줘: 이름"</div>';
 
         // 읽지 못한 것은 접지 않는다 — 나머지는 한 줄로 접는다
-        var warn = (RUN.box ? '' : '받은 편지함을 읽지 못해 최근 답이 빠졌을 수 있습니다. ') + (d.err ? esc(d.err) + '. ' : ''), t9 = tail();
+        var warn = (RUN.wait ? '나머지 ' + RUN.wait + '건은 아직 살펴보는 중입니다. ' : '') + (RUN.box ? '' : '받은 편지함을 읽지 못해 최근 답이 빠졌을 수 있습니다. ') + (d.err ? esc(d.err) + '. ' : ''), t9 = tail();
         var old9 = RUN.rest.filter(function (c) { return c.many; }), again = old9.length ? '<div style="margin-top:8px;font-size:12px;color:#333;">⏸ <b>여러 번 나왔는데 그대로인 것 ' + old9.length + '건</b> — 뒤로 보냈습니다. 계속 볼까요?' + old9.slice(0, 5).map(function (c) { var j = RUN.rest.indexOf(c); return '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:3px;"><span>· ' + KIND[c.kind] + ' ' + esc(cut(c.who, 16)) + ' — ' + esc(cut(c.why || c.sj, 46)) + '</span>' + btn(j, 'rkeep', '계속 보기') + btn(j, 'rstop', '그만 보기') + '</div>'; }).join('') + '</div>' : '';
         return again + (warn ? '<div style="margin-top:6px;font-size:11.5px;color:#b45309;">⚠️ ' + warn + '</div>' : '') + '<div onclick="window._pmAgentDo(\'' + RUN.id + '\',0,\'more\')" style="margin-top:8px;font-size:12px;color:#555;cursor:pointer;">' + (RUN.more ? '▾ 접기' : '▸ 더 보기') + (t9 ? ' — ' + t9 : '') + '</div>' + (RUN.more ? all : '');    }
     function what(c) { return cut(c.why || c.sj, 74); }
@@ -662,20 +664,42 @@
         try {
             if (!window._qaPlainAi9 || !window._qaSourcesFor || !window._qaSubjBase) throw new Error('문답 기능이 아직 다 열리지 않았습니다. 잠시 뒤 다시 말해 주세요');
             await pull(); STG = {}; var G = await gather(step), R = await candidates(G, step), T = R.C.filter(function (c, i) { return i < P.tryMax || c.nof; }), more9 = R.C.length - T.length, LQ = window._pmListItems ? (LC9 && LC9.lm === G.lm && Date.now() - LC9.at < 18e5 ? Promise.resolve(LC9.r) : Promise.resolve().then(function () { return window._pmListItems(); }).then(function (l) { if (l && !l.err) LC9 = { r: l, lm: G.lm, at: Date.now() }; return l; }).catch(function () { return { err: 1 }; })) : null, wl = !!LQ; var left = T.length, outline = function () { b.rawHtml = true; b.text = '<b>🧑‍💼 볼 일 ' + T.length + '건을 골랐습니다</b> <span style="color:#888;font-size:11.5px;">초안을 쓰는 중 — ' + (T.length - left) + '/' + T.length + '. 이미 풀린 일은 이때 빠집니다</span>' + T.map(function (c) { return '<div style="margin-top:3px;font-size:12px;color:' + (c.done9 ? '#333' : '#888') + ';">' + (c.done9 ? '✓ ' : '… ') + KIND[c.kind] + ' · ' + esc(cut(c.who, 24)) + ' — ' + esc(cut(c.sj.replace(/^((re|fw|fwd|회신|전달)\s*[:：]\s*)+/i, ''), 60)) + '</div>'; }).join('') + (wl ? '<div style="margin-top:3px;font-size:12px;color:#888;">… 📑 표 명단에 내 이름이 있는지 보는 중</div>' : ''); if (window._renderGanttQaMessages) window._renderGanttQaMessages(); }; if (T.length || wl) outline();
-            var each9 = function (c) { return one9(c).catch(function () { }).then(function () { c.done9 = 1; left--; outline(); }); };
+            var each9 = function (c) { return one9(c).catch(function () { }).then(function () { c.done9 = 1; left--; if (my) more(); else if (!early()) outline(); }); }, my = null;
             // 명단은 보관된 원문을 많이 읽어 11초쯤 걸린다 → 옆에서 따로, 나머지 초안은 기다리지 않는다
-            await Promise.all([Promise.resolve(LQ).then(async function (l) {
+            var all9 = Promise.all([Promise.resolve(LQ).then(async function (l) {
                 G.list = l; if (l && (l.items || []).length) { try { G.docs = await myDocs(); } catch (e) { G.docs = null; } }
-                var X = listCands(G, l, t00(), R.drop, mem()).map(function (c) { return stale(c, mem()); }), sk = function (s) { return key(s); }, LS9 = ((l && l.items) || []).map(function (x) { return sk(x.sj); }); T = T.filter(function (c) { if (c.kind === 'due' && LS9.indexOf(sk(c.sj)) >= 0) { if (!c.done9) left--; return false; } return true; }); wl = false; left += X.length; T = X.concat(T); outline(); await Promise.all(X.map(each9)); return X;
-            }).catch(function () { wl = false; return []; })].concat(T.map(each9))); T.sort(function (a, z) { return z.score - a.score; });
-            async function one9(c) { if (c.nof) { if (c.past) { try { await loadPast(c, c.mb); } catch (e) { c.fillErr = 1; } } c.body0 = c.body; c.src = c.sj + '\n' + c.ask.join('\n') + '\n' + c.rows.map(function (o) { return o.code + ' ' + o.t; }).join('\n'); return; } try { c.src = await source(G, c); var h9 = hash(c.src + '|' + mem().style.length), o9 = kept()[c.key]; if (o9 && o9.h === h9) { Object.assign(c, o9.r); c.kept = 1; } else Object.assign(c, await draft(G, c)); c.h9 = h9; } catch (e) { c.fail = String(e && e.message || e).slice(0, 80); } if (!c.subject) c.subject = c.kind === 'apv' ? '[결재 문의] ' + cut(c.sj, 90) : 'RE: ' + cut(c.sj.replace(/^((re|fw|fwd|회신|전달)\s*[:：]\s*)+/i, ''), 120); if (!c.kept) c.body0 = c.body; }
-            keepDrafts(T); var n = {}, L = T.filter(function (c) { return (c.body || c.nof) && !c.no; }), top9 = L.filter(function (c) { if (c.nof || !c.f || c.call) return true; n[c.f] = (n[c.f] || 0) + 1; return n[c.f] <= P.perProject; }), keep9 = L.filter(function (c) { var i = top9.indexOf(c); return (i >= 0 && i < P.max) || ((c.kind === 'due' || c.kind === 'list') && c.dleft != null && c.dleft >= 0); }), rest = L.filter(function (c) { return keep9.indexOf(c) < 0; }), fl = T.filter(function (c) { return c.fail; });
-            var GT = T.filter(function (c) { return c.no && askedOf(G, c); }); GT.forEach(function (c) { c.next = nextWho(G, c); });
-            L = keep9; R.drop.more = more9; RUN = {   // 기한이 남은 요청은 5건 제한으로 자르지 않는다
-                 rest: rest, id: 'pm' + Date.now().toString(36), at: Date.now(), L: L, got: GT, read: T.filter(function (c) { return c.part && c.no && GT.indexOf(c) < 0; }), no: T.filter(function (c) { return !(c.part && c.no) && GT.indexOf(c) < 0 && (c.no || c.fail); }).map(function (c) { return { sj: c.sj, no: c.no || '초안을 쓰지 못함: ' + c.fail }; }).concat(R.fin), drop: R.drop, box: G.box, boxFrom: G.boxFrom, G: G, msg: null }; end();
-            if (!L.length && !GT.length) { say('🧑‍💼 오늘 준비할 일을 찾지 못했습니다.' + (fl.length ? ' 후보 ' + fl.length + '건은 초안을 쓰지 못했습니다(' + fl[0].fail + ').' : ' 개발 프로젝트에 걸린 답장·회신 요청·멈춘 결재가 없습니다.') + (R.drop.err ? ' ' + R.drop.err : '')); return; }
-            RUN.msg = push('ai', html(), { rawHtml: true, tgText: text() });
-            edit(count(RUN.L));
+                var X = listCands(G, l, t00(), R.drop, mem()).map(function (c) { return stale(c, mem()); }), sk = function (s) { return key(s); }, LS9 = ((l && l.items) || []).map(function (x) { return sk(x.sj); }); T = T.filter(function (c) { if (c.kind === 'due' && LS9.indexOf(sk(c.sj)) >= 0) { if (!c.done9) left--; return false; } return true; }); wl = false; left += X.length; T = X.concat(T); if (!my) outline(); await Promise.all(X.map(each9)); return X;
+            }).catch(function () { wl = false; return []; })].concat(T.map(each9)));
+            async function one9(c) { if (c.nof) { if (c.past) { try { await loadPast(c, c.mb); } catch (e) { c.fillErr = 1; } } c.body0 = c.body; c.src = c.sj + '\n' + c.ask.join('\n') + '\n' + c.rows.map(function (o) { return o.code + ' ' + o.t; }).join('\n'); return; } try { c.src = await source(G, c); var h9 = hash(c.src + '|' + mem().style.length), o9 = kept()[c.key]; if (o9 && o9.h === h9) { Object.assign(c, o9.r); c.kept = 1; } else { var d9; try { d9 = await draft(G, c); } catch (e1) { d9 = { fail: 1 }; } if (d9.fail) d9 = await draft(G, c); Object.assign(c, d9); }   // 27번 중 2번은 답을 못 받았다 — 한 번만 더
+                c.h9 = h9; } catch (e) { c.fail = String(e && e.message || e).slice(0, 80); } if (!c.subject) c.subject = c.kind === 'apv' ? '[결재 문의] ' + cut(c.sj, 90) : 'RE: ' + cut(c.sj.replace(/^((re|fw|fwd|회신|전달)\s*[:：]\s*)+/i, ''), 120); if (!c.kept) c.body0 = c.body; }
+            function good(c) { return (c.body || c.nof) && !c.no; }
+            function due9(c) { return (c.kind === 'due' || c.kind === 'list') && c.dleft != null && c.dleft >= 0; }   // 기한이 남은 요청은 5건 제한으로 자르지 않는다
+            function top9(A) { var n = {}; return A.filter(good).filter(function (c) { if (c.nof || !c.f || c.call) return true; n[c.f] = (n[c.f] || 0) + 1; return n[c.f] <= P.perProject; }); }
+            // 순서는 초안을 쓰기 전에 정해져 있다 → 앞에서부터 두 건이 되면 먼저 보여 주고, 나머지는 순서대로 아래에 붙인다(번호가 바뀌지 않는다)
+            function ready() { var S = T.slice().sort(function (a, z) { return z.score - a.score; }), i = 0; while (i < S.length && S[i].done9) i++; return S.slice(0, i); }
+            function early() {   // 텔레그램·명령줄은 답이 한 번뿐이라 다 될 때까지 기다린다
+                var A = ready(); if (window._tgqaRemote || left <= 0 || top9(A).length < P.firstShow) return false; show(A); return true;
+            }
+            function show(A) {
+                var t = top9(A).slice(0, P.max), L = A.filter(function (c) { return good(c) && (t.indexOf(c) >= 0 || due9(c)); });
+                my = RUN = { rest: [], id: 'pm' + Date.now().toString(36), at: Date.now(), L: L, got: [], read: [], no: [], drop: R.drop, box: G.box, boxFrom: G.boxFrom, G: G, msg: null }; side(); end();
+                my.msg = push('ai', html(), { rawHtml: true, tgText: text() }); keepDrafts(T.filter(function (c) { return c.done9; }));
+            }
+            // 다섯 건 밖의 것 — 다 된 것부터 채운다. 이미 처리한 것(L 에 든 것)은 건드리지 않는다
+            function side() {
+                var D = T.filter(function (c) { return c.done9 && my.L.indexOf(c) < 0 && !c.gone; }).sort(function (a, z) { return z.score - a.score; }); top9(ready().filter(function (c) { return !c.gone; })).forEach(function (c) { if (my.L.indexOf(c) < 0 && !my.shut && my.L.length < P.max) my.L.push(c); }); if (left <= 0) my.shut = 1; D.filter(function (c) { return good(c) && due9(c) && my.L.indexOf(c) < 0; }).forEach(function (c) { my.L.push(c); });
+                my.rest = D.filter(function (c) { return good(c) && my.L.indexOf(c) < 0; }); my.got = D.filter(function (c) { return c.no && askedOf(G, c); }); my.got.forEach(function (c) { c.next = c.next || nextWho(G, c); });
+                my.read = D.filter(function (c) { return c.part && c.no && my.got.indexOf(c) < 0; }); my.no = D.filter(function (c) { return !good(c) && !(c.part && c.no) && my.got.indexOf(c) < 0; }).map(function (c) { return { sj: c.sj, no: c.no || '초안을 쓰지 못함: ' + c.fail }; }).concat(R.fin); my.wait = left + (wl ? 1 : 0); R.drop.more = more9;
+            }
+            function more() { if (RUN !== my) return; side(); var a = document.activeElement; if (a && a.closest && a.closest('.pm-agent') && /TEXTAREA|INPUT/.test(a.tagName)) { if (!my.late) my.late = setInterval(function () { var z = document.activeElement; if (z && z.closest && z.closest('.pm-agent') && /TEXTAREA|INPUT/.test(z.tagName)) return; clearInterval(my.late); my.late = 0; if (RUN === my) paint(); }, 700); return; } paint(); }   // 적고 있는 칸은 다시 그리지 않는다
+            var rest9 = all9.then(function () { left = 0; if (my) { keepDrafts(T); more(); } });
+            await Promise.race([rest9, new Promise(function (ok) { var iv = setInterval(function () { if (my) { clearInterval(iv); ok(); } }, 100); rest9.then(function () { clearInterval(iv); }); })]);
+            if (!my) {
+                T.sort(function (a, z) { return z.score - a.score; }); var fl = T.filter(function (c) { return c.fail; });
+                if (!T.some(good) && !T.some(function (c) { return c.no && askedOf(G, c); })) { end(); say('🧑‍💼 오늘 준비할 일을 찾지 못했습니다.' + (fl.length ? ' 후보 ' + fl.length + '건은 초안을 쓰지 못했습니다(' + fl[0].fail + ').' : ' 개발 프로젝트에 걸린 답장·회신 요청·멈춘 결재가 없습니다.') + (R.drop.err ? ' ' + R.drop.err : '')); return; }
+                show(T);
+            }
+            edit(count(my.L));
         } catch (e) { end(); say('⚠️ 오늘 할 일을 준비하지 못했습니다 — ' + String(e && e.message || e).slice(0, 200)); }
     }
 
@@ -702,9 +726,9 @@
     async function skip(c) { unready(c); c.state = 'skip'; up(); paint(); await edit(function (d) { d.seen[c.key] = { at: Date.now(), how: 'skip', kind: c.kind, sj: cut(c.sj, 80), who: cut(c.who, 30) }; tally(c.kind, 'skip')(d); }); }
     window._pmAgentIn = function (id, i, k, v) { if (RUN && RUN.id === id && RUN.L[i]) RUN.L[i][k] = v; };
     window._pmAgentDo = function (id, i, a) {
-        if (RUN && RUN.id === id && a === 'gotok' && RUN.got[i]) { var g0 = RUN.got.splice(i, 1)[0]; paint(); edit(function (d) { d.seen[g0.key] = { at: Date.now(), how: 'read', kind: g0.kind, sj: cut(g0.sj, 80), who: cut(g0.who, 30) }; }); return; }
+        if (RUN && RUN.id === id && a === 'gotok' && RUN.got[i]) { var g0 = RUN.got.splice(i, 1)[0]; g0.gone = 1; paint(); edit(function (d) { d.seen[g0.key] = { at: Date.now(), how: 'read', kind: g0.kind, sj: cut(g0.sj, 80), who: cut(g0.who, 30) }; }); return; }
         if (RUN && RUN.id === id && a === 'sysok' && (RUN.drop.sys || [])[i]) { var y0 = RUN.drop.sys.splice(i, 1)[0]; paint(); edit(function (d) { d.seen['s|' + sid(y0.sj)] = { at: Date.now(), how: 'read', kind: 'sys', sj: cut(y0.sj, 80) }; }); return; }
-        if (RUN && RUN.id === id && /^r(keep|stop)$/.test(a) && RUN.rest[i]) { var r0 = RUN.rest.splice(i, 1)[0]; if (a === 'rkeep') { r0.open = false; RUN.L.push(r0); keepOn(r0); } else { paint(); stop(r0); } return; }
+        if (RUN && RUN.id === id && /^r(keep|stop)$/.test(a) && RUN.rest[i]) { var r0 = RUN.rest.splice(i, 1)[0]; if (a === 'rkeep') { r0.open = false; RUN.L.push(r0); keepOn(r0); } else { r0.gone = 1; paint(); stop(r0); } return; }
         if (RUN && RUN.id === id && a === 'more') { RUN.more = !RUN.more; paint(); return; }
         if (RUN && RUN.id === id && /^pass:/.test(a) && RUN.got[i]) {
             var g = RUN.got[i], nm = g.next[a.slice(5)] || ''; if (!nm) { nm = (window.prompt('어느 분께 전할까요? (주소록의 이름)', '') || '').trim(); if (!nm) return; }
@@ -774,7 +798,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
+    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();
