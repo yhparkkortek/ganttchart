@@ -354,6 +354,7 @@
     };
     /** 📌 보고 글에 막힌·결정 대기 업무나 이슈 카드가 빠졌으면 코드가 붙인다 — 근거에 넣어 줘도 AI 가 옮기지 않았다(2026-12-28 실측) */
     window._qaReportMiss9 = async function (q, t) {
+        if (/^[^\n]*계획 기간은/.test(String(q || '')) && window._qaDueFill9) { var ms9 = window._qaLeadMiss9(t), ix9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ix9 < 0) ix9 = t.length; if (!/\[\[\s*마감표/.test(t)) t = t.slice(0, ix9) + '\n\n**프로젝트별 마감**\n[[마감표]]' + t.slice(ix9); else ix9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ms9.length) { var iy9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (iy9 < 0) iy9 = t.length; t = t.slice(0, iy9) + '\n\n**위에 빠진 먼저 볼 것** (앱에 적힌 그대로)\n' + ms9.slice(0, 5).map(function (l) { return l.slice(0, 200); }).join('\n') + t.slice(iy9); } return window._qaDueFill9(t); }
         if (!/(월간|주간)\s*(업무\s*)?보고/.test(String(q || '')) || !/준비|써|작성|만들|초안/.test(q) || !window._qaStuck9) return t;
         try { var z = function (x) { return String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }, h = z(t), L = (await window._qaStuck9(String(q).split(' — ')[0])).filter(function (x) { var n = z(x.n); return n && ((n.length < 6 && /^- \[카드/.test(x.s)) || h.indexOf(n.slice(0, 12)) < 0); });   // '신뢰성' 처럼 짧은 제목은 본문의 흔한 말과 구별이 안 돼 늘 붙인다
             var B = window._qaBigDone9 && /월간/.test(q) ? (await window._qaBigDone9(String(q).split(' — ')[0], 31)).filter(function (x) { if (x.w.some(function (w) { return /\d/.test(w) && w.length > 5 && h.indexOf(z(w)) >= 0; })) return false; return x.w.filter(function (w) { return h.indexOf(z(w)) >= 0; }).length < x.w.length * 0.45; }).slice(0, 5) : [];

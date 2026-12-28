@@ -618,6 +618,7 @@
         if (tool.id === 'gw_asset_reserve' && context && context.question && !/예약\s*(해|하|좀|잡|걸|부탁)|잡아|잡을|잡자|등록\s*해|빌려|reserve|book/i.test(String(context.question)))
             return { ok: false, tool: tool, message: '예약하라는 말이 없어 초안을 만들지 않았습니다 — 빈 회의실만 알려 드립니다. 예약하려면 "OO 회의실 모레 14~16시 예약해줘" 처럼 말해 주세요.' };
 
+        if (tool.id === 'gw_mail_send' && window._qaDueFill9 && /\[\[\s*마감표/.test(String(v.args.body || ''))) v.args.body = window._qaDueFill9(v.args.body);
         // [2026-12-07 실측] 전체 답장 초안의 참조(cc)에 내 주소가 들어갔다(지시해도 AI 가 안 뺐다) — 코드가 뺀다
         if (tool.id === 'gw_mail_send' && v.args.cc) {
             var meN = (window.getActiveUserName && window.getActiveUserName()) || '';
