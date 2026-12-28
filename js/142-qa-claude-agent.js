@@ -330,7 +330,7 @@
         if (E && Date.now() - E.at < 6e4) window.QA_MAIL_CLAIMS.forEach(function (c) { if (c[0].test(fl9) && !c[0].test(E.t)) { var s = fl9.split(/(?<=[.!?。])\s+|\n+/).filter(function (x) { return c[0].test(x); })[0]; if (s) A.push('"' + s.trim().slice(0, 110) + '"'); } });
         if (A.length) o += '\n\n⚠️ 찾아본 자료에 근거가 없는 말입니다. 맞는지 보고 아니면 고쳐 주세요: ' + A.slice(0, 3).join(' / ');
         // 아직 안 했을 수 있는 일을 했다고 적은 줄 — 정말 하고 쓰는 때도 있어 막지 않고 묻는다
-        var dn9 = /[^\n.]*(요청\s*중|요청해\s*(둔|두었|뒀|놓)|(보류|회수|격리)(했|하였|해\s*(두|둔|뒀))|received the [^.\n]{0,24}(units|products|monitors|samples)|have (already )?(requested|quarantined|put [^.\n]{0,20} on hold))[^\n.]*/i.exec(fl9.split(/\n---\n/)[0]); if (dn9) o += '\n\nℹ️ 이미 하셨나요? 초안에 한 일로 적혀 있습니다: "' + dn9[0].replace(/^[\s\-*]+/, '').slice(0, 110) + '" — 아직이면 고쳐 주세요.';
+        var dn9 = /[^\n.]*((제품|물건|반품|시료|유닛)[^\n.]{0,14}(잘\s*)?받았습니다|요청\s*중|요청해\s*(둔|두었|뒀|놓)|(보류|회수|격리)(했|하였|해\s*(두|둔|뒀))|received the [^.\n]{0,24}(units|products|monitors|samples)|have (already )?(requested|quarantined|put [^.\n]{0,20} on hold))[^\n.]*/i.exec(fl9.split(/\n---\n/)[0]); if (dn9) o += '\n\nℹ️ 이미 하셨나요? 초안에 한 일로 적혀 있습니다: "' + dn9[0].replace(/^[\s\-*]+/, '').slice(0, 110) + '" — 아직이면 고쳐 주세요.';
         // 원인을 설명하는 글은 책임을 인정하는 말이 될 수 있다 — 막지 않고 짚어 준다
         var ca9 = /[^\n.]*(root cause|fundamental cause|근본\s*원인|원인은|our (design|drawing|mold|process|assembly) )[^\n.]*/i.exec(t.split(/\n---\n/)[0]); if (ca9 && !/\[[^\]]*\]\s*$/.test(ca9[0])) o += '\n\n⚠️ 초안에 원인 설명이 있습니다: "' + ca9[0].replace(/^[\s\-*]+/, '').slice(0, 120) + '" — 사내에서만 오간 이야기면 상대에게 알려도 되는지 먼저 확인해 주세요.';
         // 부탁한 지 며칠 안 된 재촉 — 답의 82%가 근무일 3일 안에 왔다(js/146)
@@ -1061,7 +1061,9 @@
                 // 🧩 [2026-12-28 실측] 단종 안내 메일이 다른 제품의 부품을 열려 있던 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
                 try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 저장된 부품표에서 찾은 프로젝트로 하고, 메일에만 이름이 나온 프로젝트는 쓰는지 확인되지 않은 곳이니 쓴다고 적지 말고 초안 밖에 "확인 필요" 로 알려라. 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
                 var la9 = window._qaPrevFull9(question, opts && opts.priorHistory); if (la9) ev = la9 + (ev ? '\n\n' + ev : '');
-                try { return await window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); }
+                // [2026-12-28] 한 번 실패하면 바로 예전 길로 갔는데, 그 길은 앞 답 전문·모은 자료를 못 받아 보고가 한 프로젝트로 줄었다 → 자료가 있으면 한 번 더 해 본다
+                var st9 = Date.now(), go9 = function () { return window._qaAgentLoop(question, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: ev })); };
+                try { try { return await go9(); } catch (e0) { if (!ev || Date.now() - st9 > 45e3 || /credit|401|403|api[-_ ]?key|authentication/i.test(String(e0 && e0.message))) throw e0; try { if (window._issueLog) window._issueLog('qa-claude-agent-retry', { err: String(e0 && e0.message || e0).slice(0, 200) }); } catch (e7) { } return await go9(); } }
                 catch (e) {
                     console.warn('[Claude 에이전트] 예전 길로:', e && e.message);
                     try { if (window._issueLog) window._issueLog('qa-claude-agent-fail', { err: String(e && e.message || e).slice(0, 200) }); } catch (e2) { }

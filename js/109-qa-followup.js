@@ -9566,16 +9566,25 @@ window._qaRecurAns = async function (q) {
         if (tb.length > 2 && /^[\s:|-]+$/.test(tb[1])) { var hd = cell9(tb[0]), rw = tb.slice(2)[n - 1]; return rw ? { t: cell9(rw).map(function (c, i) { return c && c !== '-' ? (i && hd[i] ? hd[i] + ' ' : '') + c : ''; }).filter(Boolean).join(' · '), dot: false } : null; }
         hit = A.filter(function (l) { return /^[-*•]\s+\S/.test(l); })[n - 1]; return hit ? { t: hit.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '') + below(hit), dot: true } : null;
     };
-    var CR9 = null, DF9 = null, VE9 = null, QT9 = null, TF9 = null, last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
+    var CR9 = null, DF9 = null, VE9 = null, QT9 = null, TF9 = null, PK9 = null, last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
     var ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+    var newNm9 = function (s, q) { return /[A-Z][A-Za-z0-9.-]{2,}/.test(s) && (s.match(/[A-Z][A-Za-z0-9.-]{2,}/g) || []).some(function (x) { return !/^(8D|LOT|S\/N|ECO|PCB|LED|FW)$/i.test(x) && q.toLowerCase().indexOf(x.toLowerCase()) < 0; }) && !/뭐야|무엇|뜻/.test(s); };
+    var side9 = function (s) { return s.length < 40 && !/고객|거래선|불량|문제|이상|요청|업체|달라|반품|접수/.test(s); };   // 곁가지로 묻는 짧은 말 — 새 사건일 수 있는 말은 아니다
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
         // 사건(불량·변경 요청·업체 평가)은 그 이야기를 이어 갈 때만 기억한다 — 30분 기억하다가 다른 불량·다른 요청의 초안 네 통을 앞 불량으로 썼다(2026-12-28 실측)
-        var ev9 = DF9 || CR9 || VE9 || QT9 || TF9; if (ev9 && s.indexOf(' — ') < 0 && s !== ev9.q) {
+        var ev9 = DF9 || CR9 || VE9 || QT9 || TF9;
+        // 짧은 물음 한두 마디 뒤에 그 사건에만 쓰는 말로 돌아오면 접어 둔 사건을 다시 쓴다 — 어느 건으로 썼는지 답에 밝힌다
+        if (!ev9 && PK9 && s.indexOf(' — ') < 0) {
+            var bk9 = PK9; if (!last() || Date.now() - bk9.at > 9e5) PK9 = null;
+            else if (s.length < 50 && !/#G|\d\s*번/.test(s) && /써|작성|만들/.test(s) && /원인\s*확인|첫\s*회신|대책서|8D|검토\s*부탁|개선\s*요청/i.test(s) && !newNm9(s, bk9.q)) { DF9 = bk9.D; CR9 = bk9.C; VE9 = bk9.V; PK9 = null; var z9 = w(q); if (z9 && z9.q) z9.q += ' 초안보다 먼저 답 첫 줄에 "앞에서 말한 건(' + bk9.q.slice(0, 40).replace(/["“”]/g, '') + ')으로 썼습니다" 라고 밝혀라.'; return z9; }
+            else if (++bk9.n > 2 || !side9(s) || newNm9(s, bk9.q)) PK9 = null;
+        }
+        if (ev9 && s.indexOf(' — ') < 0 && s !== ev9.q) {
             var go9 = s.length < 50 && !/#G|\d\s*번/.test(s) && (/써|작성|만들|뽑|고쳐|넣어|빼|바꿔|보여|정리|나눠|나아|낫|유리/.test(s) && /사내|고객|거래선|대책서|8D|보고서|원인|업체|개선|협력사|납기|불량|지연|검토|담당|초안|받는|어디|어느/i.test(s) || s.length < 12 || /^(그|이)\s*(불량|요청|업체|제품|거|건|\d)/.test(s));
-            var nm9 = (s.match(/[A-Z][A-Za-z0-9.-]{2,}/g) || []).some(function (x) { return !/^(8D|LOT|S\/N|ECO|PCB|LED|FW)$/i.test(x) && ev9.q.toLowerCase().indexOf(x.toLowerCase()) < 0; });
-            if (!go9 || nm9 || !last()) DF9 = CR9 = VE9 = QT9 = TF9 = null;
+            var nm9 = newNm9(s, ev9.q);
+            if (!go9 || nm9 || !last()) { PK9 = last() && side9(s) && (DF9 || CR9 || VE9) ? { D: DF9, C: CR9, V: VE9, q: ev9.q, at: ev9.at, n: 1 } : null; DF9 = CR9 = VE9 = QT9 = TF9 = null; }
         }
         if (s.length < 45 && /^(앞으로|예정된|잡힌)/.test(s) && /출장|전시회/.test(s) && /일정|누가|누구|언제|뭐|있/.test(s) && !/보고|신청|써\s*줘|비용|준비|기안|#G|\d\s*번/.test(s)) { pick = null; return { direct: '_qaTripWhen', q: '앞으로 출장 누구' }; }
         if (s.length < 60 && /(^|\n)(🔖 )?✈️ \*\*출장\*\*/.test(last()) && /출장/.test(s) && /준비|챙길|가기\s*전/.test(s)) { var tn9 = (last().match(/^- \*\*([가-힣]{2,4})\*\*/gm) || []).map(function (x) { return x.replace(/[^가-힣]/g, ''); }), no9 = (/(\d)\s*번/.exec(s) || [])[1], who9t = tn9.filter(function (x) { return s.indexOf(x) >= 0; })[0] || (no9 && tn9[no9 - 1]), tx9 = who9t && (window._qaTripTx9 || {})[who9t];
