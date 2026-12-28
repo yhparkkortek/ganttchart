@@ -30,14 +30,14 @@ ok('회신은 확인 전엔 빈칸', /700001 ABC>견본: \[확인 필요: 해당
 ok('자동 발송 메일엔 회신 초안이 없다', LC([one({ from: 'IT Service' })])[0].body === '');
 ok('결재를 못 읽었으면 그렇다고', LC([one({})], false)[0].apvOk === false);
 const pd = g._in.pastDoc, DC = [
-  { id: 1, docNum: 'A-1', drafterName: '홍길동', status: '완료', formName: '기안서', title: '[견본팀 DUMMY CODE 금액 업데이트] 6종', draftedAt: '2026-07-01' },
+  { id: 1, docNum: 'A-1', drafterName: '홍길동', status: '완료', formName: '기안서', title: '[견본팀 SAMPLE CODE 단가 업데이트] 6종', draftedAt: '2026-07-01' },
   { id: 2, docNum: 'A-2', drafterName: '홍길동', status: '완료', formName: '기안서', title: '[표준원가] 견본 재료비', draftedAt: '2026-08-01' },
   { id: 3, docNum: 'A-3', drafterName: '홍길동', status: '완료', formName: '원자재 승인 결과서', title: 'Approval Sheet[100001]', draftedAt: '2026-08-02' },
   { id: 4, docNum: 'A-4', drafterName: '홍길동', status: '완료', formName: '원자재 승인 결과서', title: 'Approval Sheet[100002]', draftedAt: '2026-09-02' },
-  { id: 5, docNum: 'A-5', drafterName: '김견본', status: '완료', formName: '기안서', title: 'DUMMY CODE 금액 업데이트', draftedAt: '2026-09-09' }];
-ok('같은 종류로 내가 올린 지난 문서', pd('DUMMY CODE 구성 제품 금액 UPDATE 건(12/21 까지 회신)', '기안서 상신 요청드립니다', DC, '홍길동').num === 'A-1');
+  { id: 5, docNum: 'A-5', drafterName: '김견본', status: '완료', formName: '기안서', title: 'SAMPLE CODE 단가 업데이트', draftedAt: '2026-09-09' }];
+ok('같은 종류로 내가 올린 지난 문서', pd('SAMPLE CODE 견본 묶음 단가 UPDATE 요청(12/18 까지 회신)', '기안서 상신 요청드립니다', DC, '홍길동').num === 'A-1');
 ok('승인원 명단은 양식으로 · 가장 최근 것', pd('[SAP] 승인원 미등록 자재 알림', '정식승인원 상신 요청', DC, '홍길동').num === 'A-4');
-ok('결재를 요구하지 않으면 없음', pd('DUMMY CODE 금액 UPDATE', '값을 회신해 주세요', DC, '홍길동') === null);
+ok('결재를 요구하지 않으면 없음', pd('SAMPLE CODE 단가 UPDATE', '값을 회신해 주세요', DC, '홍길동') === null);
 ok('비슷한 문서가 없으면 없음', pd('시험 장비 교정 목록', '기안서 상신 요청', DC, '홍길동') === null);
 const now = ['연도', '제품코드', '제품코드내역', '재료비 DISPLAY', '합계', '제품상태', '개발팀', '담당자'];
 ok('지난 표와 명단의 열을 맞춘다(순서·이름이 달라도)', JSON.stringify(g._in.colMap(['연도', '제품코드', '제품코드내역', ' DISPLAY', '합계', '담당팀', '담당자', '제품 상태'], now)) === '[0,1,2,3,4,6,7,5]');
@@ -67,8 +67,8 @@ ok('근무일 — 주말은 안 센다', I.wdays('2026-12-18T17:00', '2026-12-21
 ok('같은 양식이 보통 걸린 날', JSON.stringify(I.usual([3, 2, -1, 4])) === '{"med":3,"lo":2,"hi":4,"n":3}' && I.usual([3]) === null);
 ok('이름이 조금 바뀐 같은 양식', I.sameForm('견본 시험 의뢰서', '견본 검토/시험 의뢰서') && !I.sameForm('기안서', '기안서 부속') && !I.sameForm('환경 대응 의뢰서', '견본 시험 의뢰서'));
 const T1 = +new Date('2026-12-23T09:00'), md9 = t => t ? (new Date(t).getMonth() + 1) + '/' + new Date(t).getDate() : 0;
-ok('기한 — 회신하라는 말에 붙은 날짜만', md9(I.dueAsk('[자료 요청] 견본 자료', '담당 항목을 작성하여 1월 12일(화)까지 영업팀으로 회신 부탁드립니다.', T1)) === '1/12' && md9(I.dueAsk('[회신 必] 견본 실적 (기한 : ~ 12/29(수) 16시)', '업데이트하여 주시기 바랍니다', T1)) === '12/29');
-ok('입고 예정·출장 기간·공지는 기한이 아니다', !I.dueAsk('견적서 송부', '발주서 회신 부탁드립니다. 샘플은 12/24일까지 입고 예정', T1) && !I.dueAsk('협조 요청', '1/4~1/12일까지 출장 예정입니다. 회신 부탁', T1) && !I.dueAsk('[공지] 마감 일정 (12/24 까지)', '제출 부탁드립니다', T1));
+ok('기한 — 회신하라는 말에 붙은 날짜만', md9(I.dueAsk('[자료 요청] 견본 자료', '맡은 칸을 채워서 1월 12일(화)까지 견본팀으로 회신 부탁드립니다.', T1)) === '1/12' && md9(I.dueAsk('[회신 必] 견본 실적 (기한 : ~ 12/29(수) 16시)', '업데이트하여 주시기 바랍니다', T1)) === '12/29');
+ok('입고 예정·출장 기간·공지는 기한이 아니다', !I.dueAsk('견적서 송부', '주문서 회신 바랍니다. 견본품은 12/22일까지 입고 예정', T1) && !I.dueAsk('협조 요청', '1/4~1/12일까지 출장 예정입니다. 회신 부탁', T1) && !I.dueAsk('[공지] 마감 일정 (12/24 까지)', '제출 부탁드립니다', T1));
 ok('적어 달라고 한 항목', I.dueItems('아래 항목을 작성\n■ 조사 항목 1. 프로그램명 2. 개발 목적 3. 담당자\n■ 작성 예시 NO').join() === '프로그램명,개발 목적,담당자' && !I.dueItems('1. 하나 2. 둘').length);
 {   // 답한 것·팀에 부탁한 것·안 답한 것(이름은 지어낸 것)
   const mk = (t, se, to, b, mine, sj) => ({ t, sj: sj || '[자료 요청] 견본 준비', se: se + ' <' + se + '@kortek.co.kr>', to, cc: '', w: se, mine: !!mine, ps: [], m: { body2000: b }, b });
