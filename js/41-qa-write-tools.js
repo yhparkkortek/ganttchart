@@ -576,6 +576,18 @@
         if (i < 0) return t; return L.slice(0, i + 1).concat(L.slice(i + 1).map(function (l) { var m = /^\s*\S+\s*\/\s*([\w.+-]+@[\w.-]+)\s*$/.exec(l); return m ? m[1] : l; }).filter(function (l) { return !/참조|대신|메일\s*(기준|확인|에서)|확인\s*(후|필요)/.test(l); })).join('\n').replace(/\s+$/, '');
     };
     window._qaOutSubject9 = function (t, body) { if (body && (String(body).match(/[가-힣]/g) || []).length < 20) { var sg = String(t || '').split(/\s*>\s*/), en = sg.filter(function (z) { return !/[가-힣]/.test(z); }).join(' > '); if (en.length > 9 && en !== t) t = en; } return String(t || '').replace(/\[[^\]]*(\d\s*팀|내부|사내|의견|회신\s*\d*)[^\]]*\]\s*/g, '').replace(/\s{2,}/g, ' ').trim() || String(t || ''); };
+    /** 👔 "팀장님께" 는 AI 가 찾지 않고 코드가 정한다 — 앞 답에 든 옛 메일의 다른 부서 팀장을 받는 사람으로 넣었다(2026-12-28 실측). 주소록에서 내 부서의 팀장이 한 명일 때만 */
+    window._qaMyLeader9 = function () {
+        var A = []; try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } if (!A.length) A = (window.tabData && window.tabData.addressBook) || [];
+        var me = String((window.getActiveUserName && window.getActiveUserName()) || ''), id = String(window._appUserKey || window._nasAccount || '').toLowerCase(), M = A.filter(function (p) { return p && p.dept && ((id && String(p.email || '').toLowerCase().split('@')[0] === id) || (!id && p.name === me)); }); if (M.length !== 1) return null;
+        var L = A.filter(function (p) { return p && p.name && p.email && p.name !== p.dept && p.dept === M[0].dept && /(^|[\s\/,·])팀장($|[\s\/,·])/.test(String(p.title || '')); }); return L.length === 1 && L[0].email !== M[0].email ? { name: L[0].name, email: L[0].email, dept: L[0].dept } : null;
+    };
+    /** 사람이 친 말이 이름 없이 윗사람에게 보내라는 것인가 → 'leader'(내 팀장) · 'boss'(누구인지 모르는 윗사람) · '' */
+    window._qaToBoss9 = function (q) {
+        var u = window._qaUserAsked, t = String(u && Date.now() - u.at < 3e5 && u.q ? u.q : q || '').split(' — ')[0], m = /(\S+)?\s*(팀장|소장|부장|상사|임원|이사|대표|연구소장|본부장)(님)?\s*(께|한테|에게)/.exec(t); if (!m) return '';
+        var p = String(m[1] || '').replace(/(님|의)$/, ''); if (p && !/^(우리|저희|내|제|우리팀|저희팀)$/.test(p) && (/(팀|실|부|센터|본부|사)$/.test(p) || (window._addrFindByName && window._addrFindByName(p)) || /[A-Za-z@]/.test(p))) return '';
+        return m[2] === '팀장' || m[2] === '상사' ? 'leader' : 'boss';
+    };
     /** 고객에게 보내 달라는 말인가 — 사람이 방금 친 말이 있으면 그것만 본다 */
     window._qaToCustomer9 = function (q) {
         var u = window._qaUserAsked, t = u && Date.now() - u.at < 3e5 && u.q ? String(u.q) : String(q || '');
@@ -596,6 +608,10 @@
             var meE = meN && window._addrFindByName ? ((window._addrFindByName(meN) || {}).email || '') : '';
             if (meE) v.args.cc = String(v.args.cc).split(',').map(function (x) { return x.trim(); })
                 .filter(function (x) { return x && x.toLowerCase() !== meE.toLowerCase(); }).join(', ');
+        }
+        if (tool.id === 'gw_mail_send' && context) {
+            var bs9 = window._qaToBoss9(String(context.question || ''));
+            if (bs9) { var ld9 = bs9 === 'leader' ? window._qaMyLeader9() : null; if (ld9) { v.args.to = ld9.email; (context._resolved = context._resolved || {})[ld9.email.toLowerCase()] = 1; } else if (!/@/.test(String((window._qaUserAsked || {}).q || ''))) return { ok: false, tool: tool, message: '✉️ 받는 분을 앱이 정하지 못했습니다(주소록에서 한 분으로 정해지지 않음). 누구에게 보낼지 이름으로 알려 주세요 — 예: "○○○ 팀장님께 보고할 메일 써줘". 사내 현황이 다른 분께 가지 않도록 초안을 만들지 않았습니다.' }; }
         }
         // 👥 [2026-12-14 실측] "그 이슈 담당자한테 확인 메일 초안" 의 참조에 메일 스레드 사람 13명이 통째로 들어갔다 —
         //    참조·전체 답장·모두에게를 말하지 않았으면 참조를 비운다(새로 쓰는 확인 메일은 그 사람에게만)

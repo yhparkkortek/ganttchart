@@ -362,6 +362,7 @@
     };
     /** 질문에 적힌 간트 줄(#G)의 메일 뒤로 같은 제목으로 오간 메일(편지함) — 업무 이름이 아니라 원문 메일의 제목으로 찾는다 */
     window._qaRowAfter9 = async function (q) {
+        if (/바로 앞의 두 답/.test(String(q || ''))) return '';   // 앞 답을 모아 쓰는 보고엔 줄 하나의 원문을 붙이지 않는다 — 그 메일의 상대를 받는 사람으로 읽었다(2026-12-28 실측)
         var m = /#G(\d+)/.exec(String(q || '')), row = m && (window.globalData || [])[+m[1]], mr = row && row._mailRaw; if (!mr || !mr.subject || !window._qaBoxLater9 || !window._qaBoxAfter8) return '';
         var L = window._qaBoxAfter8(await window._qaBoxLater9(Date.now() - 14 * 864e5), mr.subject, Date.parse(mr.date || '') || row._calcStartTs || 0), hd = '[#G' + m[1] + ' 의 원문 메일] 제목: ' + mr.subject + ' · 보낸 사람: ' + (mr.sender || '') + ' · 받는 사람: ' + (mr.to || '') + ' · ' + (mr.date || '') + '\n' + String(mr.body2000 || '').slice(0, 900);
         return hd + (L.length ? '\n[그 뒤 같은 제목으로 오간 메일 — 앞의 부탁을 취소하거나 바꿨으면 이것을 따른다]\n' + L.map(function (y) { return '- ' + new Date(y.t).toLocaleString('sv').slice(5, 16) + ' ' + y.w + ' → ' + String(y.to || '').slice(0, 120) + ': ' + String(y.c || '').slice(0, 400); }).join('\n') : '');
