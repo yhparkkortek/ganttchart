@@ -1,0 +1,405 @@
+// js/147-qa-contamination.js
+// 🧫 [2026-12-28 사용자 요청 "메일을 아무리 잘 분리해도 완전히 안전하지 않으니, AI 문답 분석할 때 오염을 찾아 재배치·제거"]
+//  프로젝트에 잘못 들어온 메일을 **코드가**(AI 0회) 찾는다. 판정 근거는 셋뿐 — ① 제목의 고유 모델명·관리번호(js/74 판정기, 본문은 안 봄)
+//  ② 오간 주소의 고객사 ③ 같은 제목 스레드가 쌓인 곳. 본문 낱말로는 판정하지 않는다(js/100 사고: 본문 근거 44건이 틀렸다).
+//  '확실' 은 두 근거가 겹칠 때만 — 문답 분석에서 빼고(질문이 그 프로젝트일 때), '의심' 은 알리기만 한다.
+//  고치는 것은 사람이 누를 때만: [옮기기](먼저 저쪽에 넣고 성공한 뒤 뺌) · [빼기] · [여기 맞음](기억 + js/74 배치 기록에 사람 확인).
+//  행을 고치는 건 **지금 열린 프로젝트만**. 되돌리기: Ctrl+Z 또는 카드의 [↩ 되돌리기]. 끄기: localStorage gantt_qa_contam_off=1
+(function () {
+    'use strict';
+    var T = function (ko, en) { return (window._t ? window._t(ko, en) : ko); };
+    var C = window.QA_CONTAM = window.QA_CONTAM || {
+        offKey: 'gantt_qa_contam_off',
+        ask: /(섞인|섞여|오염|잘못\s*(들어|온|배치|분류)|다른\s*프로젝트).{0,12}(메일|업무)|(메일|업무).{0,8}(오염|잘못\s*(들어|온|배치|분류))/,
+        allAsk: /전체|모든|다\s*찾|프로젝트\s*별/,
+        listMax: 8,                         // 카드에 보이는 줄
+        strongBases: ['identifier', 'common_identifier'],
+        strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
+        nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
+        threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
+        keepKey: 'gantt_qa_contam_keep_v1', // [여기 맞음] 기억
+        logKey: 'gantt_qa_contam_log_v1',   // 옮김·뺌 기록(되돌리기)
+        keepMax: 800, logMax: 100, cacheMs: 300000
+    };
+    var off = function () { try { return localStorage.getItem(C.offKey) === '1'; } catch (e) { return false; } };
+    var load = function (k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
+    var store = function (k, v, max) { try { localStorage.setItem(k, JSON.stringify(v.slice(-max))); } catch (e) { /* 꽉 참 */ } };
+    var norm = function (s) { return String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); };
+    var subjKey = function (s) { return norm(String(s || '').replace(/^\s*((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*(\[\d+\])?\s*[:：]\s*)+/ig, '')); };
+    var mkey = function (mr) { return (window.mailKeyOf ? window.mailKeyOf(mr || {}) : '') || ('s:' + subjKey(mr && mr.subject) + '|' + String((mr && mr.date) || '').slice(0, 16)); };
+    var rootOf = function (c) { return norm(String((c && c.customer) || '').split('>')[0]); };
+    var alpha = function (r) { var m = /^[a-z]{3,}/.exec(r || ''); return m ? m[0] : ''; };   // 'lnwsg' → 'lnwsg', 고객 낱말
+    var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); };
+    var nameOfRow = function (row) { var v = ''; ['_origT4', '_origT3', '_origT2', '_origT1', '_origDev'].some(function (f) { var x = String(row[f] || '').trim(); if (x) { v = x; return true; } return false; }); return v.replace(/\s*＊AI📧\s*$/, ''); };
+    var fileNameOf = function (c) { return bare(c && (c.file_name || c.model)); };
+
+    async function candidates() {
+        var cands = [];
+        try { cands = (await window._msLoadProjectIndex()) || []; if (window._msFilterCandidateProjects) cands = window._msFilterCandidateProjects(cands); } catch (e) { cands = []; }
+        return cands.filter(function (c) { return c && c.drive_file_id; });
+    }
+
+    /** 판정에 필요한 것 — 후보, 고객 낱말, 같은 제목 메일이 쌓인 곳, 사람이 이리 넣은 메일 */
+    async function context(srcs) {
+        var cands = await candidates();
+        var catchAll = function (c) { return !!(window._mailRouteIsCatchAll && window._mailRouteIsCatchAll(c)); };
+        var tokens = {};
+        cands.forEach(function (c) { var a = alpha(rootOf(c)); if (a && a !== 'kortek' && !catchAll(c)) tokens[a] = 1; });
+        var byFile = {}, byFid = {};
+        cands.forEach(function (c) { byFile[bare(c.file_name)] = c; byFid[c.drive_file_id] = c; });
+        var candOf = function (s) { return s.open ? byFid[String(window.currentDriveFileId || '')] || byFile[s.file] : (byFid[s.fid] || byFile[s.file]); };
+        var threads = {}, keys = {};     // 제목열쇠 → {fid: {메일열쇠:1}} · 메일열쇠 → {fid:1}
+        (srcs || []).forEach(function (s) {
+            var c = candOf(s); if (!c) return;
+            (s.gd || []).forEach(function (r) {
+                var m = r && r._mailRaw; if (!m || m.approval) return;
+                var k = subjKey(m.subject), mk = mkey(m), fid = c.drive_file_id;
+                (keys[mk] = keys[mk] || {})[fid] = 1;
+                if (k.length >= 8) { var t = threads[k] = threads[k] || {}; (t[fid] = t[fid] || {})[mk] = 1; }
+            });
+        });
+        if (window._mailRoutesReload) { try { await window._mailRoutesReload(); } catch (e) { /* 기록 없이 */ } }
+        var humanHere = {};
+        (window._mailRoutes ? window._mailRoutes() : []).forEach(function (e) {
+            if (!e) return;
+            var f = e.type === 'placed' && e.how === 'human' ? e.fid : (e.type === 'correct' ? e.toFid : '');
+            if (!f) return;
+            if (e.key) humanHere[e.key + '|' + f] = 1;
+            if (e.s) humanHere['s:' + subjKey(e.s) + '|' + f] = 1;
+        });
+        var keep = {}; load(C.keepKey).forEach(function (x) { keep[x] = 1; });
+        return { cands: cands, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
+    }
+
+    function addressOf(ctx, mr, me) {
+        var text = [mr.sender, mr.to, mr.cc].join(' ').toLowerCase();
+        var doms = (text.match(/@[\w.-]+/g) || []).filter(function (d) { return d.indexOf('kortek') < 0; }).join(' ');
+        var mine = alpha(rootOf(me)), own = false, other = [];
+        // 프로젝트 이름·메일 키워드에 그 낱말이 있으면 그 고객과도 일하는 프로젝트다
+        var self = norm([me.customer, me.model, me.file_name].concat(me.keywords || []).join(' '));
+        ctx.tokens.forEach(function (t) {
+            if (doms.indexOf(t) < 0) return;
+            if ((mine && (t.indexOf(mine) === 0 || mine.indexOf(t) === 0)) || self.indexOf(t) >= 0) own = true; else other.push(t);
+        });
+        return { own: own, other: other };
+    }
+
+    /** 제목에 c 의 제품 번호(관리번호·고객 PN)나 제품 이름이 통째로 있나 — other 도 같이 가진 말은 안 센다 */
+    function inSubject(subject, c, other) {
+        var s = norm(subject), has = function (x, v) { return (x.keywords || []).some(function (k) { return String(k).replace(/\D/g, '') === v; }); };
+        var nums = (String(subject).match(/(?<!\d)\d{6,7}(?!\d)/g) || []).filter(function (n) { return C.strongNum.test(n) && has(c, n) && !has(other, n); });
+        if (nums.length) return true;
+        var o = norm([other.model, other.customer].concat(other.keywords || []).join(' '));
+        var names = [c.model].concat(String(c.customer || '').split('>').slice(1)).map(norm).filter(function (n) { return n.length >= C.nameMin && o.indexOf(n) < 0; });
+        return names.some(function (n) { return s.indexOf(n) >= 0; });
+    }
+
+    function judge(mail, cands) { try { return window.mailRouteJudge(mail, cands, null); } catch (e) { return null; } }
+    var baseOf = function (j) { return String((j && j.basis) || '').replace(/^subject_/, ''); };
+
+    /** 행 하나의 판정 — null = 문제 없음, {level:'sure'|'doubt', to, why[]} */
+    function verdict(ctx, me, mr) {
+        var fid = me.drive_file_id, mk = mkey(mr), sk = subjKey(mr.subject);
+        if (ctx.keep[mk + '|' + fid] || ctx.keep['s:' + sk + '|' + fid]) return null;
+        if (ctx.humanHere[mk + '|' + fid] || ctx.humanHere['s:' + sk + '|' + fid]) return null;
+        var mail = { subject: String(mr.subject || ''), sender: String(mr.sender || ''), body: '', refs: mr.refs || [] };
+        var mm = ctx.memo[fid + '|' + mail.subject + '|' + mail.sender];
+        if (mm === undefined) {
+            var j = judge(mail, ctx.cands), to = [], here = false;
+            if (j && j.decision === 'auto' && j.target) {
+                var all = [j.target].concat(j.extra || []);
+                here = all.some(function (t) { return t.drive_file_id === fid; });
+                if (!here && C.strongBases.indexOf(baseOf(j)) >= 0) { to = all; }
+            }
+            // 이 프로젝트만 놓고 봐도 제목에 이 프로젝트의 고유 단서가 있나 / 가족(고객·제품군) 말이라도 있나
+            var alone = judge(mail, [me]);
+            var meId = !!(alone && alone.decision === 'auto' && C.strongBases.indexOf(baseOf(alone)) >= 0);
+            var meAny = !!(alone && alone.decision === 'auto');
+            mm = ctx.memo[fid + '|' + mail.subject + '|' + mail.sender] = { j: j, to: to, here: here, meId: meId, meAny: meAny };
+        }
+        if (mm.here || mm.meId) return null;
+        var ad = addressOf(ctx, mr, me);
+        var th = ctx.threads[sk] || {};
+        var hereN = Object.keys(th[fid] || {}).filter(function (x) { return x !== mk; }).length;
+        var elseFid = '', elseN = 0;
+        Object.keys(th).forEach(function (f) { if (f === fid) return; var n = Object.keys(th[f]).filter(function (x) { return x !== mk; }).length; if (n > elseN) { elseN = n; elseFid = f; } });
+        var to0 = mm.to[0] || null;
+        var why = [], level = '';
+        var toRoot = to0 ? alpha(rootOf(to0)) : '';
+        var addrFor = !!(to0 && toRoot && ad.other.some(function (t) { return t.indexOf(toRoot) === 0 || toRoot.indexOf(t) === 0; }));
+        var subjNamesCust = ad.other.filter(function (t) { return norm(mr.subject).indexOf(t) >= 0; });
+        // 제목에 저쪽의 제품 번호나 이름이 통째로 있고, 이 프로젝트의 것은 하나도 없다
+        var strong = !!(to0 && inSubject(mr.subject, to0, me) && !inSubject(mr.subject, me, to0));
+        // 본문(이번에 쓴 글)에 이 프로젝트의 번호·이름이 있으면 두 곳을 같이 다루는 메일일 수 있다 — 확실에서 의심으로 **낮추기만** 한다
+        var own = window._qaMailOwn ? String(window._qaMailOwn(mr.body2000 || '') || '') : String(mr.body2000 || '').slice(0, 600);
+        var alsoBody = !!(to0 && inSubject(own, me, to0));
+        if (to0) why.push(T('제목이 ', 'subject points to ') + fileNameOf(to0) + T(' 를 가리킴(', ' (') + String(mm.j.reason || '').replace(/^제목:\s*/, '').replace(/^식별자 일치[^:]*:\s*/, '') + ')');
+        if (ad.other.length && !ad.own) why.push(T('주고받은 주소가 ', 'addresses belong to ') + ad.other.join('·').toUpperCase() + T(' 쪽', ''));
+        if (elseN >= C.threadMin && !hereN) why.push(T('같은 제목 메일 ', 'same-subject mails: ') + elseN + T('통이 ', ' in ') + fileNameOf(ctx.byFid[elseFid]) + T(' 에 있고 여기엔 이것뿐', ', only this one here'));
+
+        if (to0 && !ad.own && addrFor) level = 'sure';                                  // 제목 + 주소
+        else if (to0 && !ad.own && strong) level = 'sure';                               // 제목의 저쪽 제품 번호·이름
+        else if (!ad.own && ad.other.length === 1 && subjNamesCust.length && !mm.meAny) { level = 'sure'; }   // 주소 + 제목의 고객 이름
+        else if (to0 && !ad.own) level = 'doubt';
+        else if (!ad.own && ad.other.length && !mm.meAny) level = 'doubt';
+        else if (elseN >= C.threadMin && !hereN && !ad.own && !mm.meAny) level = 'doubt';
+        if (level === 'sure' && alsoBody) { level = 'doubt'; why.push(T('본문엔 이 프로젝트 것도 적혀 있음', 'this project is also mentioned in the body')); }
+        if (!level) return null;
+        var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
+        if (target && ctx.catchAll(target)) target = null;
+        return { level: level, to: target, why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
+    }
+
+    /** srcs 중 names(파일 이름, 없으면 전부)를 훑는다 — 읽기만 */
+    async function scan(srcs, names, ctx0) {
+        var ctx = ctx0 || await context(srcs);
+        var out = [], looked = 0, byMail = {};
+        (srcs || []).forEach(function (s) {
+            if (names && names.indexOf(s.file) < 0) return;
+            var me = ctx.candOf(s); if (!me || ctx.catchAll(me)) return;
+            (s.gd || []).forEach(function (r, i) {
+                var m = r && r._mailRaw; if (!m || m.approval || !m.subject) return;
+                looked++;
+                var v = verdict(ctx, me, m); if (!v) return;
+                var gk = s.file + '|' + mkey(m);
+                if (byMail[gk]) { byMail[gk].ats.push(i); byMail[gk].n++; return; }   // 같은 메일에서 나온 업무는 한 건으로
+                out.push(byMail[gk] = { row: r, at: i, ats: [i], n: 1, src: s.file, fid: me.drive_file_id, open: !!s.open, key: mkey(m), subject: m.subject, date: m.date, sender: m.sender, to: m.to, cc: m.cc,
+                           level: v.level, toFid: v.to ? v.to.drive_file_id : '', toName: v.to ? fileNameOf(v.to) : '', toFile: v.to ? v.to.file_name : '', why: v.why, alsoThere: v.alsoThere, task: nameOfRow(r) });
+            });
+        });
+        out.sort(function (a, b) { return (a.level === 'sure' ? 0 : 1) - (b.level === 'sure' ? 0 : 1) || String(b.date || '').localeCompare(String(a.date || '')); });
+        return { found: out, looked: looked, ctx: ctx };
+    }
+    window._qaContamScan = scan;
+
+    /** 진행 중 프로젝트 전체 미리보기(쓰기 0) */
+    window.qaContamPreview = async function () {
+        var g = await window._qaAllSourcesFor('모든 프로젝트 업무');
+        return scan(g.srcs, null);
+    };
+
+    // ── 문답 분석에서 빼기 ─────────────────────────────────────────────────
+    //  자리(#G 번호)가 밀리면 안 되므로 행을 지우지 않고 **빈 행으로 바꾼 사본**을 넘긴다. 원본 표는 건드리지 않는다.
+    var _active = null;   // 지금 답하는 질문 — {found:{}}
+    var _scanCache = {};
+    var _targets = [];
+    function blankRow(r) { var n = []; for (var i = 0; i < r.length; i++) n.push(''); if (r._level !== undefined) n._level = r._level; return n; }
+    async function screen(g, targets) {
+        if (!g || !g.srcs || off()) return g;
+        // 질문이 말한 프로젝트만 거른다. 이름이 없으면 전체 조회는 건드리지 않는다 — 거기서 빼면 그 메일이 어디에서도 안 보인다
+        var names = targets.length ? targets : (g.all ? [] : g.srcs.map(function (s) { return s.file; }));
+        var mine = g.srcs.filter(function (s) { return names.indexOf(s.file) >= 0; });
+        if (!mine.length) return g;
+        var ck = names.join('|') + '#' + mine.map(function (s) { return s.file + (s.gd || []).length; }).join(',');
+        var r = _scanCache[ck];
+        if (!r || Date.now() - r.at > C.cacheMs) {
+            // 같은 질문 안에서 여러 번 불려도 판정은 한 번(약속을 담아 둔다)
+            r = _scanCache[ck] = { at: Date.now(), res: (async function () {
+                var all = await window._qaAllSourcesFor('모든 프로젝트 업무');   // 스레드가 어디에 쌓였는지는 전체를 봐야 안다
+                return scan(mine, null, await context(all.srcs));
+            })() };
+        }
+        var found = (await r.res).found;
+        if (!found.length) return g;
+        if (_active) found.forEach(function (f) { _active[f.src + '|' + f.key] = f; });
+        var drop = {}; found.forEach(function (f) { if (f.level === 'sure') f.ats.forEach(function (i) { (drop[f.src] = drop[f.src] || []).push(i); }); });
+        if (!Object.keys(drop).length) return g;
+        return Object.assign({}, g, { srcs: g.srcs.map(function (s) {
+            var d = drop[s.file]; if (!d || !s.gd) return s;
+            // 같은 표에는 같은 사본을 돌려준다 — 새로 만들면 답 쪽이 표를 기준으로 기억한 색인을 매번 다시 만든다(100초 넘게 걸렸다)
+            var sig = d.join(','), hit = _copies.get(s.gd);
+            if (!hit || hit.sig !== sig) {
+                var set = {}; d.forEach(function (i) { set[i] = 1; });
+                _copies.set(s.gd, hit = { sig: sig, gd: s.gd.map(function (row, i) { return set[i] ? blankRow(row) : row; }) });
+            }
+            return Object.assign({}, s, { gd: hit.gd });
+        }) });
+    }
+    var _copies = new WeakMap();
+    (function wrapSources(tries) {
+        var orig = window._qaSourcesFor;
+        if (typeof orig !== 'function') { if (tries > 0) setTimeout(function () { wrapSources(tries - 1); }, 500); return; }
+        if (orig._contamWrapped) return;
+        window._qaSourcesFor = async function (q) {
+            var g = await orig.apply(this, arguments);
+            if (!_active) return g;                           // 문답이 아닐 때(상황판 등)는 손대지 않는다
+            try { return await screen(g, _targets); } catch (e) { console.warn('[섞인 메일] 판정 실패:', e && e.message); return g; }
+        };
+        window._qaSourcesFor._contamWrapped = true;
+        if (orig._noted) window._qaSourcesFor._noted = 1;
+    })(40);
+
+    // ── 카드 ────────────────────────────────────────────────────────────────
+    var _items = {};   // id → found
+    var _seq = 0;
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    function btn(label, act, id) {
+        return '<button type="button" onclick="window._qaContamAct(\'' + act + '\',\'' + id + '\')" style="font-family:inherit;font-size:11px;height:22px;padding:0 9px;margin-right:4px;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">' + label + '</button>';
+    }
+    function cardHtml(found, head) {
+        var sure = found.filter(function (f) { return f.level === 'sure'; }).length;
+        var h = '<div class="qa-contam" style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;margin-bottom:4px;">' + esc(head) + '</div>';
+        h += '<div style="color:#888;font-size:11px;margin-bottom:6px;">' + T('확실 ', 'certain ') + sure + T('건 · 의심 ', ' · doubtful ') + (found.length - sure) + T('건 — 버튼을 누를 때만 바뀝니다', ' — nothing changes unless you press') + '</div>';
+        found.slice(0, C.listMax).forEach(function (f) {
+            var id = 'c' + (++_seq); _items[id] = f;
+            h += '<div data-contam="' + id + '" style="border-top:1px solid var(--ui-cell-line,#e5e9ef);padding:6px 0;">'
+                + '<div><b>' + (f.level === 'sure' ? T('확실', 'certain') : T('의심', 'doubtful')) + '</b> · ' + esc(String(f.date || '').slice(5, 10)) + ' · ' + esc(f.subject) + (f.n > 1 ? T(' · 업무 ' + f.n + '개', ' · ' + f.n + ' tasks') : '') + '</div>'
+                + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (f.alsoThere ? T(' · 저쪽에 이미 있음', ' · already there') : '') + '</div>'
+                + '<div data-contam-btns style="margin-top:3px;">'
+                + (f.toFid ? btn(f.alsoThere ? T('여기서 빼기(저쪽에 있음)', 'remove (already there)') : T('옮기기', 'move'), 'move', id) : '')
+                + (f.alsoThere ? '' : btn(T('빼기', 'remove'), 'remove', id)) + btn(T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
+        });
+        if (found.length > C.listMax) h += '<div style="color:#888;font-size:11px;">' + T('…외 ', '… +') + (found.length - C.listMax) + T('건 — 위를 처리한 뒤 "섞인 메일 찾아줘" 로 이어 보세요', ' more') + '</div>';
+        return h + '</div>';
+    }
+    function say(text, raw) {
+        var H = window._ganttQaHistory = window._ganttQaHistory || [];
+        H.push({ role: 'ai', text: text, rawHtml: !!raw, route: { cls: 'project', local: true } });
+        if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+    }
+
+    // ── 사람이 누른 것 ──────────────────────────────────────────────────────
+    function placedHere(f) {
+        // js/74 배치 기록에 '사람 확인' — 메일 원문 파일 이동 같은 딸린 일은 하지 않는다(확인일 뿐 새 배치가 아니다)
+        if (!window._mailRoutePlaced) return;
+        var sig = window._tpAppendMailSignal;
+        try { window._tpAppendMailSignal = null; window._mailRoutePlaced(f.fid, f.src + '.json', { '업무명': f.task || f.subject }, f.row._mailRaw, 'human'); }
+        finally { window._tpAppendMailSignal = sig; }
+    }
+    function isOpenRow(f) {
+        return typeof globalData !== 'undefined' && globalData && String(window.currentDriveFileId || '') === f.fid;
+    }
+    /** 그 메일에서 나온 이 프로젝트의 업무 전부 — 표에서 다시 찾는다 */
+    function findRows(f) {
+        var out = [];
+        for (var i = 1; i < globalData.length; i++) { var r = globalData[i]; if (r && r._mailRaw && mkey(r._mailRaw) === f.key) out.push(i); }
+        return out;
+    }
+    function hasChildren(i) { var n = globalData[i + 1]; return !!(n && typeof n._level === 'number' && typeof globalData[i]._level === 'number' && n._level > globalData[i]._level); }
+    async function commit(msg) {
+        try { if (typeof logChange === 'function') logChange(1, -1, '없음', msg); } catch (e) { /* 무시 */ }
+        try { if (window.recalculateSchedules) window.recalculateSchedules(); } catch (e) { console.warn('[섞인 메일] 재계산 실패', e); }
+        try { if (window.renderGantt) window.renderGantt(); } catch (e) { /* 다음 렌더 */ }
+        var ok = true;
+        if (window.saveToGoogleDrive) ok = await window.saveToGoogleDrive({ suppressAlert: true });
+        _scanCache = {};
+        return !!ok;
+    }
+    var _busy = {};
+    window._qaContamAct = async function (act, id) {
+        var f = _items[id], done = function (t) {
+            var box = document.querySelector('[data-contam="' + id + '"] [data-contam-btns]');
+            if (box) box.innerHTML = t;
+            var H = window._ganttQaHistory || [];
+            H.forEach(function (m) { if (m && m.rawHtml && m.text.indexOf('data-contam="' + id + '"') >= 0) m.text = m.text.replace(new RegExp('(data-contam="' + id + '"[\\s\\S]*?<div data-contam-btns[^>]*>)[\\s\\S]*?(</div></div>)'), function (_, a, b) { return a + t + b; }); });
+        };
+        var toast = function (t, k) { if (window.showToast) window.showToast(t, k || 'info', 8000); };
+        if (!f || _busy[id]) return;
+        _busy[id] = 1;
+        try {
+            if (act === 'keep') {
+                var K = load(C.keepKey); K.push(f.key + '|' + f.fid, 's:' + subjKey(f.subject) + '|' + f.fid); store(C.keepKey, K, C.keepMax);
+                placedHere(f); _scanCache = {};
+                done('<span style="color:#888;font-size:11px;">' + T('✓ 여기 맞음으로 기억했습니다', '✓ remembered') + '</span>');
+                return;
+            }
+            if (act === 'undo') { await undo(f, done, toast); return; }
+            if (!isOpenRow(f)) { toast(T('이 업무는 ' + f.src + ' 에 있습니다 — 그 프로젝트를 열고 "섞인 메일 찾아줘" 를 다시 해 주세요', 'Open ' + f.src + ' first'), 'warning'); return; }
+            var ats = findRows(f);
+            if (!ats.length) { toast(T('표에서 그 업무를 못 찾았습니다(이미 바뀐 것 같습니다)', 'task not found'), 'warning'); return; }
+            if (ats.some(hasChildren)) { toast(T('하위 업무가 있어 자동으로 빼지 않습니다 — 간트에서 직접 정리해 주세요', 'has sub-tasks'), 'warning'); return; }
+            var rows = ats.map(function (i) { return globalData[i]; }), row = rows[0];
+            if (act === 'move' && !f.alsoThere) {
+                if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') { toast(T('옮길 곳이 없습니다', 'no destination'), 'warning'); return; }
+                // 저쪽은 같은 메일을 한 번만 받는다 — 업무가 여럿이면 한 업무의 상세내용에 모두 담는다(하나만 옮기고 나머지를 잃지 않게)
+                var ci = colIdx, detail = function (r) { return ci.content !== -1 ? String(r[ci.content] || '') : ''; };
+                var task = { '업무명': nameOfRow(row) || f.subject,
+                             '상세내용': rows.map(function (r, k) { return k ? '■ ' + nameOfRow(r) + '\n' + detail(r).replace(/\[출처\][^\n]*/g, '').trim() : detail(r); }).join('\n\n'),
+                             '시작일': row._aiOrigStart || (ci.start !== -1 ? row[ci.start] : '') || '',
+                             '완료일': row._aiOrigPlan || (ci.plan !== -1 ? row[ci.plan] : '') || '', '담당구분': row._담당구분 || '', '개발단계': '', 'wbs레벨': row._level || 4 };
+                var res = await window._msAutoRegisterToProject(null, task, f.toFid, f.toFile, row._mailRaw, 0, false, { byHuman: true });
+                if (!res || !(res.ok || res.alreadyPlaced)) { toast(T('저쪽에 넣지 못해 여기 것은 그대로 두었습니다', 'could not add there — left as is'), 'error'); return; }
+                if (String(window.currentDriveFileId || '') !== f.fid) { toast(T('저쪽에는 넣었지만 프로젝트가 바뀌어 여기서는 안 뺐습니다', 'added there; project changed'), 'warning'); return; }
+            }
+            var moved = act === 'move' && !f.alsoThere, taken = [];
+            rows.forEach(function (r) { var at = globalData.indexOf(r); if (at < 1) return; var prev = globalData[at - 1]; taken.push({ row: r, at: at, prevUid: (prev && prev._rowUid) || '' }); globalData.splice(at, 1); });
+            if (!taken.length) return;
+            f.undo = taken;
+            if (window.mailRouteCorrect) window.mailRouteCorrect(f.fid, row._mailRaw, act === 'move' ? 'contamination_move' : 'contamination_remove', act === 'move' ? f.toFid : '');
+            var L = load(C.logKey); L.push({ at: new Date().toISOString(), act: act, fid: f.fid, toFid: act === 'move' ? f.toFid : '', n: taken.length, subject: String(f.subject).slice(0, 200) }); store(C.logKey, L, C.logMax);
+            var ok = await commit((moved ? '섞인 메일 업무 ' + taken.length + '건을 ' + f.toName + ' 로 옮김: ' : '섞인 메일 업무 ' + taken.length + '건을 뺌: ') + String(f.subject).slice(0, 60));
+            done('<span style="color:#888;font-size:11px;">' + (moved ? T('✓ 옮겼습니다', '✓ moved') : T('✓ 뺐습니다', '✓ removed')) + (taken.length > 1 ? ' (' + taken.length + ')' : '') + (ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)')) + ' </span>' + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
+        } catch (e) {
+            console.warn('[섞인 메일] 처리 실패', e); toast(T('처리하지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
+        } finally { delete _busy[id]; }
+    };
+    async function undo(f, done, toast) {
+        if (!f.undo) return;
+        if (!isOpenRow(f)) { toast(T('그 프로젝트를 다시 열고 눌러 주세요', 'open that project first'), 'warning'); return; }
+        // 뺀 순서의 반대로 넣으면 자리가 그대로 돌아온다
+        var put = 0;
+        f.undo.slice().reverse().forEach(function (u) {
+            if (globalData.indexOf(u.row) >= 0 || (u.row._rowUid && globalData.some(function (r) { return r && r._rowUid === u.row._rowUid; }))) return;
+            var at = Math.min(u.at, globalData.length);
+            if (u.prevUid) for (var j = 1; j < globalData.length; j++) if (globalData[j] && globalData[j]._rowUid === u.prevUid) { at = j + 1; break; }
+            globalData.splice(at, 0, u.row); put++;
+        });
+        f.undo = null;
+        if (!put) { done(T('이미 돌아와 있습니다', 'already back')); return; }
+        placedHere(f);
+        var ok = await commit('섞인 메일 처리를 되돌림: ' + String(f.subject).slice(0, 60));
+        done('<span style="color:#888;font-size:11px;">' + T('↩ 되돌렸습니다', '↩ restored') + (f.toName && !f.alsoThere ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)')) + '</span>');
+    }
+
+    // ── 문답 입구 ───────────────────────────────────────────────────────────
+    async function answerAsk(q) {
+        var all = await window._qaAllSourcesFor('모든 프로젝트 업무');
+        var names = null, label = T('진행 중 프로젝트 전체', 'all active projects');
+        if (!C.allAsk.test(q)) {
+            var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null;
+            if (men && men.entries && men.entries.length) names = men.entries.map(function (e) { return bare(e.file_name); });
+            else if (window.currentDriveFileName) names = [bare(window.currentDriveFileName)];
+            if (names) label = names.join(', ');
+        }
+        var res = await scan(all.srcs, names);
+        if (!res.found.length) return say('🧫 **' + label + '** — ' + T('다른 프로젝트 것으로 보이는 메일이 없습니다(메일 업무 ' + res.looked + '건을 제목·주소·스레드로 봤습니다).', 'No mail that looks like another project (' + res.looked + ' checked).'));
+        say(cardHtml(res.found, '🧫 ' + label + ' — ' + T('다른 프로젝트 메일로 보이는 것 ', 'looks like another project: ') + res.found.length + T('건', '')), true);
+    }
+    var _shown = {};
+    (function wrapSend(tries) {
+        var orig = window.sendGanttQaMessage;
+        if (typeof orig !== 'function') { if (tries > 0) setTimeout(function () { wrapSend(tries - 1); }, 500); return; }
+        if (orig._contamWrapped) return;
+        window.sendGanttQaMessage = async function () {
+            var input = document.getElementById('gantt-qa-input');
+            var q = input ? input.value.trim() : '';
+            if (!q || off() || _active) return orig.apply(this, arguments);
+            var F = window.GANTT_FOREIGN_CLEANUP || {};
+            var theirs = ['qaPreview', 'qaRestore', 'qaRedo', 'qaCopies'].some(function (k) { return F[k] && F[k].test(q); });
+            if (!theirs && C.ask.test(q)) {
+                var H = window._ganttQaHistory = window._ganttQaHistory || [];
+                if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+                input.value = ''; H.push({ role: 'user', text: q });
+                try { await answerAsk(q); } catch (e) { say('⚠️ ' + T('섞인 메일을 찾지 못했습니다: ', 'failed: ') + (e && e.message)); }
+                return;
+            }
+            var mine = _active = {};
+            _targets = [];
+            try { var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; if (men && men.entries) _targets = men.entries.map(function (e) { return bare(e.file_name); }); } catch (e) { /* 이름 없음 */ }
+            try { return await orig.apply(this, arguments); }
+            finally {
+                _active = null;
+                var found = Object.keys(mine).map(function (k) { return mine[k]; });
+                if (found.length) {
+                    var sure = found.filter(function (f) { return f.level === 'sure'; }).length;
+                    var sig = found.map(function (f) { return f.src + f.key; }).sort().join('|');
+                    var head = '🧫 ' + T('다른 프로젝트 메일로 보이는 것 ', 'Looks like another project: ') + found.length + T('건', '') + (sure ? T(' — 확실한 ' + sure + '건은 이 분석에서 뺐습니다', ' — ' + sure + ' left out of this analysis') : '');
+                    if (_shown[sig]) say(head + T('. "섞인 메일 찾아줘" 로 다시 볼 수 있습니다.', '.'));
+                    else { _shown[sig] = 1; found.sort(function (a, b) { return (a.level === 'sure' ? 0 : 1) - (b.level === 'sure' ? 0 : 1); }); say(cardHtml(found, head), true); }
+                }
+            }
+        };
+        window.sendGanttQaMessage._contamWrapped = true;
+        ['_gdWrapped', '_psWrapped', '_ddWrapped', '_gfcWrapped'].forEach(function (k) { if (orig[k]) window.sendGanttQaMessage[k] = orig[k]; });
+    })(40);
+})();
