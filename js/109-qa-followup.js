@@ -9752,11 +9752,12 @@ window._qaRetest9 = function (text) {
 };
 /** 📑 이 프로젝트의 최근 시험 의뢰서와 설계변경 결재 — 시험을 맡긴 것과 E.C.O 가 이미 올라간 것을 모르고 "재시험 결과 없음" 만 적었다(2026-12-29 실측). 읽기만, 못 읽으면 빈 글 */
 window._qaApprLines9 = async function (days) {
-    var M = {}, put = function (d) { if (!d || !d.id || !/E\.?C\.?[OR]|신뢰성|시험|설계\s*변경/i.test(d.formName + ' ' + d.title)) return; var t = Date.parse(d.draftedAt) || 0; if (Date.now() - t < (days || 35) * 864e5) M[d.id] = { t: t, d: d }; };
+    var M = {}, put = function (d) { if (!d || !d.id || !/E\.?C\.?[OR]|신뢰성|시험|설계\s*변경/i.test(d.formName + ' ' + d.title)) return; var t = Date.parse(d.draftedAt || d.at) || 0; if (Date.now() - t < (days || 35) * 864e5) M[d.id] = { t: t, d: Object.assign({}, (M[d.id] || {}).d, d) }; };
     var codes = {}; (JSON.stringify([(window.tabData || {}).projectModels || [], window.projectMeta || {}]).match(/(?:^|\D)(5\d{5})(?!\d)/g) || []).forEach(function (x) { codes[x.replace(/\D/g, '')] = 1; });
     var jobs = [window._apvFindProjectDocs ? window._apvFindProjectDocs([]).then(function (r) { (r.docs || []).forEach(put); }) : null].concat(Object.keys(codes).slice(0, 3).map(function (c) { return window._qaRunTool('gw_approval_search', { keyword: c }).then(function (r) { (r.rows || (r.data || {}).docs || []).forEach(put); }); })).filter(Boolean).map(function (p) { return p.catch(function () { }); });
     await Promise.race([Promise.all(jobs), new Promise(function (z) { setTimeout(z, 7000); })]);
-    return Object.keys(M).map(function (k) { return M[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 10).map(function (o) { var d = o.d, w = new Date(o.t), st = d.apprStatus || d.status || ''; return '- ' + (w.getMonth() + 1) + '/' + w.getDate() + ' ' + d.formName + (d.docNum ? ' ' + d.docNum : '') + ' "' + String(d.title).replace(/\s+/g, ' ').slice(0, 90) + '" · 기안 ' + (d.drafterName || '') + ' · 결재 ' + st + (/진행/.test(st) && d.currentUsers ? '(지금 ' + String(d.currentUsers).trim() + ' 차례)' : ''); }).join('\n');
+    return Object.keys(M).map(function (k) { return M[k]; })
+        .sort(function (a, b) { return b.t - a.t; }).slice(0, 10).map(function (o) { var d = o.d, w = new Date(o.t), st = d.status || d.apprStatus || ''; return '- ' + (w.getMonth() + 1) + '/' + w.getDate() + ' ' + d.formName + (d.docNum ? ' ' + d.docNum : '') + ' "' + String(d.title).replace(/\s+/g, ' ').slice(0, 90) + '" · 기안 ' + (d.drafterName || d.drafter || '') + ' · 결재 ' + st + (/진행/.test(st) && d.currentUsers ? '(지금 ' + String(d.currentUsers).trim() + ' 차례)' : ''); }).join('\n');
 };
 /** 👤 메일에서 이 일을 부탁받은 분 — 본문의 "○○○ 책임님" 부름말(그 문단의 일), 없으면 직접 하겠다고 한 보낸 분, 그마저 없으면 받는 사람이 한 분일 때 그분. "담당 확인" 으로 비던 줄에는 모두 원문에 사람이 있었다(2026-12-29 실측) */
 window._qaDoer9 = function (row) {
