@@ -444,7 +444,9 @@
         }
         if (!window.apvComposeFrom) return { ok: false, message: '기안 작성 기능을 불러오지 못했습니다(js/47).' };
         try {
-            window.apvComposeFrom(latest.docNum, { material: String(opts.material || '') });
+            var before = window._apvPending; await window.apvComposeFrom(latest.docNum, { material: String(opts.material || '') });
+            // 원본을 못 읽어 창이 안 열렸는데 '열었다' 고 하지 않는다(2026-12-28 실측)
+            if (!window._apvPending || window._apvPending === before) return { ok: false, form: name, message: '틀로 쓸 문서(' + latest.docNum + ')를 읽지 못해 기안 창을 열지 못했습니다. 그룹웨어 로그인 상태를 확인한 뒤 다시 말해 주세요.' };
         } catch (e) {
             return { ok: false, form: name, message: String(e && e.message || e) };
         }

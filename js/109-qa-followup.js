@@ -9531,6 +9531,7 @@ window._qaRecurAns = async function (q) {
     var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
+        if (!P && window._apvPending && window._apvVoiceKind && window._apvVoiceKind(s)) { pick = null; return { direct: '_qaApvVoice' }; }   // 기안 창이 열려 있으면 말한 칸에 넣는다(js/104)
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
             return { agent: 1, q: '메일 초안 고치기: 지금 발송 확인을 기다리는 메일 초안에서 "' + s + '" 대로만 고쳐 발송 초안을 다시 만들어라(나머지는 글자 그대로). 받는 사람을 바꾸면 첫 인사의 이름·직함도 그 사람으로 바꾸고, 본문에서 앞 받는 사람에게만 맞는 말(예: "책임님 차례", "보내 주신 메일")은 앞사람을 이름으로 가리키는 말로 고쳐라(예: "○○ 책임님 차례"). 새 받는 사람에게 무엇을 부탁하는지 앞 글로 알 수 없으면 지어내지 말고 그 자리를 [ ] 로 비워 둬라. 주소는 조회해서 확인하고 짐작하지 마라. 지금 초안: ' + JSON.stringify(P.args).replace(/#G\d+[ \t]*/g, '').slice(0, 2500) };
         var m = /^(?:그럼\s*|그\s*)?(?:(\d{1,2})\s*번(?:째)?|(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*번째)\s*(?:거|것|건|줄)?/.exec(s), n = m ? (m[1] ? +m[1] : ORD.indexOf(m[2]) + 1) : 0, x = n && s.length < 60 ? window._qaNthLine9(last(), n) : null; if (n) pick = x ? { t: x.t, at: Date.now() } : null;   // 번호를 말했는데 못 짚었으면 앞에 고른 것도 잊는다 — 엉뚱한 건을 알리는 글이 됐다(2026-12-28)

@@ -776,6 +776,59 @@
                  rows: st.rows.map(function (r) { return { 양식: r.key, 문서수: r.n, 최근: r.latest.docNum || '', 손규칙칸: r.hand, 학습칸: r.learned }; }) };
     };
 
+    // 🗣 [2026-12-28 실측] 기안 창을 말로 열 수는 있는데 "시료수는 3대로 넣어줘" 에 '이 도구로는 넣을 수 없다' 고 했다
+    //    → 창이 열려 있으면 말한 칸에 값을 넣는다(AI 0회). 칸이 하나로 안 정해지면 되묻고, 임시저장·상신은 사람이 누른다.
+    window.APV_VOICE = window.APV_VOICE || { verb: /(넣어|채워|채우|적어|입력|바꿔|고쳐|수정|변경|비워|지워|(으로|로)\s*해)\S*\s*(줘|주세요|줄래|줘요)?\s*[.!]?$/, clear: /(비워|지워)\S*\s*(줘|주세요)?\s*[.!]?$/,
+        left: /(빈|비어|남은|남았|안\s*채운|못\s*채운|더\s*채울|뭐\s*(더\s*)?(넣|채우|적))/, read: /(읽어|보여|알려|뭐라고|어떻게)/ };
+    var nzL = function (t) { return String(t || '').toLowerCase().replace(/[\s()\[\]·.,:*_\-\/]/g, ''); };
+    /** 말 → { set:[{i,label,v}], ask:[{key, labels}], miss:[key] }. rows = [{label, srcValue}] */
+    window._apvVoiceParse = function (text, rows, now) {
+        var V = window.APV_VOICE, s = String(text || '').trim(), clear = V.clear.test(s), out = { set: [], ask: [], miss: [] };
+        s = s.replace(/^(기안|결재|문서)\S*\s*(에|에서)\s+/, '').replace(V.verb, '').trim();
+        var L = rows.map(function (r, i) { return { i: i, label: r.label, z: nzL(r.label) }; }).filter(function (x) { return x.z.length > 1; }).sort(function (a, b) { return b.z.length - a.z.length; }), hit = [], used = s;
+        L.forEach(function (x) {
+            var re = new RegExp('(^|[\\s,(])(' + x.z.split('').map(function (c) { return c.replace(/[^0-9a-z가-힣]/gi, '\\$&'); }).join('[\\s()\\[\\]·.,:*_\\-\\/]*') + ')(?=[\\s:=)\\]]|은|는|을|를|이\\s|가\\s|에|칸|$)', 'i'), m = re.exec(used); if (!m) return;
+            var at = m.index + m[1].length; hit.push({ x: x, at: at, end: at + m[2].length }); used = used.slice(0, at) + '\u0001'.repeat(m[2].length) + used.slice(at + m[2].length);
+        });
+        hit.sort(function (a, b) { return a.at - b.at; });
+        // 이름을 줄여 부른 칸("기간은 …") — 아직 안 맞은 앞부분에서, 그 말이 든 칸이 하나뿐일 때만
+        var head = s.slice(0, hit.length ? hit[0].at : s.length), segs = head.split(/[,，]\s*|\s+그리고\s+/).filter(function (z) { return z.trim(); });
+        var clean = function (v) { v = String(v).replace(/^\s*칸?\s*(에는|에|은|는|을|를|이(?=\s)|가(?=\s)|:|=)?\s*/, '').replace(/[\s,，]+$/, '').replace(/\s*(그리고|이고|하고)$/, '').replace(/[\s,，]+$/, ''); return v.replace(/\s*(이라고|라고)$/, '').replace(/(으로|로)$/, '').trim(); };
+        var put = function (i, v) { if (clear) v = ''; else if (!v) return; if (!out.set.some(function (z) { return z.i === i; })) out.set.push({ i: i, label: rows[i].label, v: window._apvVoiceDate(v, rows[i].srcValue, now) }); };
+        segs.forEach(function (g) {
+            var m = /^\s*(\S(?:.{0,18}?\S)?)\s*(?:은|는|을|를|칸에|칸은|에)\s+(.+)$/.exec(g) || (clear ? /^\s*(.{1,20}?)(?:은|는|을|를)?\s*()$/.exec(g) : null); if (!m) return; var k = nzL(m[1]); if (k.length < 2) return;
+            var C = L.filter(function (x) { return x.z.indexOf(k) >= 0 && !hit.some(function (h) { return h.x === x; }); });
+            if (C.length === 1) put(C[0].i, clean(m[2])); else if (C.length) out.ask.push({ key: m[1].trim(), labels: C.slice(0, 5).map(function (x) { return x.label; }) }); else out.miss.push(m[1].trim());
+        });
+        hit.forEach(function (h, n) { put(h.x.i, clean(s.slice(h.end, n + 1 < hit.length ? hit[n + 1].at : s.length))); });
+        return out;
+    };
+    /** "1/11~1/29" 를 그 칸의 원본이 쓰던 날짜 모양으로(원본이 날짜가 아니면 말한 그대로) */
+    window._apvVoiceDate = function (v, src, now) {
+        var f = /(\d{4})([-.\/])\s?(\d{1,2})\2\s?(\d{1,2})/.exec(String(src || '')); if (!f || /\d{4}/.test(v)) return v; now = now ? new Date(now) : new Date(); var p2 = function (x) { return ('0' + x).slice(-2); };
+        return String(v).replace(/(\d{1,2})\s*(?:\/|월\s*)(\d{1,2})\s*일?/g, function (z, m, d) { if (+m < 1 || +m > 12 || +d < 1 || +d > 31) return z; var y = now.getFullYear(), t = new Date(y, m - 1, +d); if (now - t > 180 * 864e5) y++; else if (t - now > 300 * 864e5) y--; return y + f[2] + p2(m) + f[2] + p2(d); }).replace(/\s*(부터)\s*/g, ' ~ ').replace(/\s*까지/g, '');
+    };
+    /** 기안 창이 열려 있을 때의 말인가 — 'fill' | 'left' | '' */
+    window._apvVoiceKind = function (q) {
+        var p = window._apvPending, V = window.APV_VOICE, s = String(q || '').trim(); if (!p || !(p.rows || []).length || s.length > 200 || /#G|메일|\?$/.test(s) && !V.left.test(s)) return ''; if (!document.getElementById('apv-v-0')) return '';
+        if (V.left.test(s) && /칸|거|것|항목|뭐|기안/.test(s) && s.length < 40 && !/사양|문서|프로젝트|메일/.test(s)) return 'left'; if (/기안/.test(s) && V.read.test(s) && s.length < 30 && !/목록|올려|내가|찾아/.test(s)) return 'left';
+        if (!V.verb.test(s) || /메일|간트|노트|카드|보관함|업무|상태|일정에/.test(s)) return ''; var r = window._apvVoiceParse(s, p.rows); return r.set.length || r.ask.length ? 'fill' : '';
+    };
+    window._qaApvVoice = async function (q) {
+        var p = window._apvPending; if (!p) return null; var kind = window._apvVoiceKind(q), val = function (i) { var e = document.getElementById('apv-v-' + i); return e ? e.value : p.rows[i].value; }, cut = function (t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 59) + '…' : t; }, out = [], R = { set: [], ask: [], miss: [] };
+        if (kind === 'fill') {
+            R = window._apvVoiceParse(q, p.rows); var did = [];
+            R.set.forEach(function (x) { var e = document.getElementById('apv-v-' + x.i); if (!e) return; var was = e.value; e.value = x.v; ['input', 'change'].forEach(function (t) { e.dispatchEvent(new Event(t, { bubbles: true })); }); did.push('- **' + x.label + '**: ' + (cut(was) || '(빈칸)') + ' → **' + (cut(x.v) || '(비움)') + '**'); });
+            if (did.length) out.push('📝 **' + p.form + '** 기안에 넣었습니다.\n' + did.join('\n'));
+            R.ask.forEach(function (a) { out.push('"' + a.key + '" 이(가) 들어간 칸이 여럿입니다. 어느 칸인가요?\n' + a.labels.map(function (l, i) { return (i + 1) + '. ' + l; }).join('\n')); });
+            if (R.miss.length) out.push('⚠️ 이 기안에서 찾지 못한 칸: ' + R.miss.join(', '));
+        }
+        var left = p.rows.map(function (r, i) { return { r: r, v: String(val(i) || '').trim() }; }).filter(function (x) { return !x.v && !x.r.isSubject; });
+        if (kind !== 'fill') out.push('📝 **' + p.form + '** 기안 — ' + (left.length ? '비어 있는 칸 ' + left.length + '개' : '비어 있는 칸이 없습니다') + (/읽어|보여|어떻게|뭐라고/.test(q) ? '\n' + p.rows.map(function (r, i) { return '- ' + r.label + ': ' + (cut(val(i)) || '**(빈칸)**'); }).slice(0, 40).join('\n') : ''));
+        if (left.length && !(kind !== 'fill' && /읽어|보여|어떻게|뭐라고/.test(q))) out.push((kind === 'fill' ? '**아직 빈 칸 ' + left.length + '개**\n' : '') + left.slice(0, 15).map(function (x) { return '- ' + x.r.label + (x.r.srcValue ? ' (지난 문서에는 ' + cut(x.r.srcValue) + ')' : ''); }).join('\n') + (left.length > 15 ? '\n- 외 ' + (left.length - 15) + '개' : ''));
+        out.push('임시저장은 하지 않았습니다. 창에서 확인한 뒤 [이대로 임시저장]을 직접 눌러 주세요.' + (left.length ? '\n\n💡 이어서: "' + left[0].r.label + '은 … 로 넣어줘"' : '')); return out.join('\n\n');
+    };
+
     function boot() { wrapCompose(); wrapQa(); load().catch(function () { /* 다음 기회 */ }); }
     if (document.readyState === 'complete') setTimeout(boot, 1500); else window.addEventListener('load', function () { setTimeout(boot, 1500); });
 })();
