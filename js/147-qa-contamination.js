@@ -16,7 +16,7 @@
         strongBases: ['identifier', 'common_identifier', 'name_size'],
         strongNum: /^(50\d{4}|1\d{6})$/,   // 제품 관리번호·고객 PN(자재 코드 30xxxx 등은 여러 제품이 같이 쓴다)
         nameMin: 7,                          // 제품 이름이 이만큼 길어야 통째 일치를 믿는다
-        ownMin: 5,
+        ownMin: 3,
         candMax: 3,                         // 옮길 곳을 모를 때 보이는 후보 수
         ownShare: 0.5,                      // 고객사 칸으로 알 수 없는 프로젝트에서 그 고객 주소가 이 비율 이상이면 제 고객
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
