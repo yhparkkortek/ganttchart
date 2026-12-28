@@ -603,7 +603,7 @@
         var nm = function (x) { return String(x.file || '').replace(/\.json$/i, ''); }, src = srcs.filter(function (x) { return nm(x) && line.indexOf(nm(x)) >= 0; })[0] || srcs.filter(function (x) { return x.open; })[0], r = src && (src.gd || [])[+g[1]], m = r && r._mailRaw; if (!m) return '';
         var k = function (x) { return String(x || '').replace(/^\s*((re|fw|fwd|답장|전달)\s*:\s*)+/i, '').replace(/\s+/g, '').toLowerCase(); }, t0 = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, seen = {};
         var L = (src.gd || []).map(function (y) { return y && y._mailRaw; }).filter(function (y) { return y && k(y.subject) === k(m.subject) && (Date.parse(String(y.date || '').replace(' ', 'T')) || 0) >= t0 && !seen[y.date] && (seen[y.date] = 1); }).sort(function (a, b) { return String(a.date) < String(b.date) ? -1 : 1; }).slice(0, 4);
-        return L.map(function (y) { return '· ' + String(y.date).slice(0, 16) + ' ' + String(y.sender || '').replace(/<.*/, '').trim() + ': ' + window._qaMailOwn(y.body || y.body2000 || '').slice(0, 700); }).join('\n');
+        return L.map(function (y) { return '· ' + String(y.date).slice(0, 16) + ' ' + String(y.sender || '').replace(/<.*/, '').trim() + ': ' + String(y.body || y.body2000 || '').split(/\n?\s*(?:From\s*:|보낸\s*사람\s*:|-{3,}\s*Original|_{10,})/i)[0].replace(/\s+/g, ' ').trim().slice(0, 900) /* _qaMailOwn 은 품목 표 앞에서 잘라 버린다 */; }).join('\n');
     };
     /** 먼저 볼 것 가운데 답에 안 나온 줄 — 넣어 줘도 돌릴 때마다 다른 것이 빠졌다 */
     window._qaLeadMiss9 = function (t, L) {
