@@ -124,9 +124,23 @@
             + today + '\n' + window._qaAskerLine() + hist + '\n판단 지침:\n' + rules;
     }
 
+    // 🔒 [2026-12-28 실측] 업무로 들어온 개인 여행 예약 알림의 날짜가 팀장 보고 초안에 실렸다 → 여행사·항공사·숙소가 보낸 메일의 줄은 AI 에 넘기는 글에서 뺀다(간트는 안 건드린다)
+    window.QA_PRIVATE_SENDER = window.QA_PRIVATE_SENDER || /@([\w-]+\.)*(trip|booking|agoda|expedia|airbnb|hotels|skyscanner|kayak|klook|yanolja|goodchoice|interpark|hanatour|modetour|jejuair|koreanair|flyasiana|airbusan|jinair|twayair|airseoul|airpremia|vietnamairlines|vietjetair)\b/i;
+    var PV9 = null;
+    window._qaPrivRows9 = function () {
+        var gd = window.globalData || []; if (PV9 && PV9.gd === gd && PV9.n === gd.length && Date.now() - PV9.at < 6e4) return PV9; var ci = typeof colIdx === 'undefined' ? {} : colIdx, G = [], N = [];
+        gd.forEach(function (r, i) { var m = r && r._mailRaw; if (!m || !window.QA_PRIVATE_SENDER.test(String(m.sender || ''))) return; G.push(i); [m.subject, ci.wbs >= 0 ? r[ci.wbs] : '', r._origDev].forEach(function (x) { x = String(x || '').replace(/^＊AI📧\s*/, '').trim(); if (x.length >= 6) N.push(x); }); });
+        return PV9 = { gd: gd, n: gd.length, at: Date.now(), G: G, N: N };
+    };
+    window._qaNoPriv9 = function (t) {
+        t = String(t || ''); var P = window._qaPrivRows9(); if (!P.G.length && !window.QA_PRIVATE_SENDER.test(t) && !/PNR|e티켓/i.test(t)) return t;
+        var bad = function (l) { return window.QA_PRIVATE_SENDER.test(l) || /\bPNR\b|e티켓|항공권\s*예약|항공편\s*예약/i.test(l) || P.G.some(function (i) { return new RegExp('#G' + i + '(?!\\d)').test(l); }) || P.N.some(function (n) { return l.indexOf(n) >= 0; }); };
+        return t.split('\n').filter(function (l) { return !bad(l) || l.length > 4000; }).map(function (l) { return l.length > 4000 && bad(l) ? l.split(/(?=#G\d)|(?<=[.!?다])\s/).filter(function (z) { return !bad(z); }).join(' ') : l; }).join('\n');
+    };
     function resultText(step) {
         var s = '';
         try { s = window._qaToolResultsText ? window._qaToolResultsText([step]) : JSON.stringify(step); } catch (e) { s = String(step && step.message || ''); }
+        s = window._qaNoPriv9(s);
         s = s.replace(/(다시 열림|열림|진행 중|해결됨|닫힘)(다시 열림|열림|진행 중|해결됨|닫힘)/g, '$1 → $2(지금 상태는 $2)');   // JIRA 메일은 앞 상태와 뒤 상태를 붙여 적는다 — '열림닫힘' 을 불명확하다고 읽었다
         var C9 = window.QA_CLAUDE_AGENT, mx = (C9.bigResults || {})[step && step.id] || C9.maxResultChars;   // 월 단위 돌아보기는 길어 뒤쪽(막힌 일·다음 주)이 잘렸다
         return s.length > mx ? s.slice(0, mx) + '\n…(결과가 길어 ' + mx + '자에서 잘랐다)' : s;
@@ -212,6 +226,7 @@
         var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
+        if (opts.evidence) opts.evidence = window._qaNoPriv9(opts.evidence);
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
         if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');

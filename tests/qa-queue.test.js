@@ -26,5 +26,8 @@ const send = w._qaQueue9(orig, () => ev, 0, () => true);
     T(w._qaAskedBy9('6/11', '나무꽃', R9) === '바람들' && w._qaAskedBy9('6/12', '나무꽃', R9) === '' && w._qaAskedBy9('6/11', '구름', R9) === '', '남이 부탁한 일인지');
     { const f0 = global.fetch; let c = 0; global.fetch = async () => (c++, { json: async () => ({ ok: true, docs: [{ title: '[ECO2606AB01] 화분', status: '완료', docNum: 'X-1', draftedAt: '2026-06-02' }, { title: '[ECO2606EF03] 흙', status: '진행중', currentUsers: '바람들', draftedAt: '2026-06-03' }] }) }); const a = s.indexOf('    var ECO9 = {};'); new Function('window', s.slice(a, s.indexOf('\n    };', a) + 7))(w);
       const o = await w._qaEcoNote9('ECO2606AB01 진행중, ECO2606CD02'); await w._qaEcoNote9('ECO2606AB01'); T(/ECO2606AB01 완료\(X-1\)/.test(o) && /모르는 것: ECO2606CD02/.test(o) && /ECO2606EF03 진행중 — 바람들 차례/.test(await w._qaEcoNote9('ECO2606EF03')) && c === 1 && await w._qaEcoNote9('흙') === '', '설계변경의 지금 상태'); global.fetch = f0; }
+    { const a = s.indexOf('    window.QA_PRIVATE_SENDER = '), v = { globalData: [] }, mk = (se, sj) => { const r = ['']; r._mailRaw = { sender: se, subject: sj }; return r; }; v.globalData = [null, mk('a@garden.kr', '흙 바꾸기'), mk('x <noreply@trip.com>', '여행 관련 중요 정보')];
+      new Function('window', 'colIdx', s.slice(a, s.indexOf('\n    };', s.indexOf('window._qaNoPriv9 = ', a)) + 7))(v, {}); const o = v._qaNoPriv9('- #G1 흙 바꾸기\n- #G2 1/7 떠남\n- 여행 관련 중요 정보 1/7\n- #G21 화분\n예약번호(PNR): AB');
+      T(o === '- #G1 흙 바꾸기\n- #G21 화분', '개인 예약 알림은 AI 에 안 넘김: ' + JSON.stringify(o)); }
     console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
 })();
