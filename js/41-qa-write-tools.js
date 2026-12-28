@@ -807,6 +807,7 @@
             nonce: nonce, blocked: (tool.verified !== 'live'), preview: (typeof pinPreview !== 'undefined' ? pinPreview : null),
             at: Date.now()
         };
+        if (tool.id === 'gw_mail_send' && window._qaAwbNote9) { var an9 = window._qaAwbNote9(v.args.body); if (an9) draft.notes = draft.notes.concat([an9]); }
         if (/^(setStatus|dailyAdd|moveForeign|deleteRow|pinAlarm)$/.test(tool.exec || '')) draft.pin = window._qaRowPin9(String(v.args.rows).split(',').map(Number));
         window._qaPendingWrite = draft;      // 실행기는 이 nonce만 받아들인다
         return draft;
