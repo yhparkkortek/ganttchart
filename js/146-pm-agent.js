@@ -14,7 +14,7 @@
         ask: /^\s*(오늘|내일)?\s*(내가\s*)?(할|해야\s*할)\s*일\s*(들)?\s*(을|를)?\s*(좀\s*)?(미리\s*)?(준비|대신|처리)\S*\s*(해|둬|놔)?\S*\s*[.!?]*\s*$|^\s*내\s*(할\s*)?일\s*(을|를)?\s*(좀\s*)?대신\s*(좀\s*)?(해|처리)\S*\s*[.!?]*\s*$|^\s*오늘\s*(업무|일)\s*(을|를)?\s*(좀\s*)?(미리\s*)?준비\s*(해|좀)\S*\s*[.!?]*\s*$|^\s*(?!.*\d\s*번)(내가\s*)?(지금\s*|오늘\s*|당장\s*)?(처리해야\s*할|처리할|해야\s*할|밀린|급한)\s*(일|업무)\s*(들)?\s*(을|를|은|좀)?\s*(좀\s*)?((찾아서?|골라서?|모아서?|보고)\s*(좀\s*)?)?((초안|답장|메일)\s*(까지|도|을)?\s*(좀\s*)?(써|준비|작성|만들)\S*|(미리\s*|대신\s*)+(준비|처리|해)\S*)\s*(줘|둬|놔)?\s*[.!]*\s*$/,
         // 퇴근 전 정리 = 오늘 보낸 것 + 남은 일 준비. '답 안 한 메일 마무리' 는 메일만
         close: /^\s*(오늘\s*)?(퇴근\s*(하기\s*)?(전|준비)|하루\s*(를\s*)?(마무리|정리)|오늘\s*(하루\s*)?(일|업무)?\s*(를|을)?\s*마무리)(?!.*(노트|보고|회의))[^?？]{0,30}[.!]*\s*$/,
-        mail: /^\s*(아직\s*)?(내가\s*)?(답|답장|회신)\s*(을\s*)?(안|못)\s*(한|보낸|준)\s*(메일|거|것)\S{0,2}\s*(들\s*)?(좀\s*)?(마무리|처리|정리|준비|(답장|회신|초안)\s*(좀\s*)?(써|준비|작성))[^?？]{0,10}[.!]*\s*$/,
+        mail: /^\s*(아직\s*)?(내가\s*)?(답|답장|회신)\s*(을\s*)?(안|못)\s*(한|보낸|준)\s*(메일|거|것)\S{0,2}\s*(들\s*)?(좀\s*)?(마무리|처리|정리|준비|(답장|회신|초안)\s*(좀\s*)?(써|준비|작성))[^?？]{0,10}[.!]*\s*$|^\s*(오늘\s*)?(내가\s*)?(답|답장|회신)\s*(할|해야\s*(할|하는|되는))\s*(메일|거|것)\S{0,2}\s*(들\s*)?(을|를)?\s*(전부|모두|다)?\s*(좀\s*)?(마무리|처리|준비|(답장|회신|초안)\s*(까지\s*)?(좀\s*)?(써|준비|작성))[^?？]{0,10}[.!]*\s*$/,
         // 결재: 내가 올린 것 가운데 안 끝난 것 전부(며칠 안 된 것·두 달 넘은 것까지). 팀: 내가 팀에 부탁한 자료를 누가 냈나
         apv: /^(?!.*(써\s*줘|작성|상신해|올려))\s*(내가\s*)?(올린|기안한|상신한)\s*결재.{0,12}(멈|막|어디|누구|안\s*끝|진행|현황|상태)[^:]{0,16}$|^\s*(두|2)\s*(달|개월)\s*(이상\s*)?(넘|지난|된)\S*\s*(내\s*)?결재.{0,20}$/,
         // 올려야 할 기안: 메일로 부탁받은 것. 임시저장함은 '쓰다 만 것' 이라 이 물음의 답이 아니다
@@ -328,6 +328,11 @@
     }
     function firms(s) { var h = {}; return (String(s).match(P.firm) || []).filter(function (w) { return !P.firmNot.test(w) && !h[w] && (h[w] = 1); }); }
     function mailsOf(G, y) { var e = emails(y.se)[0] || mailOf(G, y.w); return e ? [e] : []; }
+    /** 받는 사람이 내가 아니고 나를 부르지도 않은 메일에 받은 분이 답했으면 내 몫이 아니다 — 지난 75일 255통 중 그 뒤 내가 답한 것은 12통(5%), 읽은 10통은 다른 이야기였다(2026-12-28) */
+    function theirs(G, x, L) {
+        var to = emails(x.to); if (!to.length || to.some(function (e) { return e.split('@')[0] === G.id; }) || (G.my && (x.to.indexOf(G.my) >= 0 || calledMe(G, x)))) return null;
+        return L.filter(function (y) { return !y.mine && y.t > x.t && to.indexOf(emails(y.se)[0]) >= 0; })[0] || null;
+    }
     function toMe(G, y) { return emails(y.to + ',' + y.cc).some(function (e) { return e.split('@')[0] === G.id; }) || (!!G.my && y.to.indexOf(G.my) >= 0); }
     // 나에게 한 말인가 — 참조로만 받았거나 글머리에서 다른 사람을 부르면 아니다
     function forMe(G, x) {
@@ -393,6 +398,7 @@
             if (had[c.key] && !(c.call && had[c.key] !== 1)) return; if (had[c.key]) drop[had[c.key]]--; had[c.key] = 1; if (c.kind === 'reply' && c.x) { var a9 = answered(G, c.x); if (a9) { fin.push({ sj: c.sj, no: md(a9.t) + ' 에 다른 제목으로 이미 답함: "' + cut(a9.sj, 40) + '"' }); return; } } var z = c.sj + ' ' + c.txt; c.f = c.f || projOf(G, c.sj) || '';
             if (!(G.apvAll && c.kind === 'apv') && (P.noise.test(c.sj) || (P.noise.test(c.txt.slice(0, 160)) && !workOf(c.sj)))) { drop.noise++; return; }
             var s = M.seen[c.key]; if (!(G.apvAll && c.kind === 'apv') && hid(s, now)) { drop.done++; return; }
+            var th = c.kind === 'reply' && !c.call && c.x ? theirs(G, c.x, rel(G, c.k)) : null; if (th) { drop.done++; fin.push({ sj: c.sj, no: md(th.t) + ' 받은 분(' + (bookName(emails(th.se)[0]) || th.w) + ')이 답을 보냄' }); return; }
             c.work = workOf(z) || (c.call || c.prom || G.apvAll ? ['확인 요청', 0, 22] : null); if (!c.work) { drop.nowork++; had[c.key] = 'nowork'; return; } if (!c.f && !c.call && !c.prom && !G.apvAll && !(c.kind === 'reply' && c.x && !c.part && forMe(G, c.x) && emails(c.x.to).length <= P.directTo)) { drop.noproj++; had[c.key] = 'noproj'; return; }   // 나에게 직접 물은 것은 프로젝트를 몰라도 버리지 않는다
             if (c.call && c.work[2] < 22) c.work = [c.work[0], c.work[1], 22];
             c.st = stageOf(G, c.f); var pm = !!(c.st && G.my && c.st.pm.indexOf(G.my) >= 0), d = c.st && c.st.cur ? c.st.cur.d : 60;
@@ -985,7 +991,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, owns: owns, mails: mails, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { VERB: VERB, privSe: privSe, pokeSeg: pokeSeg, pokeOf: pokeOf, mailsIn: mailsIn, awayOf: awayOf, awayText: awayText, formAsks: formAsks, hid: hid, manyLater: manyLater, sentList: sentList, attSay: attSay, attFiles: attFiles, vowed: vowed, gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
+    window._pmAgent = { run: run, owns: owns, mails: mails, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { VERB: VERB, theirs: theirs, privSe: privSe, pokeSeg: pokeSeg, pokeOf: pokeOf, mailsIn: mailsIn, awayOf: awayOf, awayText: awayText, formAsks: formAsks, hid: hid, manyLater: manyLater, sentList: sentList, attSay: attSay, attFiles: attFiles, vowed: vowed, gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, urge: urge, stale: stale, count: count, fact: fact, askedOf: askedOf, nextWho: nextWho, pass: pass, calledMe: calledMe, sysAsk: sysAsk, norm9: norm9, howSent: howSent, score: score, leak: leak, enNo: enNo, manySkip: manySkip, greet: greet, gotIt: gotIt, dueCols: dueCols, known: known, dueAsk: dueAsk, dueItems: dueItems, dues: dues, ccOf: ccOf, fitCc: fitCc, quote: quote, wdays: wdays, usual: usual, sameForm: sameForm, merge: merge, sameMail: sameMail, holdAck: holdAck, sigTitle: sigTitle, options: options, fillBlank: fillBlank, forward: forward, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();
