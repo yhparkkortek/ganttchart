@@ -254,7 +254,7 @@
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
                 g = await window._qaReportMiss9(question, g);
-                g = window._qaGFix9(window._qaNameFix9(window._qaReportNoRow9(question, g)));
+                g = await window._qaGFix9(window._qaNameFix9(window._qaReportNoRow9(question, g)));
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
@@ -354,14 +354,18 @@
     };
     /** 📌 보고 글에 막힌·결정 대기 업무나 이슈 카드가 빠졌으면 코드가 붙인다 — 근거에 넣어 줘도 AI 가 옮기지 않았다(2026-12-28 실측) */
     /** #️⃣ 줄에 6자리 품번이 있는데 그 줄의 #G 행 어디에도 그 품번이 없으면 번호만 뗀다 — 이웃한 다른 업무를 가리켰다(2026-12-29, 76쌍으로 재서 맞는 번호를 지운 것 0). 낱말 겹침은 맞는 번호를 지워서 안 쓴다 */
-    window._qaGFix9 = function (t, rows) {
-        var gd = rows || (typeof globalData !== 'undefined' && globalData) || [], n = 0; if (!gd.length) return t;
-        var out = String(t || '').split('\n').map(function (l) {
+    window._qaGFix9 = async function (t, rows) {
+        var gd = rows || (typeof globalData !== 'undefined' && globalData) || [], n = 0, F = {}; if (!gd.length) return t;
+        var one = function (l, full) {
             var G = l.match(/#G\d+/g); if (!G) return l; var R = [], m, x = l.replace(/#G\d+/g, ' '), re = /(?<![\d.,-])(\d{6})(?:\s*[~～]\s*(\d{6}))?(?![\d,]|\.\d|-\d)/g;
             while ((m = re.exec(x))) { if (/^2\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(m[1])) return l; R.push([+m[1], +(m[2] || m[1])]); } if (!R.length) return l;
-            var bad = G.every(function (g) { var r = gd[+g.slice(2)], b = r && r._mailRaw; if (!r || (b && (b.bodyRef || String(b.body2000 || '').length > 1900))) return false; var h = Array.prototype.join.call(r, ' ') + ' ' + (b ? (b.subject || '') + ' ' + (b.body2000 || '') : ''); return !(h.match(/\d{6}/g) || []).some(function (v) { return R.some(function (a) { return +v >= a[0] && +v <= a[1]; }); }); });
-            if (!bad) return l; n += G.length; return l.replace(/\s*\(\s*#G\d+(?:\s*[,·、]\s*#G\d+)*\s*\)/g, '').replace(/\s*[,·]?\s*#G\d+/g, '');
-        }).join('\n');
+            var bad = G.every(function (g) { var r = gd[+g.slice(2)], b = r && r._mailRaw; if (!r) return false; var cut9 = b && (b.bodyRef || String(b.body2000 || '').length > 1900); if (cut9 && full && !F[g]) return false; var h = Array.prototype.join.call(r, ' ') + ' ' + (b ? (b.subject || '') + ' ' + (b.body2000 || '') + ' ' + (F[g] || '') : ''); return !(h.match(/\d{6}/g) || []).some(function (v) { return R.some(function (a) { return +v >= a[0] && +v <= a[1]; }); }); });
+            if (!bad) return l; if (!full) return G; n += G.length; return l.replace(/\s*\(\s*#G\d+(?:\s*[,·、]\s*#G\d+)*\s*\)/g, '').replace(/\s*[,·]?\s*#G\d+/g, '');
+        }, L = String(t || '').split('\n');
+        // 앱에는 메일 앞부분만 있다 — 의심되는 행만 전문을 읽어 확인하고, 못 읽으면 번호를 그대로 둔다
+        var Q = []; L.forEach(function (l) { var v = one(l, 0); if (Array.isArray(v)) v.forEach(function (g) { if (Q.indexOf(g) < 0) Q.push(g); }); }); if (!Q.length) return t;
+        await Promise.all(Q.slice(0, 8).map(async function (g) { var b = gd[+g.slice(2)]._mailRaw; if (!b || !window._mbFullBody) return; try { var f = await Promise.race([window._mbFullBody(b), new Promise(function (z) { setTimeout(z, 5000); })]); f = String((f && typeof f === 'object' ? f.text || f.body : f) || ''); if (f.length > String(b.body2000 || '').length) F[g] = f; } catch (e) { } }));
+        var out = L.map(function (l) { return one(l, 1); }).join('\n');
         return n ? out + '\n\n_품번이 맞지 않는 행 번호 ' + n + '개는 뺐습니다._' : t;
     };
     window._qaReportMiss9 = async function (q, t) {
