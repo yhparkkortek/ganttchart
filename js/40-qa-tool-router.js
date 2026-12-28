@@ -608,7 +608,7 @@
         // 🔗 [2026-12-29 실측] "그거 관련 메일" 에 앞 답의 일은 다른 프로젝트 것인데 부품 이름이 같은 열린 프로젝트 메일을 냈다 → 앞 답에 프로젝트 이름이 있으면 그 프로젝트 메일만
         var pv = window._qaPrevTalk9;
         if (pv && Date.now() - pv.at < 120000 && hits.length) {
-            var nz = function (t) { return String(t || '').toLowerCase().replace(/\.json$/, '').replace(/[^a-z0-9가-힣]/g, ''); }, pt = nz(pv.x), nmOf = function (o) { return [o.file_name || o.file, o.label, o.고객사 || o.customer].map(nz).filter(function (n) { return n.length >= 6; }); };
+            var nz = function (t) { return String(t || '').toLowerCase().replace(/\.json$/, '').replace(/[^a-z0-9가-힣]/g, ''); }, pt = nz(pv.x), nmOf = function (o) { return [o.file_name || o.file].concat(String(o.label || '').split(' · '), [o.고객사 || o.customer]).map(nz).filter(function (n) { return n.length >= 6; }); };
             var ID4 = (window._projectIndexCache || {}).data, idx = Array.isArray(ID4) ? ID4 : (ID4 && ID4.projects) || [], said = idx.filter(function (o) { return nmOf(o).some(function (n) { return pt.indexOf(n) >= 0; }); });
             if (!said.length) said = (String(pv.x).match(/[A-Z][A-Za-z]{1,9}[>_][A-Za-z0-9][A-Za-z0-9_>.\-]{3,}/g) || []).map(function (t) { return { customer: t }; });   // 목록에 없는 이름이라도 '고객>제품' 꼴이면
             if (said.length) {
