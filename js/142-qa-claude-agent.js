@@ -254,7 +254,7 @@
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
                 g = await window._qaReportMiss9(question, g);
-                g = window._qaNameFix9(window._qaReportNoRow9(question, g));
+                g = window._qaGFix9(window._qaNameFix9(window._qaReportNoRow9(question, g)));
                 window._qaAgentLast = stat(turn);
                 return { reply: g + '\n\n_🧠 ' + A.label + ' 에이전트(' + model + ') · 조회 ' + nCalls + '회 · ' + Math.round((Date.now() - t0) / 1000) + '초_', calls: calls, stat: stat(turn) };
             }
@@ -353,6 +353,17 @@
         if (!best) return null; var n = 0; for (var x = new Date(best + 864e5); x <= td; x.setDate(x.getDate() + 1)) { var k = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); if (x.getDay() % 6 && !(H instanceof Set ? H.has(k) : Array.isArray(H) ? H.indexOf(k) >= 0 : H[k])) n++; } return { n: n, d: (new Date(best).getMonth() + 1) + '/' + new Date(best).getDate() };
     };
     /** 📌 보고 글에 막힌·결정 대기 업무나 이슈 카드가 빠졌으면 코드가 붙인다 — 근거에 넣어 줘도 AI 가 옮기지 않았다(2026-12-28 실측) */
+    /** #️⃣ 줄에 6자리 품번이 있는데 그 줄의 #G 행 어디에도 그 품번이 없으면 번호만 뗀다 — 이웃한 다른 업무를 가리켰다(2026-12-29, 76쌍으로 재서 맞는 번호를 지운 것 0). 낱말 겹침은 맞는 번호를 지워서 안 쓴다 */
+    window._qaGFix9 = function (t, rows) {
+        var gd = rows || (typeof globalData !== 'undefined' && globalData) || [], n = 0; if (!gd.length) return t;
+        var out = String(t || '').split('\n').map(function (l) {
+            var G = l.match(/#G\d+/g); if (!G) return l; var R = [], m, x = l.replace(/#G\d+/g, ' '), re = /(?<![\d.,-])(\d{6})(?:\s*[~～]\s*(\d{6}))?(?![\d,]|\.\d|-\d)/g;
+            while ((m = re.exec(x))) { if (/^2\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(m[1])) return l; R.push([+m[1], +(m[2] || m[1])]); } if (!R.length) return l;
+            var bad = G.every(function (g) { var r = gd[+g.slice(2)], b = r && r._mailRaw; if (!r || (b && (b.bodyRef || String(b.body2000 || '').length > 1900))) return false; var h = Array.prototype.join.call(r, ' ') + ' ' + (b ? (b.subject || '') + ' ' + (b.body2000 || '') : ''); return !(h.match(/\d{6}/g) || []).some(function (v) { return R.some(function (a) { return +v >= a[0] && +v <= a[1]; }); }); });
+            if (!bad) return l; n += G.length; return l.replace(/\s*\(\s*#G\d+(?:\s*[,·、]\s*#G\d+)*\s*\)/g, '').replace(/\s*[,·]?\s*#G\d+/g, '');
+        }).join('\n');
+        return n ? out + '\n\n_품번이 맞지 않는 행 번호 ' + n + '개는 뺐습니다._' : t;
+    };
     window._qaReportMiss9 = async function (q, t) {
         if (/^[^\n]*계획 기간은/.test(String(q || '')) && window._qaDueFill9) { var ms9 = window._qaLeadMiss9(t), ix9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ix9 < 0) ix9 = t.length; if (!/\[\[\s*마감표/.test(t)) t = t.slice(0, ix9) + '\n\n**프로젝트별 마감**\n[[마감표]]' + t.slice(ix9); else ix9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ms9.length) { var iy9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (iy9 < 0) iy9 = t.length; t = t.slice(0, iy9) + '\n\n**위에 빠진 먼저 볼 것** (앱에 적힌 그대로)\n' + ms9.slice(0, 5).map(function (l) { return l.slice(0, 200); }).join('\n') + t.slice(iy9); } return window._qaDueFill9(t); }
         if (!/(월간|주간)\s*(업무\s*)?보고/.test(String(q || '')) || !/준비|써|작성|만들|초안/.test(q) || !window._qaStuck9) return t;

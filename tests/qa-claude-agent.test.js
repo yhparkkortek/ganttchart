@@ -180,6 +180,9 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(reqs[0] && /쓰는곳-표시/.test(JSON.stringify(reqs[0].system)), '그 프로젝트가 AI 에게 넘어감');
     ok(/최근 2건 안에는 없다/.test(w._qaCapNote9({ args: { limit: 2 }, rows: [1, 2] })) && !w._qaCapNote9({ args: { limit: 5 }, rows: [1, 2] }) && !w._qaCapNote9({ args: {}, rows: [1] }), '상한만큼 꽉 찬 조회는 없다고 단정하지 않게 적어 줌');
     ok(/꼭 확인/.test(w._qaSentClaim9('자료는 12/22에 이미 공유드렸습니다.')) && /꼭 확인/.test(w._qaSentClaim9('We have already shared the file.')) && !w._qaSentClaim9('확인 후 공유드리겠습니다.'), '이미 보냈다는 말에 확인 안내');
+    { const P = '13' + '2487', Q = '13' + '2993', Q2 = '13' + '2996', M = '13' + '2995', gd = [['화분 ' + P], ['흙 ' + M], ['씨앗'], Object.assign(['거름'], { _mailRaw: { body2000: 'ㄱ'.repeat(1950) } })], F = x => w._qaGFix9(x, gd);
+      ok(!/#G/.test(F('- ' + Q + ' 승인원 (#G0)')) && /1개는 뺐/.test(F('- ' + Q + ' 승인원 (#G0)')), '품번이 없는 행 번호는 뗀다');
+      ok(['- ' + P + ' 승인원 (#G0)', '- ' + Q + '~' + Q2 + ' 승인원 (#G1)', '- 화분 (#G2)', '- ' + Q + ' (#G3)', '- ' + P + ' 뒤 씨앗 (#G0, #G2)', '- 261229 씨앗 (#G2)', '- $' + '150' + ',000 씨앗 (#G2)'].every(x => F(x) === x), '맞는 번호·범위·날짜·금액·긴 본문은 그대로'); }
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);
 })();
