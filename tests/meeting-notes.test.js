@@ -40,4 +40,8 @@ const task = { x: 'Nari to repaint the fence', ctx: '' }, mail = (sj, body) => (
 T(M.sayFits(task, [mail('garden', 'The fence is half done.')], ['nari']) && !M.sayFits(task, [mail('garden', 'Nari bought soil.')], ['nari']), '근거에 할 일 낱말이 없으면 말을 버림(사람 이름은 낱말로 안 침)');
 T(M.own('Water the roses on Monday.\n\nBest Regards,\nNari Doe\nGardener\nMobile: 000') === 'Water the roses on Monday.\n', '끝의 맺음말 아래 서명은 노트에서 뺌');
 T(/Weed/.test(M.own('Regards,\n' + 'Weed the north bed before the rain comes. '.repeat(20))), '앞쪽의 맺음말은 안 자름');
+const rr = { ours: [{ h: 'Fern (F27)', x: 'Kortek to water the fern', due: new Date(2026, 11, 20).getTime() }], theirs: [{ h: 'Rose', x: 'Omar to buy soil', past: true }] };
+const mt = M.minutes(rr, 'Rose Omar to buy soil Fern Kortek to water the fern', new Date(2026, 11, 17).getTime(), 'Kortek');
+T(/^Meeting Notes\n12\/24\/2026/.test(mt) && mt.indexOf('Rose') < mt.indexOf('Fern'), '회의록 틀: 다음 주 날짜 · 지난 노트 순서');
+T(/Owner: Kortek\n {2}Due: 12\/20/.test(mt) && /buy soil {2}\(date passed — done\?\)\n {2}Decision: \n {2}Action: \n {2}Owner: Customer\n {2}Due: \n/.test(mt) && /New items/.test(mt), '담당·기한은 노트 것, 나머지는 빈칸');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

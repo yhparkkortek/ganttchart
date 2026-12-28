@@ -143,7 +143,23 @@
             return n && h / n >= P.overlap ? { key: k, sj: a.sj, L: U.reverse() } : null;
         }).filter(Boolean).sort(function (a, b) { return b.L[0].t - a.L[0].t; });
     }
-    var API = { items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
+    /** 순수 함수 — 다음 회의의 회의록 틀. 지난 노트의 모양(머리 · 날짜 · 제품 머리글 · 줄)을 따르고, 열려 있는 일마다 결정·할 일·담당·기한 빈칸. cur 는 지난 노트 글 */
+    function minutes(r, cur, t, us) {
+        var d = new Date(t + 7 * DAY), L = ['Meeting Notes', (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear(), 'Attendees: '], z = nz(cur), G = {}, order = [];
+        r.ours.map(function (o) { return { o: o, who: us || 'Us' }; }).concat(r.theirs.map(function (o) { return { o: o, who: 'Customer' }; }))
+            .sort(function (a, b) { return z.indexOf(nz(a.o.x)) - z.indexOf(nz(b.o.x)); })
+            .forEach(function (x) { var h = x.o.h || 'Other'; if (!G[h]) { G[h] = []; order.push(h); } G[h].push(x); });
+        order.forEach(function (h) {
+            L.push('', h);
+            G[h].forEach(function (x) {
+                var o = x.o, due = o.due ? (new Date(o.due).getMonth() + 1) + '/' + new Date(o.due).getDate() : '';
+                L.push('- ' + one(o.x) + (o.past ? '  (date passed — done?)' : ''), '  Decision: ', '  Action: ', '  Owner: ' + x.who, '  Due: ' + due);
+            });
+        });
+        L.push('', 'New items', '- ', '  Decision: ', '  Action: ', '  Owner: ', '  Due: ');
+        return L.join('\n');
+    }
+    var API = { minutes: minutes, items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
 
@@ -193,6 +209,38 @@
         (j.news || []).slice(0, 6).forEach(function (x) { var ref = (x.ref || []).filter(function (k) { return news[k - 1]; }); if (ref.length && x.ko && grounded(x.ko, ref.map(function (k) { return news[k - 1].x + ' ' + news[k - 1].h; }).join(' '))) R.news.push({ ko: one(x.ko), h: news[ref[0] - 1].h }); });
         return R;
     }
+    /** "주간 회의록 초안" — AI 0회, 저장·발송 없음. 복사만 */
+    async function draftAnswer() {
+        var M = await gather(), S = await load(M); if (!S.length) return { text: '🗓 매주 이어 쓰는 회의 노트를 찾지 못해 회의록 틀을 만들 수 없습니다.' };
+        var s = S[0], c = s.L[0], p = s.L[1], who = people(c); addRoster(who, roster(M), c.txt);
+        var r = compare(c.txt, p.txt, who, c.t, s.L.slice(2).map(function (x) { return x.txt; })), t = minutes(r, c.txt, c.t, 'Kortek');
+        var e = function (x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+        return { plain: t, raw: true, text: '<div class="qa-minutes" style="font-size:12.5px;line-height:1.5;"><div style="font-weight:600;">📝 회의록 초안 — ' + e(md(c.t)) + ' 노트의 열려 있는 일 ' + (r.ours.length + r.theirs.length) + '건</div>'
+            + '<div style="color:#888;font-size:11px;margin-bottom:4px;">저장·발송하지 않습니다. 칸을 고친 뒤 복사해 쓰세요. 담당은 노트의 마지막 말로 가린 것이라 확인이 필요합니다.</div>'
+            + '<textarea spellcheck="false" style="width:100%;height:300px;box-sizing:border-box;font-family:inherit;font-size:12px;">' + e(t) + '</textarea>'
+            + '<button type="button" onclick="var a=this.previousElementSibling;navigator.clipboard.writeText(a.value).then(function(){if(window.showToast)window.showToast(\'복사했습니다\',\'success\')})" style="font-family:inherit;font-size:11px;height:22px;padding:0 10px;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);cursor:pointer;">📋 복사</button></div>' };
+    }
+    var DRAFT = /회의록\s*(초안|틀|양식)/;
+    function asksDraft(q, hasLast) { return DRAFT.test(q) && !/기안|결재|그룹웨어|회의실/.test(q) && (hasLast || /주간|고객|위클리|weekly|meeting/i.test(q)); }
+    root._meetAsksDraft = asksDraft;
+    (function wrapSend(tries) {
+        if (typeof document === 'undefined') return;
+        var orig = root.sendGanttQaMessage;
+        if (typeof orig !== 'function') { if (tries > 0) setTimeout(function () { wrapSend(tries - 1); }, 500); return; }
+        if (orig._meetWrapped) return;
+        root.sendGanttQaMessage = async function () {
+            var input = document.getElementById('gantt-qa-input'), q = input ? input.value.trim() : '';
+            if (!q || !asksDraft(q, !!LAST)) return orig.apply(this, arguments);
+            var H = root._ganttQaHistory = root._ganttQaHistory || [], a;
+            if (root._ganttQaRecordQuestionFreq) { try { root._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+            input.value = ''; H.push({ role: 'user', text: q });
+            try { a = await draftAnswer(); } catch (e) { a = { text: '⚠️ 회의록 틀을 만들지 못했습니다: ' + (e && e.message) }; }
+            H.push({ role: 'ai', text: a.text, rawHtml: !!a.raw, tgText: a.plain, route: { cls: 'project', local: true } });
+            if (root._renderGanttQaMessages) { try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+        };
+        Object.keys(orig).forEach(function (k) { root.sendGanttQaMessage[k] = orig[k]; });
+        root.sendGanttQaMessage._meetWrapped = true;
+    })(40);
     var LAST = null; root._meetLast = function () { return LAST; };
     /** "주간 회의 준비해줘" */
     root._meetAns = async function () {
@@ -219,6 +267,6 @@
         if (a1.length) h += '\n\n### 우리가 할 일 — 이번에 새로\n' + a1.map(function (o) { return row(o, N.indexOf(o)); }).join(''); if (a2.length) h += '\n\n### 우리가 할 일 — 지난 노트부터 그대로(이미 끝났으면 고객에게 지워 달라고 하세요)\n' + a2.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (a3.length) h += '\n\n### 적힌 날짜가 지난 것 — 끝났는지 확인하고, 끝났으면 지워 달라고 하세요\n' + a3.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (r.theirs.length) h += '\n\n### 고객이 할 차례(물어볼 것)\n' + r.theirs.slice(0, 8).map(function (o) { return '- ' + (o.isNew ? '**새로** ' : '') + cut(o.x, 180) + (o.h ? ' — ' + cut(o.h, 40) : ''); }).join('\n');
-        return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (S.length > 1 ? '\n다른 노트: ' + S.slice(1, 4).map(function (x) { return '"' + cut(x.sj, 50) + '"'; }).join(' · ') : '');
+        return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다. 회의 뒤에 "회의록 초안" 이라고 하면 적어 넣을 틀을 만듭니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (S.length > 1 ? '\n다른 노트: ' + S.slice(1, 4).map(function (x) { return '"' + cut(x.sj, 50) + '"'; }).join(' · ') : '');
     };
 })(typeof window !== 'undefined' ? window : globalThis);
