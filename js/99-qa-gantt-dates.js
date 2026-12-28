@@ -330,6 +330,13 @@
             return (fx ? (fx.got ? '📦 ' : '✔ ') : '') + '그 뒤 메일 ' + L.length + '통' + (fx && fx !== L[0] ? ' · ' + sh(fx) : '') + ' · 최근 ' + sh(L[0]);
         };
     };
+    /** 🎯 막힌·결정 대기 이슈 카드(사람이 적은 것) — 보고서 근거에 없어 막힌 카드가 있는데 글에 빠졌다(2026-12-28 실측). 못 읽으면 빈 글(없다고 하지 않는다) */
+    window._qaCardLines9 = async function (file) {
+        try {
+            var L = (((await window.wbSummaries(6000)) || {}).rows || []).filter(function (c) { return (c.status === '막힘' || c.status === '대기') && (c.projs || []).indexOf(file) >= 0; }); if (!L.length) return '';
+            return '\n\n■ 막힌·결정 대기 이슈 카드 ' + L.length + '장 (사람이 적은 것 — 현황·보고에 꼭 넣을 것)\n' + L.map(function (c) { return '- [' + (c.status === '막힘' ? '막힘' : '결정·요청') + (c.statusDays != null ? ' ' + c.statusDays + '일째' : '') + '] ' + cell(c.title).slice(0, 70) + (c.due ? ' · 기한 ' + c.due : '') + (c.ask ? ' · 쟁점: ' + cell(c.ask).slice(0, 90) : '') + (c.lastTodo ? ' · 할 일: ' + cell(String(c.lastTodo.text || c.lastTodo)).slice(0, 90) : ''); }).join('\n');
+        } catch (e) { return ''; }
+    };
     window._qaProjectHealthTool = async function (args) {
         // [2026-12-07 사용자 요청 "열려 있지 않은 프로젝트도 물어보면 답해줘"] q 에 프로젝트 이름이 있으면 그 파일을 읽기만 한다
         var got = await sourcesFor(String((args && args.q) || ''));
@@ -439,7 +446,8 @@
             if (late.length) hItems.push({ label: T('지연(메일 행 제외)', 'Late'), value: late.length, color: 'var(--doc-label-mark, #e03131)' });
             hv = window._qaViz.bars({ title: src.label + ' — 업무 현황(리프)', items: hItems, unit: T('건', '') });
         }
-        return { summary: src.open ? L.join('\n') : L.join('\n').replace(/#G\d+ /g, '') /* 열리지 않은 프로젝트의 번호를 누르면 열린 프로젝트의 엉뚱한 줄로 갔다(2026-12-28) */, foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length, visual: hv ? { html: hv } : null };
+        var cd9 = await window._qaCardLines9(src.file);
+        return { summary: src.open ? L.join('\n') + cd9 : L.join('\n').replace(/#G\d+ /g, '') + cd9 /* 열리지 않은 프로젝트의 번호를 누르면 열린 프로젝트의 엉뚱한 줄로 갔다(2026-12-28) */, foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length, visual: hv ? { html: hv } : null };
     };
 
     // 🗓 [2026-12-07 사용자 요청] "이번 주 주요 이슈는 무엇이었는지, 다음 주를 위해 챙겨야 할 업무는 무엇인지" —
@@ -507,7 +515,8 @@
         L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남'); }, max));
         if (got.note) L.push('', got.note);
         L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');
-        return { summary: src.open ? L.join('\n') : L.join('\n').replace(/#G\d+ /g, '') };
+        var cd9 = await window._qaCardLines9(src.file);
+        return { summary: src.open ? L.join('\n') + cd9 : L.join('\n').replace(/#G\d+ /g, '') + cd9 };
     };
 
     // 📦 [2026-12-07 사용자 요청] "proto b 샘플이 언제 몇 set 출고됐는지, 제작했는지 — proto b 이력 정리해줘"
@@ -1471,6 +1480,12 @@
         out.wait.forEach(function (x) {
             if (x.news) return; var m = x.src.gd[x.g]._mailRaw; if (!m || !m.date) return; var t = tm(m.date), me = adr(m.sender)[0] || '', T9 = x.name.split(/[^0-9A-Za-z가-힣]+/).filter(function (w) { return w.length >= 3 && !GEN9.test(w); }).map(function (w) { return w.toLowerCase(); }); if (!T9.length) return;
             var hit = mailsIn(x.src).filter(function (o) { if (!(o.t > t && o.t < t + 45 * 864e5) || o.se !== me) return false; var b = window._qaMailOwn(x.src.gd[o.i]._mailRaw.body2000).slice(0, 300); return /(샘플|시료|자재|부품|제품|물건)\S{0,2}\s*(은|는|을|를|이|가)?\s*(잘\s*)?(확인|수령|입고|도착)\s*(했|하였|완료|되었|됐)|잘\s*받았/.test(b) && T9.some(function (w) { return (o.su + ' ' + b.toLowerCase()).indexOf(w) >= 0; }); }).sort(function (a, b) { return a.t - b.t; })[0];
+            // 부탁받은 회사가 다른 제목으로 답하기도 한다 — 같은 회사가 뒤에 보낸, 낱말이 둘 넘게 겹치는 메일은 '비슷한 메일' 로 알린다(회신 없음이라 단정하지 않게)
+            if (!hit) {
+                var dm9 = adr(m.to).filter(function (a) { return !FREE.test(a) && addrSide(a) !== true; }).map(function (a) { return a.split('@')[1]; }), W9 = (x.name + ' ' + m.subject).split(/[^0-9A-Za-z가-힣]+/).map(function (w) { return w.toLowerCase(); }).filter(function (w, i, a) { return w.length >= 2 && !GEN9.test(w) && !/^\d{1,3}$|^(re|fw|fwd|및|건|요청건)$/.test(w) && a.indexOf(w) === i; });
+                var nr = !dm9.length ? null : mailsIn(x.src).filter(function (o) { return o.t > t && o.t < t + 45 * 864e5 && dm9.indexOf(o.se.split('@')[1]) >= 0 && W9.filter(function (w) { return (o.su + ' ' + o.core).toLowerCase().indexOf(w) >= 0; }).length >= 2; }).sort(function (a, b) { return b.t - a.t; })[0];
+                if (nr) x.news = ymd(nr.t) + ' ' + nr.sn + (x.src.open ? ' #G' + nr.i : '') + ': 비슷한 메일이 왔음(답인지 확인) — ' + nr.core.replace(/\s+/g, ' ').trim().slice(0, 80);
+            }
             if (hit) x.news = ymd(hit.t) + ' ' + hit.sn + (x.src.open ? ' #G' + hit.i : '') + ': 받아서 확인했다고 적음 — ' + hit.core.replace(/\s+/g, ' ').trim().slice(0, 80);
         });
         if (args && args._raw) return { out: out, name: srcName };

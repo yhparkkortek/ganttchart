@@ -10,6 +10,8 @@
         // 개발 프로젝트 메일이 아닌 것(제목에서만 본다 — 본문의 인용·서명에 걸리지 않게)
         notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
             'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내'],
+        // 제품이 아니라 팀에 온 일(제목에서만, 제품 이름이 없을 때만) — 보관함과 이미 배치된 메일 3,934통에 돌려 제품 메일을 잘못 집은 것이 0건인 말만(2026-12-28)
+        teamWords: [/원가\s*추정|코드\s*생성\s*및/, /dummy\s*code/i, /ECO\s*일정\s*준수/i, /(수입|입고)\s*일정\s*(조정|협조)/, /^\s*\[공지\]/, /(마감|제출)\s*일정\s*(공유|안내)/, /정리\s*대상/, /권한\s*(승계|부여|신청)/],
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
         chipMax: 4, headMin: 20, keepDismissed: 300, parallel: 40,   // 같은 파일에 쓰는 것은 한 묶음(40)으로 모인다(js/15b MS_HEADLESS_MAX_JOBS) — 4장씩 보내면 파일을 열 배 자주 다시 썼다
@@ -164,6 +166,7 @@
                 var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
+            if (kind !== 'out' && !nm.length && !Object.keys(why).length && P.teamWords.some(function (re) { return re.test(s0.replace(P.replyPrefix, '')); })) { kind = 'team'; real = []; }
             var st = stateOf(L), prev = kind === 'out' || !HR.length ? null : before(L, s0, cands, HR);
             if (prev && kind !== 'out' && prev.targets.every(isCatch)) kind = 'team';   // 전에 공통으로 정한 이야기
             return { key: k, kind: kind, prev: prev, why: why, due: st.due, mine: st.mine || _box[k] || 0, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
