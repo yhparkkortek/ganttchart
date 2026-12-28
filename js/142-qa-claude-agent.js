@@ -330,7 +330,7 @@
         if (E && Date.now() - E.at < 6e4) window.QA_MAIL_CLAIMS.forEach(function (c) { if (c[0].test(fl9) && !c[0].test(E.t)) { var s = fl9.split(/(?<=[.!?。])\s+|\n+/).filter(function (x) { return c[0].test(x); })[0]; if (s) A.push('"' + s.trim().slice(0, 110) + '"'); } });
         if (A.length) o += '\n\n⚠️ 찾아본 자료에 근거가 없는 말입니다. 맞는지 보고 아니면 고쳐 주세요: ' + A.slice(0, 3).join(' / ');
         // 아직 안 했을 수 있는 일을 했다고 적은 줄 — 정말 하고 쓰는 때도 있어 막지 않고 묻는다
-        var dn9 = /[^\n.]*(요청\s*중|요청해\s*(둔|두었|뒀|놓)|(보류|회수|격리)(했|하였|해\s*(두|둔|뒀))|received the [^.\n]{0,24}units|have (already )?(requested|quarantined|put [^.\n]{0,20} on hold))[^\n.]*/i.exec(fl9.split(/\n---\n/)[0]); if (dn9) o += '\n\nℹ️ 이미 하셨나요? 초안에 한 일로 적혀 있습니다: "' + dn9[0].replace(/^[\s\-*]+/, '').slice(0, 110) + '" — 아직이면 고쳐 주세요.';
+        var dn9 = /[^\n.]*(요청\s*중|요청해\s*(둔|두었|뒀|놓)|(보류|회수|격리)(했|하였|해\s*(두|둔|뒀))|received the [^.\n]{0,24}(units|products|monitors|samples)|have (already )?(requested|quarantined|put [^.\n]{0,20} on hold))[^\n.]*/i.exec(fl9.split(/\n---\n/)[0]); if (dn9) o += '\n\nℹ️ 이미 하셨나요? 초안에 한 일로 적혀 있습니다: "' + dn9[0].replace(/^[\s\-*]+/, '').slice(0, 110) + '" — 아직이면 고쳐 주세요.';
         // 원인을 설명하는 글은 책임을 인정하는 말이 될 수 있다 — 막지 않고 짚어 준다
         var ca9 = /[^\n.]*(root cause|fundamental cause|근본\s*원인|원인은|our (design|drawing|mold|process|assembly) )[^\n.]*/i.exec(t.split(/\n---\n/)[0]); if (ca9 && !/\[[^\]]*\]\s*$/.test(ca9[0])) o += '\n\n⚠️ 초안에 원인 설명이 있습니다: "' + ca9[0].replace(/^[\s\-*]+/, '').slice(0, 120) + '" — 사내에서만 오간 이야기면 상대에게 알려도 되는지 먼저 확인해 주세요.';
         // 부탁한 지 며칠 안 된 재촉 — 답의 82%가 근무일 3일 안에 왔다(js/146)
