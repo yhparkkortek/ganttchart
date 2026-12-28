@@ -9632,7 +9632,7 @@ window._qaRecurAns = async function (q) {
         }
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /승인원/.test(s) && /(안|못)\s*(받|온|왔|들어|보내|준)/.test(s) && !/왜|써\s*줘|초안|#G|\d{6}|라벨|고객/.test(s)) return { direct: '_qaApvNotYet9' };
         // 이름 없이 물으면 SAP 알림 목록만 봐서 끝난 것을 안 왔다 하고, 메일로 부탁한 것은 빠뜨렸다(2026-12-29 실측) → 열린 프로젝트로
-        if (s.length < 40 && /승인원/.test(s) && /(안|못)\s*(받|온|왔|들어|보내|준)/.test(s) && !/왜|써\s*줘|초안|#G|\d{6}|라벨|고객|가승인|전사|전체|모든|팀|누구|내\s/.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(s)) && window.currentFileName) return { direct: '_qaApvNotYet9', q: String(window.currentFileName).replace(/\.json$/i, '') + ' ' + s };
+        if (s.length < 40 && /승인원/.test(s) && /(안|못)\s*(받|온|왔|들어|보내|준)/.test(s) && !/왜|써\s*줘|초안|#G|\d{6}|라벨|고객|가승인|전사|전체|모든|팀|누구|내\s/.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(s)) && window.currentDriveFileName) return { direct: '_qaApvNotYet9', q: String(window.currentDriveFileName).replace(/\.json$/i, '') + ' ' + s };
         if (s.length < 60 && /[A-Za-z]{3,}/.test(s) && /(사람|고객|쪽|측)\S*\s*(이|가|에서)?\s*직접\s*(보낸|온|쓴)|직접\s*(보낸|온)\s*메일/.test(s) && /메일|요청/.test(s) && !/써\s*줘|초안|답장|#G/.test(s)) return { direct: '_qaCustDirect9' };
         if (s.length < 45 && /(내가|제가)/.test(s) && /(해\s*주기로|하기로|준다고|보내기로|약속)/.test(s) && /지난|지났|늦|넘긴|못\s*지킨/.test(s) && !/고객|써\s*줘|초안|#G|\bLNW\b|메일\s*써/.test(s)) return { direct: '_qaMyPast9' };
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /(안|못)\s*(온|왔|들어온|들어왔|받은|받았)|미입고/.test(s) && /자재|샘플|부품|발주|물건/.test(s) && !/메일|회신|답장|답변|써\s*줘|초안|SAP|구매\s*오더|\bPO\b|#G|\d{6}/i.test(s)) return { direct: '_qaNotYet9' };
