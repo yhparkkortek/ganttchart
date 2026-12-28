@@ -432,11 +432,13 @@
         }).filter(function (x) { return x.s; }).sort(function (a, b) { return b.s - a.s || String(b.d.draftedAt).localeCompare(String(a.d.draftedAt)); }).map(function (x) { return { num: x.d.docNum, id: String(x.d.id || ''), title: x.d.title, form: x.d.formName || '', at: +new Date(x.d.draftedAt) }; })[0] || null;
     }
     // 📄 나에게(또는 받는 사람 모두에게) 기안을 올려 달라고 한 메일 — 원문 문장 그대로. 다른 사람 이름을 부르고 한 부탁은 뺀다
-    function formAsks(M, docs, my, now) {
+    function formAsks(M, docs, my, now, id) {
         var U = {};
-        return (M || []).filter(function (x) { return !x.mine && x.t >= now - P.formDays * DAY; }).sort(function (a, b) { return b.t - a.t; }).map(function (x) {
+        return (M || []).filter(function (x) { return !x.mine && x.t >= now - P.formDays * DAY && !(id && emails(x.to).length === 1 && !/^(hs|all|rnd|team)/i.test(emails(x.to)[0]) && (x.to + ' ' + (x.cc || '')).toLowerCase().indexOf(id) < 0); }).sort(function (a, b) { return b.t - a.t; }).map(function (x) {
             var S = String(x.b || '').split(/[\n.!?。]+/).map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(Boolean), i = S.findIndex(function (s, n) {
-                if (!P.formAsk.test(s)) return false; var N = (S[n - 1] || '') + ' ' + s, H = N.match(/[가-힣]{2,4}(?=\s*(?:책임|매니저|팀장|차장|부장|과장|대리|선임|수석|님))/g) || []; return !H.length || !my || N.indexOf(my) >= 0;
+                if (!P.formAsk.test(s)) return false; if (!my) return true;
+                for (var j = n; j >= 0 && j >= n - 3; j--) { if (S[j].indexOf(my) >= 0) return true; if (/[가-힣]{2,4}\s*(?:책임|매니저|팀장|차장|부장|과장|대리|선임|수석)?(?:\s*(?:책임|매니저))?\s*님/.test(S[j]) && !/입니다/.test(S[j]) && !/(여러분|팀원|담당자|고객)\s*님/.test(S[j])) return false; if (/\d\s*팀|팀별|수신자/.test(S[j])) return true; }   // 가장 가까이서 부른 사람에게 한 부탁이다
+                return true;
             }), k = key(x.sj); if (i < 0 || U[k]) return null; U[k] = 1;
             var D = (docs || []).filter(function (d) { return +new Date(d.draftedAt) >= x.t; }).map(function (d) { return Object.assign({}, d, { status: '완료' }); });
             return { x: x, s: S[i], after: docs ? pastDoc(x.sj, S[i], D, my) : null };
@@ -445,7 +447,7 @@
     async function forms(q) {
         push('user', q); var b = push('ai', '📄 기안을 부탁한 메일을 찾는 중…', { pending: true }), G = null, D = null, L; try { G = await gather(function () { }); try { D = await (G.dl || docList()); } catch (e) { D = null; } } catch (e) { G = null; } var i = window._ganttQaHistory.indexOf(b); if (i >= 0) window._ganttQaHistory.splice(i, 1);
         if (!G) { say('⚠️ 메일을 읽지 못해 올려야 할 기안을 찾지 못했습니다. 없는 것이 아니라 모르는 것입니다.'); return; }
-        L = formAsks([].concat.apply([], Object.keys(G.T).map(function (k) { return G.T[k]; })), D, G.my, Date.now());
+        L = formAsks([].concat.apply([], Object.keys(G.T).map(function (k) { return G.T[k]; })), D, G.my, Date.now(), String(G.id || '').toLowerCase().split('@')[0]);
         say((L.length ? '📄 **기안을 올려 달라고 한 메일** ' + L.length + '건 (최근 ' + P.formDays + '일, 내가 받은 것)\n\n' + L.slice(0, 8).map(function (o, n) { return (n + 1) + '. **' + cut(o.x.sj, 90) + '** — ' + cut(o.x.w, 24) + ' ' + md(o.x.t) + '\n   - "' + cut(o.s, 180) + '"' + (o.after ? '\n   - 그 뒤 ' + md(o.after.at) + ' 에 올린 "' + cut(o.after.title, 70) + '" 이 있습니다. 이것으로 끝났는지 봐 주세요.' : ''); }).join('\n') + (L.length > 8 ? '\n\n외 ' + (L.length - 8) + '건' : '') : '📄 최근 ' + P.formDays + '일에 받은 메일에서 기안을 올려 달라는 부탁을 찾지 못했습니다.')
             + '\n\n' + (D ? '' : '⚠️ 결재 문서함을 읽지 못해 이미 올렸는지는 모릅니다. ') + '받는 사람 모두에게 한 부탁도 들어 있어 내가 해당하는지는 직접 봐 주세요. 메일 없이 정한 기안은 여기에 없습니다.');
     }
