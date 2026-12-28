@@ -43,4 +43,7 @@ const now = ['연도', '제품코드', '제품코드내역', '재료비 DISPLAY'
 ok('지난 표와 명단의 열을 맞춘다(순서·이름이 달라도)', JSON.stringify(g._in.colMap(['연도', '제품코드', '제품코드내역', ' DISPLAY', '합계', '담당팀', '담당자', '제품 상태'], now)) === '[0,1,2,3,4,6,7,5]');
 ok('열이 다른 표는 안 맞춘다', g._in.colMap(['번호', '시험 항목', '판정', '비고'], now) === null);
 ok('내 줄 위의 머리글', g._in.headFor('구분 │ 비용\n' + now.join(' │ ') + '\n2026 │ 700001 │ 견본 │ 10 │ 10 │ E1 │ 3팀 │ 홍길동', ['2026', '700001', '견본', '10', '10', 'E1', '3팀', '홍길동'])[1] === '제품코드');
+const cl = g._in.cool;
+ok('늘 건너뛰는 종류는 뒤로', cl({ nudge: { asis: 0, edited: 1, skip: 5 } }, 'nudge') > 0);
+ok('몇 번 안 겪었거나 자주 쓰면 그대로', cl({ nudge: { asis: 0, edited: 0, skip: 3 } }, 'nudge') === 0 && cl({ nudge: { asis: 3, edited: 1, skip: 4 } }, 'nudge') === 0 && cl({}, 'nudge') === 0);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);

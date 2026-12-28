@@ -9,7 +9,7 @@
 (function () {
     'use strict';
     window.PM_AGENT = window.PM_AGENT || {
-        folder: 'App_Config/PmAgent', max: 5, tryMax: 9, lookDays: 45, nudgeMin: 3, nudgeMax: 30, apvMin: 3, hideDays: 7, perProject: 3, minScore: 35,
+        folder: 'App_Config/PmAgent', max: 5, tryMax: 9, lookDays: 45, nudgeMin: 3, nudgeMax: 30, apvMin: 3, hideDays: 7, coolMin: 4, coolRate: 0.7, coolBy: 12, perProject: 3, minScore: 35,
         ask: /^\s*(오늘|내일)?\s*(내가\s*)?(할|해야\s*할)\s*일\s*(들)?\s*(을|를)?\s*(좀\s*)?(미리\s*)?(준비|대신|처리)\S*\s*(해|둬|놔)?\S*\s*[.!?]*\s*$|^\s*내\s*(할\s*)?일\s*(을|를)?\s*(좀\s*)?대신\s*(좀\s*)?(해|처리)\S*\s*[.!?]*\s*$|^\s*오늘\s*(업무|일)\s*(을|를)?\s*(좀\s*)?(미리\s*)?준비\s*(해|좀)\S*\s*[.!?]*\s*$/,
         stat: /^\s*(할\s*일\s*준비|업무\s*에이전트|에이전트)\s*(기록|성적|통계)\s*(좀)?\s*(보여|알려)?\s*(줘)?\s*[.?]*\s*$/,
         // 개발 프로젝트의 일(이름 → 낱말). 여기 안 걸리면 고르지 않는다
@@ -63,7 +63,10 @@
         if (_pulled || !me() || !window.nasAppFile) return;
         try {
             var r = await window.nasAppFile.get(P.folder + '/' + me() + '.json', { json: true }); _pulled = true;
-            if (r && (r.at || 0) > (mem().at || 0)) keep(Object.assign(blank(), r));
+            if (r) {   // 두 PC 의 기록을 합친다 — 늦은 쪽만 남기면 다른 PC 에서 건너뛴 것이 다시 나온다
+                var L = mem(), N = Object.assign(blank(), r), c = {}; Object.keys(Object.assign({}, L.cnt, N.cnt)).forEach(function (k) { var a = L.cnt[k] || {}, z = N.cnt[k] || {}; c[k] = { asis: Math.max(a.asis || 0, z.asis || 0), edited: Math.max(a.edited || 0, z.edited || 0), skip: Math.max(a.skip || 0, z.skip || 0) }; });
+                var h = {}; keep({ seen: Object.assign({}, L.seen, N.seen), cnt: c, style: N.style.concat(L.style).filter(function (s) { return !h[s.t] && (h[s.t] = 1); }).slice(-P.styleMax), at: Math.max(L.at || 0, N.at || 0) });
+            }
         } catch (e) { /* 못 읽으면 이 PC 것으로 — 이때는 올리지 않는다 */ }
     }
     async function edit(fn) {
@@ -83,6 +86,9 @@
         try { await get('Sent', t0 - days * DAY, t0); } catch (e) { /* 보낸 편지함은 덤 */ }
         return BXC = { at: Date.now(), L: Object.keys(U).map(function (k) { return U[k]; }), from: low };
     }
+
+    // 사람이 거의 늘 건너뛰는 종류는 뒤로(빼지는 않는다) — 네 번 넘게 겪고 열에 일곱 넘게 건너뛰었을 때만
+    function cool(cnt, kind) { var c = (cnt || {})[kind], n = c ? c.asis + c.edited + c.skip : 0; return n >= P.coolMin && c.skip / n >= P.coolRate ? P.coolBy : 0; }
 
     // ── 자료 모으기 ─────────────────────────────────────────────
     async function gather(step) {
@@ -193,7 +199,7 @@
             var s = M.seen[c.key]; if (s && (s.how !== 'skip' || now - s.at < P.hideDays * DAY)) { drop.done++; return; }
             c.work = workOf(z); if (!c.work) { drop.nowork++; return; } if (!c.f) { drop.noproj++; return; }
             c.st = stageOf(G, c.f); var pm = !!(c.st && G.my && c.st.pm.indexOf(G.my) >= 0), d = c.st && c.st.cur ? c.st.cur.d : 60;
-            c.score = c.work[2] + (d <= 14 ? 25 : d <= 30 ? 16 : d <= 60 ? 8 : 0) + (c.age <= 14 ? c.age : Math.max(0, 28 - c.age)) + (pm ? 12 : 0) + (c.kind === 'apv' ? 8 : 0) - (c.part ? 8 : 0); if (c.score >= P.minScore) C.push(c); else drop.low = (drop.low || 0) + 1;
+            c.score = c.work[2] + (d <= 14 ? 25 : d <= 30 ? 16 : d <= 60 ? 8 : 0) + (c.age <= 14 ? c.age : Math.max(0, 28 - c.age)) + (pm ? 12 : 0) + (c.kind === 'apv' ? 8 : 0) - (c.part ? 8 : 0); c.cool = cool(M.cnt, c.kind); if (c.score >= P.minScore) C.push(c); else drop.low = (drop.low || 0) + 1; c.score -= c.cool;
         };
         // ① 답할 메일 — 이미 답한 것·안내를 빼는 판정은 문답과 같은 함수(js/109)
         step('내가 답할 메일을 고르는 중…');
@@ -423,7 +429,7 @@
     function foot() {
         var d = RUN.drop, z = [d.noise ? '개발 일이 아닌 것 ' + d.noise : '', d.low ? '급하지 않은 것 ' + d.low : '', d.noproj ? '어느 프로젝트인지 모르는 것 ' + d.noproj : '', d.nowork ? '시험·승인·샘플·부품·불량·도면 이야기가 아닌 것 ' + d.nowork : '', d.done ? '이미 처리했거나 건너뛴 것 ' + d.done : ''].filter(Boolean).join(' · ');
         return (RUN.rest.length ? '<div style="margin-top:8px;font-size:12px;color:#333;">⏭ <b>이번에 못 넣은 것</b> ' + RUN.rest.map(function (c) { return KIND[c.kind] + ' ' + esc(cut(c.who, 20)) + ' — ' + esc(cut(c.why || c.sj, 70)); }).join(' · ') + '<br><span style="color:#888;font-size:11.5px;">한 번에 ' + P.max + '건까지 보여 드립니다. 위에서 처리하거나 건너뛴 뒤 다시 부르면 올라옵니다.</span></div>' : '') + (RUN.read.length ? '<div style="margin-top:8px;font-size:12px;color:#333;">📬 <b>읽어 보실 답</b> — 편지함에 새로 왔지만 앞부분만 보여 초안을 쓰지 않았습니다.' + RUN.read.map(function (c) { return '<br>· ' + md(c.t) + ' ' + esc(cut(c.who, 20)) + ' [' + esc(c.f) + '] ' + esc(cut(c.sj, 60)) + ': ' + esc(cut(c.x.b, 110)); }).join('') + '</div>' : '') + (RUN.no.length ? '<div style="margin-top:8px;font-size:11.5px;color:#555;">살펴보고 뺀 것: ' + RUN.no.map(function (x) { return esc(cut(x.sj, 40)) + ' (' + esc(x.no) + ')'; }).join(' · ') + '</div>' : '') + (z ? '<div style="margin-top:4px;font-size:11.5px;color:#888;">후보에서 뺀 메일: ' + z + '건</div>' : '')
-            + '<div style="margin-top:4px;font-size:11.5px;color:#888;">' + (RUN.box ? (RUN.boxFrom ? '받은 편지함은 ' + md(RUN.boxFrom) + '부터 봤습니다. ' : '') : '받은 편지함을 읽지 못해 최근 답이 빠졌을 수 있습니다. ') + (d.apv ? d.apv + '. ' : '') + (d.list ? d.list + '. ' : '') + (d.err ? esc(d.err) + '. ' : '') + '전화나 메신저로 끝난 일은 알 수 없습니다. 말로도 됩니다: "2번 준비해줘" · "1번 건너뛰어" · "3번 고쳐줘: 더 짧게"</div>';
+            + '<div style="margin-top:4px;font-size:11.5px;color:#888;">' + (RUN.L.some(function (c) { return c.cool; }) ? '자주 건너뛰신 종류는 뒤로 보냈습니다. ' : '') + (RUN.box ? (RUN.boxFrom ? '받은 편지함은 ' + md(RUN.boxFrom) + '부터 봤습니다. ' : '') : '받은 편지함을 읽지 못해 최근 답이 빠졌을 수 있습니다. ') + (d.apv ? d.apv + '. ' : '') + (d.list ? d.list + '. ' : '') + (d.err ? esc(d.err) + '. ' : '') + '전화나 메신저로 끝난 일은 알 수 없습니다. 말로도 됩니다: "2번 준비해줘" · "1번 건너뛰어" · "3번 고쳐줘: 더 짧게"</div>';
     }
     function html() { return '<div class="pm-agent"><b>🧑‍💼 오늘 할 일 ' + RUN.L.length + '건을 준비했습니다</b> <span style="color:#888;font-size:11.5px;">기한이 닥친 명단 먼저, 그다음 개발 단계에 걸린 순서 · 아직 아무것도 보내지 않았습니다</span>' + RUN.L.map(card).join('') + foot() + '</div>'; }
     function text() { return '🧑‍💼 오늘 할 일 ' + RUN.L.length + '건을 준비했습니다(보내지 않았습니다)\n\n' + RUN.L.map(function (c, i) { return (i + 1) + '. ' + KIND[c.kind] + ' · ' + c.f + '\n' + (c.why || c.sj) + '\n' + whyLine(c) + (c.kind === 'list' ? '\n' + c.sj + '\n' + c.ask.concat(c.rows.map(function (o) { return '· ' + o.code + ' ' + o.t; })).join('\n') : '') + '\n받는 사람: ' + (c.to || '모름') + '\n제목: ' + c.subject + '\n' + c.body; }).join('\n\n'); }
@@ -493,7 +499,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
+    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, cool: cool, pastDoc: pastDoc, colMap: colMap, headFor: headFor, fillPast: fillPast, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();
