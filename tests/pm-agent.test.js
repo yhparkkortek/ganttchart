@@ -119,4 +119,6 @@ ok('안 본 자료를 봤다고 쓰지 않는다', I.gotIt('로그파일과 결�
   const D = I.dues({ T: { k: [mk(4, 'ask', 'me@kortek.co.kr', '자료를 ' + (nx.getMonth() + 1) + '/' + nx.getDate() + '까지 회신 부탁드립니다.'), mk(3, 'me', 'team@kortek.co.kr', '업데이트 부탁드립니다', 1, 'cc@kortek.co.kr'), mk(2, 'a1', 'me@kortek.co.kr', '업데이트 없음')] }, R: {}, id: 'me', my: '홍길동', S: [], AD: {}, F: {} }, new Date(new Date().setHours(0, 0, 0, 0)).getTime(), { seen: {} }, { done: 0 }, []);
   ok('취합 — 팀장·참조는 안 세고 "업데이트 없음" 은 답한 것', D[0].deleg.miss.join() === '이두리' && D[0].deleg.ans.length === 1);
 }
+ok('여러 건을 한 번에 건너뛰기', I.manySkip('2번 3번 건너뛰어').join() === '2,3' && I.manySkip('1번하고 4번은 모두 건너뛰어줘').join() === '1,4' && I.manySkip('2, 3번 건너뛰어').join() === '2,3' && !I.manySkip('3번 고쳐줘: 2번처럼').length);
+ok('메일을 보낸 본인에게는 넘기지 않는다', I.forward(FG, { ...FC, x: { b: '공유해 주세요', se: '홍길동 <a@kortek.co.kr>' } }, '홍길동').self === '홍길동' && /님께 넘기기/.test(I.forward(FG, FC, '홍길동').why));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
