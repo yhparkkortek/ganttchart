@@ -36,4 +36,6 @@ T(B('ZETA 라벨 요청', 'ORCHIDA 보드 적용') !== 'bd', '본문의 보드 �
 const E9 = [['p1', 'fA', '303777 재고 문의'], ['p2', 'fA', 'BOM(303777) 변경'], ['p3', 'fB', '[ECO] 303777 멀티 등록'], ['p4', 'fC', '1303777 다른 번호']].map(e => ({ type: 'placed', key: e[0], subj: e[2].replace(/\s/g, ''), s: e[2], fid: e[1] }));
 const cs = w.mailRouteCodeSeen('RE: 303777 단종', E9); T(cs.length === 1 && cs[0].fid === 'fA' && cs[0].n === 2 && cs[0].of === 3, '같은 코드 메일이 많이 있는 곳: ' + JSON.stringify(cs));
 T(!w.mailRouteCodeSeen('RE: 303777 단종', E9.concat({ type: 'correct', key: 'p1', fid: 'fA' }, { type: 'correct', key: 'p2', fid: 'fA' })).some(x => x.fid === 'fA') && !w.mailRouteCodeSeen('재고 문의', E9).length, '사람이 뺀 기록은 안 세고, 코드가 없으면 추천 없음');
+const HY = [P('hy', 'HOTEL', 'ACME>HOTEL', ['AB-1 32"']), P('hz', 'INDIA', 'ACME>INDIA', ['INDIAX'])], H9 = (s, b) => { const q = w.mailRouteJudge({ subject: s, body: b || '', sender: '', refs: [] }, HY, null); return q.decision === 'auto' ? q.target.drive_file_id : q.decision; };
+T(H9('ACME photo', 'AB-1 topper is ready') === 'hy', '크기가 붙은 키워드의 앞 이름: ' + H9('ACME photo', 'AB-1 topper is ready')); T(H9('ACME photo', 'AB-12 / AB 1 / XAB-1 / AB-1-2 ready') !== 'hy', '하이픈까지 그대로일 때만');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28i';
+    var RULE_V = '2026-12-29a';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -315,6 +315,8 @@
         };
         addStem(c.model);
         String(c.customer || '').split('>').slice(1).forEach(addStem);
+        // 🔗 [2026-12-29 실측] 키워드를 'AB-1 32"' 처럼 크기까지 붙여 적으면 회의록의 'AB-1' 과 안 맞아 고객 주간 회의 메일 9통이 대기로 남았다 → 하이픈 든 짧은 이름은 하이픈까지 그대로 맞을 때만 단서로('~' 표시, hit() 가 원문에서 본다)
+        (c.keywords || []).forEach(function (k) { var hy = /^\s*([A-Za-z]{2,4}-\d{1,2})(?=$|[\s"”'])/.exec(String(k || '')); if (hy && P.hyphenIdent !== false && !exN[norm(hy[1])]) out['~' + hy[1].toLowerCase()] = 'kw'; });
         (c.keywords || []).forEach(function (k) { add(k, 'kw'); if (!looksMaterialDesc(k)) addPieces(k, 'kw'); });
         String(c.customer || '').split('>').slice(1).forEach(function (p) { add(p, 'cust'); });
         return out;
@@ -420,6 +422,7 @@
         return { n: n, pos: pos, raw: raw };
     }
     function hit(hay, hayRaw, tok) {
+        if (tok.charAt(0) === '~') return new RegExp('(^|[^A-Za-z0-9-])' + tok.slice(1) + '(?![A-Za-z0-9]|-\\d)', 'i').test(hayRaw);
         if (/^\d+$/.test(tok)) { return new RegExp('(^|\\D)' + tok + '(\\D|$)').test(hayRaw); }
         var hn = hay.n, from = 0, at;
         var lb = /^[a-z]/.test(tok), rb = /[a-z]$/.test(tok);
