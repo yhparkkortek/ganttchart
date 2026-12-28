@@ -4666,7 +4666,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     //    p: 프로젝트(고객) 이름이 있어야 함(1)·없어야 함(0) · n: 사람 이름이 하나 있어야 함 · no: 이 말이 있으면 아님
     window.QA_SAYS = window.QA_SAYS || [
         { f: '_qaCertStage', p: 1, re: /(인증|성적서|\b(UL|CE|CB|FCC|CCC)\b).*(어때|어디쯤|시작했|시작\s*했|다\s*나왔|끝난\s*거|어디\s*까지|얼마나)/i, no: /비용|얼마야|번호|라벨|파일/ },
-        { f: '_qaSlip', re: /(입고|자재|납품|협력사|공급사|업체).*(밀린|밀렸|늦|안\s*들어온|못\s*받은)/, no: /왜|언제|업무|\d{6}|메일|답/ },
+        { f: '_qaSlip', re: /(입고|자재|납품|협력사|공급사|업체).*(밀린|밀렸|늦|안\s*들어온|못\s*받은)/, no: /(협력사|공급사|업체|제조사)\s*(들)?\s*(중|가운데)|왜|언제|업무|\d{6}|메일|답/ },
         { f: '_qaTripWhen', p: 0, re: /(베트남|비나|VINA|중국|미국|해외)\S*\s*(에\s*)?(지금\s*)?(누구|누가)|누가\s*.{0,8}(베트남|비나|VINA|해외)\S*\s*(가|있|나가)/i, no: /요청|물어|담당|보냈|문의/ },
         { f: '_qaTripDid', n: 1, re: /(베트남|비나|VINA|현지|출장)\S*\s*.{0,6}(뭐|무슨\s*일)\S*\s*(했|하고|한)/i },
         { f: '_qaHotTopic', p: 1, re: /(뭐가|무엇이|어떤\s*게|무슨\s*일이)\s*(제일|가장)\s*(바쁘|바빠|문제|급|심각|많)/, no: /누가|누구|담당|부품|자재|비싸/ },
@@ -7782,7 +7782,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (projIn(q) && /(제일|가장)\s*(시간|손|공)|시간\s*(을\s*)?(제일|가장|많이)/.test(q) && !/내가|사람|누구|#G/.test(q)) return '_qaHotTopic';
             if (projIn(q) && /(답\s*(했|줬|보냈|나갔)|회신\s*(했|줬|나갔)|답장\s*(했|보냈|나갔))/.test(q) && window.QA_REPLY_SYN.some(function (x) { return x[0].test(q); }) && !/안\s*(한|했)|못\s*(한|했)|고객이\s*답|#G|써\s*줘|초안/.test(q)) return '_qaReplied';
             if (/(준비|보여\s*줄|보여줄|보고할)/.test(q) && /고객/.test(q) && /거|것|게/.test(q) && projIn(q) && !/써\s*줘|초안|#G|메일/.test(q)) return '_qaMeetPrep';
-            if (/(협력사|공급사|업체|자재|제조사)\S*\s*.{0,12}(늦|지연|밀리|밀렸)/.test(q) && !/왜|처음|언제|써\s*줘|초안|#G|업무|배송|걱정/.test(q)) return '_qaSlip';
+            if (/(협력사|공급사|업체|자재|제조사)\S*\s*.{0,12}(늦|지연|밀리|밀렸)/.test(q) && !/(협력사|공급사|업체|제조사)\s*(들)?\s*(중|가운데).{0,16}(곳|데|어디)/.test(q) && !/왜|처음|언제|써\s*줘|초안|#G|업무|배송|걱정/.test(q)) return '_qaSlip';
             if (projIn(q) && /고객\S*/.test(q) && /(마지막|최근|가장\s*최근)\S*/.test(q) && /(뭐라|무슨\s*말|한\s*말|무슨\s*얘기)/.test(q) && !/써\s*줘|초안|#G/.test(q)) return '_qaLastCust';
             if (/(일정|납기|출고|양산|샘플|입고|출하)/.test(q) && /(당겨|앞당)/.test(q) && /온\s*(거|것)|들어온|받은/.test(q) && !/써\s*줘|초안|#G|하면|가능/.test(q)) return '_qaPullIn';
             if (/인증|\b(UL|CCC|CE|CB|FCC|GLI)\b/i.test(q) && (projIn(q) || custIn(q)) && /어디까지|어느\s*단계|단계야|진행\s*(상황|상태|됐)|다음에\s*뭐|뭐가\s*끝났|끝났|남았|지금\s*상태/.test(q) && !/써\s*줘|초안|메일|라벨|번호|비용|얼마|일정\s*차이|#G|JIRA|이슈|어떻게\s*됐/.test(q)) return '_qaCertStage';
@@ -9285,6 +9285,8 @@ window._qaRecurAns = async function (q) {
         if (s.length < 45 && /(내가|제가)/.test(s) && /(해\s*주기로|하기로|준다고|보내기로|약속)/.test(s) && /지난|지났|늦|넘긴|못\s*지킨/.test(s) && !/고객|써\s*줘|초안|#G|\bLNW\b|메일\s*써/.test(s)) return { direct: '_qaMyPast9' };
         if (s.length < 45 && window._qaIsProjWord && window._qaIsProjWord(s) && /(안|못)\s*(온|왔|들어온|들어왔|받은|받았)|미입고/.test(s) && /자재|샘플|부품|발주|물건/.test(s) && !/메일|회신|답장|답변|써\s*줘|초안|SAP|구매\s*오더|\bPO\b|#G|\d{6}/i.test(s)) return { direct: '_qaNotYet9' };
         if (s.length < 45 && /[A-Za-z]{3,}/.test(s) && /\d{1,2}\s*월(?!\s*\d)/.test(s) && /(까지|안에|기한)/.test(s) && /달라|줘야|보내|해야|주기로|기한|납품|제출/.test(s) && !/몇\s*(대|개)|양산|마일스톤|써\s*줘|초안|#G|등록|jira/i.test(s)) return { direct: '_qaMonthDue9' };
+        // 📑 [2026-12-28] 명단 메일(승인원 미등록·원가 업데이트처럼 표에 담당자가 적힌 것)에서 내 줄만 — js/149
+        if (window._pmListAns && s.length < 50 && !/써\s*줘|초안|#G|\d{6}/.test(s) && (/명단|리스트|목록|표/.test(s) && /메일|알림|취합|회신/.test(s) && /(내|나|제)\s*(거|것|게|몫|이름|줄|담당)/.test(s) || /명단/.test(s) && /(내|제)\s*(거|것|게|몫|이름|줄)/.test(s) || /승인원/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /(안\s*올|미등록|미상신|못\s*올|남은|아직)/.test(s))) return { direct: '_pmListAns' };
         if (s.length < 50 && /UL/i.test(s) && /(파일|file)\s*(번호|넘버|no\b|number)|E\s*번호/i.test(s) && !/써\s*줘|초안/.test(s)) return { direct: '_qaUlFileNo9' };
         if (s.length < 45 && /라벨/.test(s) && /정격|소비\s*전력|입력\s*전압/.test(s) && !/써\s*줘|초안|메일|#G/.test(s)) return { direct: '_qaLabelRating9' };
         if (s.length < 50 && /노트/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /막힌|막힘/.test(s) && !/아직|안\s*풀|남은|누구|팀|써\s*줘/.test(s)) return { direct: '_qaMyDaily' };
