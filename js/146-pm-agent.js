@@ -1045,7 +1045,7 @@
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();
         var w = async function () {
             var inp = document.getElementById('gantt-qa-input'), q = inp ? inp.value.trim() : ''; if (!q || window._ganttQaSending || !on()) return f.apply(this, arguments);
-            var hit = P.ask.test(q) || P.stat.test(q) || P.done.test(q) || P.close.test(q) || P.mail.test(q) || P.first.test(q) || P.apv.test(q) || P.form.test(q) || P.team.test(q) || P.poke.test(q) || P.again.test(q) || P.sheet.test(q) || (RUN && P.next.test(q)) || (RUN && manyLater(norm9(q)).length) || (PENDSTYLE && /말투|배워/.test(q)) || (RUN && /^\s*(\d|\?)\s*번/.test(norm9(q))); if (!hit) return f.apply(this, arguments);
+            var hit = P.ask.test(q) || P.stat.test(q) || P.done.test(q) || P.close.test(q) || P.mail.test(q) || P.first.test(q) || P.apv.test(q) || P.form.test(q) || P.team.test(q) || P.poke.test(q) || P.again.test(q) || P.sheet.test(q) || (RUN && P.next.test(q)) || (RUN && manyLater(norm9(q)).length) || (RUN && manySkip(norm9(q)).length > 0) || (PENDSTYLE && /말투|배워/.test(q)) || (RUN && /^\s*(\d|\?)\s*번/.test(norm9(q))); if (!hit) return f.apply(this, arguments);
             inp.value = ''; window._ganttQaSending = true; var ok = false; try { ok = await handle(q); } finally { window._ganttQaSending = false; } if (ok) { if (LIVE9 && RUN) RUN.last = (window._ganttQaHistory || []).slice(-1)[0]; return; } inp.value = q; return f.apply(this, arguments);
         };
         Object.keys(f).forEach(function (k) { w[k] = f[k]; }); w._pmAgent = 1; window.sendGanttQaMessage = w;
