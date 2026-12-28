@@ -417,7 +417,7 @@
         L = L.concat(sect('■ 결정·요청 대기', decision));
         var dl9 = (gd || []).map(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return null; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, c = String((window._mailContentParse(r[ci.content]) || {}).core || '').replace(/\s+/g, ' ').trim(); return t > today - 45 * DAY && window._qaDoneNews9(c) ? { t: t, i: i, c: c } : null; }).filter(Boolean).sort(function (a, b) { return b.t - a.t; });
         if (dl9.length) { L.push('■ 최근 45일에 확정·완료·발행된 소식 ' + dl9.length + '건 (위·아래의 막힌 일·문제·지연과 같은 일이면 이쪽이 지금 상태다 — 끝난 일을 "대기 중·필요·검토 중" 으로 쓰지 마라)'); dl9.slice(0, 16).forEach(function (o) { var d = new Date(o.t); L.push('- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' #G' + o.i + ' ' + window._qaCutSent9(o.c, 190)); }); }
-        L = L.concat(sect('■ 지연(마감 지남, 메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(gd, ci); return function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })()));
+        L = L.concat(sect('■ 지연(마감 지남, 메일 행은 핀셋 켠 것만)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(gd, ci); return function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })()));
         L = L.concat(sect('■ ' + H.soonDays + '일 안 마감', soon.sort(function (a, b) { return a.e - b.e; })));
         L.push('');
         L.push('■ 놓치기 쉬운 것');
@@ -445,7 +445,7 @@
         var hv = null;
         if (window._qaViz) {
             var hItems = Object.keys(cnt).map(function (k) { return { label: (window._ganttStatusLabel ? window._ganttStatusLabel(k === 'done' ? '완료' : k === 'blocked' ? '지연' : k === 'decision' ? '대기' : k === 'todo' ? '진행' : k) : k) || k, value: cnt[k] }; }).filter(function (x) { return x.value; });
-            if (late.length) hItems.push({ label: T('지연(메일 행 제외)', 'Late'), value: late.length, color: 'var(--doc-label-mark, #e03131)' });
+            if (late.length) hItems.push({ label: T('지연(메일 행은 핀셋 켠 것만)', 'Late'), value: late.length, color: 'var(--doc-label-mark, #e03131)' });
             hv = window._qaViz.bars({ title: src.label + ' — 업무 현황(리프)', items: hItems, unit: T('건', '') });
         }
         var cd9 = await window._qaCardLines9(src.file), bx9 = await window._qaBoxNews9(src.file, String((window._qaLoopQuestion || {}).q || '')); if (bx9) L.splice(1, 0, bx9 + '\n');   // 맨 끝에 두면 글자 수 상한에 잘려 AI 가 못 읽었다
@@ -790,7 +790,7 @@
         L = L.concat(hSect('■ ' + wkName + ' 메일로 받은 할 일(안 닫힘)', todos, fmtT, max));
         L = L.concat(hSect('■ 다음 주 마감', nextDue.sort(function (a, b) { return a.e - b.e; }), null, max));
         L = L.concat(hSect('■ 다음 주 시작', nextStart.sort(function (a, b) { return a.s - b.s; }), null, max));
-        L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(src.gd, src.ci || {}); return function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })(), max));
+        L = L.concat(hSect('■ 이미 지연된 업무(메일 행은 핀셋 켠 것만)', late.sort(function (a, b) { return a.e - b.e; }), (function () { var ln = window._qaLateNews9(src.gd, src.ci || {}); return function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남') + ln(x.name, x.e); }; })(), max));
         if (got.note) L.push('', got.note);
         if (nNews) L.push('', '⚠️ ▶ 뒤가 더 새 소식이다. 보고 글에는 ▶ 와 확정·완료 소식의 상태로 적고, 앞 글을 지금 진행 중인 일처럼 쓰지 마라. 같은 일인지 모르면 둘 다 날짜를 붙여 적고 이었다고 하지 마라. 일부 모델만 끝났으면 어느 것이 남았는지 적어라. "24시간 안에" 처럼 이미 지난 조건은 앞일로 쓰지 말고 그 날짜와 "결과 확인 안 됨" 으로 적어라. 확정·완료된 일은 끝난 일 묶음에만 넣어라. 간트에서 오래 지연된 줄은 안 닫은 것일 수 있다고 함께 적어라.');
         L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');
@@ -1331,7 +1331,7 @@
                 if (!row || row._level === undefined) continue;
                 var nx = gd[i + 1];
                 if (nx && typeof nx._level === 'number' && typeof row._level === 'number' && nx._level > row._level) continue;
-                if (window._ganttRowIsMail && window._ganttRowIsMail(row, ci)) { mails++; continue; }
+                if (window._ganttMailSkipped ? window._ganttMailSkipped(row, ci) : window._ganttRowIsMail && window._ganttRowIsMail(row, ci)) { mails++; continue; }   // 핀셋 켠 메일은 센다 — 도구마다 지연이 10·12·15 로 달랐다(2026-12-29 실측)
                 var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
                 var kind = K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo';
                 var w = whoOf(row, ci, src) || T('(담당 없음)', '(none)');
@@ -1346,7 +1346,7 @@
                 L.push('- ' + cell(src.label) + ': ' + ws.slice(0, 6).map(function (w) { var o = by[w]; return cell(w) + ' ' + (o.n - o.done) + (o.late ? T('(지연 ', '(late ') + o.late + ')' : ''); }).join(' · ') + (ws.length > 6 ? T(' 외 ' + (ws.length - 6), ' +' + (ws.length - 6)) : ''));
                 return;
             }
-            L.push('👥 **' + srcName(src) + '** ' + T('담당자별 업무(리프, 메일 행 제외) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
+            L.push('👥 **' + srcName(src) + '** ' + T('담당자별 업무(리프, 메일 행은 핀셋 켠 것만) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
             ws.slice(0, 25).forEach(function (w) { var o = by[w]; L.push('- ' + cell(w) + ': ' + o.n + T('건 (할 일 ', ' (todo ') + o.todo + T(' · 막힌 일 ', ' · blocked ') + o.blocked + T(' · 결정·요청 ', ' · decision ') + o.decision + T(' · 한 일 ', ' · done ') + o.done + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + ')'); });
             if (ws.length > 25) L.push(T('- … 외 ' + (ws.length - 25) + '명', '- … more'));
             if (ws.length === 1 && /^PM\(/.test(ws[0])) L.push(T('ℹ️ 담당 구분이 적힌 업무가 없어 전부 PM 으로 셌습니다 — 업무별 담당을 보려면 간트의 구분(HW·SW·기구…)을 채워 주세요.', 'ℹ️ No owner roles set — all counted as PM.'));
