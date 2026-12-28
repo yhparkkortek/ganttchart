@@ -463,6 +463,7 @@
         tellQ: /(고객|거래처|업체|협력사|상대)[^.?]{0,20}(불안|걱정|궁금|알리|알려|안\s*알|통보|보고|공유|말해|숨기|전달|모르)/,
         partQ: /부품|자재|단종|공용|같이\s*쓰|재고\s*부족/, partBad: /입고[^.]{0,12}지연|납기[^.]{0,8}(지연|불가)|부족|단종|EOL|재고[^.]{0,6}없|대체\s*불가|확보[^.]{0,8}(불|어려)|shortage/i,
         loopQ: /결론\s*(이|도)?\s*(없|안)|메일만|오가|오고\s*가|핑퐁|돌고\s*도|제자리|질질|흐지부지/, repeatQ: /반복|되풀이|자주|또\s*나|계속\s*나|많이\s*나|공통|비슷한\s*(문제|불량)|교훈|배운|패턴|일하는\s*방식|바꾼다면/, stageQ: /일정|양산|단계|먼저|우선|위험|리스크|준비|바쁘|바빠|몰리|겹치|반기/,
+        custQ: /고객[^?]{0,14}(상대|연락|메일|응대|대응|소통|이야기)[^?]{0,16}(누구|누가|사람)|(누구|누가)[^?]{0,16}고객/,
         moneyQ: /돈|원가|비용|단가|견적|금액|정산|가격|금형비|개발비/, money: /견적|단가|비용|금형비|개발비|원가|재료비|판가|NRE|네고|Nego|\$\s?\d|\d\s*만\s*원|USD|quotation|\bquote\b/i,
         flipQ: /뒤집|번복|바뀐|바뀌었|정했다가|달라진\s*(결정|일정|방침)|다시\s*정|말이\s*바뀌/, flip: /(기존|당초|원래|애초|앞서)[^.]{2,70}(에서|이었|였으나|였는데|대신|변경|→)|\S+에서\s*[^.\s]+(\s[^.\s]+){0,3}(으로|로)\s*(변경|바뀌|전환|연기|조정|늦|앞당)|취소(하|되|됨|함)|철회|보류(하|되|됨|함|키로)|번복|(으로|로)\s*(변경됨|변경하기로|연기됨|연기하기로)/,
         days: 75, partDays: 130, perProject: 7, mails: 85, parts: 14, maxChars: 30000,   // 메일 요약을 150자에서 자르던 때 뒤에 적힌 결론(날짜를 앞당김·원인 확정)을 못 보고 거꾸로 말했다(2026-12-28)
@@ -579,6 +580,20 @@
         }
         var AB = {}; ((window.tabData || {}).addressBook || []).forEach(function (x) { var e = String(x.email || '').toLowerCase(); if (e) AB[e] = { n: String(x.name || '').trim(), d: String(x.dept || '').split(',')[0].trim() }; });
         var who = function (o) { var e = (/[\w.\-+]+@[\w.\-]+/.exec(String((o.r._mailRaw || {}).sender || '')) || [''])[0].toLowerCase(); return /kortek/.test(e) && !/noreply|jira/.test(e) ? (AB[e] || { n: e.split('@')[0], d: '' }) : null; };
+        // 🤝 [2026-12-28 실측] "고객 상대를 제일 많이 하는 사람" 에 모든 메일을 세고 같은 메일을 프로젝트마다 겹쳐 셌다 → 고객·업체 주소로 나간 메일을 사람마다 한 번씩만 센다
+        if (T.custQ.test(s)) {
+            var me9 = String(window._nasAccount || window._appUserKey || '').toLowerCase(), HM9 = ''; Object.keys(AB).some(function (e) { if (me9 && e.split('@')[0] === me9) { HM9 = AB[e].d || ''; return true; } return false; });
+            var CD = [], QM = (window.QA_PROJECT_MAIL || {}).customerDomains || {}; Object.keys(QM).forEach(function (k) { CD = CD.concat(QM[k]); }); CD = CD.map(function (x) { return String(x).toLowerCase(); }).concat(Object.keys(CU).map(function (x) { return x.toLowerCase(); }));
+            var CS = {}; SS.forEach(function (S) { [nameOf(S).split(/[_\s>]/)[0], String((S.meta || {}).고객사 || '').split(/[>\/,\s]/)[0]].forEach(function (c) { c = String(c || '').toLowerCase(); if (/^[a-z]{3,4}$/.test(c)) CS['@' + c + '.'] = 1; }); });   // 세 글자 고객사는 '@이름.' 으로 시작하는 주소만
+            var isC = function (e) { return CD.some(function (c) { return c && e.indexOf(c) >= 0; }) || Object.keys(CS).some(function (c) { return e.indexOf(c) === 0; }); };
+            var PX = {}, sn7 = {}; SS.forEach(function (S) { S.gd.forEach(function (r) {
+                var m = Array.isArray(r) && r._mailRaw; if (!m || m.approval) return; var t = +new Date(String(m.date || '').replace(' ', 'T')); if (!(t >= from && t < to)) return; var k = m.date + '|' + m.subject; if (sn7[k]) return; sn7[k] = 1;
+                var w = who({ r: r }); if (!w) return; var A = (String(m.to || '') + ',' + String(m.cc || '')).toLowerCase().match(/@[\w.\-]+/g) || [], ext = A.filter(function (x) { return x.indexOf('kortek') < 0; }); if (!ext.length) return;
+                var x = PX[w.n] = PX[w.n] || { c: 0, v: 0, d: w.d, D: {} }, cu = ext.filter(isC).filter(function (e, i, a) { return a.indexOf(e) === i; }); if (cu.length) { x.c++; cu.forEach(function (e) { x.D[e] = (x.D[e] || 0) + 1; }); } else x.v++;
+            }); });
+            var PK = Object.keys(PX).sort(function (a, c) { return PX[c].c - PX[a].c || PX[c].v - PX[a].v; }).slice(0, 14);
+            if (PK.length) out.push('[회사 밖으로 메일을 쓴 사람 — ' + per + ', 코드가 셈, 같은 메일은 한 번. 고객 주소로 나간 것 / 고객 아닌 회사 밖(업체·시험소 등)]\n' + PK.map(function (n) { var x = PX[n]; return '- ' + n + (x.d ? '(' + x.d + ')' : '') + ': 고객 ' + x.c + '통' + (x.c ? '(' + Object.keys(x.D).sort(function (a, c) { return x.D[c] - x.D[a]; }).slice(0, 3).map(function (d) { return d.slice(1) + ' ' + x.D[d]; }).join(', ') + ')' : '') + ' / 업체 ' + x.v + '통'; }).join('\n') + '\n(고객 상대는 앞의 수로 말하라. "우리 팀" 이라고 물었으면 ' + (HM9 ? HM9 + ' 사람 가운데 1위를 먼저 적고' : '묻는 사람과 같은 부서에서 1위를 먼저 적고') + ' 전체 1위도 한 줄. 앱에 들어온 메일만 센 것이고 전화·회의는 모른다고 밝혀라. 아래 프로젝트별 메일 수로 고객 상대를 말하지 마라)');
+        }
         if (T.personQ.test(s)) {
             // 👤 일이 한 사람에게 몰린 곳 — 최근 30일 우리 쪽이 보낸 메일을 프로젝트마다 센다(간트 담당 칸은 비면 PM 으로 채워져 못 믿는다)
             var PJ = {}; L.forEach(function (o) { var w9 = who(o); if (!w9 || o.t < now - 30 * day || o.ps.length > 3) return;   // 여러 곳에 돌린 메일은 어느 프로젝트의 창구도 아니다
@@ -625,12 +640,12 @@
                 var nx = near9(o, MNY, 5), C9 = code9(o).map(cn9), lo = LOST.filter(function (z) { return z.t >= o.t && (z.th === o.th || code9(z).map(cn9).some(function (c) { return C9.indexOf(c) >= 0; })); })[0];
                 return { o: o, w: (SV.test(o.P.core) ? (sv9 ? 40 : 2) : 0) + (lo ? -60 : 0) + (o.t - from) / day / 4, x: '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + o.nm + ': ' + one(o.P.core, 230) + end9(o) + (nx ? ' ▶ 뒤 메일 ' + dt(nx.t) + ' ' + one(nx.P.core, 150) : '') + (lo ? ' ⛔ 끝난 건: ' + dt(lo.t) + ' ' + one(lo.P.core, 110) : '') };
             }).sort(function (a, c) { return c.w - a.w; }).slice(0, 26);
-            if (ML.length) out.push('[돈이 적힌 메일 줄기 — 견적·단가·비용, 줄기마다 마지막 것. ▶ 뒤 메일에서 냈거나 정해졌으면 안 끝난 일로 꼽지 마라. ⛔ 는 다른 회사로 정해졌거나 접은 건이라 안 끝난 일도 줄일 원가도 아니다. 열린 프로젝트의 재료비 표 하나로 전체를 말하지 마라]\n' + ML.map(function (z) { return z.x; }).join('\n'));
+            if (ML.length) out.push('[돈이 적힌 메일 줄기 — 견적·단가·비용, 줄기마다 마지막 것. ▶ 뒤 메일에서 냈거나 정해졌으면 안 끝난 일로 꼽지 마라. ⛔ 는 다른 회사로 정해졌거나 접은 건이라 안 끝난 일도 줄일 원가도 아니다. 열린 프로젝트의 재료비 표 하나로 전체를 말하지 마라. 금액이 크거나 고객·업체가 기다리는 것부터 다섯 가지까지만 적고, 이미 정리된 건을 따로 늘어놓지 마라]\n' + ML.map(function (z) { return z.x; }).join('\n'));
         }
         // 🔀 "정했다가 뒤집힌 결정" 을 '번복' 이라는 낱말로만 찾았다 → 앞에 정한 것과 바뀐 것이 같이 적힌 메일을 모은다
         if (T.flipQ.test(s)) {
             var FL = L.filter(function (o) { return T.flip.test(o.P.core); }), sn8 = {}; FL = FL.sort(function (a, c) { return c.t - a.t; }).filter(function (o) { if (sn8[o.th]) return false; return sn8[o.th] = 1; }).slice(0, 30);
-            if (FL.length) out.push('[앞에 정한 것이 바뀌었다고 적힌 메일 — 최신순. "번복" 이라는 낱말이 없어도 날짜·업체·방식·수량이 앞과 달라졌으면 뒤집힌 것이다. 무엇에서 무엇으로, 언제, 왜 바뀌었는지 둘 다 적힌 것만 골라라. 처음 정한 것이 없는 새 요청·오타 정정·치수 확인은 빼라. 영향이 큰 것부터 적어라]\n' + FL.map(function (o) { var k = o.P.core.search(T.flip); return '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + o.nm + ': ' + one(rel9(k > 170 ? '…' + o.P.core.slice(k - 110) : o.P.core, o.t), 260); }).join('\n'));
+            if (FL.length) out.push('[앞에 정한 것이 바뀌었다고 적힌 메일 — 최신순. "번복" 이라는 낱말이 없어도 날짜·업체·방식·수량이 앞과 달라졌으면 뒤집힌 것이다. 무엇에서 무엇으로, 언제, 왜 바뀌었는지 둘 다 적힌 것만 골라라. 처음 정한 것이 없는 새 요청·오타 정정·치수 확인은 빼라. 다섯 가지까지, 영향이 큰 것부터(생산 방식·업체·출하나 입고 날짜 → 사양·부품 → 시험 기준) 적고, 펌웨어 번호가 올라간 것·수량을 조금 바꾼 것은 빼라]\n' + FL.map(function (o) { var k = o.P.core.search(T.flip); return '- ' + dt(o.t) + ' [' + psTxt(o.ps) + '] ' + o.nm + ': ' + one(rel9(k > 170 ? '…' + o.P.core.slice(k - 110) : o.P.core, o.t), 260); }).join('\n'));
         }
         // 자리가 모자라면 알맞은 것부터 싣고, 읽는 차례는 최신순
         var room = T.maxChars - out.join('\n\n').length - 200, SHOW = [];
@@ -641,7 +656,7 @@
         // [2026-12-28 실측] "답을 안 줘서 멈춘 일" 은 약속·회신 도구를 부를 때와 메일 묶음만 볼 때 답이 달랐다 → 같은 목록을 늘 맨 앞에 싣는다
         var ow9 = /답\S{0,2}\s*(을|를|이|도)?\s*\S{0,4}\s*(안|못|없|늦)|회신|기다리/.test(s), wa9 = /부탁|요청(해|한|했)|잊|까먹|안\s*(온|왔|들어)|못\s*받|받기로|받아야/.test(s);
         if ((ow9 || wa9) && window._qaCommitmentsTool) { try { var cm9 = await window._qaCommitmentsTool({ q: wa9 && !/우리가?\s*답/.test(s) ? '전체 프로젝트 우리가 요청한 회신 받아야 할 것' : '전체 프로젝트 우리가 줘야 할 회신' }), k9 = String(cm9 && cm9.summary || ''), p9 = k9.indexOf('▶'); if (p9 >= 0) out.unshift('[이 질문의 답은 이 목록에서 고른다 — 보낸 사람·받는 사람과 뒤 메일을 코드로 맞춰 본 것이다. 아래 다른 메일(사내 메일 포함)은 이 목록의 일을 설명할 때만 쓰고, 목록에 없는 일을 답 안 한 것·안 온 것으로 더하지 마라. 건수는 제목의 수를 그대로 쓰고, 기한 지난 것은 빠짐없이 적어라]\n' + k9.slice(p9).split('\n■')[0].slice(0, 7000)); } catch (e) { console.warn('[문답] 약속 목록', e); } }
-        return out.join('\n\n').slice(0, T.maxChars) + '\n\n[답하는 법] 첫 줄에 결론을 단정해서 쓴다. "어떤 건을 말씀하시는지"·"번호로 알려 주세요" 처럼 되묻는 것으로 답을 대신하지 마라 — 위에서 찾은 것이 답이다. 프로젝트는 [ ] 안의 이름 그대로 적고, 이름에 없는 고객사를 앞에 붙이지 마라. 도구를 쓰지 않았으면 "나머지 프로젝트는 보지 못했다" 고 쓰지 마라(위 자료가 전부를 본 것이다). 길이: 바쁜 사람이 한 화면에서 읽게 1,000자 안팎으로 쓴다. 물은 것에 맞는 것만 많아야 다섯 가지, 하나에 두세 줄(무엇이 · 언제 · 누가 하면 되는지)로 적고, "그 밖에" 는 꼭 필요할 때만 한 줄에 세 개까지. 같은 일을 여러 항목에 나눠 되풀이하지 마라. 날짜를 적을 때는 누가 정한 날짜인지(고객 요청·우리 목표·협력사 예상) 자료에 적힌 대로만 쓰고, 적혀 있지 않으면 누구 것이라고 하지 마라.';
+        return out.join('\n\n').slice(0, T.maxChars) + '\n\n[답하는 법] 첫 줄에 결론을 단정해서 쓴다. "어떤 건을 말씀하시는지"·"번호로 알려 주세요" 처럼 되묻는 것으로 답을 대신하지 마라 — 위에서 찾은 것이 답이다. 프로젝트는 [ ] 안의 이름 그대로 적고, 이름에 없는 고객사를 앞에 붙이지 마라. 도구를 쓰지 않았으면 "나머지 프로젝트는 보지 못했다" 고 쓰지 마라(위 자료가 전부를 본 것이다). 길이: 바쁜 사람이 한 화면에서 읽게 1,000자 안팎으로 쓴다. 물은 것에 맞는 것만 많아야 다섯 가지, 하나에 두세 줄(무엇이 · 언제 · 누가 하면 되는지)로 적고, "그 밖에" 는 꼭 필요할 때만 한 줄에 세 개까지. 한 메일에 나란히 적힌 두 가지를 까닭과 결과로 잇지 마라 — 원문에 "때문에·따라·로 인해" 가 있을 때만 이어 쓴다. 같은 일을 여러 항목에 나눠 되풀이하지 마라. 날짜를 적을 때는 누가 정한 날짜인지(고객 요청·우리 목표·협력사 예상) 자료에 적힌 대로만 쓰고, 적혀 있지 않으면 누구 것이라고 하지 마라.';
     };
     // 되묻는 답(번호로 고르기·어느 프로젝트인지)에는 AI 를 끼우지 않는다 — 고를 것이 묻힌다
     window._qaIsAsking = function (t) { return /번호로\s*(답해|골라|말해)|선택해\s*주세요|골라\s*주세요|어느\s*(프로젝트|것|쪽)[^\n]{0,20}(인가요|할까요|건가요|정리할까요)/.test(String(t || '').slice(0, 1500)); };
