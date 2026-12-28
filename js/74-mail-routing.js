@@ -69,7 +69,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-28b';
+    var RULE_V = '2026-12-28c';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -625,7 +625,8 @@
     function nameAndSize(j, mail, cands) {
         if (!j || j.decision !== 'wait' || !COMMON_FROM[j.basis] || P.nameAndSize === false) return j;
         var t = String((mail && mail.subject) || '').toLowerCase(), W = t.match(/[a-z]{5,}/g) || [], real = (cands || []).filter(function (c) { return c && c.drive_file_id && !isCatchAll(c); });
-        var N = (t.replace(/\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}|\d{1,2}\/\d{1,2}/g, ' ').match(/(?<![\d.#])\d{1,2}(?:\.\d{1,2})?(?![\d.]|\s*(?:ea|pcs|set|대|월|일|주|차|종|%))/g) || []).map(Number); if (!W.length || !N.length) return j;
+        var N = (t.replace(/\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}|\d{1,2}\/\d{1,2}/g, ' ').match(/(?<![\d.#])\d{1,2}(?:\.\d{1,2})?(?![\d.]|\s*(?:ea|pcs|set|대|월|일|주|차|종|%|d\b))/g) || []).filter(function (n) { return n.length > 1; }).map(Number)   // 'E3'·'3D' 의 한 자리는 크기가 아니다 — 한 자리는 인치 표시가 붙을 때만
+            .concat((t.match(/(?<![\d.])\d(?=\s*(?:["”″]|인치|inch))/g) || []).map(Number)); if (!W.length || !N.length) return j;
         var has = function (c) { return candWords(c).some(function (w) { return W.some(function (x) { return nearWord(w, x); }); }); }, named = real.filter(has);
         var L = named.filter(function (c) { return candSizes(c).some(function (z) { return N.some(function (n) { return Math.abs(n - z) < 0.35; }); }); }); if (L.length !== 1) return j;
         var c = L[0], own = candWords(c), root = customerRoot(c.customer), sp = ' ' + t.replace(/[^a-z0-9가-힣]+/g, ' ') + ' ';

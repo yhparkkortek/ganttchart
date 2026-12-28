@@ -22,6 +22,7 @@ const E = [P('t4', 'TANGOLINE', 'ACME>TANGOLINE', ['502911'], '4.3'), P('t3', 'T
 const X = s => { const q = w.mailRouteJudge({ subject: s, body: '', sender: '', refs: [] }, E, null); return q.basis === 'name_size' ? q.target.drive_file_id : q.decision + ':' + q.basis; };   // 이 규칙이 나섰을 때만 id
 T(X('ACME Tangolne 4.3" 보드 전원 확인') === 't4', '이름(한 글자 빠짐)+크기가 한 곳: ' + X('ACME Tangolne 4.3" 보드 전원 확인'));
 T(X('ACME Hotelview V75 - Parts request') === 'h7', '크기 칸이 비어도 모델 이름의 크기로: ' + X('ACME Hotelview V75 - Parts request'));
+T(X('ACME Tangoline E2 > E3 전환 2종, 3D 파일') !== 't3', 'E3·3D 의 3 은 크기가 아님');
 T(/^wait/.test(X('ACME Hotelview 12/23 일정')), '날짜는 크기가 아님: ' + X('ACME Hotelview 12/23 일정')); T(X('ACME Hotelview V75 / ZETA 43 점검') !== 'h7', '다른 고객이 같이 적히면 안 함');
 T(!/^(t4|h7)$/.test(X('ACME Tangoline 4.3 / Hotelview V75 라벨')), '제품 이름이 둘이면 안 함'); T(X('ACME Hotelview V75 502999 요청') !== 'h7', '모르는 관리번호가 있으면 안 함');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
