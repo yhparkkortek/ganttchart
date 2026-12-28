@@ -210,6 +210,11 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('다른 분께 한 부탁과 참조 요청은 세지 않는다', !a('Re: 이슈', '수신: 김견본, 이견본 매니저님 발신: 박견본 close 부탁드립니다.') && !a('Re: 이슈', '수신 : 이견본 매니저님 발신 : 박견본 선정 부탁 드립니다.') && !a('Re: 도면', '첨부하였습니다. 참조 요청 드립니다.') && !a('Re: 자료', '더 필요한 정보가 있으시다면 말씀부탁드립니다.') && !a('Re: 견적', '선정 부탁드립니다.', 0, 'lee@example.com'));
   ok('답장 제목에 남은 요청은 새 부탁이 아니다', !a('Re: 도면 확인 요청', '요청하신 파일 전달드립니다.') && !a('RE: 견적 검토 요청', '견적 회신드립니다. 업무 참고부탁드립니다.'));
   ok('본문의 부탁과 첫 메일의 제목은 그대로 받는다', a('Re: 도면', '라벨이 빠졌습니다. ECO 요청드립니다.') && a('Re: 견적', '적용을 검토해 주셨으면 합니다.') && a('Re: 일정', '일정확인을부탁드립니다.') && a('Re: 납기', '2주 걸립니다. 문제없을까요') && a('도면 검토 요청', '첨부합니다.') && a('Re: 도면 확인 요청', '안녕하세요', 1)); }
+{ const nx = W.PM_AGENT ? W.PM_AGENT.next : null, re = nx || eval(/next: (\/.*\/),/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'))[1]);
+  ok('목록 뒤의 다음·나머지·더 를 알아듣는다', ['다음 거 보여줘', '다음 것 보여줘', '다음 거', '다음 메일', '다음 건', '그 다음은?', '다음 거 해줘', '나머지도 보여줘', '나머지도 해줘', '더 보여줘', '더 해줘', '또 뭐 있어?', '다음', '그 다음 거 준비해줘', '남은 거 보여줘', '나머지 메일도 처리해줘'].every((q) => re.test(q)));
+  ok('다른 물음은 가로채지 않는다', !['다음 달 계획 세워줘', '다음 주 일정 보여줘', '다음 마일스톤 뭐야', '남은 업무 알려줘', '더 싼 부품 있어?', '또 불량 났어?', '나머지 재고 몇 개야', '다음 회의 언제야'].some((q) => re.test(q)));
+  const c = (state) => ({ state }), L = [c('sent'), c(''), c('')], N = I.nextPlan;
+  ok('다음 카드 → 못 넣은 것 → 남은 번호', N({ L, cur: L[0], rest: [c('')] }, '다음 거').open === L[1] && N({ L, cur: null, rest: [c('')] }, '다음 거').add.length === 1 && N({ L, cur: L[0], rest: [c('')] }, '나머지도 해줘').add.length === 1 && N({ L, cur: L[2], rest: [] }, '다음 거').left.length === 2); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
