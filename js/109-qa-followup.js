@@ -4263,6 +4263,22 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (nm && nm.length) return nm.filter(ask)[0] || nm[0];
         var E = S.filter(ext); return E.filter(ask)[0] || E[0] || S.filter(function (o) { return !(mine && mine(o)); })[0] || null;
     };
+    // 🤝 [2026-12-28 실측] "내가 보내주기로 한 것 뭐 있어?" 에 동료의 약속이 섞였다 → 내가 보낸 메일에서 "하겠습니다" 라고 쓴 문장만, 팀 것은 따로 개수와 최근 것만
+    window._qaVowSents9 = function (t) { return String(t || '').split(/(?<=[.!?。])\s+|\n+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 6 && x.length < 400 && /(보내|전달|송부|제출|회신|공유|안내|발송|확인해|검토해|업데이트|준비|진행|요청)\S{0,4}\s*(드리겠|하겠|드릴\s*예정|할\s*예정|드릴게|할게)|\b(?:I|we)(?:'ll|\s+will)\s+(?:\w+\s+)?(?:submit|send|get back|provide|share|update|reply|inform|prepare|ship|check|review|follow)/i.test(x) && !/(주시면|주신다면|있으시면|필요하시면|if you)/i.test(x); }); };
+    window._qaMyVow9 = async function () {
+        var g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!g) return null; await ident(); var id = String(window._qaMailId9(meKey()) || '').toLowerCase(); if (!id) return null;
+        var t0 = t00() - 45 * DAY, had = {}, ME = [], TM = [], SENT = [];
+        (g.srcs || []).forEach(function (s) { (s.gd || []).forEach(function (r, i) {
+            var m = r && r._mailRaw; if (!m || m.approval) return; var se = ((/[\w.+-]+@[\w.-]+/.exec(String(m.sender || '')) || [])[0] || '').toLowerCase(); if (!/@kortek\./.test(se)) return; var t = +hdDate(String(m.date || '')) || 0; if (t < t0) return;
+            var k = se + '|' + t + '|' + m.subject; if (had[k]) { if (s.open) had[k].i = i; return; } var o = had[k] = { t: t, se: se, w: String(m.sender || '').replace(/\s*<.*$/, '').replace(/"/g, ''), sj: String(m.subject || ''), b: window._qaSubjBase(m.subject), to: String(m.to || '').split(',')[0].replace(/<.*$/, '').replace(/["']/g, '').trim(), i: s.open ? i : -1, p: bare(s.project || s.name || ''), v: window._qaVowSents9(window._qaMailOwn(m.body2000)) };
+            SENT.push(o); if (o.v.length) (se.indexOf(id + '@') === 0 ? ME : TM).push(o);
+        }); });
+        var line = function (o, n) { var af = SENT.filter(function (x) { return x.se === o.se && x.t > o.t && x.b && x.b === o.b; }).sort(function (a, b) { return a.t - b.t; })[0]; return (n ? n + '. ' : '- ') + '**' + cell(o.sj).slice(0, 80) + '** (' + md(o.t) + ' → ' + cell(o.to).slice(0, 24) + (o.i >= 0 ? ' · #G' + o.i : '') + (n ? '' : ' · ' + cell(o.w).slice(0, 20)) + ')\n  - "' + o.v.slice(0, 2).map(function (x) { return cell(x).slice(0, 170); }).join('" / "') + '"' + (af ? '\n  - 그 뒤 같은 제목으로 ' + md(af.t) + ' 에 다시 보냄 — 이미 끝냈을 수 있습니다' : ''); }, by = function (a, b) { return b.t - a.t; };
+        ME.sort(by); TM.sort(by);
+        return '🔖 🤝 **내가 하겠다고 한 것** (최근 45일, 내가 보낸 메일에 직접 쓴 말) — ' + ME.length + '건\n\n' + (ME.length ? ME.slice(0, 12).map(function (o, n) { return line(o, n + 1); }).join('\n') + (ME.length > 12 ? '\n- … 외 ' + (ME.length - 12) + '건' : '') : '- 없습니다. 앱에 들어온 내 메일에는 "보내드리겠습니다" 같은 말이 없습니다.')
+            + (TM.length ? '\n\n**동료가 하겠다고 한 것**은 따로 ' + TM.length + '건입니다. 최근 3건:\n' + TM.slice(0, 3).map(function (o) { return line(o, 0); }).join('\n') : '')
+            + '\n\n_말로 한 약속이나 앱에 없는 메일은 세지 못합니다._\n\n💡 이어서: "1번 메일 써줘" · "답장해야 하는 메일 있어?"';
+    };
     window._qaReplyTarget9 = async function (q) {
         q = String(q || ''); if (!/답장|답변|회신/.test(q)) return ''; var qs = /"([^"\n]{6,200})"|“([^”\n]{6,200})”/.exec(q), g9 = /#G(\d+)/.exec(q), sj = qs ? (qs[1] || qs[2]) : '', who = (/([가-힣A-Za-z][가-힣A-Za-z ,.\-()]{1,40}?)\s*님이\s*\d/.exec(q) || [])[1] || '';
         if (!sj && g9) { var r0 = (window.globalData || [])[+g9[1]]; sj = r0 && r0._mailRaw && r0._mailRaw.subject || ''; } if (!sj) return '';
@@ -4272,7 +4288,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         var fb = ''; try { fb = window._mbFullBody ? ((await window._mbFullBody(o.m)) || {}).body : ''; } catch (e) { fb = ''; } if (!fb) fb = o.m.body2000 || ''; var Z = mailSplit(fb, { se: o.se, to: o.to, t: o.t }), af = A.filter(function (x) { return x.t > o.t; }).sort(function (a, b) { return a.t - b.t; }).slice(-4), bx = []; try { bx = window._qaBoxAfter8(await window._qaBoxLater9(t00() - 14 * DAY), o.sj, o.t).filter(function (y) { return !af.some(function (x) { return Math.abs(x.t - y.t) < 9e5; }); }); } catch (e) { bx = []; }
         return '[답할 메일 — 이 메일에 답한다. 같은 제목의 다른 메일로 바꾸지 마라]\n제목: ' + o.sj + '\n보낸 사람: ' + o.se + '\n받는 사람: ' + o.to + (o.cc ? '\n참조: ' + o.cc.slice(0, 300) : '') + '\n날짜: ' + new Date(o.t).toLocaleString('sv').slice(0, 16) + '\n본문(전문):\n' + (Z[0].L || []).join('\n').slice(0, 5000)
             + (Z[1] ? '\n[그 앞에 오간 글]\n' + Z.slice(1, 3).map(function (z) { return '- ' + z.se.slice(0, 60) + ': ' + (z.L || []).join(' ').slice(0, 700); }).join('\n') : '') + (af.length + bx.length ? '\n[그 뒤에 같은 제목으로 오간 메일 — 이미 답했거나 바뀐 것이 있으면 따른다]\n' + af.map(function (x) { return '- ' + md(x.t) + ' ' + x.se.slice(0, 50) + ': ' + x.tx.slice(0, 400); }).concat(bx.map(function (y) { return '- ' + md(y.t) + ' ' + y.w + ': ' + String(y.c || '').slice(0, 400); })).join('\n') : '')
-            + '\n[쓰는 법] 먼저 이 메일이 묻거나 부탁한 것을 모두 뽑고, 초안에서 하나도 빠뜨리지 말고 차례로 답한다(값을 모르면 [ ]). 누가 누구에게 부탁했는지 방향을 바꾸지 마라 — 상대가 달라고 한 것을 상대에게 되묻지 마라. 상대가 알려 준 것은 받았다고 적는다. 초안 아래에 "물은 것 N가지: …" 를 한 줄로 적는다.';
+            + '\n[쓰는 법] 먼저 이 메일이 묻거나 부탁한 것을 모두 뽑고, 초안에서 하나도 빠뜨리지 말고 차례로 답한다(값을 모르면 [ ]). 누가 누구에게 부탁했는지 방향을 바꾸지 마라 — 상대가 달라고 한 것을 상대에게 되묻지 마라. 상대가 글로 알려 준 값은 알려 줘서 고맙다고 적되, 파일·물건·링크는 우리가 받거나 열어 봤다는 기록이 없으면 받았다·확인했다고 쓰지 말고 "[받았는지 확인]" 으로 비워 둔다.' + (id && String(o.to).toLowerCase().indexOf(id + '@') < 0 && o.se.toLowerCase().indexOf(id + '@') < 0 ? ' 이 메일의 받는 사람은 내가 아니고 나는 참조다 — 초안 위에 "받는 분은 ○○ 이고 나는 참조입니다. 그분이 답할 메일일 수 있습니다" 라고 한 줄 알려라.' : '') + ' 초안 아래에 "물은 것 N가지: …" 를 한 줄로 적는다.';
     };
     window._qaBoxAfter8 = function (L, sj, t) { var k = THK(sj); return k.length < 6 ? [] : (L || []).filter(function (y) { return y.k === k && y.t > t + 6e4; }).sort(function (a, b) { return a.t - b.t; }).slice(-4); };
     window._qaBoxReply8 = function (L, sj, t, m) { var k = THK(sj); return k.length < 6 ? null : (L || []).filter(function (y) { return y.k === k && y.t > t + 6e4 && window._qaIsOurs8(y.f, m); }).sort(function (a, b) { return a.t - b.t; })[0] || null; };
@@ -9418,7 +9434,7 @@ window._qaRecurAns = async function (q) {
     };
     var last = function () { var a = (window._ganttQaHistory || []).filter(function (m) { return m && m.role !== 'user' && !m.pending && typeof m.text === 'string' && !m.rawHtml; }).pop(); return a ? a.text : ''; };
     var ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
-    var pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
+    var HO9 = 0, pick = null;   // 방금 번호로 고른 줄 — 다음 마디의 '그 건' 이 가리키는 것
     var w = function (q) {
         var s = String(q || '').trim(), P = window._qaPendingWrite; if (/^메일 초안 고치기:|무엇에 대한 것인지(\(앞 답에서 고른 줄\))?:|앞 답의 이 줄에 대해:|^아래 문제와 같은 현상이/.test(s)) return null;   // 여기서 바꿔 넣은 글 — 그 안의 낱말(lead time 등)로 다시 딴 답에 걸리지 않게
         if (P && P.tool && P.tool.id === 'gw_mail_send' && Date.now() - P.at < 18e5 && s.length < 90 && /^(받는\s*(사람|분)|수신자|참조|cc|제목|본문|내용|인사말|날짜|기한)\S*\s.*(로|빼|넣|추가|바꿔|고쳐|수정|해\s*줘)/i.test(s) && !/원문|보여|알려|뭐야|\?/.test(s))
@@ -9433,11 +9449,14 @@ window._qaRecurAns = async function (q) {
         if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 60 && /^(그|이)\s*(건|문제|일|이슈|메일)\S*\s/.test(s) && /써\s*줘|작성|초안/.test(s)) return { agent: 1, q: s.replace(/^(그|이)\s*(건|문제|일|이슈|메일)\S*\s+/, '') + ' — 무엇에 대한 것인지: ' + pick.t.slice(0, 300) };
         if (!n && pick && Date.now() - pick.at < 6e5 && s.length < 50 && /^(그|이)\s*(건|자재|부품|업무|단계|시험)\S*\s/.test(s) && /늦|밀리|밀려|영향|왜|어떻게|필요/.test(s)) return { agent: 1, q: '"' + pick.t.slice(0, 280) + '" — 앞 답의 이 줄에 대해: ' + s + ' (이 줄에 적힌 프로젝트로 찾고, 자료에 없으면 없다고 해라)' };
         // "이 프로젝트 인계하게 상황 정리" 가 자리 비움 목록으로, "그걸로 인계 메일 써줘" 가 그 목록 되풀이로 갔다
-        if (s.length < 60 && /프로젝트\S*\s*(를|을)?\s*(인계|넘기|넘겨)/.test(s) && /상황|정리|요약|한\s*장/.test(s)) return { agent: 1, q: s + ' — 이 프로젝트를 다른 담당자에게 넘기는 인계 자료다(자리 비움이 아니다). 지금 단계와 다음 날짜, 막힌 일과 열린 일(급한 순, 담당·기한), 고객·업체와 한 약속, 알아야 할 결정, 연락할 사람을 한 장으로. 자료에 없는 것은 없다고 적어라.' };
+        if (s.length < 60 && /프로젝트\S*\s*(를|을)?\s*((다른|새|후임)\s*\S{1,6}\s*)?(인계|넘기|넘겨)/.test(s) && /상황|정리|요약|한\s*장|내용/.test(s)) { pick = null; HO9 = Date.now(); return { agent: 1, q: s + ' — 이 프로젝트를 다른 담당자에게 넘기는 인계 자료다(자리 비움이 아니다). 지금 단계와 다음 날짜, 막힌 일과 열린 일(급한 순, 담당·기한), 고객·업체와 한 약속, 알아야 할 결정, 연락할 사람을 한 장으로. 자료에 없는 것은 없다고 적어라.' }; }
+        if (HO9 && Date.now() - HO9 < 6e5 && s.length < 30 && /^인계\S*\s*(메일|글)/.test(s) && /써|작성|만들/.test(s)) return { agent: 1, q: s + ' — 바로 앞의 인계 자료 내용으로 쓴다(앞 답을 되풀이하지 말고 메일 글로). 받는 사람을 모르면 물어라.' };
+        if (s.length < 40 && /^(내가|제가|나는)\s/.test(s) && /(주기로|하기로|보내기로|주겠다고|하겠다고|보내겠다고|약속)\s*(한|했던)?/.test(s) && /뭐|있어|거|것|목록|알려/.test(s) && !/언제|누구|한테|에게|[A-Za-z]{3,}|써\s*줘|#G/.test(s)) return { direct: '_qaMyVow9' };
         if (s.length < 40 && /^(그걸로|이걸로|그거로|이거로|(그|이|위|앞)\s*내용\S*)\s/.test(s) && /메일|공지|안내/.test(s) && /써|작성|만들/.test(s)) return { agent: 1, q: s + ' — 바로 앞 답의 내용으로 쓴다(앞 답을 되풀이하지 말고 메일 글로). 받는 사람을 모르면 물어라.' };
         if (x && /^(이?랑|하고|과|와|처럼)?\s*(같은|비슷한|똑같은)\s*(문제|이슈|불량|증상|현상|사례)/.test(s.slice(m[0].length).trim()))
             return { agent: 1, q: '아래 문제와 같은 현상이 있었던 다른 제품·프로젝트를 찾아서, 언제였고 원인과 대책이 무엇이었는지 알려줘. 이 줄의 제품은 빼고, 현상이 다른 것은 넣지 마라. 없으면 없다고 해라. 문제: ' + x.t.replace(/#G\d+\s*/g, '').replace(/\b[A-Z]{4,7}-\d+\b\s*·?\s*/g, '').slice(0, 300) };
         if (s.length < 60 && /성적서|시험\s*(결과|리포트)|test\s*report/i.test(s) && /통과|합격|결과|나왔|도착|왔/.test(s) && /최근|요즘|도착|들어온|온\s/.test(s) && !/[A-Za-z]{4,}|#G/.test(s.replace(/test|report/gi, ''))) return { direct: '_qaMailTopic9', q: '성적서 메일 보여줘' };
+        if (!n && pick && Date.now() - pick.at > 8000) pick = null;   // 고른 줄을 안 쓰는 다른 질문이 나왔으면 그 이야기는 끝(새 주제 메일이 예전 건으로 써졌다, 2026-12-28). 8초는 같은 질문을 다듬어 다시 묻는 동안
         var r = o.apply(this, arguments);
         // "1번이 밀리면 어느 단계가…" 에 1번이 다른 프로젝트인데 열린 프로젝트의 단계를 답했고, "1번 견적 내려면 뭐가 필요해" 에 '필요해' 라는 낱말로 상관없는 메일이 붙었다
         if (x && r && /^메일목록 ▸\d+$/.test(r.q || '') && /필요|어떻게|왜|밀리|늦어|빠진|영향|준비|가능|괜찮|문제/.test(rest)) r = { direct: '_qaAnyTopic' };   // 원문이 아니라 판단을 묻는 말

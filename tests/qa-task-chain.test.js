@@ -27,4 +27,9 @@ T(r && /#G6 · 업무 낙하 시험 · 마감 10\/30/.test(r.q), '표의 줄도 
 T(R('이 프로젝트 인계하게 지금 상황 한 장으로 정리해줘').agent === 1 && /앞 답의 내용으로/.test(R('그걸로 인계 메일 써줘').q), '프로젝트 인계와 그 메일');
 say('1. 자재 하나 — 늦음'); R('1번 자세히 알려줘'); T(/자재 하나/.test(R('그 자재가 늦으면 어떤 일정이 밀려?').q), '그 자재 = 고른 줄'); base = { q: '아무개 님이 1/2에 보낸 "x" 메일에 보낼 답장 초안 써줘. 그 메일의 물음: 견적', direct: 'y' }; r = R('1번에 답장 써줘'); T(r.agent === 1 && !r.direct, '답장 초안도 바로 AI 로');
 base = null; T(['답 안 한 메일 마무리하자', '답장 못 한 거 있어?', '밀린 회신 정리해줘'].every(q => (R(q) || {}).direct === '_qaReplyDue') && !R('고객이 물어본 것 중 답 안 한 거') && !R('답 안 한 메일 몇 통') && !R('그 중에 답 안 한 거') && !R('답 안 한 거만'), '답 안 한 메일은 받는 사람을 보는 답으로');
+T(R('이 프로젝트 다른 사람한테 인계할 내용 정리해줘').agent === 1 && /인계 자료 내용으로/.test((R('인계 메일 써줘') || {}).q), '다른 사람한테 인계 → 인계 메일은 그 자료로');
+T((R('내가 보내주기로 한 것 뭐 있어?') || {}).direct === '_qaMyVow9' && !R('우리가 보내주기로 한 거'), '내 약속은 내 것만');
+say('1. 자재 하나 — 늦음'); R('1번 자세히 알려줘'); const real = Date.now; const D = d => vm.runInContext('Date.now = () => ' + (real() + d), w); D(20000); R('지금 막힌 거 뭐야'); T(!R('고객한테 알릴 메일 써줘'), '다른 이야기를 하면 고른 줄은 끝');
+const g9 = src('109-qa-followup.js'), j9 = g9.indexOf('window._qaVowSents9 = '); vm.runInContext(g9.slice(j9, g9.indexOf('\n', j9)), w);
+T(w._qaVowSents9('안녕하세요. 내일까지 도면을 보내드리겠습니다. 확인 부탁드립니다.').length === 1 && w._qaVowSents9('수량을 알려주시면 회신드리겠습니다.').length === 0 && w._qaVowSents9("We will send the samples on Friday.").length === 1, '하겠다고 쓴 문장만');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
