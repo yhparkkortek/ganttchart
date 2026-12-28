@@ -35,13 +35,13 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         localStorage.removeItem('gantt_inbox_view_v1'); localStorage.removeItem('gantt_inbox_notproj_v1');
         localStorage.setItem('gantt_task_inbox', JSON.stringify([
             card('ACME Bravo V75 parts request', 'customer_only', [A, B]), card('RE: ACME Bravo V75 parts request', 'customer_only', [A, B]), card('Re: Re: ACME Bravo V75 parts request', 'none', []),
-            card('Alpha32 and Zulu 생산 일정', 'conflict', [A, Z]), card('터치 튜닝 현황 일정', 'ai_low', [G]), card('12월 사무용품 신청', 'ai_low', [G]), card('부품 재고 문의', 'none', []), card('OO', 'none', []), card('OO', 'none', [])]));
+            card('Alpha32 and Zulu 생산 일정', 'conflict', [A, Z]), card('터치 튜닝 현황 일정', 'ai_low', [G]), card('12월 사무용품 신청', 'ai_low', [G]), card('부품 재고 문의', 'none', []), card('OO', 'none', []), card('OO', 'none', []), card('부품 재고 문의 > 확인했습니다 > 추가', 'none', [])]));
         var put = []; window._msAutoRegisterToProject = async function (uid, task, fid, fn, raw, x, al, o) { put.push([uid, fid, !!(o && o.byHuman)].join('>')); await sleep(5); return fid === 'fBAD' ? { ok: false, reason: 'x' } : { ok: true }; };
         window.TaskInbox.syncNow = async function () { return 'ok'; };
         window.renderTaskInbox({ force: true }); await sleep(100); window.renderTaskInbox({ force: true });
         var pn = function () { return document.getElementById('ig-panel'); }, st = function (re) { return [].filter.call(pn().querySelectorAll('.ig-story'), function (e) { return re.test(e.textContent); })[0]; };
         var btn = function (el, re) { return [].filter.call(el.querySelectorAll('button'), function (b) { return re.test(b.textContent); })[0]; };
-        ok(/대기 9장 · 이야기 7가지/.test(pn().textContent), '9장이 7가지로(짧은 제목은 안 묶음): ' + (pn().textContent.match(/대기[^가]*가지/) || [''])[0]);
+        ok(/대기 10장 · 이야기 7가지/.test(pn().textContent) && /메일 2통/.test(st(/재고/).textContent), '10장이 7가지로(덧붙인 제목은 같은 줄, 짧은 제목은 안 묶음)');
         var br = st(/Bravo V75/); ok(/메일 3통/.test(br.textContent), '답장 셋이 한 줄');
         ok(btn(br, /BRAVO75/) && !btn(br, /ALPHA32/), '제목에 이름이 나온 프로젝트만 단추로(고객사만 같은 것은 아님)');
         ok(br.querySelectorAll('[id^="inbox-detail-"]').length === 3, '원래 카드 3장이 그 줄 안에 그대로');

@@ -45,6 +45,11 @@
     window._inboxStories = function (items, cands) {
         var G = {}, order = [], D = dismissed();
         (items || []).forEach(function (it) { if (!it || it.status !== '대기') return; var k = storyKey(it); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(it); });
+        // 제목 뒤에 '> 회신 내용' 을 덧붙여 이어 보낸 메일은 원래 줄기에 — 원래 제목이 그대로 있을 때만(앞부분만 같은 다른 이야기는 안 묶는다)
+        order = order.filter(function (k) {
+            var b = k; while (b.lastIndexOf('>') > 5) { b = b.slice(0, b.lastIndexOf('>')).trim(); if (G[b]) { G[b] = G[b].concat(G[k]); return false; } }
+            return true;
+        });
         return order.map(function (k) {
             var L = G[k], s0 = subjOf(L[0]), by = {}, cs = [], bases = {};
             L.forEach(function (it) {
