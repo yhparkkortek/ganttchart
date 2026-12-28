@@ -29,4 +29,14 @@ ok('조건이 있으면 해당하는지 확인', /해당하는지 확인/.test(L
 ok('회신은 확인 전엔 빈칸', /700001 ABC>견본: \[확인 필요: 해당 없음이 맞는지\]/.test(L1[0].body) && L1[0].to === 'a@b.co');
 ok('자동 발송 메일엔 회신 초안이 없다', LC([one({ from: 'IT Service' })])[0].body === '');
 ok('결재를 못 읽었으면 그렇다고', LC([one({})], false)[0].apvOk === false);
+const pd = g._in.pastDoc, DC = [
+  { id: 1, docNum: 'A-1', drafterName: '홍길동', status: '완료', formName: '기안서', title: '[견본팀 DUMMY CODE 금액 업데이트] 6종', draftedAt: '2026-07-01' },
+  { id: 2, docNum: 'A-2', drafterName: '홍길동', status: '완료', formName: '기안서', title: '[표준원가] 견본 재료비', draftedAt: '2026-08-01' },
+  { id: 3, docNum: 'A-3', drafterName: '홍길동', status: '완료', formName: '원자재 승인 결과서', title: 'Approval Sheet[100001]', draftedAt: '2026-08-02' },
+  { id: 4, docNum: 'A-4', drafterName: '홍길동', status: '완료', formName: '원자재 승인 결과서', title: 'Approval Sheet[100002]', draftedAt: '2026-09-02' },
+  { id: 5, docNum: 'A-5', drafterName: '김견본', status: '완료', formName: '기안서', title: 'DUMMY CODE 금액 업데이트', draftedAt: '2026-09-09' }];
+ok('같은 종류로 내가 올린 지난 문서', pd('DUMMY CODE 구성 제품 금액 UPDATE 건(12/21 까지 회신)', '기안서 상신 요청드립니다', DC, '홍길동').num === 'A-1');
+ok('승인원 명단은 양식으로 · 가장 최근 것', pd('[SAP] 승인원 미등록 자재 알림', '정식승인원 상신 요청', DC, '홍길동').num === 'A-4');
+ok('결재를 요구하지 않으면 없음', pd('DUMMY CODE 금액 UPDATE', '값을 회신해 주세요', DC, '홍길동') === null);
+ok('비슷한 문서가 없으면 없음', pd('시험 장비 교정 목록', '기안서 상신 요청', DC, '홍길동') === null);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);

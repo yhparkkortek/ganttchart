@@ -26,6 +26,9 @@
         // 같은 일인지 보는 한·영 짝(뒤 메일 찾기) — 여기에 한 줄 더하면 된다
         pairs: [/커넥터|connector/i, /패널|panel|\bLCM\b/i, /케이블|하네스|cable|harness/i, /유리|glass/i, /컨버터|converter/i, /터치|touch|\bTSP\b/i, /라벨|label/i, /가스켓|gasket|foam/i, /견적|quotation|\bquote/i, /승인원|approval\s*sheet/i, /도면|drawing/i, /펌웨어|firmware|\bF\/W\b|\bFW\b/i, /브라켓|bracket/i, /재고|inventory|stock/i, /빛샘|light\s*leak/i, /진동|vibration/i, /인증서|성적서|certificate|test\s*report/i],
         firm: /[가-힣A-Za-z]{2,}(?:전자|테크|상사|산업|비젼|비전|화학|정밀|코리아|세미컨덕터)|\b[A-Z]{3,}\b/g, firmNot: /^(KTK|KORTEK|PCB|PBA|BOM|LCM|LED|LCD|[A-Z]HD|MVD|TVD|TPR|TSP|USB|HDMI|DVI|PDF|SET|SPL|MOQ|ESD|EMI|EMC|JIG|PNL|ECO|ECR|FOR|THE|AND)$/,
+        // 명단이 결재를 요구할 때 틀로 쓸 지난 문서 찾기: 제목 낱말이 달라 양식 이름으로만 잇는 것은 여기에 한 줄
+        apvNeed: /상신|기안서|기안\s*(부탁|요청|바랍)|결재\s*(올|요청|부탁)/, apvForms: [{ mail: /승인원/, form: /원자재\s*승인\s*결과서/ }],
+        apvStop: /^(요청|확인|회신|메일|알림|안내|공유|작성|상신|기안서|기안|부탁|대상|구성|제품|자재|관련|까지|드립니다|sap|건|re|fw|fwd|the|for)$/i, apvSame: [[/^update$/i, '업데이트'], [/^더미$/, 'dummy']],
         styleMax: 8, bodyMax: 1500
     };
     var P = window.PM_AGENT, DAY = 864e5, LS = 'gantt_pm_agent_v1', RUN = null, INST = 0, PENDSTYLE = null, SENT = {};
@@ -239,6 +242,32 @@
         return { C: C, drop: drop, fin: fin };
     }
 
+    // 📄 명단이 요구한 결재와 같은 종류로 내가 전에 올려 끝난 문서(제목만 본다) — 제목 낱말이 둘 이상이고 절반 넘게 겹치거나, 정해 둔 양식일 때. 없으면 null
+    function pastDoc(sj, body, docs, my) {
+        if (!P.apvNeed.test(String(body) + ' ' + sj)) return null; var form = P.apvForms.filter(function (x) { return x.mail.test(sj); })[0];
+        var words = function (s) { var h = {}; return (String(s).toLowerCase().match(/[a-z]{3,}|[가-힣]{2,}/g) || []).map(function (w) { var z = P.apvSame.filter(function (x) { return x[0].test(w); })[0]; return z ? z[1] : w; }).filter(function (w) { return !P.apvStop.test(w) && !h[w] && (h[w] = 1); }); }, W = words(sj);
+        return (docs || []).filter(function (d) { return d && d.docNum && d.drafterName === my && /완료/.test(d.status || ''); }).map(function (d) {
+            var T = words(d.title), n = W.filter(function (w) { return T.indexOf(w) >= 0; }).length; return { d: d, s: form ? (form.form.test(d.formName || '') ? 1 : 0) : n >= 2 && n >= W.length / 2 ? n : 0 };
+        }).filter(function (x) { return x.s; }).sort(function (a, b) { return b.s - a.s || String(b.d.draftedAt).localeCompare(String(a.d.draftedAt)); }).map(function (x) { return { num: x.d.docNum, id: String(x.d.id || ''), title: x.d.title, form: x.d.formName || '', at: +new Date(x.d.draftedAt) }; })[0] || null;
+    }
+    async function myDocs() { var j = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?duration=12&limit=100&box=draft')).json(); if (!j || j.ok === false) throw new Error((j && j.message) || '문서함 응답 없음'); return j.docs || j.items || []; }
+    // [기안 초안 열기] — 기존 기안 창(js/47·105)을 원본 그대로 연다. 열린 프로젝트 값은 섞지 않는다(명단의 제품이 다른 프로젝트일 수 있다). 임시저장은 사람이
+    async function openApv(c) {
+        if (!c.past || !window.apvComposeFrom) return; await window.apvComposeFrom(c.past.num, { asIs: true, docId: c.past.id });
+        var p = window._apvPending; if (!p) { say('⚠️ 지난 문서를 열지 못했습니다. 그룹웨어 로그인과 백엔드를 확인해 주세요.'); return; }
+        var old = function () { [].slice.call(document.querySelectorAll('.pm-apv-rows')).forEach(function (x) { x.remove(); }); }; old();
+        ['apv-body', 'apvdoc-note'].forEach(function (id) {
+            var at = document.getElementById(id); if (!at || !at.parentNode) return; var s = document.createElement('div'); s.className = 'pm-apv-rows'; s.style.cssText = 'flex-shrink:0;max-height:140px;overflow:auto;margin:6px 10px;padding:7px 10px;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:6px;background:var(--ui-zebra,#f6f8fa);font-size:12px;line-height:1.5;color:#333;user-select:text;';
+            s.innerHTML = '<b>📑 ' + esc(cut(c.sj, 90)) + '</b><br><span style="color:#b45309;">' + md(c.past.at) + '에 올린 지난 문서의 값이 그대로 들어 있습니다. 이번 값으로 모두 고친 뒤 저장해 주세요.' + (c.cond ? ' 조건에 해당할 때만 올리는 건입니다.' : '') + '</span>' + c.rows.map(function (o) { return '<br>· <b>' + esc(o.code) + '</b> ' + esc(o.t); }).join('') + (c.ask.length ? '<details><summary style="cursor:pointer;color:#555;">메일에 적힌 부탁·조건</summary>' + c.ask.slice(0, 8).map(function (l) { return '“' + esc(cut(l, 160)) + '”'; }).join('<br>') + '</details>' : '');
+            at.parentNode.insertBefore(s, at);
+        });
+        var iv = setInterval(function () { if (window._apvPending !== p) { clearInterval(iv); old(); } }, 700);   // 다른 기안으로 바뀌거나 닫히면 뗀다
+    }
+    function apvHtml(c, i) {
+        if (!c.past) return c.need ? '<div style="font-size:11.5px;color:#888;margin-top:5px;">' + (c.pastErr ? '지난 결재 문서함을 읽지 못해 틀로 쓸 문서를 찾지 못했습니다.' : '같은 종류로 전에 올린 문서를 찾지 못해 기안 초안은 만들지 않았습니다.') + '</div>' : '';
+        return '<div style="margin-top:7px;font-size:11.5px;color:#555;">' + btn(i, 'apv', '📄 기안 초안 열기') + ' ' + (c.cond ? '<b style="color:#b45309;">조건에 해당할 때만</b> · ' : '') + '전에 올린 "' + esc(cut(c.past.title, 60)) + '"(' + md(c.past.at) + ')를 틀로 엽니다. 지난 값이 그대로 들어 있어 고쳐야 하고, 저장은 직접 누르셔야 합니다. 그룹웨어 창이 그 문서로 옮겨 갑니다.</div>';
+    }
+
     // 📑 표에 내 이름이 적혀 온 명단(js/149 가 찾는다). 해야 한다고 단정하지 않는다 — 조건이 적힌 명단이 많다
     var CK = '[확인 필요: 해당 없음이 맞는지]';
     function listCands(G, r, t0, drop, M) {
@@ -248,7 +277,7 @@
             var raw = (x.m && x.m.raw) || {}, L = x.open.map(function (o) { return { code: o.code || '', t: (o.cells || []).filter(function (c) { return c && c !== o.code; }).join(' · '), nm: (o.cells || []).filter(function (c) { return c !== o.code && /[A-Za-z가-힣]{2}/.test(c) && !/^\d?팀$/.test(c) && c !== G.my; }).sort(function (a, b) { return b.length - a.length; })[0] || '' }; });
             var d = x.due ? Math.round((x.due - t0) / DAY) : null, age = Math.max(0, Math.ceil((t0 - x.t) / DAY)), w = workOf(x.sj), auto = /service|system|시스템|알림|no-?reply/i.test(String(x.from) + ' ' + x.sj), ask = x.ask || [], who = bookName(emails(raw.sender)[0]) || x.from;
             var cond = ask.concat(String((x.m && x.m.body) || '').split('\n')).some(function (l) { return /(모두|둘\s*다)\s*(충족|해당)|해당\s*(사항|되는|하는|시)|경우(만|에만)?/.test(l); });
-            return { kind: 'list', key: key9, x: null, k: '', sj: x.sj, txt: x.sj, f: '내 이름이 적힌 줄 ' + L.length + '개', nof: 1, who: who, to: auto ? '' : emails(raw.sender)[0] || '', t: x.t, age: age, work: ['명단', 0, w ? w[2] : 20], st: null, due: x.due || 0, dleft: d, rows: L, ask: ask, cond: cond, auto: auto, apvOk: r.apvOk !== false,
+            return { kind: 'list', key: key9, x: null, k: '', sj: x.sj, txt: x.sj, f: '내 이름이 적힌 줄 ' + L.length + '개', nof: 1, who: who, to: auto ? '' : emails(raw.sender)[0] || '', t: x.t, age: age, work: ['명단', 0, w ? w[2] : 20], st: null, due: x.due || 0, dleft: d, rows: L, ask: ask, cond: cond, auto: auto, need: P.apvNeed.test(x.sj + ' ' + ask.join(' ') + ' ' + ((x.m && x.m.body) || '').slice(0, 3000)), past: G.docs ? pastDoc(x.sj, ask.join(' ') + ' ' + ((x.m && x.m.body) || '').slice(0, 3000), G.docs, G.my) : null, pastErr: !G.docs, apvOk: r.apvOk !== false,
                 score: d != null && d <= 3 ? 1000 - d : (w ? w[2] : 20) + (age <= 14 ? age : Math.max(0, 28 - age)) + 12, why: (cond ? '조건이 적힌 명단입니다 — 내 줄이 해당하는지 확인' : '명단에 내 이름이 적힌 줄이 있습니다 — 처리했는지 확인'), subject: 'RE: ' + cut(x.sj, 120),
                 body: auto ? '' : '안녕하십니까 ' + G.my + ' 입니다. ' + who + ' 님 !\n보내 주신 명단에서 제 이름으로 적힌 ' + L.length + '건 회신드립니다.\n\n' + L.map(function (o) { return '- ' + [o.code, o.nm].filter(Boolean).join(' ') + ': ' + CK; }).join('\n') + '\n\n수고하십시요.' };
         }).filter(Boolean);
@@ -325,11 +354,11 @@
             + '<div style="font-size:11.5px;color:#888;margin-top:2px;">근거: ' + md(c.t) + ' ' + esc(c.kind === 'apv' ? '결재 "' + cut(c.sj, 80) + '" — 지금 ' + c.who + ' 차례' : (c.kind === 'nudge' ? '내가 ' + cut(c.who, 30) + ' 님께 보낸 ' : cut(c.who, 30) + ' 님이 보낸 ') + '메일 "' + cut(c.sj, 80) + '"') + (c.part ? ' (편지함에 보이는 앞부분만 읽었습니다)' : '') + (c.kind === 'list' ? '<div style="margin-top:4px;color:#333;">' + c.ask.slice(0, 8).map(function (l) { return '“' + esc(cut(l, 160)) + '”'; }).join('<br>') + c.rows.slice(0, 10).map(function (o) { return '<br>· <b>' + esc(o.code) + '</b> ' + esc(cut(o.t, 140)); }).join('') + (c.rows.length > 10 ? '<br>· 외 ' + (c.rows.length - 10) + '줄' : '') + '</div>' : '') + (c.asked ? '<br>원문: “' + esc(c.asked) + '”' : '') + '</div>';
         if (c.state === 'skip') return h + '<div style="margin-top:5px;color:#888;">건너뛰었습니다. ' + btn(i, 'undo', '↺ 되돌리기') + '</div></div>';
         if (c.state === 'sent') return h + '<div style="margin-top:5px;">✅ 보냈습니다.</div></div>';
-        if (c.auto) return h + '<div style="margin-top:5px;font-size:11.5px;color:#555;">자동으로 보낸 메일이라 회신 초안은 만들지 않았습니다.</div><div style="margin-top:7px;">' + btn(i, 'skip', '건너뛰기') + '</div></div>';
+        if (c.auto) return h + '<div style="margin-top:5px;font-size:11.5px;color:#555;">자동으로 보낸 메일이라 회신 초안은 만들지 않았습니다.</div>' + apvHtml(c, i) + '<div style="margin-top:7px;">' + btn(i, 'skip', '건너뛰기') + '</div></div>';
         if (c.state === 'edit') h += '<div style="margin-top:6px;font-size:11.5px;color:#555;">받는 사람</div><input oninput="window._pmAgentIn(\'' + RUN.id + '\',' + i + ',\'to\',this.value)" value="' + esc(c.to) + '" style="' + F + '"><div style="margin-top:4px;font-size:11.5px;color:#555;">내용</div><textarea rows="8" oninput="window._pmAgentIn(\'' + RUN.id + '\',' + i + ',\'body\',this.value)" style="' + F + 'resize:vertical;">' + esc(c.body) + '</textarea>';
         else h += '<div style="margin-top:6px;padding:7px 9px;background:var(--ui-zebra,#f6f8fa);border-radius:6px;white-space:pre-wrap;"><span style="color:#888;font-size:11.5px;">받는 사람: ' + esc(c.to || '주소를 몰라 비워 두었습니다 — [고치기]로 적어 주세요') + '\n제목: ' + esc(c.subject) + '</span>\n\n' + esc(c.body).replace(/\[확인 필요[^\]]*\]/g, '<mark>$&</mark>') + '</div>';
         if (b.length) h += '<div style="font-size:11.5px;color:#b45309;margin-top:4px;">채워야 할 곳 ' + b.length + '군데 — 자료에 없어 비워 두었습니다.</div>';
-        return h + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">' + (c.state === 'ready' ? '<span style="color:#555;font-size:12px;align-self:center;">아래 확인 카드에서 [실행]을 누르면 나갑니다.</span>' : '') + btn(i, 'go', c.state === 'edit' ? '이 내용으로 준비' : '이대로 준비', !b.length) + (c.state === 'edit' ? btn(i, 'close', '접기') : btn(i, 'edit', '고치기')) + (c.kind === 'list' && c.body.indexOf(CK) >= 0 ? btn(i, 'none', '모두 해당 없음 확인') : '') + btn(i, 'skip', '건너뛰기') + '</div></div>';
+        return h + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">' + (c.state === 'ready' ? '<span style="color:#555;font-size:12px;align-self:center;">아래 확인 카드에서 [실행]을 누르면 나갑니다.</span>' : '') + btn(i, 'go', c.state === 'edit' ? '이 내용으로 준비' : '이대로 준비', !b.length) + (c.state === 'edit' ? btn(i, 'close', '접기') : btn(i, 'edit', '고치기')) + (c.kind === 'list' && c.body.indexOf(CK) >= 0 ? btn(i, 'none', '모두 해당 없음 확인') : '') + btn(i, 'skip', '건너뛰기') + '</div>' + (c.kind === 'list' ? apvHtml(c, i) : '') + '</div>';
     }
     function foot() {
         var d = RUN.drop, z = [d.noise ? '개발 일이 아닌 것 ' + d.noise : '', d.low ? '급하지 않은 것 ' + d.low : '', d.noproj ? '어느 프로젝트인지 모르는 것 ' + d.noproj : '', d.nowork ? '시험·승인·샘플·부품·불량·도면 이야기가 아닌 것 ' + d.nowork : '', d.done ? '이미 처리했거나 건너뛴 것 ' + d.done : ''].filter(Boolean).join(' · ');
@@ -346,7 +375,7 @@
         push('user', q); var b = push('ai', '🧑‍💼 개발 프로젝트의 메일을 읽는 중…', { pending: true }), step = function (t) { b.text = '🧑‍💼 ' + t; if (window._renderGanttQaMessages) window._renderGanttQaMessages(); }, end = function () { var i = window._ganttQaHistory.indexOf(b); if (i >= 0) window._ganttQaHistory.splice(i, 1); };
         try {
             if (!window._qaPlainAi9 || !window._qaSourcesFor || !window._qaSubjBase) throw new Error('문답 기능이 아직 다 열리지 않았습니다. 잠시 뒤 다시 말해 주세요');
-            await pull(); STG = {}; var LQ = window._pmListItems ? Promise.resolve().then(function () { return window._pmListItems(); }).catch(function () { return { err: 1 }; }) : null, G = await gather(step); G.list = await LQ; var R = await candidates(G, step), T = R.C.slice(0, P.tryMax); step('고른 ' + T.length + '건의 초안을 쓰는 중…');
+            await pull(); STG = {}; var LQ = window._pmListItems ? Promise.resolve().then(function () { return window._pmListItems(); }).catch(function () { return { err: 1 }; }) : null, G = await gather(step); G.list = await LQ; if (G.list && (G.list.items || []).length) { try { G.docs = await myDocs(); } catch (e) { G.docs = null; } } var R = await candidates(G, step), T = R.C.slice(0, P.tryMax); step('고른 ' + T.length + '건의 초안을 쓰는 중…');
             await Promise.all(T.map(async function (c) { if (c.nof) { c.body0 = c.body; c.src = c.sj + '\n' + c.ask.join('\n') + '\n' + c.rows.map(function (o) { return o.code + ' ' + o.t; }).join('\n'); return; } try { Object.assign(c, await draft(G, c)); } catch (e) { c.fail = String(e && e.message || e).slice(0, 80); } c.subject = c.kind === 'apv' ? '[결재 문의] ' + cut(c.sj, 90) : 'RE: ' + cut(c.sj.replace(/^((re|fw|fwd|회신|전달)\s*[:：]\s*)+/i, ''), 120); c.body0 = c.body; }));
             var n = {}, L = T.filter(function (c) { return (c.body || c.nof) && !c.no; }).filter(function (c) { if (c.nof) return true; n[c.f] = (n[c.f] || 0) + 1; return n[c.f] <= P.perProject; }), rest = L.slice(P.max), fl = T.filter(function (c) { return c.fail; });
             L = L.slice(0, P.max); RUN = { rest: rest, id: 'pm' + Date.now().toString(36), at: Date.now(), L: L, read: T.filter(function (c) { return c.part && c.no; }), no: T.filter(function (c) { return !(c.part && c.no) && (c.no || c.fail); }).map(function (c) { return { sj: c.sj, no: c.no || '초안을 쓰지 못함: ' + c.fail }; }).concat(R.fin), drop: R.drop, box: G.box, boxFrom: G.boxFrom, G: G, msg: null }; end();
@@ -370,7 +399,7 @@
     window._pmAgentIn = function (id, i, k, v) { if (RUN && RUN.id === id && RUN.L[i]) RUN.L[i][k] = v; };
     window._pmAgentDo = function (id, i, a) {
         if (!RUN || RUN.id !== id || !RUN.L[i]) { if (window.showToast) window.showToast('지난 목록입니다. "오늘 할 일 준비해줘" 로 다시 불러 주세요.', 'info'); return; }
-        var c = RUN.L[i]; if (a === 'go') go(c); else if (a === 'edit') { c.state = 'edit'; paint(); } else if (a === 'close') { c.state = ''; paint(); } else if (a === 'skip') skip(c); else if (a === 'none') { c.body = c.body.split(CK).join('해당 없음'); paint(); }
+        var c = RUN.L[i]; if (a === 'go') go(c); else if (a === 'edit') { c.state = 'edit'; paint(); } else if (a === 'close') { c.state = ''; paint(); } else if (a === 'skip') skip(c); else if (a === 'apv') openApv(c); else if (a === 'none') { c.body = c.body.split(CK).join('해당 없음'); paint(); }
         else if (a === 'undo') { c.state = ''; paint(); edit(function (d) { delete d.seen[c.key]; var t = d.cnt[c.kind]; if (t && t.skip) t.skip--; }); }
     };
 
@@ -404,7 +433,7 @@
         else { c.state = 'edit'; paint(); say('위 ' + m[1] + '번 카드에서 바로 고치실 수 있습니다. "' + m[1] + '번 고쳐줘: 더 짧게" 처럼 말로 하셔도 됩니다.'); }
         return true;
     }
-    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands } };
+    window._pmAgent = { run: run, ground: ground, unpromise: unpromise, questions: questions, holdQ: holdQ, get: function () { return RUN; }, _in: { gather: gather, candidates: candidates, projOf: projOf, listCands: listCands, pastDoc: pastDoc, openApv: openApv } };
 
     (function install() {
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || !f._deepQ || !window._ganttQaShowConfirmButtons) { INST++; if (INST < 60) setTimeout(install, 1500); return; } if (f._pmAgent) return; wrapExec();
