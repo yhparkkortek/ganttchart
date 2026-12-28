@@ -336,6 +336,7 @@
                 + '<div style="color:#555;font-size:11.5px;">' + esc(f.src) + (f.toName ? ' → ' + esc(f.toName) : '') + ' · ' + esc(f.why.join(' / ')) + (!f.toFid && f.cands && f.cands.length ? esc(T(' · 후보: ', ' · maybe: ') + f.cands.join(', ')) : '') + (allThere ? T(' · 저쪽에 이미 있음', ' · already there') : someThere ? T(' · ' + someThere + '통은 저쪽에 이미 있음', ' · ' + someThere + ' already there') : '') + '</div>'
                 + '<div data-contam-btns style="margin-top:3px;">'
                 + (f.toFid ? btn(allThere ? (many ? T('모두 여기서 빼기(저쪽에 있음)', 'remove all (already there)') : T('여기서 빼기(저쪽에 있음)', 'remove (already there)')) : (many ? T('모두 옮기기', 'move all') : T('옮기기', 'move')), 'move', id) : '')
+                + (sureN === g.length && f.toFid ? '' : allThere ? '' : btn(many ? T('모두 보관함으로', 'all to inbox') : T('보관함으로', 'to inbox'), 'box', id))
                 + (allThere && f.toFid ? '' : btn(many ? T('모두 빼기', 'remove all') : T('빼기', 'remove'), 'remove', id)) + btn(many ? T('모두 여기 맞음', 'all belong here') : T('여기 맞음', 'belongs here'), 'keep', id) + '</div></div>';
         };
         groups.slice(0, C.listMax).forEach(card);
@@ -388,6 +389,30 @@
     }
     var _busy = {};
     var note = function (t) { return '<span style="color:#888;font-size:11px;">' + t + '</span>'; };
+    /** 그 메일의 업무 여럿 → 업무 하나(저쪽·보관함은 같은 메일을 한 번만 받는다 — 하나만 옮기고 나머지를 잃지 않게) */
+    function taskOf(f, rows) {
+        var row = rows[0], ci = colIdx, detail = function (r) { return ci.content !== -1 ? String(r[ci.content] || '') : ''; };
+        return { '업무명': nameOfRow(row) || f.subject,
+                 '상세내용': rows.map(function (r, k) { return k ? '■ ' + nameOfRow(r) + '\n' + detail(r).replace(/\[출처\][^\n]*/g, '').trim() : detail(r); }).join('\n\n'),
+                 '시작일': row._aiOrigStart || (ci.start !== -1 ? row[ci.start] : '') || '',
+                 '완료일': row._aiOrigPlan || (ci.plan !== -1 ? row[ci.plan] : '') || '', '담당구분': row._담당구분 || '', '개발단계': '', 'wbs레벨': row._level || 4 };
+    }
+    var BOXSRC = '🧫 섞인 메일(프로젝트에서 뺌)';
+    /** 업무 보관함에 '대기' 카드로 — 이 프로젝트는 다시 고르지 않게(excludedFids). 카드가 확인돼야 uid, 아니면 '' */
+    function toBox(f, rows) {
+        var B = window.TaskInbox;
+        if (!B || !B.add || (B.isReady && !B.isReady())) return '';
+        var mr = rows[0]._mailRaw, cands = (f.cands || []).concat(f.toName ? [f.toName] : []);
+        var same = function (x) { return x && x.status === '대기' && x.source === BOXSRC && x.mailRaw && mkey(x.mailRaw) === f.key; };
+        B.add(taskOf(f, rows), { source: BOXSRC, mailRaw: mr, matchedProject: { status: 'ambiguous', candidates: [], extraCandidates: [], confidence: '',
+            matchBasis: f.src + ' 에서 뺌 — ' + f.why.join(' / ') + (cands.length ? ' · 후보: ' + cands.join(', ') : ''), ambiguousReason: 'contamination' } });
+        var L = B.load(), card = L.filter(same)[0];
+        if (!card) return '';
+        card.excludedFids = (card.excludedFids || []).concat([f.fid]);
+        B.save(L);
+        return card.uid;
+    }
+
     /** 메일 한 통을 옮기거나 뺀다(저장은 부르는 쪽에서 한 번) — 저쪽에 못 넣으면 여기 것은 그대로 */
     async function takeOne(f, act) {
         var ats = findRows(f);
@@ -397,12 +422,7 @@
         // '저쪽에 이미 있음' 은 훑을 때의 기억이다 — 그 사이 저쪽에서 지워졌으면 양쪽에서 사라지므로 빼기 직전에 늘 넣어 본다(있으면 alreadyPlaced)
         if (act === 'move') {
             if (!f.toFid || typeof window._msAutoRegisterToProject !== 'function') return { why: 'nodest' };
-            // 저쪽은 같은 메일을 한 번만 받는다 — 업무가 여럿이면 한 업무의 상세내용에 모두 담는다(하나만 옮기고 나머지를 잃지 않게)
-            var ci = colIdx, detail = function (r) { return ci.content !== -1 ? String(r[ci.content] || '') : ''; };
-            var task = { '업무명': nameOfRow(row) || f.subject,
-                         '상세내용': rows.map(function (r, k) { return k ? '■ ' + nameOfRow(r) + '\n' + detail(r).replace(/\[출처\][^\n]*/g, '').trim() : detail(r); }).join('\n\n'),
-                         '시작일': row._aiOrigStart || (ci.start !== -1 ? row[ci.start] : '') || '',
-                         '완료일': row._aiOrigPlan || (ci.plan !== -1 ? row[ci.plan] : '') || '', '담당구분': row._담당구분 || '', '개발단계': '', 'wbs레벨': row._level || 4 };
+            var task = taskOf(f, rows);
             var res = await window._msAutoRegisterToProject(null, task, f.toFid, f.toFile, row._mailRaw, 0, false, { byHuman: true });
             if (!res || !(res.ok || res.alreadyPlaced)) return { why: 'fail' };
             if (String(window.currentDriveFileId || '') !== f.fid) return { why: 'switched' };
@@ -410,17 +430,20 @@
             // 기다리는 동안 표가 다시 읽혔을 수 있다 — 옛 행 말고 지금 표에서 다시 찾는다
             rows = findRows(f).map(function (i) { return globalData[i]; });
         }
+        var box = '';
+        if (act === 'box') { box = toBox(f, rows); if (!box) return { why: 'box' }; }
         var taken = [];
         rows.forEach(function (r) { var at = globalData.indexOf(r); if (at < 1) return; var prev = globalData[at - 1]; taken.push({ row: r, at: at, prevUid: (prev && prev._rowUid) || '', f: f }); globalData.splice(at, 1); });
         if (!taken.length) return { why: 'gone' };
-        if (window.mailRouteCorrect) window.mailRouteCorrect(f.fid, row._mailRaw, act === 'move' ? 'contamination_move' : 'contamination_remove', act === 'move' ? f.toFid : '');
+        if (window.mailRouteCorrect) window.mailRouteCorrect(f.fid, row._mailRaw, act === 'move' ? 'contamination_move' : act === 'box' ? 'contamination_inbox' : 'contamination_remove', act === 'move' ? f.toFid : '');
         var L = load(C.logKey); L.push({ at: new Date().toISOString(), act: act, fid: f.fid, toFid: act === 'move' ? f.toFid : '', n: taken.length, subject: String(f.subject).slice(0, 200) }); store(C.logKey, L, C.logMax);
-        return { why: 'ok', taken: taken, copied: act === 'move' && !there };
+        return { why: 'ok', taken: taken, copied: act === 'move' && !there, box: box };
     }
     var WHY = {
         missing: ['표에서 그 업무를 못 찾았습니다(이미 바뀐 것 같습니다)', 'task not found', 'warning'], children: ['하위 업무가 있어 자동으로 빼지 않습니다 — 간트에서 직접 정리해 주세요', 'has sub-tasks', 'warning'],
         nodest: ['옮길 곳이 없습니다', 'no destination', 'warning'], fail: ['저쪽에 넣지 못해 여기 것은 그대로 두었습니다', 'could not add there — left as is', 'error'],
         switched: ['저쪽에는 넣었지만 프로젝트가 바뀌어 여기서는 안 뺐습니다', 'added there; project changed', 'warning'], gone: ['저쪽에는 있고, 여기 표에서는 이미 사라졌습니다', 'already gone here', 'info'],
+        box: ['보관함에 넣지 못해 여기 것은 그대로 두었습니다(보관함을 불러온 뒤 다시 눌러 주세요)', 'could not add to inbox — left as is', 'error'],
         error: ['처리하지 못했습니다', 'failed', 'error']
     };
     window._qaContamAct = async function (act, id) {
@@ -443,11 +466,11 @@
             }
             if (act === 'undo') { await undo(g, done, toast); return; }
             if (!isOpenRow(f)) { toast(T('이 업무는 ' + f.src + ' 에 있습니다 — 그 프로젝트를 열고 "섞인 메일 찾아줘" 를 다시 해 주세요', 'Open ' + f.src + ' first'), 'warning'); return; }
-            var taken = [], mails = 0, copied = 0, left = [], why = '';
+            var taken = [], mails = 0, copied = 0, left = [], why = '', boxed = [];
             for (var i = 0; i < g.length; i++) {
                 var r;
                 try { r = await takeOne(g[i], act); } catch (e) { console.warn('[섞인 메일] 처리 실패', e); r = { why: 'error', msg: e && e.message }; }
-                if (r.why === 'ok') { mails++; if (r.copied) copied++; taken = taken.concat(r.taken); continue; }
+                if (r.why === 'ok') { mails++; if (r.copied) copied++; if (r.box) boxed.push(r.box); taken = taken.concat(r.taken); continue; }
                 why = r.why; left.push(r);
                 if (r.why === 'switched') break;                                    // 다른 프로젝트 표를 건드리지 않는다
             }
@@ -457,11 +480,11 @@
                 if (why === 'gone') done(note(T('✓ 여기엔 이미 없습니다', '✓ already gone')));
                 return;
             }
-            f.undo = taken; f.copied = copied;
-            var ok = await commit((copied ? '섞인 메일 업무 ' + taken.length + '건을 ' + f.toName + ' 로 옮김: ' : '섞인 메일 업무 ' + taken.length + '건을 뺌: ') + String(f.subject).slice(0, 60));
+            f.undo = taken; f.copied = copied; f.boxed = boxed;
+            var ok = await commit((copied ? '섞인 메일 업무 ' + taken.length + '건을 ' + f.toName + ' 로 옮김: ' : '섞인 메일 업무 ' + taken.length + (boxed.length ? '건을 업무 보관함으로: ' : '건을 뺌: ')) + String(f.subject).slice(0, 60));
             var rest = g.length - mails;
             if (rest) toast(T(mails + '통은 처리했고 ' + rest + '통은 여기 남았습니다 — ' + (WHY[why] || WHY.error)[0], mails + ' done, ' + rest + ' left here'), 'warning');
-            done(note((copied ? T('✓ 옮겼습니다', '✓ moved') : T('✓ 뺐습니다', '✓ removed')) + (g.length > 1 ? T(' ' + mails + '통', ' ' + mails) + (rest ? T(' · ' + rest + '통은 남음', ' · ' + rest + ' left') : '') : taken.length > 1 ? ' (' + taken.length + ')' : '') + (ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)')) + ' ') + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
+            done(note((copied ? T('✓ 옮겼습니다', '✓ moved') : boxed.length ? T('✓ 업무 보관함으로 보냈습니다', '✓ sent to inbox') : T('✓ 뺐습니다', '✓ removed')) + (g.length > 1 ? T(' ' + mails + '통', ' ' + mails) + (rest ? T(' · ' + rest + '통은 남음', ' · ' + rest + ' left') : '') : taken.length > 1 ? ' (' + taken.length + ')' : '') + (ok ? '' : T(' (저장 안 됨 — 저장을 확인해 주세요)', ' (not saved)')) + ' ') + btn(T('↩ 되돌리기', 'undo'), 'undo', id));
         } catch (e) {
             console.warn('[섞인 메일] 처리 실패', e); toast(T('처리하지 못했습니다: ', 'failed: ') + (e && e.message), 'error');
         } finally { delete _busy[id]; }
@@ -481,8 +504,14 @@
         f.undo = null;
         if (!put.length) { done(note(T('이미 돌아와 있습니다', 'already back'))); return; }
         put.filter(function (x, i) { return put.indexOf(x) === i; }).forEach(placedHere);
+        // 보관함 카드는 아직 '대기' 일 때만 지운다(사람이 거기서 이미 정했으면 둔다)
+        var boxKept = 0;
+        (f.boxed || []).forEach(function (uid) {
+            var c = window.TaskInbox && window.TaskInbox.load().filter(function (x) { return x.uid === uid; })[0];
+            if (c && c.status === '대기') window.TaskInbox.remove(uid); else if (c) boxKept++;
+        });
         var ok = await commit('섞인 메일 처리를 되돌림: ' + String(f.subject).slice(0, 60));
-        done(note(T('↩ 되돌렸습니다', '↩ restored') + (f.copied ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)'))));
+        done(note(T('↩ 되돌렸습니다', '↩ restored') + (f.copied ? T(' (' + f.toName + ' 에 넣은 사본은 그 프로젝트에 남습니다)', ' (the copy stays in the other project)') : '') + (boxKept ? T(' (보관함에서 이미 정한 카드는 그대로 둡니다)', ' (placed inbox card kept)') : '') + (ok ? '' : T(' (저장 안 됨)', ' (not saved)'))));
     }
 
     // ── 문답 입구 ───────────────────────────────────────────────────────────
