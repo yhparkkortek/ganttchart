@@ -1868,9 +1868,10 @@
             { id: 'due', ko: per.ko + ' 마감', parsed: { kind: { id: 'due' }, period: per, mine: true } },
             { id: 'start', ko: per.ko + ' 시작', parsed: { kind: { id: 'start' }, period: per, mine: true } }
         ];
-        var L = [], total = 0, seen = {};
+        // [2026-12-28 실측] 프로젝트가 열 개면 앞의 세 개에서 결과가 잘려 그것만 보고 답했다 → 맨 앞에 프로젝트별 건수를 싣고, 많을수록 한 프로젝트에서 보여 주는 줄을 줄인다
+        var L = [], total = 0, seen = {}, SUM = [], cap9 = got.srcs.length > 6 ? 4 : got.srcs.length > 3 ? 7 : 15;
         got.srcs.forEach(function (src) {
-            var multi = got.srcs.length > 1;
+            var multi = got.srcs.length > 1, cnt9 = [], names9 = {};
             L.push('🙋 **' + cell(src.label) + '** ' + T('내 업무(끝나지 않은 것)', 'my open tasks') + ' — ' + per.ko + ' 기준');
             groups.forEach(function (g) {
                 var rows = window._qaGanttDatesPick(g.parsed, now, src).rows.filter(function (x) {
@@ -1879,18 +1880,20 @@
                     seen[k] = 1; return true;
                 });
                 if (!rows.length) return;
-                total += rows.length;
+                total += rows.length; cnt9.push(g.ko + ' ' + rows.length); if (g.id === 'late') rows.forEach(function (x) { names9[cell(x.name).slice(0, 30)] = 1; });
                 L.push('', '[' + g.ko + '] ' + rows.length + T('건', ''));
-                rows.slice(0, 15).forEach(function (x) {
+                rows.slice(0, cap9).forEach(function (x) {
                     var stLabel = window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status;
                     var rw = (src.gd || [])[x.g] || {}, ml = window._ganttRowIsMail && window._ganttRowIsMail(rw, src.ci || {}), nw = ml && window._qaLaterNews ? (src._later9 = src._later9 || window._qaLaterNews(src.gd, src.ci, src.open))(rw) : '';
                     // [2026-12-28 실측] 이미 닫힌 일의 메일을 '마감 지남' 이라며 첫째로 꼽았다 — 메일 줄은 받은 날만 적고 뒤 소식을 붙인다
                     L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + (ml ? '메일 받은 날 ' + ymd(x.start) + ', 기한 아님' : '시작 ' + ymd(x.start) + ' · 마감 ' + ymd(x.end))
                            + (stLabel ? ' · ' + cell(stLabel) : '') + (x.who ? ' · ' + cell(x.who) : '') + ')' + (nw ? ' ▶ ' + cell(nw).slice(0, 220) : ''));
                 });
-                if (rows.length > 15) L.push(T('- … 외 ' + (rows.length - 15) + '건', '- … ' + (rows.length - 15) + ' more'));
+                if (rows.length > cap9) L.push(T('- … 외 ' + (rows.length - cap9) + '건', '- … ' + (rows.length - cap9) + ' more'));
             });
+            if (multi) SUM.push('- ' + cell(src.label) + ': ' + (cnt9.join(' · ') || '없음'));
         });
+        if (SUM.length) L.unshift('📋 ' + T('내 업무가 있는 프로젝트 ' + SUM.length + '개 — 건수(아래에는 프로젝트마다 앞의 몇 줄만 있다. 답할 때 이 목록 전부를 보고 말하라)', SUM.length + ' projects'), SUM.join('\n'), T('지연이 수십 건인데 이름이 단계 이름(INITIAL SPEC·Q&A·APPROVAL·P.O 등)뿐이면 처음 만든 일정 틀을 안 닫은 것일 수 있다 — 늦은 일이라 단정하지 말고 그렇게 적어라.', ''), '');
         if (!total) L.push('', T('내 담당으로 잡힌 끝나지 않은 업무가 없습니다(간트 담당 구분 → 프로젝트 멤버 기준). 다른 사람 업무를 추천하지 말고 그렇게 답하라.',
                                  'No open tasks assigned to me.'));
         if (got.note) L.push('', got.note);
