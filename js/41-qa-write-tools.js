@@ -601,7 +601,7 @@
         var A = []; try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } if (!A.length) return [];
         var box = (String(to || '') + ',' + String(cc || '')).toLowerCase(), me = String((window.getActiveUserName && window.getActiveUserName()) || ''), out = [], T = /\s*(책임매니저|책임|선임|매니저|수석|팀장|과장|부장|차장|대리|님)/g;
         String(body || '').split('\n').forEach(function (l) { var m = /^\s*(?:\[([^\]]{2,60})\]|[■▶●]\s*(.{2,50})$|\d+[.)]\s*([가-힣]{2,4}\s*(?:책임매니저|책임|선임|매니저|수석|팀장)))/.exec(l); if (!m) return; var h = m[1] || m[2] || m[3], N = h.replace(/\(.*?\)/g, '').split(/[,·、\/]| 및 |\s[—–-]\s/).map(function (x) { return x.replace(T, '').trim(); }).filter(function (x) { return /^[가-힣]{2,4}$/.test(x); }); if (!N.some(function (n) { return A.some(function (p) { return p && p.name === n; }); })) return;
-            N.forEach(function (n) { if (n === me || out.indexOf(n) >= 0) return; var E = A.filter(function (p) { return p && p.name === n && p.email; }); if (!E.some(function (p) { return box.indexOf(String(p.email).toLowerCase()) >= 0; })) out.push(n); }); });
+            N.forEach(function (n) { if (n === me || out.indexOf(n) >= 0) return; var E = A.filter(function (p) { return p && p.name === n && p.email; }); if (!E.length && n.length === 2) return; /* '금형'·'영업' 같은 분야 이름 */ if (!E.some(function (p) { return box.indexOf(String(p.email).toLowerCase()) >= 0; })) out.push(n); }); });
         return out;
     };
     /** 고객에게 보내 달라는 말인가 — 사람이 방금 친 말이 있으면 그것만 본다 */
