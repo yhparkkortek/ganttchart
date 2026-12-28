@@ -495,6 +495,18 @@
     };
     /** 🗓 한 달 마감 — 내가 PM 인 프로젝트마다 그 달에 끝난 것 / 마감이 지났는데 남은 것(코드가 센다). [2026-12-28 실측] AI 가 프로젝트마다 물어 조회 상한에 닿고, 받은 인증을 '남은 일' 이라 했다 */
     // 🧾 [2026-12-28 실측] 팀장 보고 초안이 이미 보낸 신청서를 "전달 확인", 끝난 회신을 "회신 예정" 이라 적었다 → 앞 답에 나온 #G 줄마다 같은 제목 줄기의 마지막 메일을 붙인다(편지함까지, AI 0회)
+    // 🔎 [2026-12-28 실측] 불량이 접수됐다고 하면 전에 같은 현상이 있었던 기록을 AI 가 찾다 말다 했다(조회 상한) → 현상마다 부르는 말을 모아 코드가 먼저 찾는다(열린 프로젝트 전체 기간, 다른 프로젝트는 최근 반년, AI 0회)
+    window.QA_SYMPTOM9 = window.QA_SYMPTOM9 || [
+        [/화면\S*\s*(이\s*)?(안|못)\s*(나|뜨|켜)|미출력|무화면|no\s*display|먹통/i, /미출력|무화면|화면\S*\s*(이\s*)?(안|못)\s*(나|뜨|켜)|(화면|영상)\s*출력[^.]{0,12}(안|못|불가|문제)|no\s*(display|image|video|signal)|black\s*screen|blank|hot\s*-?plug/i],
+        [/깜박|깜빡|플리커|flicker/i, /깜박|깜빡|플리커|flicker/i], [/빛\s*샘|light\s*leak/i, /빛\s*샘|light\s*(leak|bleed)/i], [/황변|탄화|변색/, /황변|탄화|변색|yellow/i],
+        [/터치/, /터치[^.]{0,20}(안|불량|오류|무반응|끊|튀)|touch[^.]{0,30}(not|fail|ghost|issue)/i], [/노이즈|줄무늬|(가로|세로)\s*줄|줄이\s*(가|보|생)|라인\s*불량/, /노이즈|noise|가로\s*줄|세로\s*줄|line\s*(defect|불량)/i], [/소음|소리/, /소음|잡음|buzz|코일\s*(음|whine)/i],
+        [/물이|샌다|새요|누수|결로|습기/, /누수|결로|습기|침수|condensation/i], [/깨|파손|크랙|crack/i, /깨짐|깨졌|파손|크랙|crack|broken/i], [/얼룩|무라|mura|잔상/i, /얼룩|무라|mura|잔상|image\s*(sticking|retention)/i], [/전원|안\s*켜/, /전원[^.]{0,15}(안|불량|불가|꺼)|power[^.]{0,20}(fail|off|issue)|쇼트|short/i]];
+    window._qaSameSymptom9 = async function (q) {
+        var K = window.QA_SYMPTOM9.filter(function (k) { return k[0].test(q); })[0]; if (!K) return ''; var g = (await window._qaSourcesFor('모든 프로젝트 업무')).srcs || [], op = [], ot = [], S = {}, now = Date.now(), nm = String((openSrc() || {}).file || '').replace(/\.json$/i, '');
+        g.forEach(function (src) { var f = String(src.file || '').replace(/\.json$/i, ''), me = src.open || f === nm; (src.gd || []).forEach(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0; if (!t || (!me && now - t > 183 * 864e5)) return; var pc = window._mailContentParse(r[(src.ci || {}).content]) || {}, tx = [m.subject, pc.core, pc.prob, pc.issue, pc.todo].filter(Boolean).join('. ').replace(/\s+/g, ' '), z = tx.split(/(?<=[.!?。]|다\.|함\.)\s/).filter(function (x) { return K[1].test(x); })[0]; if (!z) return; var k = (window._qaSubjBase(m.subject) || m.subject) + (me ? '' : f); var x = { t: t, i: me && src.open ? i : -1, f: f, w: pc.from || '', z: z }; if (S[k]) { if (S[k].t < t) Object.assign(S[k], x); S[k].n++; return; } S[k] = Object.assign({ n: 1 }, x); (me ? op : ot).push(S[k]); }); });
+        var row = function (x) { var d = new Date(x.t); return '- ' + (d.getMonth() + 1) + '/' + d.getDate() + (x.i >= 0 ? ' #G' + x.i : ' [' + x.f.slice(0, 30) + ']') + ' ' + cell(x.w).slice(0, 14) + (x.n > 1 ? ' (같은 제목 ' + x.n + '통의 마지막)' : '') + ': ' + window._qaCutSent9(x.z, 170); }, by = function (a, b) { return b.t - a.t; };
+        return '[전에 같은 현상이 적힌 메일 — 코드가 찾은 전부 가운데 최근 것. 더 찾지 말고 이것으로 답하라]\n이 프로젝트 ' + op.length + '건\n' + (op.sort(by).slice(0, 10).map(row).join('\n') || '- 찾지 못함') + '\n다른 프로젝트(최근 반년) ' + ot.length + '건\n' + (ot.sort(by).slice(0, 6).map(row).join('\n') || '- 찾지 못함');
+    };
     window._qaThreadNews9 = async function (text, max) {
         var src = openSrc(), gd = src.gd || [], G = {}, out = []; (String(text || '').match(/#G\d+/g) || []).forEach(function (x) { G[+x.slice(2)] = 1; }); G = Object.keys(G).slice(0, max || 25); if (!G.length || gd.length < 2) return '';
         var ts = function (v) { return Date.parse(String(v || '').replace(' ', 'T')) || 0; }, by = {}, put = function (sj, t, w, c) { var k = window._qaSubjBase(sj); if (k && t && c && (!by[k] || by[k].t < t)) by[k] = { t: t, w: w, c: c }; };
