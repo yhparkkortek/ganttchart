@@ -2382,6 +2382,7 @@
                 var rows = window._qaGanttDatesPick(g.parsed, now, src).rows.filter(function (x) {
                     var k = (multi ? src.label + '|' : '') + x.g;
                     if (x.done || seen[k]) return false;
+                    var jr9 = (((src.gd || [])[x.g] || {})._mailRaw || {}).sender || ''; if (/\(JIRA\)/i.test(jr9) && /종결|닫힘|닫혔|클로즈|closed?\b|fixed/i.test(String(x.name))) return false;   // 닫혔다는 JIRA 알림은 할 일이 아니다
                     seen[k] = 1; return true;
                 });
                 // 'DISPLAY MODULE*' 처럼 이름만 있는 일정 틀 줄을 이번 주 할 일로 적었다(2026-12-29 실측) → 건수만 알린다

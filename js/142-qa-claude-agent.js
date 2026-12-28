@@ -238,7 +238,7 @@
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question) && window._qaAwayBook9 && !(window._qaAway9 && Date.now() - window._qaAway9.at < 18e5)) { try { await window._qaAwayBook9(false); } catch (e) { /* 알림만 못 함 */ } }
         var who9 = function (t) { try { return window._qaWhoAll9 ? window._qaWhoAll9(t) : t; } catch (e) { return t; } }; if (/〔/.test(who9(question + '\n' + (opts.evidence || '')))) system = who9(system);
-        system += '\n\n[담당 읽기] 〔부탁받은 분 …〕 은 메일 원문에서 앱이 읽은 것이다. 담당은 이것을 먼저 쓴다. 보낸 분을 담당으로 적지 마라. HW·ME·PM·ETC·SAL 같은 글자는 업무 구분이지 사람이 아니니 담당으로 적지 마라. 〔 〕 기호는 답에 쓰지 마라.';
+        system += '\n\n[담당 읽기] 〔부탁받은 분 …〕 은 메일 원문에서 앱이 읽은 것이다. 담당은 이것을 먼저 쓴다. 보낸 분을 담당으로 적지 마라. HW·ME·PM·ETC·SAL 같은 글자는 업무 구분이지 사람이 아니니 담당으로 적지 마라. 〔 〕 기호는 답에 쓰지 마라. 메일이나 앞 답의 인용문에 나오는 "제가·저는·I" 는 그 메일을 보낸 사람이다. 묻는 사람의 일정이나 약속으로 옮기지 마라. 한 현상의 원인을 다른 현상에 붙이지 마라.';
         var st = await A.init(system, tools, who9(question), model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
