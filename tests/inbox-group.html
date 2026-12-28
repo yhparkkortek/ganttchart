@@ -111,6 +111,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         C2.push({ drive_file_id: 'pXX', model: 'PLANTER', customer: 'GREEN>PLANTER' }); var q9 = sy('GREEN Planter 55" 흙 바꾸기'); ok(/^p55,pXX/.test(ids(q9)) && !Object.keys(q9.why).length, '크기를 모르는 형제가 있으면 하나로 단정하지 않음'); C2.pop();
         var CM = { 303123: { p55: 5, p27: 1 }, 303124: { p55: 3, p27: 3 }, 303125: { p55: 2 } }, chm = function (t) { return window._inboxCodeHome(t, C2, CM).map(function (x) { return x.c.drive_file_id; }).join(); };
         ok(chm('303123 흙') === 'p55' && !chm('303124 흙') && !chm('303125 흙') && !chm('1303123 흙'), '번호는 한 곳에 몰렸을 때만 추천');
+        var hm9 = window._inboxCodeHome, HN = 8; window._inboxCodeHome = function () { return [{ c: F1, n: HN, of: 10, code: '303123' }]; }; var h1 = Object.keys(sy('GREEN Planter 303123 이름표').why).length, h2 = Object.keys(sy('303123 이름표').why).length; HN = 10; var h3 = Object.keys(sy('GREEN Planter 303123 이름표').why).length; window._inboxCodeHome = hm9; ok(h1 === 0 && h2 === 1 && h3 === 1, '형제가 둘이면 번호가 거의 한쪽일 때만: ' + [h1, h2, h3]);
         var kn9 = window.mailRouteNamedIn; window.mailRouteNamedIn = function (m) { return /두 화분/.test(m.subject) ? [F1, F2] : [F1]; }; var t2 = sy('GREEN Planter 55" 두 화분 이름표'), t1 = sy('GREEN Planter 55" 이름표 하나'); window.mailRouteNamedIn = kn9;
         ok(t2.kind === 'multi' && !Object.keys(t2.why).length && t2.all.length === 2 && t1.kind === 'pick' && Object.keys(t1.why).length === 1, '본문에 두 제품이 적혔으면 한 곳만 권하지 않음');
         // 🔗 앞머리·끝말만 다른 같은 이야기

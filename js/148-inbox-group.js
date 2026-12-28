@@ -194,11 +194,12 @@
                 var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c && tpr9 && inchOf(c) && Math.abs(inchOf(c) - tpr9) >= 0.6) c = null; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
-            var hm = kind === 'out' ? [] : window._inboxCodeHome(s0, cands); if (hm.length === 1 && !(tpr9 && inchOf(hm[0].c) && Math.abs(inchOf(hm[0].c) - tpr9) >= 0.6)) {
+            var hm = kind === 'out' ? [] : window._inboxCodeHome(s0, cands); if (hm.length === 1 && !(nm.length > 1 && !sized(s0, nm) && hm[0].n / hm[0].of < 0.95) && !(tpr9 && inchOf(hm[0].c) && Math.abs(inchOf(hm[0].c) - tpr9) >= 0.6)) {
                 var h0 = hm[0]; if (!why[h0.c.drive_file_id]) why[h0.c.drive_file_id] = T('제목의 번호 ' + h0.code + ' 이(가) 적힌 업무 ' + h0.of + '건 중 ' + h0.n + '건이 여기 있습니다', h0.n + ' of ' + h0.of + ' tasks with ' + h0.code + ' are here');
                 chips = [h0.c].concat(chips.filter(function (c) { return c.drive_file_id !== h0.c.drive_file_id; })).slice(0, P.chipMax); if (kind !== 'pick') { kind = 'pick'; real = []; }
             }
             var sz = kind === 'out' ? null : sized(s0, nm); if (sz && !Object.keys(why).length) { chips = sz.slice(0, P.chipMax); if (sz.length === 1) { why[sz[0].drive_file_id] = T('제목의 제품 이름과 크기가 같습니다', 'Name and size in the subject match'); kind = 'pick'; real = []; } }
+            // 형제 제품이 둘 이상 맞는데 크기가 안 적혔으면, 번호가 거의 한쪽에만 있을 때만 권한다(두 제품에 같이 쓰는 라벨을 80% 로 한쪽에 권했다)
             // 본문에 다른 제품의 관리번호도 적혀 있으면 한 곳만 추천하지 않는다(두 제품에 같이 쓰는 라벨을 한쪽으로 권했다)
             if (Object.keys(why).length && window.mailRouteNamedIn && (cands || []).length) {
                 var bd = {}, bl = []; L.forEach(function (it) { (namedIn(it, it.mailRaw || {}, cands) || []).forEach(function (c) { if (!isCatch(c) && !bd[c.drive_file_id]) { bd[c.drive_file_id] = 1; bl.push(c); } }); });
