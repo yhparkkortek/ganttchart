@@ -28,7 +28,7 @@
     var subjKey = function (s) { return norm(String(s || '').replace(/^\s*((re|fw|fwd|回复|答复|转发|답장|회신|전달)\s*(\[\d+\])?\s*[:：]\s*)+/ig, '')); };
     var mkey = function (mr) { return (window.mailKeyOf ? window.mailKeyOf(mr || {}) : '') || ('s:' + subjKey(mr && mr.subject) + '|' + String((mr && mr.date) || '').slice(0, 16)); };
     var rootOf = function (c) { return norm(String((c && c.customer) || '').split('>')[0]); };
-    var alpha = function (r) { var m = /^[a-z]{3,}/.exec(r || ''); return m ? m[0] : ''; };   // 'lnwsg' → 'lnwsg', 고객 낱말
+    var alpha = function (r) { var m = /^[a-z]{3,}/.exec(r || ''); return m ? m[0] : ''; };   // 고객사 칸 앞의 영문 낱말
     var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); };
     var nameOfRow = function (row) { var v = ''; ['_origT4', '_origT3', '_origT2', '_origT1', '_origDev'].some(function (f) { var x = String(row[f] || '').trim(); if (x) { v = x; return true; } return false; }); return v.replace(/\s*＊AI📧\s*$/, ''); };
     var fileNameOf = function (c) { return bare(c && (c.file_name || c.model)); };

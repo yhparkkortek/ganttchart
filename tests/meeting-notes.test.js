@@ -18,4 +18,22 @@ T(!M.findSeries([1, 2, 3].map(i => ({ t: i * 864e5, sj: 'Weekly other', body: ('
 T(new Date(M.dates('by 1/18', t('2026-12-17'))[0]).getFullYear() === 2027, '해를 넘긴 날짜');
 T(!M.regular([1, 2, 3, 9, 10, 11].map(x => x * 864e5 * 1.0)) && M.regular([0, 7, 7.2, 14, 28, 35].map(x => x * 864e5)), '매일 오가는 줄기는 아니고 주마다 오는 것만');
 T(M.own('본문\n发件人: x\n옛글').trim() === '본문', '다른 나라 말 인용도 자름');
+// 아래 문장은 전부 지어낸 것(화분 주문) — 실제 메일 문장을 옮겨 적지 않는다
+const who = { us: ['kortek', 'lena'], them: ['omar'] }, c = (x, older) => M.compare('Charlie Pot (C10)\n' + x + '\n', '', who, t('2026-12-10'), older);
+T(c('Blue paint needed, hoping for dry weather, Kortek to water by 12/15').ours.length === 1, '첫 동작에 이름이 없어도 뒤의 동작을 본다');
+T(c('Kortek approved to plant tulips.').ours.length === 0, '허락받은 일은 할 일이 아님');
+T(c('Kortek gardener will visit on 11/19 to prune').ours[0].past === true && c('Kortek to plant roses by 12/20').ours[0].past === false, '지난 날짜는 따로 표시');
+T(M.compare('Charlie Pot (C10)\nKortek to plant roses by 12/20\n', 'Kortek to plant roses by 12/20', who, t('2026-12-10'), ['Kortek to plant roses by 12/20', 'none']).ours[0].age === 2, '몇 번째 노트까지 같은 말인지');
+const own = n => ({ sender: '"' + n + ' Doe" <' + n.toLowerCase() + '@kortek.co.kr>', to: '', cc: '' });
+T(M.roster([own('Nari'), own('Nari'), own('Nari'), own('Sales'), own('Sales'), own('Sales'), own('Once')]).join() === 'nari', '여러 메일에서 우리 이름(부서 이름·한 번만 나온 것은 뺌)');
+const o = { h: 'Delta Fern (F27)', x: 'Kortek to provide the trellis drawing', ctx: '' };
+T(M.sameTask(o, 'RE: Delta Fern trellis change') && !M.sameTask(o, 'RE: Delta Fern birthday party') && !M.sameTask(o, 'trellis drawing'), '편지함은 제품과 할 일 낱말이 다 겹칠 때만');
+const Lk = [mk('2026-12-17', n3), mk('2026-12-10', n2)].map(m => Object.assign({}, m));
+T(M.likely(Lk) && !M.likely([{ t: 30 * 864e5, body: 'Totally different words here. '.repeat(80) }, { t: 0, body: 'Another unrelated text body. '.repeat(80) }]), '겹치는 묶음만 더 읽는다');
+T(c('1 pot for Kortek: moved 10/2 to NURSERY').ours.length === 0, '가는 곳(to 약칭)은 동작이 아님');
+T(c('Paint working on estimate by Kortek. Estimate provided 11/5').ours.length === 0, '견적을 냈으면 끝');
+const w3 = M.addRoster({ us: ['kortek'], them: ['omar'] }, ['nari', 'may', 'omar'], 'Nari will water it. we may plant');
+T(w3.us.join() === 'kortek,nari', '노트에 이름처럼 적힌 동료만: ' + w3.us);
+T(c('Kortek says the pot is late due to rain from the north to reach the shop').ours.length === 0, '까닭 속의 to 는 할 일이 아님');
+T(M.spaced([30, 29.9, 29, 25, 24, 18].map(x => ({ t: x * 864e5 })), 3).map(x => x.t / 864e5).join() === '30,25,18', '사흘 넘게 떨어진 것을 고름');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
