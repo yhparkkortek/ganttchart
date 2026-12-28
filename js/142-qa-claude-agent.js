@@ -213,6 +213,7 @@
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
         if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');
+        if (window._qaIsReplyAsk && window._qaIsReplyAsk(question) && window._qaAwayBook9 && !(window._qaAway9 && Date.now() - window._qaAway9.at < 18e5)) { try { await window._qaAwayBook9(false); } catch (e) { /* 알림만 못 함 */ } }
         var st = await A.init(system, tools, question, model);
         var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };

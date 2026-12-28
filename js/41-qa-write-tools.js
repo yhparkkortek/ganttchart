@@ -755,6 +755,7 @@
             lines.push('> ' + (t.pendingWhy || '요청 본문이 미확정입니다.'));
         } else {
             if (t.id === 'gw_mail_send' && window._qaSentClaim9) { var sc9 = window._qaSentClaim9(draft.args.body); if (sc9) lines.push(sc9.trim()); }
+            if (t.id === 'gw_mail_send' && window._qaAwayNote9) { var aw9 = window._qaAwayNote9(draft.args.to); if (aw9) lines.push(aw9); }
             lines.push('되돌리기: ' + (t.undoNote || '정보 없음'));
             if (t.confirmPhrase) {
                 lines.push('');

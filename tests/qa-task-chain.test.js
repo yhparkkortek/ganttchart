@@ -57,4 +57,8 @@ const LN = {}; new Function('window', dn.slice(dn.indexOf('    window.QA_LATE_NE
 const f9 = LN._qaLateNews9(gd9, { content: 0 }); T(/12\/15: 화분 두 종/.test(f9('CB*', 0)) && f9('흙 갈이', 0) === '' && f9('SUBCELL', 0) === '', '지연된 인증 줄 옆에 받은 소식'); T(LN._qaCutSent9('첫 문장이 끝났다. 둘째 문장은 아주 길다', 14) === '첫 문장이 끝났다.' && /…$/.test(LN._qaCutSent9('가나다 라마바 사아자 차카타', 9)), '글은 문장이나 낱말에서 자른다');
 say('1. **붉은 틀 발주** — 나무꽃 책임이 견적 받는 중\n2. **씨앗 270개** — 바람들 책임이 검토하기로 함'); R('1번 지금 누가 쥐고 있어?'); const nr = R('바람들 책임한테 재촉 메일 써줘'); T(nr && /씨앗 270개/.test(nr.q) && !/붉은 틀/.test(nr.q) && !/씨앗/.test((R('하늘빛 책임한테 재촉 메일 써줘') || {}).q || ''), '이름을 대면 그 사람이 맡은 건으로');
 say('🔖 🔗 앞 답에서 **우리 쪽 할 일 2건**만 골랐습니다.'); T(/⟦회의 할 일⟧/.test((R('이 내용으로 담당자들한테 알리는 메일 써줘') || {}).q || ''), '고른 할 일로 바로 메일');
+say('x'); T((R('앞으로 출장이나 전시회 일정 뭐 있어?') || {}).direct === '_qaTripWhen' && (R('앞으로 출장 보고서 써줘') || {}).direct !== '_qaTripWhen', '앞으로의 출장은 출장 답으로');
+T(/처음 맡는 사람/.test((R('이 프로젝트에 새로 온 회로 담당자가 봐야 할 거 정리해줘') || {}).q || '') && /내 편지함이 아니라/.test((R('먼저 읽어야 할 메일 5통만 골라줘') || {}).q || ''), '새 담당자 안내와 읽을 메일');
+const an = s109.indexOf('    window._qaAwayNote9 = '), aw = { DAY: 864e5 }; const N9 = new Function('window', 'DAY', 'md', s109.slice(an, s109.indexOf('\n', an)) + '; return window._qaAwayNote9')(aw, 864e5, t => new Date(t).getMonth() + 1 + '/' + new Date(t).getDate()); const d0 = +new Date(2026, 5, 10); aw._qaAway9 = { A: { 'a@x.kr': [{ a: +new Date(2026, 5, 12), b: +new Date(2026, 5, 15), w: '출장' }] } };
+T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) === '' && N9('a@x.kr', +new Date(2026, 6, 10)) === '', '받는 분이 자리를 비우면 알림');
 console.log(n + '/' + (n + bad)); process.exit(bad ? 1 : 0);
