@@ -49,9 +49,11 @@
     /** 이름을 한 글자 빠뜨려 적은 제목(긴 이름만) — 앞 네 글자가 같고 한 글자만 모자라거나 남을 때 */
     function nearIn(w, W) { if (w.length < 7 || /\d/.test(w)) return false; return Object.keys(W).some(function (x) { if (/\d/.test(x) || Math.abs(x.length - w.length) !== 1 || x.slice(0, 4) !== w.slice(0, 4)) return false; var L = x.length > w.length ? x : w, S = x.length > w.length ? w : x, i = 0; while (i < S.length && L[i] === S[i]) i++; return L.slice(i + 1) === S.slice(i); }); }
     /** 📐 [2026-12-28] 이름이 같은 형제 제품은 제목에 적힌 크기로 가른다('이름 55"' 에 27·55 를 다 내밀었다). 크기가 맞는 곳이 없으면 그대로 */
+    function inchOf(c) { return parseFloat(c.inch || (/(\d{1,2}(?:\.\d)?)\s*(?:"|”|'')/.exec(String(c.model || '')) || /(?:^|[^\dA-Za-z])(\d{2}(?:\.\d)?)(?![\d.])/.exec(String(c.model || '') + ' ' + String(c.file_name || '')) || [])[1]) || 0; }
+    function inchesIn(subject) { var I = [], m, re = /(\d{1,2}(?:\.\d)?)\s*(?:"|”|''|인치|[\- ]?inch\b)|(?:^|[^\d.])(\d{1,2}\.\d)(?![\d.])/gi; while ((m = re.exec(String(subject || '')))) I.push(parseFloat(m[1] || m[2])); return I; }
     function sized(subject, L) {
-        if (L.length < 2) return null; var I = [], m, re = /(\d{1,2}(?:\.\d)?)\s*(?:"|”|''|인치|[\- ]?inch\b)|(?:^|[^\d.])(\d{1,2}\.\d)(?![\d.])/gi; while ((m = re.exec(String(subject || '')))) I.push(parseFloat(m[1] || m[2])); if (!I.length) return null;
-        var H = L.filter(function (c) { var v = parseFloat(c.inch || (/(\d{1,2}(?:\.\d)?)\s*(?:"|”|'')/.exec(String(c.model || '')) || [])[1]); return v && I.some(function (x) { return Math.abs(x - v) < 0.6; }); }); return H.length && H.length < L.length ? H : null;
+        if (L.length < 2) return null; var I = inchesIn(subject); if (!I.length || !L.some(function (c) { var v = inchOf(c); return v && I.some(function (x) { return Math.abs(x - v) < 0.6; }); })) return null;
+        var H = L.filter(function (c) { var v = inchOf(c); return !v || I.some(function (x) { return Math.abs(x - v) < 0.6; }); }); return H.length && H.length < L.length ? H : null;
     }
     /** 🔢 제목의 6자리 번호가 한 프로젝트의 업무에만 몰려 있으면 추천 — 프로젝트 파일을 읽어 번호 → 곳을 한 번 만든다(10분). 저절로 배치하지 않는다 */
     var _tc = null, CODE = /(?:^|[^\d.])(1[0-3]\d{4}|30\d{4}|50\d{4})(?!\d)/g;
@@ -186,15 +188,16 @@
                 if (sure.length) chips = nm.concat(sure).filter(function (c, i, a) { return a.findIndex(function (x) { return x.drive_file_id === c.drive_file_id; }) === i; }).slice(0, P.chipMax);
             }
             // 🔢 제목에 제품 이름이 없으면 부품 코드로 — 같은 코드가 적힌 다른 메일이 배치된 곳을 근거와 함께 추천(저절로 배치하지 않는다)
+            var tp9 = /(\d{2}(?:\.\d)?)\s*(?:TPR|MVD|TVD|UPR|LWR)/i.exec(s0), i9 = inchesIn(s0), tpr9 = tp9 ? parseFloat(tp9[1]) : i9.length === 1 ? i9[0] : 0;   // 번호가 같아도 적힌 크기가 다르면 추천하지 않는다
             var why = {}; if (kind !== 'out' && !nm.length && window.mailRouteCodeSeen) {
-                var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
+                var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c && tpr9 && inchOf(c) && Math.abs(inchOf(c) - tpr9) >= 0.6) c = null; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
-            var hm = kind === 'out' ? [] : window._inboxCodeHome(s0, cands); if (hm.length === 1) {
+            var hm = kind === 'out' ? [] : window._inboxCodeHome(s0, cands); if (hm.length === 1 && !(tpr9 && inchOf(hm[0].c) && Math.abs(inchOf(hm[0].c) - tpr9) >= 0.6)) {
                 var h0 = hm[0]; if (!why[h0.c.drive_file_id]) why[h0.c.drive_file_id] = T('제목의 번호 ' + h0.code + ' 이(가) 적힌 업무 ' + h0.of + '건 중 ' + h0.n + '건이 여기 있습니다', h0.n + ' of ' + h0.of + ' tasks with ' + h0.code + ' are here');
                 chips = [h0.c].concat(chips.filter(function (c) { return c.drive_file_id !== h0.c.drive_file_id; })).slice(0, P.chipMax); if (kind !== 'pick') { kind = 'pick'; real = []; }
             }
-            var sz = kind === 'out' ? null : sized(s0, nm); if (sz && !hm.length) { chips = sz.slice(0, P.chipMax); if (sz.length === 1) { why[sz[0].drive_file_id] = T('제목의 제품 이름과 크기가 같습니다', 'Name and size in the subject match'); kind = 'pick'; real = []; } }
+            var sz = kind === 'out' ? null : sized(s0, nm); if (sz && !Object.keys(why).length) { chips = sz.slice(0, P.chipMax); if (sz.length === 1) { why[sz[0].drive_file_id] = T('제목의 제품 이름과 크기가 같습니다', 'Name and size in the subject match'); kind = 'pick'; real = []; } }
             if (kind !== 'out' && !nm.length && !Object.keys(why).length && P.teamWords.some(function (re) { return re.test(s0.replace(P.replyPrefix, '')); })) { kind = 'team'; real = []; }
             var st = stateOf(L), prev = kind === 'out' || !HR.length ? null : before(L, s0, cands, HR);
             if (prev && kind !== 'out' && prev.targets.every(isCatch)) kind = 'team';   // 전에 공통으로 정한 이야기

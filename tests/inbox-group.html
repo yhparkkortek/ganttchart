@@ -108,6 +108,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         // 📐 크기로 형제 가르기 · 🔢 업무에 적힌 번호로 추천
         var F1 = { drive_file_id: 'p55', model: 'PLANTER 55', customer: 'GREEN>PLANTER', inch: '55' }, F2 = { drive_file_id: 'p27', model: 'PLANTER 27', customer: 'GREEN>PLANTER', inch: '27' }, C2 = [F1, F2, G], ids = function (x) { return x.chips.map(function (c) { return c.drive_file_id; }).join(); }, sy = function (t) { return window._inboxStories([one(t)], C2)[0]; };
         ok(ids(sy('GREEN Planter 55" 흙 바꾸기')) === 'p55' && ids(sy('GREEN Planer 27인치 흙')) === 'p27' && /^p55,p27/.test(ids(sy('GREEN Planter 흙'))) && /^p55,p27/.test(ids(sy('GREEN Planter 12" 흙'))), '크기가 적혔으면 그 크기만, 없거나 안 맞으면 그대로');
+        C2.push({ drive_file_id: 'pXX', model: 'PLANTER', customer: 'GREEN>PLANTER' }); var q9 = sy('GREEN Planter 55" 흙 바꾸기'); ok(/^p55,pXX/.test(ids(q9)) && !Object.keys(q9.why).length, '크기를 모르는 형제가 있으면 하나로 단정하지 않음'); C2.pop();
         var CM = { 303123: { p55: 5, p27: 1 }, 303124: { p55: 3, p27: 3 }, 303125: { p55: 2 } }, chm = function (t) { return window._inboxCodeHome(t, C2, CM).map(function (x) { return x.c.drive_file_id; }).join(); };
         ok(chm('303123 흙') === 'p55' && !chm('303124 흙') && !chm('303125 흙') && !chm('1303123 흙'), '번호는 한 곳에 몰렸을 때만 추천');
         // 🔗 앞머리·끝말만 다른 같은 이야기
