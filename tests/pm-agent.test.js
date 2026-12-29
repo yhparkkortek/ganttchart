@@ -341,7 +341,8 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('할 일 처리 부탁을 알아듣는다: ' + yes.filter((q) => !w(q)).join(' / '), yes.every(w)); ok('다른 대상이 있으면 아니다: ' + no.filter(w).join(' / '), !no.some(w)); }
 {   // 곧 생산할 제품의 문제는 위로
   const I = g._in, G = { S: [{ file: 'A', ci: { content: 0 }, gd: [['머리'], ['견본 QWE-7 간섭']] }, { file: 'B', ci: { content: 0 }, gd: [['다른 것']] }] }, c = (sj, o) => Object.assign({ kind: 'reply', x: {}, sj, txt: '', f: '', score: 10 }, o), L = [c('[알림] (QWE-7) 간섭 개선요청'), c('점심 안내'), c('이슈 (ZXC-1)'), c('불량 문의', { f: 'A', kind: 'nudge' })];
-  I.soonUp(G, L, [{ f: 'A', due: 9, prep: 5, say: '' }]); ok('이슈 번호로 프로젝트를 찾아 올린다', L.map((x) => x.score).join() === '50,10,10,10' && L[0].f === 'A' && L[0].soon === 5); }
+  I.soonUp(G, L, [{ f: 'A', due: 9, prep: 5, say: '' }]); const a = { kind: 'reply', t: 2, age: 1, sj: '최근 것', who: '김견본' }, b = { kind: 'reply', t: 1, age: 1, sj: '(QWE-7) 개선요청', who: '박견본', soon: +new Date(2027, 2, 5) }; ok('앞부분만 보여 초안을 못 써도 맨 앞에 까닭과 함께', I.cameOf({ got: [a, b] })[0] === b && /^⚠️ 3\/5 조립·생산을 앞둔 제품의 요청/.test(I.cameLine(b)) && !/⚠️/.test(I.cameLine(a)));
+  ok('이슈 번호로 프로젝트를 찾아 올린다', L.map((x) => x.score).join() === '50,10,10,10' && L[0].f === 'A' && L[0].soon === 5); }
 {   // 일정표에 사전 조립일과 생산일이 따로 있으면 생산일을 쓴다 — 모두 지어낸 것
   const I = g._in, tb = { t: +new Date(2027, 1, 10), w: '견본', R: { 900001: { prep: '3/2', prod: '3/8', note: '먼저 조금' }, 900002: { prep: '4월 초', prod: '4월 초 예상' }, 900003: { prep: '', prod: '검토 중' }, 900004: { prep: '3/2', prod: '3/3' }, 900005: { prep: '3/2', prod: '3/5' } } }, own = { 900001: 'A', 900002: 'A', 900003: 'A', 900005: 'A' };
   const old = (d, m) => ({ no: '1', d: +new Date(2027, 2, d), t: tb.t + m * 864e5, w: 'x', f: 'A' }), R = I.planTable({ 900001: old(2, 3), 900005: old(20, 3) }, own, {}, tb), dd = (o) => (new Date(o.d).getMonth() + 1) + '/' + new Date(o.d).getDate();
