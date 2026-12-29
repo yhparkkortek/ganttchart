@@ -172,6 +172,8 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const FP = {}; new Function('window', cut9('    window._qaFirstPick9 = ', '    window._qaBefore9 = '))(FP); { const now = +new Date(2030, 11, 28), o = FP._qaFirstPick9([{ kind: 'sys', line: '- 화분 반납 **12/30 까지**' }, { kind: 'due', line: '- 씨앗 표 기한 1/12, 14일' }, { kind: 'nudge', line: '- 물주기 답 없음' }, { kind: 'reply', line: '- 흙 문의' }], now, +new Date(2031, 0, 4)); T(o.pre.length === 1 && o.post.length === 1 && o.wait.length === 1 && o.me.length === 1, '첫 출근 할 일을 기한으로 가른다'); }
   const MS = {}; new Function('window', cut9('    window._qaMonSpan9 = ', '    window._qaMyWork9 = '))(MS); { const n = +new Date(2030, 0, 5), a = MS._qaMonSpan9('12월 월간 보고 써줘 — 다음 달 할 일', n), b = MS._qaMonSpan9('지난달 월간 보고', n); T(a[0] === +new Date(2029, 11, 1) && b[0] === a[0] && new Date(a[1]).getDate() === 31, '12월은 지난 12월 한 달'); }
   T(/한 달치/.test((R('12월 월간 보고 써줘') || {}).q || ''), '월간 보고도 보낸 메일과 기안으로');
-  const OT = {}; new Function('window', cut9('    window._qaOutTop9 = ', '    window._qaEolNow9 = '))(OT); T(/모음 흙[^\n]*밖/.test(OT._qaOutTop9('■ "모음 흙" [밭] 글 1통\n  · 3/1 달 → 별 〔사외로〕: 밖에 알림').split('\n')[1]), '밖으로 나간 글을 앞에 모은다');
+  const OT = {}; new Function('window', cut9('    window._qaDead9 = ', '    window._qaEolNow9 = '))(OT); T(/모음 흙[^\n]*밖/.test(OT._qaOutTop9('■ "모음 흙" [밭] 글 1통\n  · 3/1 달 → 별 〔사외로〕: 밖에 알림').split('\n')[1]), '밖으로 나간 글을 앞에 모은다');
+  T(OT._qaDead9('■ "흙" [밭]\n · 화분 AB123CDE-F1 단종 예정').indexOf('AB123CDE-F1') > 0, '단종 옆 품번을 뽑는다');
+  T(!/받침 근거/.test(UQ._qaUnquote9('달님 하기 문의 답변 드립니다. 받침 근거를 공유 부탁드립니다. 받침은 화분에 맞춰 정해진 크기라 바꿀 수 없습니다.', '')), '답변 앞에 붙인 문의를 뺀다');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
