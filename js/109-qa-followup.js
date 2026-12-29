@@ -11360,7 +11360,8 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
             if (/인증/.test(s) && /들어가|시작|착수|투입/.test(s) && /\d{1,2}\s*월|이번\s*달|다음\s*달/.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(N))) return { direct: '_qaCertGo9', q: s };
         }
         if (r && r.direct === '_qaAway' && /(이번|다음|지난)\s*주|차주|금주|\d\s*월/.test(s)) return { direct: '_qaAwayList9', q: r.q || s };
-        if (r && !r.direct && !r.agent && s.length < 40 && /(이번|지난)\s*주|금주/.test(s) && /소식|새로운\s*(거|것|일)|업데이트/.test(s) && window._qaIsProjWord && window._qaIsProjWord(r.q || s)) return { direct: '_qaProjPeriod', q: r.q || s };
+        if (!r && s.length < 40 && /휴가|연차|반차/.test(s) && /누구|누가/.test(s) && /(이번|다음|지난)\s*주|차주|금주|\d\s*월/.test(s) && !/신청|써\s*줘|등록|#G|내\s/.test(s)) return { direct: '_qaAwayList9', q: s };
+        if (r && (!r.direct || r.direct === '_qaProjAsk') && !r.agent && s.length < 40 && !/메일/.test(s) && /(이번|지난)\s*주|금주/.test(s) && /소식|새로운\s*(거|것|일)|업데이트/.test(s) && window._qaIsProjWord && window._qaIsProjWord(N)) return { direct: '_qaProjPeriod', q: N };
         if (r && r.direct === '_qaDeptAsk' && /(책임|선임|수석|매니저|팀장|님|씨)\S{0,2}\s/.test(s) && /나한테|나에게|부탁/.test(s) && !/팀(에서|이)\s/.test(s)) return { direct: '_qaFromPerson9', q: r.q || s };
         // 설계변경 결재를 물으면 제목 낱말 찾기로 가서 의뢰서를 설계변경이라 했다(2026-12-30 실측) → E.C.O 문서를 바로 고르는 길로
         if (r && r.direct === '_qaApprStatus' && /설계\s*변경|(^|[^A-Za-z])ECO(?![A-Za-z\d])/i.test(s) && !/\d{6}|ECO\s?\d|내가|제가|내\s/.test(s)) return { direct: '_qaEcoNow', q: r.q || s };
