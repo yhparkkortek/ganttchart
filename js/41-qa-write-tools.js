@@ -804,6 +804,8 @@
             // 바깥으로만 나가는 메일의 제목에서 사내 머리말([…팀 의견추가]·[내부])을 뺀다
             if (v.args.subject && !/@kortek\./i.test(String(v.args.to || ''))) v.args.subject = window._qaOutSubject9(v.args.subject, v.args.body);
             if (v.args.body) v.args.body = String(v.args.body).replace(/\[\s*(가능|불가능?|유상|무상|예|아니오|있음|없음|완료|미정|가능\s*여부|[^\]\n]{0,14}\s*(기재|입력|기입))\s*\]/g, '[ ]');   // 빈칸에 답처럼 보이는 말이 들어 있었다
+            // 📭 보낼 때마다 반송된 주소 — 참조에서 빼고 뺐다고 적는다. 받는 사람 칸은 건드리지 않고 알리기만
+            try { var dd9 = (window._pmAgent && window._pmAgent.deadAddrs && window._pmAgent.deadAddrs()) || []; if (dd9.length) { var cc0 = String(v.args.cc || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean), isD = function (x) { return dd9.some(function (d) { return x.toLowerCase().indexOf(String(d).toLowerCase()) >= 0; }); }, cut0 = cc0.filter(isD); if (cut0.length) { v.args.cc = cc0.filter(function (x) { return !isD(x); }).join(', '); context._dead9 = '참조에서 ' + cut0.join(', ') + ' 를 뺐습니다. 이 주소가 든 메일이 보낼 때마다 반송된 것으로 보입니다'; } else if (isD(String(v.args.to || ''))) context._dead9 = '받는 사람 가운데 전에 반송된 것으로 보이는 주소가 있습니다. 맞는지 보세요'; } } catch (e) { /* 알림만 못 함 */ }
             if (v.args.body) v.args.body = window._qaCleanMail9(v.args.body, window.getActiveUserName && window.getActiveUserName());
         }
 
@@ -866,6 +868,7 @@
             nonce: nonce, blocked: (tool.verified !== 'live'), preview: (typeof pinPreview !== 'undefined' ? pinPreview : null),
             at: Date.now()
         };
+        if (context && context._dead9) draft.notes = draft.notes.concat([context._dead9]);
         if (tool.id === 'gw_mail_send' && window._qaAwbNote9) { var an9 = window._qaAwbNote9(v.args.body); if (an9) draft.notes = draft.notes.concat([an9]); }
         if (/^(setStatus|dailyAdd|moveForeign|deleteRow|pinAlarm)$/.test(tool.exec || '')) draft.pin = window._qaRowPin9(String(v.args.rows).split(',').map(Number));
         window._qaPendingWrite = draft;      // 실행기는 이 nonce만 받아들인다
