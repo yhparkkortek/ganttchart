@@ -4154,6 +4154,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         var A = await rawMails9(80), T = {}, re = new RegExp('(^|[^a-z])' + String(w).toLowerCase().replace(/[^a-z0-9]/g, '') + '([^a-z]|$)'), rn = new RegExp('(^|[^0-9.])' + String(n).replace('.', '\\.') + '([^0-9.]|$)'); A.forEach(function (r) { var j = r.sj.toLowerCase(); if (!re.test(j) || !rn.test(j)) return; var k = THK(r.sj); (T[k] = T[k] || []).push(r); });
         var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y[0].t - x[0].t; }).slice(0, 8); return L.length ? '\n[제목에 ' + w + ' ' + n + ' 이 적힌 메일 — 다른 프로젝트에 들어 있어도 물은 제품의 소식이다. 먼저 읽어라]\n' + L.map(function (z) { return z.slice(0, 2).map(function (r) { return '- ' + md(r.t) + ' ' + who9(r.se) + ' "' + cut(r.sj, 80) + '": ' + cut(own9s(r).replace(/\s+/g, ' '), 420); }).join('\n'); }).join('\n') : '';
     };
+    window._qaNamedSrc9 = async function () { var z = window._qaSizeSrc9; return z ? await window._qaNamedMail9(z.w, z.n) : ''; };
     window._qaTeamWeek9 = async function (q) {
         var n = /다음\s*주/.test(q) ? 1 : 0, d = new Date(t00()), w = (d.getDay() + 6) % 7, a = t00() + (n ? (7 - w) * DAY : 0), b = n ? a + 6 * DAY : t00() + (6 - w) * DAY; if (/오늘/.test(q)) b = a; var x = ''; try { x = String(await window._qaRangeDue9(a, b) || ''); } catch (e) { x = ''; } var bd = ''; try { bd = await window._qaBoxDue9(a, b); } catch (e) { bd = ''; }
         return '[기간 ' + md(a) + ' ~ ' + md(b) + ' — 우리 팀 모든 진행 중 프로젝트]' + bd + '\n[간트에서]\n' + (x.replace(/^.*\[\[마감표\]\].*$/m, '') || '- 찾지 못함');
@@ -11094,7 +11095,9 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
                 if (/(우리\s*)?팀/.test(s) && /이번\s*주|금주|오늘|다음\s*주/.test(s) && /끝내|끝나야|마감|마쳐/.test(s) && !/마감\s*자료|비용/.test(s) && window._qaRangeDue9) return { agent: 1, q: s + ' — 우리 팀 모든 프로젝트의 일이다(열린 프로젝트만 보지 마라). 아래 표에서 날짜가 그 기간에 있는 것만. 메일에 누가 "…까지" 라고 적은 것과 생산·출하에 걸린 것이 먼저, 이름만 있는 일정 틀(INITIAL SPEC, DISPLAY MODULE, SUBMIT QUOTE 같은 영문 단계)은 끝에 건수로만. 한 건에 한 줄: 무엇 · 담당 · 언제까지 · 프로젝트. 많아야 10건.\n⟦바로답:_qaTeamWeek9⟧' };
             }
             var so = !h && s.length < 80 && !/#G|써\s*줘\s*—|\n/.test(s) ? window._qaSizeOff9(N, P) : null;
-            var sn = so && so.K.length === 1 ? so.K[0].split('_').slice(1).join(' ') : ''; if (/[a-z]{2,}/i.test(sn)) window._qaSizeSrc9 = { at: Date.now(), w: so.w, n: so.n, p: so.K[0] }; if (/[a-z]{2,}/i.test(sn)) return { q: N.replace(new RegExp(so.w + '\\s*' + so.n.replace('.', '\\.') + '(\\s*인치|["”″])?', 'i'), sn) };
+            var sn = so && so.K.length === 1 ? so.K[0].split('_').slice(1).join(' ') : ''; if (/[a-z]{2,}/i.test(sn)) window._qaSizeSrc9 = { at: Date.now(), w: so.w, n: so.n, p: so.K[0] };
+            if (/[a-z]{2,}/i.test(sn) && s.length < 60 && /샘플|출하|발송|상황|진행|어디까지/.test(s) && !/써\s*줘|초안|메일/.test(s)) return { agent: 1, q: s + ' — ' + so.w + ' ' + so.n + '(앱의 프로젝트 ' + so.K[0] + ')를 묻는 말이다. 아래 메일로 답한다. 이미 보낸 것(언제, 몇 개, 어디로)과 그 뒤에 온 말을 먼저, 지금 준비하는 것과 다음 날짜를 그다음에. 종류가 여럿이면 종류마다 한 줄. 아래에 있으면 기록이 없다고 하지 마라. 보낸 수량은 앞으로 만들 수량과 섞지 마라.\n⟦바로답:_qaNamedSrc9⟧' };
+            if (/[a-z]{2,}/i.test(sn)) return { q: N.replace(new RegExp(so.w + '\\s*' + so.n.replace('.', '\\.') + '(\\s*인치|["”″])?', 'i'), sn) };
             if (so && !so.K.length && so.L.length <= 8) return { local: so.w + ' 프로젝트 가운데 ' + so.n + '인치는 없습니다. 있는 것은 이렇습니다. 어느 것인가요?\n\n' + so.L.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') };
         } catch (e) { /* 원래 길로 */ }
         // ✍️ '여쭤보는 글', '재촉하는 말' 이라고만 하면 그분과 오간 메일을 재료로 모으지 않아 딴 건으로 썼다(2026-12-30 실측) → 메일로 읽는다
