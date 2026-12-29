@@ -360,6 +360,9 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('다른 부분이 승인된 글과 승인원은 승인으로 보지 않는다', run([x({ t: t + D, b: 'Hello, the box is approved' }), x({ t: t + D, b: '900077 터치 승인원 송부드립니다' })]).length === 1);
   ok('새로 쓰는 메일이라 받은 글을 붙이지 않고, 다섯 건 제한과 따로 둔다', I.quoteOf(c) === '' && I.keepAll(c) === true && c.from9 === '도견본' && I.quoteOf({ kind: 'nudge', x: { b: '견본 글', se: 'a', to: 'b', t, sj: 'c' } }) !== '');
   ok('그 뒤 등록했다는 글은 함께 알린다', /등록·상신/.test(run([x({ t: t + D, b: '문서 상신했습니다' })])[0].diff[0])); W.tabData = old; }
+{   // 월말 비용 부탁 — 지어낸 글
+  const f = g._in.costUp, mk = (o) => Object.assign({ kind: 'reply', sj: 'Fwd: 견본 구매', txt: '구매 완료되어 전표처리 요청드립니다', score: 5 }, o), d = (n) => +new Date(2027, 3, n);
+  ok('월말 닷새 안의 비용 부탁은 위로', f(mk(), d(27)).score === 45 && f(mk(), d(30)).cost === d(30) && f(mk(), d(20)).score === 5 && f(mk({ txt: '견본 사진 보내 주세요' }), d(28)).score === 5 && f(mk({ kind: 'nudge' }), d(28)).score === 5); }
 {   // 생산을 앞둔 제품에 온 기술 요청 답장 — 글·이름·숫자 모두 지어낸 것
   const I = g._in, old = W.tabData, t = +new Date(2027, 4, 20), D = 864e5; W.tabData = { addressBook: [{ name: '나견본', email: 'me@kortek.co.kr', dept: '견본5팀' }, { name: '구견본', email: 'g@kortek.co.kr', dept: '견본5팀' }, { name: '물류2팀', email: 'l@kortek.co.kr', dept: '물류2팀' }] };
   const pr = { t: t - 6 * D, mine: true, sj: '[알림] (QWZX-77) 나사 길이 문의', b: '나견본 입니다.\n나사 길이는 8.5mm 입니다.\n시험에서 문제점이 없어 이 길이로 결정했습니다.\n수고하십시요', to: 'bot_noreply@kortek.co.kr', cc: 'g@kortek.co.kr, l@kortek.co.kr' };
