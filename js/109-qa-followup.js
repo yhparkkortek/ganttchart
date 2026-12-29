@@ -4091,7 +4091,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     /** 회의 글에서 나를 부르며 적은 줄 — "가나다 책임," 처럼 이름을 부르고 그 다음 줄에 일을 적는다. 다른 사람을 부르면 거기서 끊는다 */
     /** 📨 "○○한테 △△ 답장 써줘" — 보관함에서 기다리는 메일과 옛 글을 못 찾고, 그 뒤에 이미 보낸 것을 모르고 썼다. 그 이야기의 메일을 옛 것부터 모아 준다(읽기만) */
     window._qaReplyFacts9 = async function (q) {
-        var s0 = String(q || '').split(' — ')[0]; if (!/메일|답장|회신/.test(s0) || /#G|\d\s*번|(그|위|이)\s*메일|초안\s*고치기/.test(s0) || !window._qaDirRows9) return ''; await ident();
+        var s0 = String(q || '').split(' — ')[0].replace(/\s*\(보내는\s*사람[\s\S]*$/, '');   /* 앱이 붙인 '(보내는 사람은 나' 를 찾을 낱말로 써서 딴 메일을 모았다 */ if (!/메일|답장|회신/.test(s0) || /#G|\d\s*번|(그|위|이)\s*메일|초안\s*고치기/.test(s0) || !window._qaDirRows9) return ''; await ident();
         var hint = window._qaAddrHint9(s0, window._qaDirRows9()), E = (hint.toLowerCase().match(/[\w.+-]+@[\w.-]+\w/g) || []), nm = (hint.match(/^- ([^:]+):/gm) || []).map(function (x) { return x.slice(2, -1); }), KE = window.QA_KO_EN9 || {};
         var W = window._qaKeyWords9(s0, '').filter(function (w) { return nm.indexOf(w) < 0 && !/^(메일|답장|회신|초안|작성|써줘|만들|보내|한테|에게|건|답|고객|업체|협력사|이사님|책임님|님)/.test(w) && !/(한테|에게)$/.test(w); }), al = function (w) { return [w].concat(KE[w] ? String(KE[w]).toLowerCase().split('|') : []); }; if (!W.length && !E.length) return '';
         var A = (await rawMails9(130)).filter(function (r) { return !/\(JIRA\)|no-?reply/i.test(r.se); }).map(function (r) { return { t: r.t, sj: r.sj, f: r.se, to: r.to + ',' + r.cc, x: String((r.mr || {}).body2000 || r.b) }; }), bx = null; try { bx = await Promise.race([window._qaBoxLater9(t00() - 14 * DAY), new Promise(function (z) { setTimeout(function () { z(null); }, 9000); })]); } catch (e) { bx = null; }
