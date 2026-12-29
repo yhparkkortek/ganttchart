@@ -2241,6 +2241,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     var JW9 = { waitMs: 8000, skipMs: 6e5, key: 'gantt_qa_jira_down_at' };
     function jiraWait9(p) { var tm; return Promise.race([p, new Promise(function (_, no) { tm = setTimeout(function () { try { localStorage.setItem(JW9.key, String(Date.now())); } catch (e) { } no(new Error('jira timeout')); }, JW9.waitMs); })]).finally(function () { clearTimeout(tm); }); }
     // 이슈 한 건 읽기는 위 제한을 안 지나 회사 밖에서 물음마다 30초씩 기다렸다(2026-12-29 실측) → 이 파일의 JIRA 읽기는 모두 여기로. 못 닿으면 백엔드의 실패 답과 같은 모양을 준다
+    window.addEventListener('online', function () { try { localStorage.removeItem(JW9.key); } catch (e) { } });   // 망이 바뀌면(회사로 돌아옴) 바로 다시 읽는다
     window._qaJFetch9 = async function (u) {
         var no = function () { window._qaJiraMissAt = Date.now(); var j = { ok: false, message: 'JIRA 서버에 연결하지 못했습니다' }; return { ok: false, status: 200, json: function () { return Promise.resolve(j); }, text: function () { return Promise.resolve(JSON.stringify(j)); } }; };
         if (Date.now() - (+localStorage.getItem(JW9.key) || 0) < JW9.skipMs) return no();

@@ -2795,7 +2795,8 @@
         if (o.where) parts.push(o.where);   // 더 좁히는 조건(예: 이슈 카드 자동 생성의 '내 담당 미해결')
         var max = o.maxResults || 50;
         try {
-            var d = await fetchJson(BASE + '/jira/search?jql=' + encodeURIComponent(jql(parts) + ' ORDER BY updated DESC') + '&maxResults=' + max);
+            var u9 = BASE + '/jira/search?jql=' + encodeURIComponent(jql(parts) + ' ORDER BY updated DESC') + '&maxResults=' + max;
+            var d = window._qaJFetch9 ? await (await window._qaJFetch9(u9)).json() : await fetchJson(u9);   // 회사 밖이면 30초씩 기다리지 않게(js/109)
             if (!d || d.ok === false) return { ok: false, issues: [], error: (d && d.message) || 'failed' };
             return { ok: true, issues: d.issues || [] };
         } catch (e) {

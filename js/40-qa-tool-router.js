@@ -2926,7 +2926,7 @@
 
         try {
             var res = window._withTimeout
-                ? await window._withTimeout(fetch(url), 120000, '도구 호출 시간 초과: ' + id)
+                ? await window._withTimeout(/^\/jira\//.test(tool.path) && window._qaJFetch9 ? window._qaJFetch9(url) : fetch(url), 120000, '도구 호출 시간 초과: ' + id)
                 : await fetch(url);
             var d = await res.json();
             if (!d || d.ok === false) {
