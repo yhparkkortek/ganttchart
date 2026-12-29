@@ -652,7 +652,7 @@
             var due = L.filter(function (o) { var t = +new Date(o.e || o.s); return o.st !== '한 일' && t >= now - 14 * day && t <= now + D.dueDays * day; }).sort(function (a, b) { return a.e < b.e ? -1 : 1; }).slice(0, D.tasks);
             if (due.length) out.push('[계획 업무 — 최근 2주 지난 것과 앞으로 ' + D.dueDays + '일]\n' + due.map(line).join('\n'));
             if (!i && window._qaCommon9) { try { var cm9 = await window._qaCommon9(); } catch (e) { cm9 = null; } }
-            if (cm9) { var M9 = M.filter(function (o) { return !cm9(o.r._mailRaw); }); if (M9.length >= 3) M = M9; }   // 여러 제품이 함께 받은 메일은 뺀다
+            if (cm9) { var M9 = M.filter(function (o) { return !cm9(o.r._mailRaw); }); if (M9.length >= 3) M = M9; else if (M9.length < M.length) { out.push('(이 프로젝트만의 메일은 ' + M9.length + '통이고, 아래 나머지 ' + (M.length - M9.length) + '통은 여러 제품이 함께 받은 메일이다. 함께 받은 메일의 기한과 약속을 이 제품의 일로 적지 마라)'); } }   // 여러 제품이 함께 받은 메일은 뺀다
             M.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
             var pick = M.filter(function (o) { return o.hit; }).sort(function (a, b) { return b.hit - a.hit || (a.at < b.at ? 1 : -1); }).slice(0, D.topicMails);
             M.forEach(function (o) { if (pick.length < D.mails / SS.length && pick.indexOf(o) < 0 && now - +new Date(o.at.replace(' ', 'T')) < D.mailDays * day) pick.push(o); });
