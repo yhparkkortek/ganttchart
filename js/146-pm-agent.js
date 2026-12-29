@@ -799,10 +799,15 @@
             P9[n] = { no: n, d: d, vague: !!v, say: v ? v[0] : '', t: tb.t, w: tb.w || '', f: own[n], prep: pr && pr < d ? pr : 0, note: String(r.note || '').trim() };
         }); return P9;
     }
+    // 먼저 만드는 수량의 날이 지나면 품번이 통째로 사라져, 나중에 만드는 잔량이 할 일에서 빠졌다(2026-12-30 날짜를 옮겨 보고 찾음) → 비고의 잔량 날짜로 이어서 본다
+    function restLot(note, base) {
+        var m = /(\d+)\s*(?:대|set|ea)?\s*잔량\s*(?:은|분|분은)?\s*(\d{1,2})\s*[\/월]\s*(\d{1,2})\s*일?\s*(주간|주)?/i.exec(note || ''); if (!m) return null;
+        var d = new Date(new Date(base).getFullYear(), m[2] - 1, +m[3]); if (d - base < -200 * DAY) d.setFullYear(d.getFullYear() + 1); return { n: +m[1], d: +d, wk: m[4] ? 1 : 0 };
+    }
     function planJobs(G, t0, ahead, tb) {
         var own = {}, bad = {}, P9 = {}; G.S.forEach(function (s) { var m = s.meta || {}, z; try { z = JSON.stringify([m.KTKPN, m.models]) || ''; } catch (e) { z = ''; } (z.match(/(?:^|[^\d])\d{6}(?!\d)/g) || []).forEach(function (c) { c = c.slice(-6); if (G.my && String(m['프로젝트담당자'] || '').split(/[,\/]/).map(function (n) { return n.trim(); }).indexOf(G.my) >= 0) own[c] = s.file; else bad[c] = 1; }); });
         Object.keys(G.T).forEach(function (k) { G.T[k].forEach(function (x) { if (!/생산|양산|투입/.test(x.sj + ' ' + x.b)) return; plansIn(String(x.b).split(/-{3,}\s*Original|\nFrom\s*:/)[0], x.t).forEach(function (p) { if (!own[p.no] || bad[p.no]) return; if (!P9[p.no] || x.t > P9[p.no].t) P9[p.no] = { no: p.no, d: p.d, vague: p.vague, say: p.say, t: x.t, w: x.mine ? G.my : bookName(mailsOf(G, x)[0]) || nmOf(x.w), f: own[p.no] }; }); }); });
-        planTable(P9, own, bad, tb); var O = {}; Object.keys(P9).sort().forEach(function (n) { var p = P9[n]; if ((p.vague && !p.say) || p.d < t0 || Math.min(p.d, p.prep || p.d) > t0 + (p.vague ? 45 : ahead) * DAY) return; var k = (p.vague ? 'v' + p.say : p.d) + '|' + p.f + '|' + (p.note || ''); if (!O[k]) O[k] = { no: [], due: p.d, t: p.t, w: p.w, f: p.f, say: p.vague ? p.say : '', prep: p.prep || 0, note: p.note || '' }; O[k].no.push(n); if (p.t > O[k].t) { O[k].t = p.t; O[k].w = p.w; } }); return Object.keys(O).map(function (k) { O[k].nw = newPlan(G, O[k].t); return O[k]; }).sort(function (a, b) { return a.due - b.due; });
+        planTable(P9, own, bad, tb); var O = {}; Object.keys(P9).sort().forEach(function (n) { var p = P9[n], rs = !p.vague && p.d < t0 ? restLot(p.note, p.d) : null; if (rs && rs.d >= t0) p = Object.assign({}, p, { d: rs.d, prep: 0, rest: rs.n, wk: rs.wk }); if ((p.vague && !p.say) || p.d < t0 || Math.min(p.d, p.prep || p.d) > t0 + (p.vague ? 45 : ahead) * DAY) return; var k = (p.vague ? 'v' + p.say : p.d) + '|' + p.f + '|' + (p.note || ''); if (!O[k]) O[k] = { no: [], due: p.d, t: p.t, w: p.w, f: p.f, say: p.vague ? p.say : '', prep: p.prep || 0, note: p.note || '', rest: p.rest || 0, wk: p.wk || 0 }; O[k].no.push(n); if (p.t > O[k].t) { O[k].t = p.t; O[k].w = p.w; } }); return Object.keys(O).map(function (k) { O[k].nw = newPlan(G, O[k].t); return O[k]; }).sort(function (a, b) { return a.due - b.due; });
     }
     /* 🚢 고객 회의록에 적힌 출하 약속 — 여러 제품이 한 글에 섞여 있어, 그 줄 바로 앞에 줄머리로 나온 제품 이름(메일 키워드)의 것으로 본다(문장 안의 이름은 구역 제목이 아니다).
        우리 생산 예정이 출하일 사흘 안이거나 회의록의 생산 시작이 출하일보다 늦으면 맞지 않는다고 적는다(2026-12-29 실측 — 둘이 어긋난 채 아무도 몰랐다) */
@@ -824,12 +829,12 @@
         } return O;
     }
     async function shipJobs(G, t0, ahead, plan) {
-        var W = shipWords(G), L = [].concat.apply([], Object.keys(G.T).map(function (k) { return G.T[k]; })).filter(function (x) { return t0 - x.t < 21 * DAY && /weekly|minutes|회의록|\bmeet/i.test(x.sj) && (x.m || /ETD/i.test(x.b)); }).sort(function (a, b) { return b.t - a.t; }).slice(0, 12), end = Date.now() + 8000;
+        var W = shipWords(G), L = [].concat.apply([], Object.keys(G.T).map(function (k) { return G.T[k]; })).filter(function (x) { return t0 - x.t < 35 * DAY && /weekly|minutes|회의록|\bmeet/i.test(x.sj) && (x.m || /ETD/i.test(x.b)); }).sort(function (a, b) { return b.t - a.t; }).slice(0, 12), end = Date.now() + 8000;
         for (var i = 0; i < L.length && Date.now() < end; i++) {
             var x = L[i], b = x.b; if (x.m && window._mbFullBody) { try { b = (await window._mbFullBody(x.m)).body || b; } catch (e) { b = x.b; } } b = String(b).split(/\n\s*From\s*:|-{3,}\s*Original/)[0];
             if ((b.match(/ETD\s*(KTK|KORTEK)\s*\d/ig) || []).length < 3) continue;   // 출하 일정이 여러 줄인 회의록만, 가장 새것 하나
             var seen = {}; return shipsIn(b, W, x.t).filter(function (o) { var k = o.n + '|' + o.due + '|' + o.name; if (seen[k] || o.due < t0 || o.due > t0 + ahead * DAY) return false; seen[k] = 1; return true; }).map(function (o) {
-                o.t = x.t; o.sj = x.sj; var p = (plan || []).filter(function (z) { return !z.say && o.f.indexOf(z.f) >= 0; }).sort(function (a, z) { return z.due - a.due; })[0]; o.plan = p && p.due > o.due - 3 * DAY ? p : null; o.fit = p && !o.plan ? p : null; o.late = !o.fit && o.start > o.due ? o.start : 0; return o;   // 우리 일정표가 출하일 전에 끝나면 회의록의 옛 생산 시작은 따지지 않는다
+                o.t = x.t; o.sj = x.sj; o.old = Math.round((t0 - x.t) / DAY); var p = (plan || []).filter(function (z) { return !z.say && o.f.indexOf(z.f) >= 0 && (!z.rest || z.rest === +o.n); }).sort(function (a, z) { return z.due - a.due; })[0]; o.plan = p && p.due > o.due - 3 * DAY ? p : null; o.fit = p && !o.plan ? p : null; o.late = !o.fit && o.start > o.due ? o.start : 0; return o;   // 우리 일정표가 출하일 전에 끝나면 회의록의 옛 생산 시작은 따지지 않는다
             }).sort(function (a, z) { return a.due - z.due; }).slice(0, 5);
         } return [];
     }
@@ -915,8 +920,8 @@
         var y = new Date(o.due), d = new Date(y.getFullYear(), m[2] - 1, +m[3]); if (d - y > 200 * DAY) d.setFullYear(d.getFullYear() - 1); var gap = Math.round((o.due - d) / DAY); if (gap >= 7) return '';
         return '. ⚠️ 이 ' + m[1] + '대는 나중에 만드는 잔량이라 우리 생산이 ' + md(+d) + (m[4] ? ' 주간' : '') + '입니다 — ' + (gap < 0 ? '출하일보다 늦습니다' : '출하까지 ' + gap + '일이라 빠듯합니다');
     }
-    function shipLine(o) { return o.name + ' (' + o.f.join(', ') + ') ' + o.n + '대 **' + md(o.due) + ' 출하**로 고객 회의록에 적힘 — ' + md(o.t) + ' 메일' + (o.plan ? '. ⚠️ 우리 생산 예정은 ' + md(o.plan.due) + '(' + o.plan.no.join(', ') + ', ' + md(o.plan.t) + ' 메일)' + (o.plan.due > o.due ? '이라 출하일보다 늦습니다' : '이라 맞지 않아 보입니다') : '') + (o.fit ? restSay9(o) || '. 우리 생산 예정은 ' + md(o.fit.due) + (o.fit.note ? '(' + cut(o.fit.note, 40) + ')' : '') + '라 날짜는 맞습니다' : '') + (o.late ? '. ⚠️ 같은 회의록의 생산 시작은 ' + md(o.late) + ' 라 출하일보다 늦습니다' : ''); }
-    function planLine(o) { return o.no.join(', ') + ' (' + o.f + ') 생산 **' + (o.say || md(o.due)) + ' 예상**' + (o.prep ? '(사전 조립·검토 ' + md(o.prep) + ')' : '') + (o.note ? ' · ' + cut(o.note, 50) : '') + ' — ' + md(o.t) + ' ' + o.w + ' 님 메일. ' + (o.nw ? '그 뒤 ' + md(o.nw.t) + ' 에 ' + o.nw.w + ' 님이 새 일정 메일("' + cut(o.nw.sj, 50) + '")을 보냈습니다. 날짜를 읽지 못했으니 열어 보세요' : '바뀌었을 수 있습니다'); }
+    function shipLine(o) { return o.name + ' (' + o.f.join(', ') + ') ' + o.n + '대 **' + md(o.due) + ' 출하**로 고객 회의록에 적힘 — ' + md(o.t) + ' 메일' + (o.old > 14 ? '(' + o.old + '일 전이라 바뀌었을 수 있습니다)' : '') + (o.plan ? '. ⚠️ 우리 생산 예정은 ' + md(o.plan.due) + '(' + o.plan.no.join(', ') + ', ' + md(o.plan.t) + ' 메일)' + (o.plan.due > o.due ? '이라 출하일보다 늦습니다' : '이라 맞지 않아 보입니다') : '') + (o.fit ? restSay9(o) || '. 우리 생산 예정은 ' + md(o.fit.due) + (o.fit.note ? '(' + cut(o.fit.note, 40) + ')' : '') + '라 날짜는 맞습니다' : '') + (o.late ? '. ⚠️ 같은 회의록의 생산 시작은 ' + md(o.late) + ' 라 출하일보다 늦습니다' : ''); }
+    function planLine(o) { return o.no.join(', ') + ' (' + o.f + ') 생산 **' + (o.say || md(o.due) + (o.wk ? ' 주간' : '')) + ' 예상**' + (o.rest ? '(나중에 만드는 잔량 ' + o.rest + '대)' : '') + (o.prep ? '(사전 조립·검토 ' + md(o.prep) + ')' : '') + (o.note ? ' · ' + cut(o.note, 50) : '') + ' — ' + md(o.t) + ' ' + o.w + ' 님 메일. ' + (o.nw ? '그 뒤 ' + md(o.nw.t) + ' 에 ' + o.nw.w + ' 님이 새 일정 메일("' + cut(o.nw.sj, 50) + '")을 보냈습니다. 날짜를 읽지 못했으니 열어 보세요' : '바뀌었을 수 있습니다'); }
     // 이레 안에 자리를 비우는 동료가 맡긴 일 가운데 아직 답하지 않은 것 — 오늘 할 일에 없었다(2026-12-29 실측)
     function covJobs(G, now, M) {
         var a = t00(), O = []; try { coverOf(G, { a: a, b: a + 7 * DAY }, now).forEach(function (o) { o.R.forEach(function (r) { if (r.ans || M.seen['w|' + Math.round(r.x.t / 6e4)]) return; O.push({ t: r.x.t, sj: r.x.sj, w: o.nm, when: coverWhen(o), days: o.days, due: o.last, att: /첨부/.test(r.x.b) }); }); }); } catch (e) { return []; } return O;
