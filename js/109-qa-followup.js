@@ -7718,7 +7718,14 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window.QA_PARTDUE9 = window.QA_PARTDUE9 || { due: /납기|\bL\s*\/\s*T\b|lead\s*time|(입고|납품|도착|공급|수급|선적|비행)\S*[^\n]{0,16}(예정|일정|지연|늦|연기|밀|불가|언제)|(지연|늦어|늦춰|연기)\S*[^\n]{0,16}(입고|납품|도착|선적|비행)/i, not: /인증\s*견적|사양서\s*공유/, hold: /홀딩|보류|\bon\s*hold\b/i };
     window._qaPartKind9 = function (q) { return Object.keys(window.QA_PART9).filter(function (k) { return new RegExp(k === '유리' ? '유리|글라스' : k).test(q); })[0] || ''; };
     /** 부품 말과 납기 말이 한 문장에 있을 때만. 따로 떨어져 있으면 인증 견적 같은 것이 납기로 나왔다(2026-12-30 실측) */
-    window._qaPartLine9 = function (kind, title, texts) { var P = window.QA_PART9[kind], D = window.QA_PARTDUE9, th = P.test(title) && !D.not.test(title); if (D.not.test(title)) return ''; return String((texts || []).join('\n')).split(/\n|(?<=[다요음함임됨])[.]\s+/).map(function (x) { return x.trim(); }).map(function (x) { /* 여러 자재를 한 줄에 적은 글은 그 부품 조각만 */ var pc = x.split(/[,;]\s+|\s·\s/); if (pc.length < 3) return x; var hit = pc.filter(function (y) { return P.test(y); }); return hit.length ? hit.filter(function (y) { return D.due.test(y) || /\d{1,2}\s*[\/월]|일정|예정/.test(y); }).map(function (y) { return y.trim(); }).join(', ') + ' (입고 일정)' : x; }).filter(function (x) { return x.length > 8 && D.due.test(x) && (th || P.test(x)); })[0] || ''; };
+    window._qaPartLine9 = function (kind, title, texts) {
+        var P = window.QA_PART9[kind], D = window.QA_PARTDUE9, th = P.test(title), OT = Object.keys(window.QA_PART9).filter(function (k) { return k !== kind; }).map(function (k) { return window.QA_PART9[k]; }), LIST = /(입고|도착|납품)\S{0,2}\s*(예정일|예정|일정)/, DT = /\d{1,2}\s*(\/|월)|일정\s*(확인|미정)/; if (D.not.test(title)) return '';
+        // 부품 말과 날짜 말이 가까이(50자 안) 있을 때만. 제목에만 부품이 있으면 문장에 다른 부품이 없을 때만
+        var near = function (x) { var m = D.due.exec(x), p = P.exec(x); if (!m) return false; if (!p) return th && !OT.some(function (r) { return r.test(x); }); var R = new RegExp(P.source, 'gi'), q; while ((q = R.exec(x))) { if (Math.abs(q.index - m.index) <= 50) return true; if (!q[0]) break; } return false; };
+        return String((texts || []).join('\n')).split(/\n|(?<=[다요음함임됨])[.]\s+/).map(function (x) { return x.trim(); }).map(function (x) {
+            var pc = x.split(/[,;(]\s*|\s·\s/); if (pc.length < 4) return near(x) ? x : ''; var h = pc.filter(function (y) { return P.test(y) && (D.due.test(y) || LIST.test(x) && DT.test(y)); }).map(function (y) { return y.replace(/\).*$/, '').trim(); }); return h.length ? h.join(', ') + (D.due.test(h.join(' ')) ? '' : ' (입고 일정)') : '';
+        }).filter(function (x) { return x.length > 8; })[0] || '';
+    };
     /** 📦 납기가 걸린 부품 — 프로젝트마다 가장 최근 이야기 한 줄 */
     window._qaPartDue9 = async function (q) {
         var k = window._qaPartKind9(q), g = k && await window._qaSourcesFor('모든 프로젝트 업무'); if (!g) return null; var P = {}, HD = {}, D = window.QA_PARTDUE9;
