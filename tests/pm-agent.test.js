@@ -491,4 +491,11 @@ ok('돌아온 말', ['2번은 왜 해야 돼?', '그럼 4번 보여줘', '뭐 �
   ok('부른 이름 ' + yes.map(I.awayName).join('/') + ' | ' + no.map(I.awayName).join('/'), yes.every((q) => I.awayName(q) === '도견본') && no.every((q) => !I.awayName(q)));
   const t = I.awaySay({ nm: '도견본', L: [{ a: D(1, 4), b: D(1, 12), w: '출장' }], C: [{ kind: 'reply', who: '도견본', sj: 'Fwd: 견본 도면', t: D(1, 1), f: 'X' }, { kind: 'due', deleg: {}, who: '라견본, 도견본', sj: '견본 자료', due: D(1, 10), t: D(1, 1), f: 'X' }, { kind: 'reply', who: '라견본', sj: '남의 일', t: D(1, 1), f: 'Y' }], mate: [{ who: '도견본', w: '라견본', ask: '파일을 다시 보내 주세요', no: ['590001'], due: D(1, 18), t: D(1, 1) }], plan: [{ f: 'P1', no: ['590001'], due: D(1, 18), t: D(1, 1), w: '라견본' }, { f: 'P2', no: ['590002'], due: D(1, 6), t: D(1, 1), w: '라견본' }], files: ['P1'], R: [], S: [], G: {} });
   ok('그분과 걸린 것만', /받을 것 2건, 내가 답할 것 1건/.test(t) && /돌아오시고 6일 뒤/.test(t) && /비우시는 동안/.test(t) && !/590002|남의 일/.test(t)); W.tabData = old; }
+{ // 올리겠다고 한 설계변경이 결재 문서함에 없는 것
+  const D = 864e5, now = Date.now(), t = now - 7 * D, x = (b, o) => Object.assign({ mine: false, t, sj: 'Re: 견본 문서 확인', b, w: '도견본', se: '도견본 <d@kortek.co.kr>', to: 'z@kortek.co.kr', ps: ['P1'] }, o), old = W.tabData;
+  W.tabData = { addressBook: [{ name: '도견본', email: 'd@kortek.co.kr', dept: '견본8팀' }] }; const V = (s) => { const v = I.ecoVow(s, t); return v ? Math.round((v.d - new Date(t).setHours(0, 0, 0, 0)) / D) : null; };
+  ok('올리겠다는 날', V('시험이 끝나 문서 변경은 금일 E.C.O 상신 예정입니다.') === 0 && V('내일 ECO 올리겠습니다.') === 1 && V('금일 E.C.O 상신 부탁드립니다.') === null && V('오늘 자료 송부 예정입니다.') === null && V('E.C.O 상신했습니다.') === null);
+  const go = (y, docs, due) => I.vowEco({ my: '나견본', T: { a: [y] } }, [{ f: 'P1', no: ['590001'], due: now + due * D }], docs, {}), b = '문서 변경은 금일 E.C.O 상신 예정입니다.', d0 = [{ drafterName: '라견본', formName: 'E.C.O', draftedAt: new Date(now).toISOString() }];
+  const c = go(x(b), d0, 8)[0]; ok('생산 전인데 올린 문서가 없으면 여쭌다', !!c && c.to === 'd@kortek.co.kr' && /상신/.test(c.subject) && I.quoteOf(c) === '' && /설계변경을 올리셨는지/.test(I.whatOf(c)));
+  ok('올렸거나, 멀었거나, 다른 제품이면 아니다', !go(x(b), d0.concat({ drafterName: '도견본', formName: 'E.C.O', draftedAt: new Date(now - 5 * D).toISOString() }), 8).length && !go(x(b), d0, 40).length && !go(x(b, { ps: ['P2'] }), d0, 8).length && !go(x(b), [], 8).length); W.tabData = old; }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
