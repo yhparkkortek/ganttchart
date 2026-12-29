@@ -71,6 +71,8 @@
         ]
     };
 
+    // 🗓 [2026-12-29 실측] "1월 마감 업무" — 달만 말하면 기간을 못 읽어 비용 마감 이야기나 지난해 1월 줄이 나왔다. 해를 안 적은 달은 지금에서 가까운 쪽(12월에 말한 1월은 내년)
+    if (!window.QA_GANTT_DATES.periods.some(function (p) { return p.id === 'mon1'; })) for (var mi9 = 1; mi9 <= 12; mi9++) window.QA_GANTT_DATES.periods.push({ id: 'mon' + mi9, re: new RegExp('(?:^|[^\\d.\\/])0?' + mi9 + '\\s*월(?!\\s*\\d|요일|\\s*(?:첫|둘|셋|넷|초|중순|말))'), ko: mi9 + '월' });
     function day0(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
     function pad2(v) { v = String(v); return v.length < 2 ? '0' + v : v; }
     function rangeOf(id, now) {
@@ -80,6 +82,8 @@
         // 📌 [2026-12-14] "2027-03-24까지" — 적힌 날짜까지(앞 답의 마일스톤 날짜를 이어받는 꼬리 질문이 이 모양으로 온다)
         var dm = /^date:(\d{4})-(\d{2})-(\d{2})$/.exec(String(id || ''));
         if (dm) { var dd = new Date(+dm[1], +dm[2] - 1, +dm[3]); return [t, dd < t ? t : dd]; }
+        var mm9 = /^mon(\d{1,2})$/.exec(String(id || ''));
+        if (mm9) { var df9 = +mm9[1] - 1 - t.getMonth(), yy9 = t.getFullYear() + (df9 < -5 ? 1 : df9 > 6 ? -1 : 0); return [new Date(yy9, +mm9[1] - 1, 1), new Date(yy9, +mm9[1], 0)]; }
         if (wm) { var endD = new Date(mon.getTime() + ((wm[1] ? 7 : 0) + parseInt(wm[2], 10)) * DAY); if (endD < t) endD = new Date(endD.getTime() + 7 * DAY); return [t, endD]; }
         switch (id) {
             case 'today': return [t, t];
