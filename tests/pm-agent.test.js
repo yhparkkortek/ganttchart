@@ -537,4 +537,7 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
   const W = I.awayCards({ nm: '라견본', L: [], G, mate: [m], C: [{ kind: 'reply', who: '라견본', to: 'ra@x.kr' }, { kind: 'due', deleg: {}, who: '라견본, 도견본', to: 'a@x.kr' }, { kind: 'nudge', who: '도견본', to: 'b@x.kr' }] });
   ok('답의 줄 차례대로', W.length === 3 && W[0].matec && !W[1].to && W[2].kind === 'reply');
   I.deadKeep({ 'old@x.kr': 1 }); ok('반송 주소를 바로 내줌', g.deadAddrs().join() === 'old@x.kr'); }
+{ const td = W.tabData; W.tabData = { addressBook: [{ name: '도견본', dept: '견본팀', email: 'do@kortek.co.kr' }] }; const t = +new Date(2030, 2, 1), G = { my: '나견본', AD: { 도견본: { 'do@kortek.co.kr': 1 } } }, L = [{ no: ['590011'], due: t + 9e8, prep: t + 8e8, t, w: '도견본', f: 'a', nw: { t: t + 1e8, w: '도견본', sj: '새 일정' } }, { no: ['590012'], due: 0, say: '4월 초', t, w: '도견본', f: 'a', nw: { t: t + 1e8, w: '도견본', sj: '새 일정' } }];
+  ok('내 제품 날짜를 여쭈는 말', I.planAsk('그럼 내 제품 날짜만 알려 달라고 도견본 님께 메일 써줘').who === '도견본' && !!I.planAsk('우리 제품 생산 일정 바뀐 거 있는지 물어봐줘') && !I.planAsk('내 제품 생산 날짜 언제야?') && !I.planAsk('도견본 님께 상자 날짜 메일 써줘'));
+  const c = I.planCard(G, L, '도견본'); ok('내 제품만, 아는 날짜와 함께', c && c.to === 'do@kortek.co.kr' && /590011: \d/.test(c.body) && /590012: 4월 초/.test(c.body) && !I.quoteOf(c)); ok('다른 분께는 넘김', !I.planCard(G, L, '라견본')); W.tabData = td; }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
