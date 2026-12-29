@@ -187,5 +187,6 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const NM = {}; new Function('window', cut9('    window._qaNextMon9 = ', '    window._qaMyOrder9 = '))(NM); T(/6\/24/.test(NM._qaNextMon9(' · 6/21 달: 차주 월요일 발송', 2030)), '차주 월요일: ' + NM._qaNextMon9(' · 6/21 달: 차주 월요일 발송', 2030));
   T(/고객에게 받을 답이나 자료/.test((R('고객한테 받을 자료나 답 중에 안 온 거 정리해줘') || {}).q || ''), '고객에게 받을 답');
   T(/맨 마지막 글 6 별: 동의합니다/.test(DR._qaGotAns9([{ t: 5, r: '어렵습니다', se: '달님' }, { t: 5 + 72e5, r: '동의합니다', se: '별' }], 3, x => x === 5 ? 5 : 6, x => x, '달님 확인 부탁드립니다')), '답이 바뀌었으면 맨 마지막 글도');
+  const AO = {}; new Function('window', cut9('    window._qaAskOf9 = ', '    window._qaThreads9 = '))(AO); T(!AO._qaAskOf9('화분 도면', '지금 화분이 세 가지 있습니다. 바꿀 것이 있으면 말씀해 주세요. 달님 화분 발송 도움 부탁드립니다.', /도면/) && AO._qaAskOf9('화분', '정식 도면 요청드립니다. 고맙습니다.', /도면/) && AO._qaAskOf9('화분 도면 공유 부탁드립니다', '하기 모델도', /도면/), '그 물건을 부탁한 글만');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
