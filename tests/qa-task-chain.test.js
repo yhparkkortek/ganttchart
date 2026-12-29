@@ -180,5 +180,7 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   T(/뒤에 답 옴 5 달/.test(DR._qaGotAns9([{ t: 5, r: '모두 열 개입니다', se: '달' }], 3, x => x, x => x)) && !DR._qaGotAns9([{ t: 2, r: '가', se: '달' }], 3, x => x, x => x), '내 글 뒤에 온 답을 붙인다');
   const AN = {}; new Function('window', cut9('    window._qaAwayName9 = ', '    window._qaWhileAway9 = '))(AN); T(AN._qaAwayName9('한구름 님 출장 가 있는 동안 내가 뭘 챙겨야 해?') === '한구름' && !AN._qaAwayName9('자리 비운 사람들 일 대신 챙겨야 할 거 있어?'), '이름을 부른 것만 그 분 답으로');
   say('# 3월 월간 업무 보고\n**한 일**\n1. 화분을 요청함'); T(/새 일을 더하지 마라/.test((R('팀장님께 보고 메일로 써줘') || {}).q || ''), '쓴 보고를 그대로 메일로');
+  T(/고객에게 하겠다고 한 약속/.test((R('지난주에 고객한테 나간 메일 중에 우리가 약속한 거 정리해줘') || {}).q || '') && /안 낸 것이 있는지/.test((R('화분 실적 업데이트 요청 온 거 아직 안 낸 거 있어?') || {}).q || ''), '고객 약속 · 안 낸 자료');
+  const PS = {}; new Function('window', cut9('    window._qaPromSents9 = ', '    window._qaCustVow9 = '))(PS); T(PS._qaPromSents9('Hello Kim. We will use new pots from March. Please let me know if you will come. Thank you.').length === 1, '하겠다고 한 문장만');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
