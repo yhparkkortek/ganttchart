@@ -689,6 +689,8 @@
             var top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); }, a = top(A), g = top(G); if (a.length && a.length <= 5) O.push('- ' + w + ': ' + a.slice(0, 3).map(function (e) { return e + ' (메일 ' + A[e] + '통)'; }).join(', ')); else if (!a.length && g.length && G[g[0]] >= 2 && (!g[1] || G[g[0]] >= 3 * G[g[1]])) O.push('- ' + w + ': ' + g[0] + ' (우리가 "Hi ' + w + '" 로 부르며 보낸 메일 ' + G[g[0]] + '통)'); });
         return O.length ? '[물음에 적힌 이름의 주소 — 앱에 있는 메일에서 찾은 것. 받는 사람은 이것을 먼저 써라]\n' + O.join('\n') : '';
     };
+    /** 그 주소가 쓰는 이름들 — 편지함 목록에는 주소 없이 이름만 있어 새 답을 못 알아봤다 */
+    window._qaAddrNames9 = function (E, rows) { var o = {}; rows.forEach(function (r) { (r.f + ',' + r.t).split(/,(?![^<]*>)/).forEach(function (z) { var e = (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(z) || [''])[0].toLowerCase(), n = z.replace(/<[^>]*>/, '').replace(/["']/g, '').trim().toLowerCase(); if (e && E.indexOf(e) >= 0 && n.length > 1 && n.indexOf('@') < 0) o[n] = 1; }); }); return Object.keys(o); };
     /** 승인을 부탁하는 글을 쓰기 전에 — 그 이야기를 고객이 이미 승인한 글이 있는지 찾는다. 있으면 재료에 싣는다 */
     window._qaCustOk9 = function (q, rows, cust) {
         q = String(q || '').split(' — ')[0]; if (!/(승인|컨펌|확정|approv)/i.test(q) || !/부탁|요청|달라|받/.test(q) || !/메일/.test(q)) return ''; var KE = window.QA_KO_EN9 || {}, X = { '라벨': 'label', '도면': 'drawing', '샘플': 'sample', '포장': 'pack', '로고': 'logo' };
