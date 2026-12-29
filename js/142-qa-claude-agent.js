@@ -879,7 +879,7 @@
     // [2026-12-28 실측] AI 가 묻는 사람을 남처럼 적었다("<본인>과 함께 확인하기") → 이름은 실행할 때 주소록에서 읽는다
     window._qaAskerLine = function () {
         var k = String((window._dailyMyKey && window._dailyMyKey()) || window._appUserKey || window._nasAccount || '').toLowerCase(), a = k && ((window.tabData || {}).addressBook || []).filter(function (x) { return String(x.email || '').toLowerCase().indexOf(k + '@') === 0; })[0], n = a && String(a.name || '').trim();
-        return n ? '[묻는 사람] ' + n + (a.dept ? '(' + String(a.dept).split(',')[0] + ')' : '') + ' — 지금 질문한 본인이다. 이 사람의 이름을 적을 자리에서만 이름 대신 "직접" 이라고 쓰고(다른 문장에 "직접" 을 끼워 넣지 마라), "' + n + '과 함께"·"' + n + '에게 확인" 처럼 남으로 적지 마라. "내·나·제" 는 이 사람이다.\n' : '';
+        return n ? '[묻는 사람] ' + n + (a.dept ? '(' + String(a.dept).split(',')[0] + ')' : '') + ' — 지금 질문한 본인이다. 이 사람의 이름을 적을 자리에서만 이름 대신 "본인" 이라고 쓰고("직접이" 처럼 쓰지 말고, 다른 문장에 "본인" 을 끼워 넣지 마라), "' + n + '과 함께"·"' + n + '에게 확인" 처럼 남으로 적지 마라. "내·나·제" 는 이 사람이다.\n' : '';
     };
     window._qaTodayLine = function () { return window._qaTodayLine0() + window._qaAskerLine(); };
     window._qaTodayLine0 = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return '[오늘] ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '(' + '일월화수목금토'.charAt(d.getDay()) + ') — 이 날짜보다 앞선 마감은 "지남", 뒤면 "남음" 이다. 이 말은 마감·예정일이 지났는지 헷갈릴 때만 쓰고, 메일 보낸 날·"며칠째" 옆에는 붙이지 마라. 지난 날짜를 "임박"·"예정" 이라 쓰지 말고, 일주일 넘게 남은 날짜를 "직전"·"임박" 이라 쓰지 마라. 기한이 글에 적히지 않은 일은 "지났다" 고 하지 말고 "기한 안 적힘" 이라고만 써라(메일 받은 날은 기한이 아니다). 메일의 할 일은 그 메일을 받은 때의 부탁이다 — 2주 넘은 것은 "회신 대기"·"남아 있음" 이라 단정하지 말고 "그때 부탁했고 지금 상태는 자료에 없음" 이라고 써라. 자료에 같은 부품·같은 일의 뒤 소식(등록·변경·승인 완료)이 있으면 그것을 먼저 써라. 연도가 없는 앞으로의 일정은 오늘 뒤에 오는 해로 읽고, 글에 지난 해로 적힌 앞으로의 일정은 오타로 보인다고 밝혀라.\n\n'; };
