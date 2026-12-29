@@ -1211,7 +1211,9 @@
     };
     window._qaIsAllProjects = function (q) { return (window.QA_ALL_PROJECTS.re || /$^/).test(String(q || '')); };
     var _allCache = {};
-    async function cachedFileSrc(e) {
+    var _allFly = {};   // 받는 중인 것도 기억한다 — 거의 동시에 두 번 불려 같은 파일을 두 번 받았다(2026-12-30 실측)
+    function cachedFileSrc(e) { var k = String((e && (e.drive_file_id || e.file_name)) || ''); if (!k) return cachedFileSrc0(e); k += '|' + (e.updated_at || ''); if (_allFly[k]) return _allFly[k]; var p = cachedFileSrc0(e), done = function () { if (_allFly[k] === p) delete _allFly[k]; }; _allFly[k] = p; p.then(done, done); return p; }
+    async function cachedFileSrc0(e) {
         var P = window.QA_ALL_PROJECTS, k = (e.drive_file_id || e.file_name) + '|' + (e.updated_at || '');
         var c = _allCache[k];
         if (c && Date.now() - c.at < (P.cacheMin || 10) * 60000) return c.src;

@@ -24,6 +24,8 @@
             '견적': ['견적', 'quote', 'quotation', 'rfq'],
             '브라켓': ['브라켓', '브래킷', 'bracket', 'brkt', 'bkt', 'sheet-metal'],
             '가스켓': ['가스켓', 'gasket', 'foam'],
+            '뒷트림': ['뒷트림', '리어 트림', 'rear trim'],
+            '트림': ['트림', 'trim'],
             '금형': ['금형', 'mold', 'mould', 'tooling'],
             '검토': ['검토', 'review'],
             '승인': ['승인', 'approval', 'approve'],
