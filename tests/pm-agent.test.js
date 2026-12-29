@@ -532,4 +532,9 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
   ok('올렸는지 여쭈는 말', I.upAsk('도견본 책임한테 올라갔는지 물어봐줘') === '도견본' && I.upAsk('도견본 님께 상신하셨는지 확인 메일 써줘') === '도견본');
   ok('조회하는 말은 넘김', !I.upAsk('도견본 결재 어디까지 올라갔어?') && !I.upAsk('바견본 책임한테 올라갔는지 물어봐줘') && !I.upAsk('도견본 책임한테 회식 물어봐줘'));
   ok('결재·설계변경 카드만', I.upCards([{ kind: 'nudge', who: '도견본', to: 'do@x.kr' }, { kind: 'nudge', vw9: 1, who: '도견본', to: 'do@x.kr' }], '도견본').length === 1); W.tabData = td; }
+{ const t = +new Date(2030, 2, 1), m = { id: 'y|1', t, w: '도견본', who: '라견본', no: ['590011'], due: t + 9e8, sj: 'Re: 상자 모형', ask: '모형을 다시 보내 주세요.', x: {}, seE: 'do@x.kr', to: 'ra@x.kr' }, G = { my: '나견본' }, c = I.mateCard(G, m, t + 3e8);
+  ok('대신 여쭙는 글은 부탁한 분을 참조에', c.to === 'ra@x.kr' && c.cc === 'do@x.kr' && /라견본님 !/.test(c.body) && /도견본님이 부탁하신/.test(c.body) && /모형을 다시 보내/.test(c.body) && !I.quoteOf(c));
+  const W = I.awayCards({ nm: '라견본', L: [], G, mate: [m], C: [{ kind: 'reply', who: '라견본', to: 'ra@x.kr' }, { kind: 'due', deleg: {}, who: '라견본, 도견본', to: 'a@x.kr' }, { kind: 'nudge', who: '도견본', to: 'b@x.kr' }] });
+  ok('답의 줄 차례대로', W.length === 3 && W[0].matec && !W[1].to && W[2].kind === 'reply');
+  I.deadKeep({ 'old@x.kr': 1 }); ok('반송 주소를 바로 내줌', g.deadAddrs().join() === 'old@x.kr'); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
