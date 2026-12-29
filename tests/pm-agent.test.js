@@ -499,4 +499,15 @@ ok('돌아온 말', ['2번은 왜 해야 돼?', '그럼 4번 보여줘', '뭐 �
   const c = go(x(b), d0, 8)[0]; ok('생산 전인데 올린 문서가 없으면 여쭌다', !!c && c.to === 'd@kortek.co.kr' && /상신/.test(c.subject) && I.quoteOf(c) === '' && /설계변경을 올리셨는지/.test(I.whatOf(c)));
   ok('올렸거나, 멀었거나, 다른 제품이면 아니다', !go(x(b), d0.concat({ drafterName: '도견본', formName: 'E.C.O', draftedAt: new Date(now - 5 * D).toISOString() }), 8).length && !go(x(b), d0, 40).length && !go(x(b, { ps: ['P2'] }), d0, 8).length && !go(x(b), [], 8).length); W.tabData = old; }
 ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도업체', [{ mine: 1, b: '안녕하십니까. 도업체 부장님 ! 견본 부탁드립니다.' }]) === '도업체 부장님' && I.honBy('라업체', [{ mine: 0, b: '라업체 과장님' }]) === '라업체님' && I.reSubj('Re:RE: 견본 요청') === 'RE: 견본 요청');
+{
+    const N9 = +new Date(2026, 11, 29, 21), mq = q => { const o = I.monthQ(q, N9); return o ? o.y + '-' + o.n : ''; };
+    ['1월에 마감 걸린 내 일 날짜순으로 알려줘', '1월까지 해야 할 일 뭐야?', '다음 달 기한 있는 내 업무 정리해줘', '내년 1월 마감인 할 일 보여줘'].forEach(q => ok('달 마감 물음: ' + q, mq(q) === '2027-1'));
+    ok('이번 달', mq('이번 달 마감인 내 일 뭐야') === '2026-12');
+    ['도견본 1월까지 해야 할 일 뭐야?', '라견본 님 1월 마감 할 일 뭐야', '11월 마감 지난 내 일 뭐야', '1월 5일까지 해야 할 일 뭐야', '1월 생산 뭐야', '간트에서 1월 마감인 내 일 알려줘'].forEach(q => ok('넘길 말: ' + q, mq(q) === ''));
+    ['연말에 답 못 받고 1월로 넘어가는 거 뭐야?', '답 안 온 거 중에 해 넘기는 거 알려줘'].forEach(q => ok('넘어가는 답 물음: ' + q, I.waitQ(q)));
+    ['내가 보낸 메일 중 답 안 온 거 뭐야', '도견본 답 못 받고 1월로 넘어가는 거 뭐야', '연말 휴무 언제야'].forEach(q => ok('넘길 말: ' + q, !I.waitQ(q)));
+    const T9 = [{ kind: 'due', due: +new Date(2027, 0, 12), t: 2, line: '- 둘째' }, { kind: 'plan', due: +new Date(2027, 0, 6), t: 1, line: '- 첫째' }, { kind: 'mate', due: +new Date(2027, 0, 9), t: 1, line: '- 동료' }, { kind: 'nudge', due: 0, t: 5, line: '- 기다림' }, { kind: 'reply', due: +new Date(2026, 11, 30), t: 1, line: '- 섣달' }], s9 = I.monthSay(T9, I.monthQ('1월까지 해야 할 일 뭐야?', N9));
+    ok('날짜순·동료 따로·날짜 없는 수', /2건입니다/.test(s9) && s9.indexOf('첫째') < s9.indexOf('둘째') && /동료가 답할 것\(1건\)/.test(s9) && /할 일이 1건/.test(s9) && !/섣달/.test(s9));
+    ok('답 못 받은 것만', /1건입니다/.test(I.waitSay(T9)) && /기다림/.test(I.waitSay(T9)) && !/첫째/.test(I.waitSay(T9)) && /없습니다/.test(I.waitSay([])));
+}
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
