@@ -349,6 +349,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const S = (due) => [{ name: 'Quillon', f: ['A'], n: 66, due: +new Date(2027, 2, 12), t, plan: { due: +new Date(2027, 2, due), prep: +new Date(2027, 2, 9), no: ['900001'], t: t - 5 * D, w: '정견본' } }];
   const L = I.shipCards(G(), S(15), { seen: {} });
   ok('영업 담당에게 두 날짜를 적은 초안', L.length === 1 && L[0].to === 'a@kortek.co.kr' && /3\/12 출하/.test(L[0].body) && /3\/15 생산, 사전 조립·검토 3\/9/.test(L[0].body) && L[0].score > 990);
+  ok('물어본 적이 없으니 답 없음이라고 적지 않는다', !/답 없음/.test(I.whenOf(L[0])) && /3\/12/.test(I.whenOf(L[0])) && /출하일/.test(I.kindOf(L[0])) && /회신 요청/.test(I.kindOf({ kind: 'nudge' })));
   ok('생산이 먼저 끝나거나 이미 알렸으면 만들지 않는다', !I.shipCards(G(), S(11), { seen: {} }).length && !I.shipCards(G([x({ t: t + D, mine: true, to: 'a@kortek.co.kr', b: 'Quillon 출하일 조정 부탁드립니다' })]), S(15), { seen: {} }).length && !I.shipCards(G(), S(15), { seen: { [L[0].key]: { how: 'done', at: Date.now() } } }).length); W.tabData = old; }
 {   // 일정표에 사전 조립일과 생산일이 따로 있으면 생산일을 쓴다 — 모두 지어낸 것
   const I = g._in, tb = { t: +new Date(2027, 1, 10), w: '견본', R: { 900001: { prep: '3/2', prod: '3/8', note: '먼저 조금' }, 900002: { prep: '4월 초', prod: '4월 초 예상' }, 900003: { prep: '', prod: '검토 중' }, 900004: { prep: '3/2', prod: '3/3' }, 900005: { prep: '3/2', prod: '3/5' } } }, own = { 900001: 'A', 900002: 'A', 900003: 'A', 900005: 'A' };
