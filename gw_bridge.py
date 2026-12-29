@@ -2427,14 +2427,19 @@ def mail_recent(date_from=None, date_to=None, folder='Inbox', unread_only=False,
 
     ⚠️ 서버에 기간 필터가 없다 — 최신순 목록을 받아 코드에서 자른다(게시판과 같은 구조).
        `date_to`는 중단이 아니라 **건너뛰기**(최신순이라 중단하면 "어제"가 0건이 된다).
-    `folder`는 'Inbox'/'Sent'/'Drafts'/'Trash' 또는 한국어('받은','보낸'…)."""
+    `folder`는 'Inbox'/'Sent'/'Drafts'/'Trash' 또는 한국어('받은','보낸'…).
+    돌려주는 `truncated` 가 True 면 물은 기간을 끝까지 못 본 것이다."""
     fol = _MAIL_FOLDERS.get(str(folder or '').strip().lower(), folder or 'Inbox')
     cutoff = _day_bounds(date_from, False) or (
         datetime.datetime.now(_KST) - datetime.timedelta(days=1))
     newest = _day_bounds(date_to, True)
 
+    # 쪽 상한 — 15쪽(1,200통)에서 말없이 멈춰 그 앞 기간을 물으면 ok 에 0통이었다(2026-12-30 실측).
+    # 기간을 준 조회만 늘리고, 상한에 걸려 멈췄으면 truncated 로 드러낸다
+    max_pages = 40 if date_from and not keyword else 15
     out, page, unread_total, total, seen_ids = [], 1, None, None, set()
-    while page <= 15 and len(out) < int(limit):
+    complete = False
+    while page <= max_pages and len(out) < int(limit):
         body = {'folder': fol, 'sharedFlag': 'user', 'page': page}
         if unread_only:
             body['flag'] = 'U'
@@ -2447,11 +2452,13 @@ def mail_recent(date_from=None, date_to=None, folder='Inbox', unread_only=False,
             unread_total = d.get('unreadMessageCount')
         rows = d.get('messageList') or []
         if not rows:
+            complete = True
             break
         # 낱말 검색 결과가 한 쪽뿐이면 서버가 다음 쪽에도 같은 쪽을 되풀이해 준다
         # (2026-12-28 실측: 2통이 15번 = 30건) → 이미 본 메일만 있으면 끝난 것이다
         fresh = [m for m in rows if m.get('id') is None or m.get('id') not in seen_ids]
         if not fresh:
+            complete = True
             break
         seen_ids.update(m.get('id') for m in fresh)
         stop = False
@@ -2468,6 +2475,7 @@ def mail_recent(date_from=None, date_to=None, folder='Inbox', unread_only=False,
                 continue               # 범위보다 새 메일 — 건너만 뛴다
             out.append(rec)
         if stop:
+            complete = True
             break
         page += 1
     out = out[:int(limit)]
@@ -2475,6 +2483,7 @@ def mail_recent(date_from=None, date_to=None, folder='Inbox', unread_only=False,
             'unreadTotal': unread_total, 'unreadOnly': bool(unread_only),
             'from': cutoff.strftime('%Y-%m-%d'),
             'to': newest.strftime('%Y-%m-%d') if newest else '',
+            'truncated': not complete,     # 물은 기간을 끝까지 못 봤다
             'mails': out}
 
 

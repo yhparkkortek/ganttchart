@@ -246,7 +246,8 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
     T(f9('화분 목록 준비 바랍니다 : 12 월 29 일까지') === '2030/12/29' && f9('씨앗은 1/3(금)까지') === '2031/1/3' && f9('1/4~1/12일까지 비움') === '' && f9('12월 5일 심음') === '', '메일에 적힌 기한을 읽는다'); }
   (async () => { const B9 = {}, a9 = s109.indexOf('window._qaBoxPull9 = '); new Function('window', s109.slice(a9, s109.indexOf('    window._qaBoxLater9 = ', a9)))(B9);
     const all = [...Array(25)].map((_, i) => ({ id: i, at: new Date(1e12 + i * 864e5).toISOString() })), get = cap => async (f, a, b) => ({ ok: true, mails: f === 'Sent' ? [] : all.filter(m => +new Date(m.at) >= a && (!b || +new Date(m.at) <= b)).slice(-cap) });
-    const g1 = await B9._qaBoxPull9(1e12, get(10), 10), g2 = await B9._qaBoxPull9(1e12, get(5), 5), g3 = await B9._qaBoxPull9(1e12, get(40), 40);
+    const g1 = await B9._qaBoxPull9(1e12, get(10), 10), g2 = await B9._qaBoxPull9(1e12, get(5), 5), g3 = await B9._qaBoxPull9(1e12, get(40), 40), old = async (f, a, b) => ({ ok: true, mails: f === 'Sent' || b ? [] : all.slice(-10) }), g4 = await B9._qaBoxPull9(1e12, old, 10);
+    T(g4.L.length === 10 && g4.early > 1e12, '앞 기간이 말없이 비어 오면 거기까지만 본 것으로 적는다');
     T(g1.L.length === 25 && g1.early === 1e12 && g3.L.length === 25 && g2.L.length < 25 && g2.early > 1e12, '편지함이 한 번에 다 안 오면 이어 받고, 못 받은 기간은 본 것으로 적지 않는다'); })();
   { const N9 = {}, a9 = s109.indexOf('    window._qaNthWeek9 = '); new Function('window', s109.slice(a9, s109.indexOf('    window._qaTeamWeek9 = ', a9)))(N9); const nw = +new Date(2026, 11, 30), g = q => (N9._qaNthWeek9(q, nw) || {}).x;
     T(/1\/11\(월\) ~ 1\/17/.test(g('1월 둘째 주에 심는 화분')) && /1\/4\(월\) ~ 1\/10/.test(g('1월 첫 주')) && /2\/1\(월\)/.test(g('2월 첫째 주')) && !g('1월 2주차') && !g('1월 화분'), '달의 몇째 주를 월요일부터 센다'); }

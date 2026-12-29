@@ -46,5 +46,13 @@ check('쪽마다 조금 겹쳐도 새 것은 받는다(6통)', r['count'] == 6)
 r, c = run(lambda p: [mail(p, days=1 if p < 3 else 60)], limit=80)
 check('기간 밖이 나오면 멈춘다', r['count'] == 2 and c == [1, 2, 3])
 
+check('끝까지 봤으면 잘렸다고 하지 않는다', r['truncated'] is False)
+
+r, c = run(lambda p: [mail(p * 100 + k) for k in range(80)], limit=99999)
+check('상한에서 멈추면 잘렸다고 알린다(40쪽)', r['truncated'] is True and len(c) == 40)
+
+r, c = run(lambda p: [mail(p * 100 + k, days=p) for k in range(80)] if p <= 20 else [], limit=99999)
+check('1,200통보다 앞도 받는다', r['count'] == 1600 and r['truncated'] is False)
+
 print('%d/%d' % (ok, ok + bad))
 sys.exit(1 if bad else 0)
