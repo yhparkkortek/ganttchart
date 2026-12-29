@@ -2165,7 +2165,7 @@
                 L.push(T('🗣 "그 중 지연된 것만" · "담당자별로" · "3번 자세히" 처럼 좁혀 물어 보세요.', '💡 Narrow it: "only the late ones", "by owner", "#3 details".'));
             } catch (e) { /* 요약은 덧붙임 */ }
         }
-        if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
+        if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.') + (!multi && srcs[0].open && !parsed.kw.length ? T(' 지금 열린 프로젝트만 본 것입니다. 다른 프로젝트까지 보려면 "내 프로젝트 전체 ' + (parsed.period ? parsed.period.ko + ' ' : '') + parsed.kind.ko + ' 업무" 라고 물어 주세요.', ' Only the open project was checked.') : ''));
         // [2026-12-11] "이번 주 새로 생긴 막힌 일·결정 요청" 0건 — 새로 생긴 건 없어도 지금 걸려 있는 건 몇 건인지 같이(다음 질문 거리)
         if (!all.length && parsed.fresh && /^(blocked|decision|issue)$/.test(parsed.kind.id) && window._qaGanttDatesPick) {
             try {
