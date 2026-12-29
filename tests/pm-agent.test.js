@@ -275,6 +275,9 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('답했으면 답한 것', go([m(), m({ mine: true, t: N - 5 * D, sj: 'RE: 출장 중 업무 지원 요청', se: 'me@kortek.co.kr', w: '나견본', to: 'a@kortek.co.kr', b: '알겠습니다.' })])[0].R[0].ans === true);
   ok('다른 분께 넘긴 것은 내 부탁이 아니다', (() => { const x = go([m({ b: '1.4 ~ 1.13일까지 출장입니다. 긴급 업무는 박견본 매니저에게 문의해 주시기 바랍니다.' })])[0]; return x.R.length === 0 && x.S.length === 1 && x.S[0].who === '박견본'; })());
   ok('그 기간이 아니면 빼고 회사 밖 사람도 뺀다', go([m({ b: '2.4 ~ 2.6일까지 출장입니다. 지원 부탁드립니다.' })]).length === 0 && go([m({ se: 'x <x@example.com>' })]).length === 0);
+  ok('떠나기 전에 나오는 날이 있는지', go([m()])[0].days > 0 && go([m({ b: '12.24일부터 1.1일까지 연차 + 1.4 ~ 1.13일까지 출장이 예정 되어 있습니다. 지원 부탁 드립니다.' })])[0].days === 0);
+  const ask = m({ mine: true, t: N - 12 * D, sj: '야외용 접이 책상 견적 회신 요청', se: 'me@kortek.co.kr', to: 'a@kortek.co.kr', b: '김견본 책임님 ! 문짝은 접히게 해주세요' }), nj = (o) => !!I.newSubj({ id: 'me', my: '나견본', T: { k: [ask], j: [m(Object.assign({ sj: 'Fwd: 견본업체(야외용책상)', to: 'me@kortek.co.kr', b: '접이식 도면을 보내 왔습니다' }, o))] } }, 'a@kortek.co.kr', ask);
+  ok('제목을 바꿔 온 답을 알아본다', nj({}) && !nj({ sj: 'Re: 견적 회신 요청', b: '확인 요청 드립니다' }) && !nj({ to: 'x@kortek.co.kr' }) && !nj({ t: N - 20 * D }) && !nj({ se: 'b@kortek.co.kr' }));
   const G = { id: 'me', my: '나견본', T: { k: [m()] }, S: [] }, cd = I.coverCards(G, one)[0], sy = I.coverSay(one, r, G);
   ok('묻는 글에 약속·지어낸 날짜가 없다', /첨부 내용 중 제가 맡을 것/.test(cd.body) && /1\/4~1\/13/.test(cd.body) && !/하겠습니다/.test(cd.body) && cd.to === 'a@kortek.co.kr' && !/undefined|NaN/.test(cd.body + sy)); }
 {   // 자리 비울 때 넘기기
