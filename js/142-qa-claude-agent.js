@@ -245,7 +245,7 @@
         var who9 = function (t) { try { return window._qaWhoAll9 ? window._qaWhoAll9(t) : t; } catch (e) { return t; } }; if (/〔/.test(who9(question + '\n' + (opts.evidence || '')))) system = who9(system);
         system += '\n\n[담당 읽기] 〔부탁받은 분 …〕 은 메일 원문에서 앱이 읽은 것이다. 담당은 이것을 먼저 쓴다. 보낸 분을 담당으로 적지 마라. HW·ME·PM·ETC·SAL 같은 글자는 업무 구분이지 사람이 아니니 담당으로 적지 마라. 〔 〕 기호는 답에 쓰지 마라. 메일이나 앞 답의 인용문에 나오는 "제가·저는·I" 는 그 메일을 보낸 사람이다. 묻는 사람의 일정이나 약속으로 옮기지 마라. 한 현상의 원인을 다른 현상에 붙이지 마라.';
         var st = await A.init(system, tools, who9(question) + who9(um9), model);
-        var steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
+        var np8 = '', steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
         window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };
         var stat = function (turn) { return { provider: A.label, model: model, turns: turn, calls: nCalls, ms: Date.now() - t0, usage: usage }; };
 
@@ -283,14 +283,19 @@
                 var draft = window._qaMakeWriteDraft(w.name, w.input || {}, { steps: steps, question: question, _resolved: evA });
                 if (draft && draft.ok && /^gw_approval_(compose|copy)$/.test(draft.id) && window._apvSameNote9) { try { var fm9 = (/양식: \*\*([^*]+)\*\*/.exec((draft.preview || []).join('\n')) || [])[1] || ((window._apvDocTypeHit && window._apvDocTypeHit(question)) || {}).form || '', sm9 = await Promise.race([window._apvSameNote9(fm9.replace(/\[.*$/, '').trim(), String(question).split(' — ')[0]), new Promise(function (z) { setTimeout(z, 6000); })]); if (sm9) draft.info = sm9; } catch (e8) { /* 알림만 못 함 */ } }
                 if (draft && draft.ok && draft.id === 'gw_mail_send' && window._qaToNote9) { try { var tn8 = await Promise.race([window._qaToNote9(draft.args.to, question, null, draft.args.subject), new Promise(function (z) { setTimeout(z, 4000); })]); if (tn8) draft.info = tn8; } catch (e8) { /* 알림만 못 함 */ } try { var al9 = window._qaAlready9 ? await Promise.race([window._qaAlready9('받는 사람: ' + draft.args.to + '\n안녕하세요\n' + draft.args.subject + '\n' + draft.args.body), new Promise(function (z) { setTimeout(z, 4000); })]) : ''; if (al9) draft.info = String(al9).trim() + (draft.info ? '\n📨 ' + draft.info : ''); } catch (e9) { /* 알림만 못 함 */ } }
+                // 🧳 앱이 채울 줄 모르는 양식에 사람이 기간·이름을 말했는데 도구는 문서번호만 들고 갔다 — 그대로 임시저장하면 지난 문서의 다른 사람과 날짜가 남는다
+                var np9 = window._qaApvNoFill9(draft, String((window._qaUserAsked || {}).q || '') + ' ' + String(question).split(' — ')[0]);
+                if (np9 && !np8) { np8 = np9; window._qaPendingWrite = keep; }
+                else {
                 if (opts.compare) window._qaPendingWrite = keep;   // 비교에선 확인 대기로 남기지 않는다
                 return { draft: opts.compare ? null : draft, calls: calls, stat: stat(turn), reply: (r.text ? r.text + '\n\n' : '') + window._qaWriteDraftText(draft) };
+                }
             }
 
             var results = [];
             for (var i = 0; i < r.uses.length; i++) {
                 var u = r.uses[i], tool = window._qaToolById(u.name), step;
-                if (!tool) step = { ok: false, id: u.name, args: u.input || {}, message: '없는 도구다 — 목록의 도구만 쓸 수 있다.' };
+                if (!tool) step = { ok: false, id: u.name, args: u.input || {}, message: np8 || '없는 도구다 — 목록의 도구만 쓸 수 있다.' };
                 else if (nCalls >= C.maxCalls) step = { ok: false, id: u.name, args: u.input || {}, message: '조회 횟수 상한(' + C.maxCalls + ')에 닿았다 — 지금까지 조회한 것으로 답하라.' };
                 else {
                     var gk = tool.requires && GATES[tool.requires];
@@ -329,6 +334,12 @@
     window._qaNameFix9 = function (t, has) {
         has = has || function (n) { var r = window._addrFindByName && window._addrFindByName(n); return !!(r && String(r.name || '').replace(/\s+/g, '').indexOf(n) >= 0); };
         return String(t || '').replace(/([가-힣]{3})(?=\s*(책임|선임|매니저|수석|팀장|님|<|\())/g, function (n) { try { if (has(n)) return n; var a = n.split(''), P = [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map(function (o) { return a[o[0]] + a[o[1]] + a[o[2]]; }).filter(function (x, i, z) { return x !== n && z.indexOf(x) === i && has(x); }); return P.length === 1 ? P[0] : n; } catch (e) { return n; } });
+    };
+    /** 기안 도구가 사람이 말한 값을 못 넣는가 — 넣지 못하면 AI 에게 글로 쓰라고 돌려줄 말 */
+    window._qaApvNoFill9 = function (draft, asked) {
+        if (!draft || !draft.ok || !/^gw_approval_(compose|copy)$/.test(draft.id) || /그대로|똑같이|복사/.test(asked)) return ''; if (!/\d{1,2}\s*[\/월.]\s*\d{1,2}|혼자|(으로|로)\s*(써|바꿔|고쳐)|\d+\s*(만\s*)?(원|개|대|EA|박|명)/i.test(asked)) return '';
+        if (draft.id === 'gw_approval_compose' && !/배우지 않았/.test((draft.preview || []).join(' '))) return '';
+        return '이 도구는 사용자가 말한 기간·이름·금액을 넣지 못한다. 그대로 저장하면 지난 문서의 다른 사람과 날짜가 남는다. 도구를 다시 부르지 말고, 지난 문서의 칸 순서대로 기안 전체를 글로 써라(표). 사용자가 말한 값은 그대로, 지난 문서에서 가져온 값(프로젝트 코드·방문처·비용 등)은 뒤에 [지난 문서 값, 확인], 사람마다 다른 값(여권 이름·항공·연락처)과 모르는 값은 [ ] 로 비워라. 지난 문서의 다른 사람 이름과 그 사람의 일정은 옮기지 마라. 첫 줄에 "앱이 이 양식은 칸을 채우지 못해 붙여 넣을 글로 썼습니다" 라고 적고, 지난 문서번호를 밝혀라.';
     };
     /** 남에게 보낼 글(메일·보고·공지)로 써 달라고 했으면 앱 안에서만 쓰는 #G 번호를 뗀다 — 규칙만으로는 26개가 남았다(2026-12-28 실측). 맨 아래 '같이 보면 좋은 것' 은 둔다 */
     window._qaReportNoRow9 = function (q, t) {
