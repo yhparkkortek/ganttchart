@@ -498,4 +498,5 @@ ok('돌아온 말', ['2번은 왜 해야 돼?', '그럼 4번 보여줘', '뭐 �
   const go = (y, docs, due) => I.vowEco({ my: '나견본', T: { a: [y] } }, [{ f: 'P1', no: ['590001'], due: now + due * D }], docs, {}), b = '문서 변경은 금일 E.C.O 상신 예정입니다.', d0 = [{ drafterName: '라견본', formName: 'E.C.O', draftedAt: new Date(now).toISOString() }];
   const c = go(x(b), d0, 8)[0]; ok('생산 전인데 올린 문서가 없으면 여쭌다', !!c && c.to === 'd@kortek.co.kr' && /상신/.test(c.subject) && I.quoteOf(c) === '' && /설계변경을 올리셨는지/.test(I.whatOf(c)));
   ok('올렸거나, 멀었거나, 다른 제품이면 아니다', !go(x(b), d0.concat({ drafterName: '도견본', formName: 'E.C.O', draftedAt: new Date(now - 5 * D).toISOString() }), 8).length && !go(x(b), d0, 40).length && !go(x(b, { ps: ['P2'] }), d0, 8).length && !go(x(b), [], 8).length); W.tabData = old; }
+ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도업체', [{ mine: 1, b: '안녕하십니까. 도업체 부장님 ! 견본 부탁드립니다.' }]) === '도업체 부장님' && I.honBy('라업체', [{ mine: 0, b: '라업체 과장님' }]) === '라업체님' && I.reSubj('Re:RE: 견본 요청') === 'RE: 견본 요청');
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
