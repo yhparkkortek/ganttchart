@@ -351,6 +351,14 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('영업 담당에게 두 날짜를 적은 초안', L.length === 1 && L[0].to === 'a@kortek.co.kr' && /3\/12 출하/.test(L[0].body) && /3\/15 생산, 사전 조립·검토 3\/9/.test(L[0].body) && L[0].score > 990);
   ok('물어본 적이 없으니 답 없음이라고 적지 않는다', !/답 없음/.test(I.whenOf(L[0])) && /3\/12/.test(I.whenOf(L[0])) && /출하일/.test(I.kindOf(L[0])) && /회신 요청/.test(I.kindOf({ kind: 'nudge' })));
   ok('생산이 먼저 끝나거나 이미 알렸으면 만들지 않는다', !I.shipCards(G(), S(11), { seen: {} }).length && !I.shipCards(G([x({ t: t + D, mine: true, to: 'a@kortek.co.kr', b: 'Quillon 출하일 조정 부탁드립니다' })]), S(15), { seen: {} }).length && !I.shipCards(G(), S(15), { seen: { [L[0].key]: { how: 'done', at: Date.now() } } }).length); W.tabData = old; }
+{   // 고객 승인을 기다린다고 한 뒤 승인 글이 없는 것 — 글·이름·숫자 모두 지어낸 것
+  const I = g._in, old = W.tabData, D = 864e5, now = Date.now(), t = now - 9 * D; W.tabData = { addressBook: [{ name: '도견본', email: 'd@kortek.co.kr', dept: '견본8팀' }, { name: '라견본', email: 'r@kortek.co.kr', dept: '영업8팀' }] };
+  const x = (o) => Object.assign({ t, sj: '[협조] 견본 일정', b: '도견본입니다. 하견본 책임님, 900077 의 터치는 고객 시험 중이라 승인 회신 대기중입니다. 라견본 책임님, 고객 진행 상황 확인 부탁드립니다', se: '<d@kortek.co.kr>', w: '도견본', to: '', cc: '', ps: ['QW'] }, o), P = [{ no: ['900077'], f: 'QW', due: now + 12 * D, prep: now + 9 * D }];
+  const G = (m) => ({ my: '나견본', id: 'me', AD: { 라견본: { 'r@kortek.co.kr': 1 } }, S: [], T: { k: [x({ t: t - 20 * D, b: '터치 펌웨어 v3.1 에서 v3.4 로 바꿨습니다' }), x()].concat(m || []) } }), run = (m, p) => I.apvWait(G(m), p || P, { seen: {} }), c = run()[0];
+  ok('확인을 부탁받은 분께 버전과 생산일을 적어 여쭌다', c && c.to === 'r@kortek.co.kr' && /900077 터치 v3\.4/.test(c.subject) && /승인 회신 대기중/.test(c.body) && /생산 예정/.test(c.body) && !/답 없음/.test(I.whenOf(c)) && /승인 확인/.test(I.kindOf(c)) && !/하견본/.test(c.body) && /여쭤볼 분 라견본/.test(I.todoLine({}, c)) && /생산 전 확인: 900077/.test(I.shortOf('nudge', c)));
+  ok('승인됐거나 이미 여쭸거나 생산이 지났으면 만들지 않는다', !run([x({ t: t + D, b: '900077 터치 고객 승인 완료했습니다' })]).length && !run([x({ t: t + D, mine: true, to: 'r@kortek.co.kr', b: '900077 터치 고객 승인 여부 문의드립니다' })]).length && !run(null, [Object.assign({}, P[0], { due: now - 3 * D })]).length);
+  ok('다른 부분이 승인된 글과 승인원은 승인으로 보지 않는다', run([x({ t: t + D, b: 'Hello, the box is approved' }), x({ t: t + D, b: '900077 터치 승인원 송부드립니다' })]).length === 1);
+  ok('그 뒤 등록했다는 글은 함께 알린다', /등록·상신/.test(run([x({ t: t + D, b: '문서 상신했습니다' })])[0].diff[0])); W.tabData = old; }
 {   // 생산을 앞둔 제품에 온 기술 요청 답장 — 글·이름·숫자 모두 지어낸 것
   const I = g._in, old = W.tabData, t = +new Date(2027, 4, 20), D = 864e5; W.tabData = { addressBook: [{ name: '나견본', email: 'me@kortek.co.kr', dept: '견본5팀' }, { name: '구견본', email: 'g@kortek.co.kr', dept: '견본5팀' }, { name: '물류2팀', email: 'l@kortek.co.kr', dept: '물류2팀' }] };
   const pr = { t: t - 6 * D, mine: true, sj: '[알림] (QWZX-77) 나사 길이 문의', b: '나견본 입니다.\n나사 길이는 8.5mm 입니다.\n시험에서 문제점이 없어 이 길이로 결정했습니다.\n수고하십시요', to: 'bot_noreply@kortek.co.kr', cc: 'g@kortek.co.kr, l@kortek.co.kr' };
