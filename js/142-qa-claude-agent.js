@@ -1002,6 +1002,7 @@
     };
     window._qaNotFound = function (q, t) {
         var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
+        if (/앱에 안 담긴 더 새 글/.test(String(t || ''))) return false;
         if (/^\s*(🔖 📤|💲 \*\*[^\n]{1,80}단가는 앱에|📧 \*\*(오늘|어제|그제)|🔧 \*\*지금)/.test(String(t || ''))) return false;   /* 보낸 메일은 코드가 편지함까지 다 봤다 — AI 가 다시 찾아 답이 둘로 나왔다(2026-12-29 실측) */
         /* 🔖·📘 답은 첫 줄이 답이다 — 끝의 주의 글('…는 알 수 없습니다')을 못 찾은 답으로 읽어 같은 답을 AI 가 한 번 더 썼다(2026-12-28 실측). 표·목록이 있으면 찾은 것이다 */ if (typeof t === 'string' && /^\s*(🔖|📘)/.test(t) && (/\n\s*(\||- |\d+\. )/.test(t) || !R.re.test(t.trim().split('\n')[0]))) return false;
         return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !/적는\s*칸이\s*없/.test(t.slice(0, R.headChars)) /* 앱에 칸 자체가 없으면 다시 찾아도 없다 — 상관없는 메일만 늘어놓았다 */ && !/^\s*🔖[\s\S]*\n(- |\d+\. )/.test(t) /* 목록을 보여 준 답은 첫 줄이 0건이어도 답이다 */ && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
@@ -1052,6 +1053,7 @@
     };
     window._qaPolishText = async function (q, txt) {
         // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
+        if (/앱에 안 담긴 더 새 글/.test(String(txt || ''))) return txt;   // 결론이 편지함 뒷부분에 있는 이야기 — AI 가 비슷한 다른 부품 이야기를 결론으로 적었다(2026-12-30 실측)
         if (/^🔧 \*\*지금 진행 중인 ECO|^💲 \*\*[^\n]{1,80}단가는 앱에|^📧 \*\*(오늘|어제|그제)은? [^\n]*없습니다|^💹 \*\*|^🏖 \*\*춘절/.test(String(txt || ''))) return txt;   // 코드가 답을 다 냈는데 AI 가 위에 길게 덧붙였다(2026-12-30 실측)
         if (/^(🔖|📘)|^(📆|🐢) \*\*[^\n]*(계획보다 늦어진 단계|늦어진 까닭)/.test(String(txt || ''))) return txt;   // 📘 = 사용법(이미 짧은 순서라 요약을 붙이면 같은 말이 두 번)
         if (/^📮 \*\*(앞 답의 )?\d+번/.test(String(txt || '')) && !/번역|요약|정리|뭐래|무슨\s*(말|뜻)|해석/.test(q + ' ' + ((window._qaUserAsked || {}).q || ''))) return txt;   // 원문을 보여 달라는 말 — 다시 쓰면 같은 글이 두 번 나온다(2026-12-28)
