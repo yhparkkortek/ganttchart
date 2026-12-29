@@ -541,7 +541,7 @@
                 return yy + '년 ' + mm + '월 ' + dd + '일' + (wdp ? '(' + WD[dt.getDay()] + ')' : '');
             });
         } catch (e0) { /* 날짜 고치기는 덧붙임 — 실패해도 원문 */ }
-        var known = _qaCollectKnownEmails(steps, question);
+        var known = _qaCollectKnownEmails(steps, question); try { window._qaDirRows9().forEach(function (r) { ((r.f + ',' + r.t).toLowerCase().match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).forEach(function (e) { known[e] = true; }); }); } catch (e) { /* 조회 결과만으로 본다 */ }
         // [2026-12-27 실측] 앞 답에 나온 진짜 주소를 이어 묻기에서 '지어낸 주소' 라 했다 — 앞 답에서 표시 없이 지나간 주소는 안다(보여 주기만, 메일 보내기 허용 목록은 그대로)
         try { (typeof _ganttQaHistory !== 'undefined' ? _ganttQaHistory : []).slice(-8).forEach(function (h) { String((h && h.text) || '').replace(/([\w.+-]+@[\w-]+\.[\w-]+(?:\.[\w-]+)*)( \(⚠️)?/g, function (a, m1, bad) { if (!bad) known[m1.toLowerCase()] = true; return a; }); }); } catch (eH) { /* 앞 대화 없음 */ }
         var EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;   // 문장 끝 마침표까지 주소로 읽어 질문에 적힌 주소를 없다고 막았다(2026-12-28)
