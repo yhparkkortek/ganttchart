@@ -182,7 +182,8 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   say('# 3월 월간 업무 보고\n**한 일**\n1. 화분을 요청함'); T(/새 일을 더하지 마라/.test((R('팀장님께 보고 메일로 써줘') || {}).q || ''), '쓴 보고를 그대로 메일로');
   T(/고객에게 하겠다고 한 약속/.test((R('지난주에 고객한테 나간 메일 중에 우리가 약속한 거 정리해줘') || {}).q || '') && /안 낸 것이 있는지/.test((R('화분 실적 업데이트 요청 온 거 아직 안 낸 거 있어?') || {}).q || ''), '고객 약속 · 안 낸 자료');
   const PS = {}; new Function('window', cut9('    window._qaPromSents9 = ', '    window._qaCustVow9 = '))(PS); T(PS._qaPromSents9('Hello Kim. We will use new pots from March. Please let me know if you will come. Thank you.').length === 1, '하겠다고 한 문장만');
-  T(/회사 밖에 부탁한 물건/.test((R('내가 업체에 만들어 달라고 한 지그 언제 들어와?') || {}).q || '') && (w._qaMo9 || {}).w.join() === '지그', '내가 부탁한 물건');
+  T(/내가 부탁한 물건이나 자료/.test((R('내가 업체에 만들어 달라고 한 지그 언제 들어와?') || {}).q || '') && (w._qaMo9 || {}).w.join() === '지그', '내가 부탁한 물건');
   T(/고객에게 받아야 하는 승인/.test((R('화분 양산 들어가기 전에 고객 승인 받아야 하는 거 뭐 남았어?') || {}).q || ''), '고객 승인 남은 것');
+  const NM = {}; new Function('window', cut9('    window._qaNextMon9 = ', '    window._qaMyOrder9 = '))(NM); T(/6\/24/.test(NM._qaNextMon9(' · 6/21 달: 차주 월요일 발송', 2030)), '차주 월요일: ' + NM._qaNextMon9(' · 6/21 달: 차주 월요일 발송', 2030));
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
