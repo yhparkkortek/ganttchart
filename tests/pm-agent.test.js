@@ -327,13 +327,20 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const Q = I.plansIn('LNX, 123456 : 2027년 1월 5일 (자재 일정에 따라, 1월말 ~ 2월 1주 예상 LNX, 123457 ~ 8 : 2027년 1월 5일~ (예상) 첨부', t);
   ok('괄호와 줄바꿈이 없어도 다음 품번을 삼키지 않는다', Q.map((o) => o.no + o.say).join() === '1234561월말 ~ 2월 1주,123457,123458');
   ok('날짜 대신 시기로 적는다', /생산 \*\*1월말 ~ 2월 1주 예상\*\*/.test(I.planLine({ no: ['1'], f: 'A', due: O[0].d, say: O[0].say, t: t, w: '김견본' })) && I.shortOf('plan', { no: ['1'], due: O[0].d, say: O[0].say }) === '1월말 ~ 2월 1주 생산 대응: 1 (예상일)'); }
-{   // 고객 회의록의 출하 약속 — 이름과 숫자는 지어낸 것
-  const I = g._in, t = +new Date(2026, 11, 18), S = [{ file: 'AAA_ZEPHYR_40.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'Zephyr, Z40' } }, { file: 'AAA_QUILLON_04.3', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 4.3' } }, { file: 'AAA_QUILLON_03.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 3' } }, { file: 'BBB_MORDANT', meta: { 프로젝트담당자: '김견본', 메일키워드: 'Mordant' } }];
-  const W = I.shipWords({ S, my: '나견본' }), txt = 'Zephyr (Z40)\nwaiting for mordant and quillon parts\nMain Schedule – On track\nProduction begins on 1/18 ETD\nKortek current delivery schedule:\n70 set: ETD KTK 1/15/2027\n150 sets: ETD KTK 1/22/2027\nLid Schedule – ok\nKortek current delivery schedule for Lid (Tooled):\n150 sets: ETD KTK 2/22/2027\nQuillon Displays\n4.3” display\n230 units ETD KTK 1/15, ETA 1/22\nMordant X\n99 sets: ETD KTK 1/11';
+{   // 고객 회의록의 출하 약속 — 이름·숫자·날짜·문장 모두 지어낸 것
+  const I = g._in, t = +new Date(2027, 1, 20), S = [{ file: 'AAA_ZEPHYR_41.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'Zephyr, Z41' } }, { file: 'AAA_QUILLON_07.5', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 7.5' } }, { file: 'AAA_QUILLON_02.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 2' } }, { file: 'BBB_MORDANT', meta: { 프로젝트담당자: '김견본', 메일키워드: 'Mordant' } }];
+  const W = I.shipWords({ S, my: '나견본' }), txt = 'Zephyr news\nstill missing mordant and quillon samples\nHull Schedule\nproduction begins on 3/9\n33 units: ETD KTK 3/4/2027\n44 units: ETD KTK 3/21/2027\ndelivery schedule for Rudder:\n55 units: ETD KTK 4/8/2027\nQuillon\nabout 7.5" lamps\n66 pcs ETD KTK 3/12\nMordant\n77 pcs: ETD KTK 3/2';
   const L = I.shipsIn(txt, W, t), d = (o) => (new Date(o.due).getMonth() + 1) + '/' + new Date(o.due).getDate();
-  ok('섞인 회의록에서 내 제품 줄만, 제 이름으로', L.map((o) => o.name + o.n + '@' + d(o)).join('|') === 'Zephyr Main70@1/15|Zephyr Main150@1/22|Zephyr Lid150@2/22|Quillon230@1/15' && L[3].f.join() === 'AAA_QUILLON_04.3' && new Date(L[3].due).getFullYear() === 2027);
-  ok('생산 시작은 제 구역 것만', new Date(L[0].start).getDate() === 18 && !L[2].start && !L[3].start);
-  ok('어긋나면 알린다', /우리 생산 예정은 1\/14/.test(I.shipLine(Object.assign({ t, plan: { due: +new Date(2027, 0, 14), no: ['1'], t } }, L[3]))) && /생산 시작은 1\/18/.test(I.shipLine(Object.assign({ t, late: L[0].start }, L[0]))) && !/⚠/.test(I.shipLine(Object.assign({ t }, L[3])))); }
+  ok('섞인 회의록에서 내 제품 줄만, 제 이름으로', L.map((o) => o.name + o.n + '@' + d(o)).join('|') === 'Zephyr Hull33@3/4|Zephyr Hull44@3/21|Zephyr Rudder55@4/8|Quillon66@3/12' && L[3].f.join() === 'AAA_QUILLON_07.5' && new Date(L[3].due).getFullYear() === 2027);
+  ok('생산 시작은 제 구역 것만', new Date(L[0].start).getDate() === 9 && !L[2].start && !L[3].start);
+  const P = (day) => ({ due: +new Date(2027, 2, day), no: ['1'], t });
+  ok('어긋나면 알린다', /3\/11.*맞지 않아/.test(I.shipLine(Object.assign({ t, plan: P(11) }, L[3]))) && /3\/15.*출하일보다 늦습니다/.test(I.shipLine(Object.assign({ t, plan: P(15) }, L[3]))) && /생산 시작은 3\/9/.test(I.shipLine(Object.assign({ t, late: L[0].start }, L[0]))) && /날짜는 맞습니다/.test(I.shipLine(Object.assign({ t, fit: P(2) }, L[3]))) && !/⚠/.test(I.shipLine(Object.assign({ t }, L[3])))); }
+{   // 일정표에 사전 조립일과 생산일이 따로 있으면 생산일을 쓴다 — 모두 지어낸 것
+  const I = g._in, tb = { t: +new Date(2027, 1, 10), w: '견본', R: { 900001: { prep: '3/2', prod: '3/8', note: '먼저 조금' }, 900002: { prep: '4월 초', prod: '4월 초 예상' }, 900003: { prep: '', prod: '검토 중' }, 900004: { prep: '3/2', prod: '3/3' }, 900005: { prep: '3/2', prod: '3/5' } } }, own = { 900001: 'A', 900002: 'A', 900003: 'A', 900005: 'A' };
+  const old = (d, m) => ({ no: '1', d: +new Date(2027, 2, d), t: tb.t + m * 864e5, w: 'x', f: 'A' }), R = I.planTable({ 900001: old(2, 3), 900005: old(20, 3) }, own, {}, tb), dd = (o) => (new Date(o.d).getMonth() + 1) + '/' + new Date(o.d).getDate();
+  ok('사전 조립일이 아니라 생산일', dd(R[900001]) === '3/8' && dd({ d: R[900001].prep }) === '3/2' && R[900001].note === '먼저 조금');
+  ok('시기만 있으면 시기로, 검토 중과 남의 것은 뺌, 나중 메일의 다른 날은 그대로', R[900002].vague && R[900002].say === '4월 초' && !R[900003] && !R[900004] && dd(R[900005]) === '3/20' && I.planTable({}, own, {}, null) && Object.keys(I.planTable({}, own, {}, null)).length === 0);
+  ok('사전 조립일도 같이 적는다', /3\/8 예상\*\*\(사전 조립·검토 3\/2\) · 먼저 조금/.test(I.planLine({ no: ['900001'], f: 'A', due: R[900001].d, prep: R[900001].prep, note: R[900001].note, t: tb.t, w: '견본' }))); }
 {   // 틀로 채운 단계 날짜
   const T = g._in.TMPL_GAPS.gap, add = (t, n) => { const d = new Date(t); while (n > 0) { const w = d.getDay(); if (w && w < 6) n--; d.setDate(d.getDate() + 1); } return +d; };
   const mk = (off) => { const K = Object.keys(T); let t = +new Date(2026, 9, 5); const L = [{ name: K[0].split('>')[0] + '*', at: t }]; K.forEach((k, i) => { t = add(t, T[k] + off(i)); L.push({ name: k.split('>')[1], at: t }); }); return L; };
