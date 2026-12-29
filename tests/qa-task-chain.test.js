@@ -165,5 +165,6 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   T((R('달구름 님이 화분 지원 요청한 거 있어? 내가 답했나?') || {}).direct === '_qaDidISend9', '요청한 것에 답했나');
   T(/_qaMyWork9/.test((R('지난주 주간 보고 써줘') || {}).q || '') && /_qaEcoLive9/.test((R('결재 중인 설계변경 때문에 내가 할 일 뭐야?') || {}).q || ''), '주간 보고·결재 중 설계변경');
   const DN = {}; new Function('window', cut9('window._qaDoneMail9 = ', 'window._qaPlanMark9 = '))(DN); T(DN._qaDoneMail9({ body2000: '화분 번호가 등록되었습니다. 감사합니다.' }) && !DN._qaDoneMail9({ body2000: '화분 번호가 등록되었습니다. 확인 부탁드립니다.' }), '끝났다는 알림은 할 일이 아니다');
+  const NL = {}; new Function('window', cut9('    window._qaNowLine9 = ', '    window._qaThreads9 = '))(NL); T(/구름 님 답 기다림/.test(NL._qaNowLine9([{ t: 1, se: 'a', x: '가' }, { t: 2, se: 'me', x: '안녕하십니까 달님 입니다. 구름 팀장님 ! 재고 확인 부탁드립니다' }], o => o.se === 'me', t => t)), '마지막 글이 내 부탁이면 답 기다림');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
