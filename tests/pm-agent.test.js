@@ -327,6 +327,12 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const Q = I.plansIn('LNX, 123456 : 2027년 1월 5일 (자재 일정에 따라, 1월말 ~ 2월 1주 예상 LNX, 123457 ~ 8 : 2027년 1월 5일~ (예상) 첨부', t);
   ok('괄호와 줄바꿈이 없어도 다음 품번을 삼키지 않는다', Q.map((o) => o.no + o.say).join() === '1234561월말 ~ 2월 1주,123457,123458');
   ok('날짜 대신 시기로 적는다', /생산 \*\*1월말 ~ 2월 1주 예상\*\*/.test(I.planLine({ no: ['1'], f: 'A', due: O[0].d, say: O[0].say, t: t, w: '김견본' })) && I.shortOf('plan', { no: ['1'], due: O[0].d, say: O[0].say }) === '1월말 ~ 2월 1주 생산 대응: 1 (예상일)'); }
+{   // 틀로 채운 단계 날짜
+  const T = g._in.TMPL_GAPS.gap, add = (t, n) => { const d = new Date(t); while (n > 0) { const w = d.getDay(); if (w && w < 6) n--; d.setDate(d.getDate() + 1); } return +d; };
+  const mk = (off) => { const K = Object.keys(T); let t = +new Date(2026, 9, 5); const L = [{ name: K[0].split('>')[0] + '*', at: t }]; K.forEach((k, i) => { t = add(t, T[k] + off(i)); L.push({ name: k.split('>')[1], at: t }); }); return L; };
+  const a = g.tmplDates(mk(() => 0)), b = g.tmplDates(mk((i) => i % 3 ? 8 : 0)), c = mk(() => 0); c[0].done = true;
+  ok('틀 그대로면 true, 손댄 일정은 false', a.tmpl && a.fit === a.n && a.n === 18 && !a.hasDone && !b.tmpl && b.rate < 0.6);
+  ok('완료한 단계가 있거나 단계가 적거나 비면 틀이 아니다', !g.tmplDates(c).tmpl && g.tmplDates(c).hasDone && !g.tmplDates(mk(() => 0), 3).tmpl && g.tmplDates(mk(() => 0), 0).tmpl && !g.tmplDates(mk(() => 0).slice(0, 6)).tmpl && !g.tmplDates([]).tmpl && !g.tmplDates().tmpl); }
 {   // 보고서에 넣는 짧은 줄
   const I = g._in, T = (m, d, y) => +new Date(y || 2027, m - 1, d), n = T(1, 2);
   const S = [I.shortOf('due', { sj: 'RE: ' + '긴 제목 '.repeat(30), due: T(1, 12), deleg: 1 }), I.shortOf('apv', { sj: '시험 의뢰서', who: '김견본' }), I.shortOf('reply', { sj: 'Fwd: 선반 도면', who: '이보기, 박시험' }), I.shortOf('plan', { no: ['1', '2'], due: T(1, 5), nw: { t: T(12, 25, 2026) } })];
