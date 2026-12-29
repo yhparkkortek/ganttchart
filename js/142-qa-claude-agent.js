@@ -548,7 +548,7 @@
     //   Claude 를 고른 사람만 — 코드가 모은 답을 Haiku 에 넘겨 첫 줄에 답·근거 몇 줄을 쓰게 하고, 코드 답은 그 아래 그대로 붙인다.
     //   도구 목록 없이 결과만 넘겨 싸다(질문당 1~2원). 요약에 원문에 없는 숫자·번호(#G·이슈 키·6자리 코드·날짜)가 있으면 요약을 버린다(코드 검사).
     //   실패·짧은 답(이미 간결)·끄기 스위치면 코드 답만. 끄기: gantt_qa_polish_off=1, 수치는 QA_POLISH(데이터)
-    window.QA_POLISH = window.QA_POLISH || { minChars: 260, maxInput: 12000, maxTokens: 1800, effort: 'low', skip: /^📮 \*\*(답하지 않은 고객 물음이|우리 답이 안 보이는 고객 물음)/ /* 번호로 고르는 목록 — 위에 요약을 붙이면 같은 말이 두 번 */ };
+    window.QA_POLISH = window.QA_POLISH || { minChars: 260, maxInput: 12000, maxTokens: 1800, effort: 'low', skip: /^📮 \*\*(답하지 않은 고객 물음이|우리 답이 안 보이는 고객 물음)|^메일에 적힌 제품은 \d+개이고/ /* 번호로 고르는 목록 — 위에 요약을 붙이면 같은 말이 두 번 */ };
     window._qaPolishOn = function () {
         try { return window._qaClaudeAgentOn() === 'claude' && localStorage.getItem('gantt_qa_polish_off') !== '1'; } catch (e) { return false; }
     };
