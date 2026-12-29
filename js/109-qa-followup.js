@@ -7989,6 +7989,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
     // 🙋 한 사람이 올린 이슈 / 두 사람의 담당 이슈 견주기
     function namesIn(q) { return roster().concat((window.tabData || {}).addressBook || []).map(function (r) { return r && r.name; }).filter(function (n, i, a) { return n && n.length >= 3 && a.indexOf(n) === i && String(q).indexOf(n) >= 0; }); }
+    window._qaNamesIn = namesIn;   // 다른 자리들이 이 이름으로 불렀는데 없어서 늘 빈손이었다(2026-12-29)
     window._qaJiraBy = async function (q) {
         var J = await teamJira('ORDER BY created DESC', 500), N = namesIn(q); if (!J || !N.length) return null;
         if (N.length >= 2) { var R = N.slice(0, 3).map(function (n) { var A = J.I.filter(function (i) { return String(i.assignee || '').indexOf(n) >= 0; }), P2 = {}; A.forEach(function (i) { P2[J.own(i)] = (P2[J.own(i)] || 0) + 1; }); return [n, A.length, A.filter(function (i) { return !i.resolution; }).length, Object.keys(P2).sort(function (a, b) { return P2[b] - P2[a]; }).slice(0, 3).map(function (p) { return p + ' ' + P2[p]; }).join(' · ')]; }).sort(function (a, b) { return b[2] - a[2]; }); return '⚖️ **담당 이슈는 ' + (R[0][2] === R[1][2] ? '열린 것 수가 같습니다' : R[0][0] + ' 님이 더 많습니다(열린 것 기준)') + '**\n\n| 담당 | 전체 | 열린 것 | 많은 프로젝트 |\n|---|---|---|---|\n' + R.map(function (x) { return '| ' + x.join(' | ') + ' |'; }).join('\n') + '\n\n우리 팀 진행 중 프로젝트의 JIRA 만 셌습니다.\n\n_(JIRA 에서 지금 읽음 — AI 호출 0회)_'; }
