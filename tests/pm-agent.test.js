@@ -360,6 +360,11 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('다른 부분이 승인된 글과 승인원은 승인으로 보지 않는다', run([x({ t: t + D, b: 'Hello, the box is approved' }), x({ t: t + D, b: '900077 터치 승인원 송부드립니다' })]).length === 1);
   ok('새로 쓰는 메일이라 받은 글을 붙이지 않고, 다섯 건 제한과 따로 둔다', I.quoteOf(c) === '' && I.keepAll(c) === true && c.from9 === '도견본' && I.quoteOf({ kind: 'nudge', x: { b: '견본 글', se: 'a', to: 'b', t, sj: 'c' } }) !== '');
   ok('그 뒤 등록했다는 글은 함께 알린다', /등록·상신/.test(run([x({ t: t + D, b: '문서 상신했습니다' })])[0].diff[0])); W.tabData = old; }
+{   // 카드 첫 줄과 묶음 — 지어낸 글
+  const I = g._in, w = I.whatOf, n = Date.now(), D = 864e5, G = { away: { 'z@kortek.co.kr': [{ a: n + 5 * D, b: n + 9 * D, w: '출장' }] } }, b = (o) => I.bucket(Object.assign({ to: 'y@kortek.co.kr' }, o), G, n);
+  ok('첫 줄은 누구께 무엇을', w({ kind: 'reply', who: '도견본', sj: 'Re: Fwd: [내부] (QWZX-77) 나사 길이 문의' }) === '도견본 님께 답장 — 나사 길이 문의' && /^팀원 3명에게 자료 다시 부탁/.test(w({ kind: 'due', deleg: {}, who: '가, 나, 다', sj: '견본 자료' })) && /^라견본 님께 결재 부탁 — \[견본 의뢰서\]/.test(w({ kind: 'apv', who: '라견본', sj: '[견본 의뢰서] QW' })) && /^sales 에 답장/.test(w({ kind: 'reply', who: 'sales', sj: '견본 가격 문의' })));
+  ok('언제까지인지 적는다', /^월말 .* 전에$/.test(I.whenOf({ kind: 'reply', cost: n, t: n })) && /조립 전에$/.test(I.whenOf({ kind: 'reply', soon: n, t: n })));
+  ok('오늘·이번 주·다음 주로 가른다', b({ kind: 'nudge', shipc: 1 }) === 0 && b({ kind: 'nudge', apw: n + 15 * D }) === 0 && b({ kind: 'due', due: 1, dleft: 10, deleg: {} }) === 0 && b({ kind: 'due', due: 1, dleft: 10 }) === 2 && b({ kind: 'due', due: 1, dleft: 5 }) === 1 && b({ kind: 'reply', cost: 1 }) === 1 && b({ kind: 'reply', soon: n + 12 * D }) === 1 && b({ kind: 'reply', to: 'z@kortek.co.kr' }) === 1 && b({ kind: 'reply' }) === 2); }
 {   // 월말 비용 부탁 — 지어낸 글
   const f = g._in.costUp, mk = (o) => Object.assign({ kind: 'reply', sj: 'Fwd: 견본 구매', txt: '구매 완료되어 전표처리 요청드립니다', score: 5 }, o), d = (n) => +new Date(2027, 3, n);
   ok('월말 닷새 안의 비용 부탁은 위로', f(mk(), d(27)).score === 45 && f(mk(), d(30)).cost === d(30) && f(mk(), d(20)).score === 5 && f(mk({ txt: '견본 사진 보내 주세요' }), d(28)).score === 5 && f(mk({ kind: 'nudge' }), d(28)).score === 5); }
