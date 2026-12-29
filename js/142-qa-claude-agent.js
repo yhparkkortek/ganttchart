@@ -943,7 +943,7 @@
         if (G.cut) { try { if (window._issueLog) window._issueLog('qa-deep-ungrounded', { q: String(q).slice(0, 80), cut: G.cut, all: !G.text }); } catch (e) { } }
         if (r.model9) model = r.model9;
         window._qaDeepLast = { q: q, model: model, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
-        return G.text ? '🧠 ' + G.text + '\n\n---\n' + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
+        return G.text ? '🧠 ' + G.text + '\n\n---\n' + (/편지함에 온 글 —|같은 때에 쓴 글 —/.test(pack) ? '_아래는 앱에 저장된 메일만으로 만든 자료라 편지함의 새 글이 빠져 있습니다. 날짜나 상태가 다르면 위 답이 더 새 소식입니다._\n\n' : '') + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
     };
     // 🔁 [2026-12-27 실측] "27 UHD 터치 업체 누구" → "저장된 BOM 에 없다" 로 끝났는데 메일에는 있었다 → 코드가 못 찾은 답이면 에이전트가 다른 곳까지 한 번 더 찾는다.
     //    건수를 묻는 말(몇 통·몇 건)은 0이 답이라 그대로 둔다. Claude 를 고른 사람만. 어휘·수치는 QA_RETRY(데이터), 끄기 gantt_qa_retry_off=1
