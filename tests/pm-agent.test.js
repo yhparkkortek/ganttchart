@@ -528,4 +528,8 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
 { const L = [{ f: 'A_01', who: '도견본', sj: '가', line: '' }, { f: 'B_02', who: '라견본, 도견본', sj: '나', line: '' }, { f: '', who: '라견본', sj: 'Zebron 다', line: '' }], n = (o, f) => I.waitCut(L, o, f).map(x => x.sj).join('/');
   ok('사람으로 거르기', n({ prod: [], who: '도견본' }) === '가/나'); ok('제품은 파일이나 제목으로', n({ prod: ['ZEBRON'], who: '' }, ['A_01']) === '가/Zebron 다'); ok('둘 다', n({ prod: ['ZEBRON'], who: '도견본' }, ['A_01']) === '가'); ok('안 거름', n({ prod: [], who: '' }) === '가/나/Zebron 다');
   ok('이름이 뒤에 와도', I.listPick('상자 규격 라견본 님께 확인하는 메일 써줘', [], [{ kind: 'nudge', who: '라견본', to: 'ra@x.kr', sj: '상자 규격' }]).length === 1 && !I.listPick('회식 라견본 님께 확인하는 메일 써줘', [], [{ kind: 'nudge', who: '라견본', to: 'ra@x.kr', sj: '상자 규격' }]).length); }
+{ const td = W.tabData; W.tabData = Object.assign({}, td, { addressBook: [{ name: '도견본', dept: '견본팀', email: 'do@x.kr' }] });
+  ok('올렸는지 여쭈는 말', I.upAsk('도견본 책임한테 올라갔는지 물어봐줘') === '도견본' && I.upAsk('도견본 님께 상신하셨는지 확인 메일 써줘') === '도견본');
+  ok('조회하는 말은 넘김', !I.upAsk('도견본 결재 어디까지 올라갔어?') && !I.upAsk('바견본 책임한테 올라갔는지 물어봐줘') && !I.upAsk('도견본 책임한테 회식 물어봐줘'));
+  ok('결재·설계변경 카드만', I.upCards([{ kind: 'nudge', who: '도견본', to: 'do@x.kr' }, { kind: 'nudge', vw9: 1, who: '도견본', to: 'do@x.kr' }], '도견본').length === 1); W.tabData = td; }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
