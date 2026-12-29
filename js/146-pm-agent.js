@@ -227,7 +227,7 @@
             var m = /(\d{1,2})\s*(?:\/|월)\s*(\d{1,2})/.exec(s); if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) { d = +new Date(new Date(t).getFullYear(), m[1] - 1, +m[2]); if (d - t < -200 * DAY) d = +new Date(new Date(t).getFullYear() + 1, m[1] - 1, +m[2]); }
             else if (/내일|명일|익일/.test(s)) d = t + DAY; else if (/금주|이번\s*주|차주|다음\s*주/.test(s)) { var nx = /차주|다음\s*주/.test(s), wd = /(?:금주|이번\s*주|차주|다음\s*주)\s*(월|화|수|목|금|토|일)\s*(?:요일)/.exec(s), k = wd ? '월화수목금토일'.indexOf(wd[1]) + 1 : /주말/.test(s) ? 7 : 5; d = t + Math.max(nx ? 1 : 0, (nx ? 7 : 0) + k - (day || 7)) * DAY; }
             else if ((m = /(\d{1,2})\s*(주|일)\s*(?:(?:정도|가량|간|이내|내|후|뒤)\s*(?:후|뒤|에|내|이내|정도)?\s*(?:소요|발송|입고|출하|출고|송부|전달|납품|도착|완료)|소요)/.exec(s)) && +m[1] > 0) d = t + m[1] * (m[2] === '주' ? 7 : 1) * DAY;
-            if (d && d - t > -DAY && d - t < 60 * DAY) return { d: new Date(d).setHours(0, 0, 0, 0), s: cut(s.replace(/\s+/g, ' ').replace(/["“”]/g, '').trim().replace(/^[가-힣]{2,4}\s*(?:책임매니저|책임|매니저|팀장|부장|과장|차장|선임|수석|이사|대표|사장)님?\s*[,.!]?\s*/, ''), 90) };
+            if (d && d - t > -DAY && d - t < 60 * DAY) return { d: new Date(d).setHours(0, 0, 0, 0), s: cut(s.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').replace(/["“”]/g, '').trim().replace(/^안녕하(?:십니까|세요)\s*[?,]?\s*/, '').replace(/^[가-힣]{2,4}\s*(?:책임매니저|책임|매니저|팀장|부장|과장|차장|선임|수석|이사|대표|사장)님?\s*[,.!]?\s*/, ''), 90) };
         }
         return null;
     }
