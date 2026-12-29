@@ -202,5 +202,6 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const OL = {}; new Function('window', cut9('    window._qaOurLines9 = ', '    window._qaMeetDo9 = '))(OL); const ol = OL._qaOurLines9('Pot size agreed. Kortek to send seed list by 12/21 to Moon. Kortek will water the pot today.', 'Kortek will water the pot today.', 2020); T(ol.length === 2 && ol[0].isNew && ol[0].d > 0 && !ol[1].isNew, '회의록에서 우리 줄과 새 줄: ' + JSON.stringify(ol));
   T(OL._qaOurLines9('Moon Pot Large\nKortek to send seed list by 12/21 to Star.', '', 2020)[0].sec === 'Moon Pot Large', '회의록 줄에 제품 제목');
   { const z = OL._qaOurLines9('Moon Pot Large\nDelivery schedule KTK Kortek plans ETD KTK 1/5 by air. 60 units ETD KTK 2/9 on track.', 'Delivery schedule KTK Kortek plans ETD KTK 1/5 by air.', 2020); T(z.length === 1 && /2\/9/.test(z[0].z), '새 출하일이 있으면 옛 줄은 뺀다: ' + JSON.stringify(z)); }
+  T(new Date(OL._qaOurLines9('Moon Pot Large\nKortek to send seed list by 1/22 to Star.', '', 2020, +new Date(2020, 11, 18))[0].d).getFullYear() === 2021, '연도 없는 1월은 다음 해');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
