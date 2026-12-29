@@ -315,6 +315,10 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
 {   // 숫자와 안내를 잘못 옮기지 않게
   ok('몇 명 가운데 몇 명만 답했는지 풀어 적는다', g._in.ansSay(1, 10) === '10명 가운데 1명만 답함' && g._in.ansSay(0, 4) === '4명 가운데 아무도 답하지 않음');
   const o = { t: Date.now(), w: '김견본', when: '휴가', sj: '견본 지원' }, L = (d) => g._in.covLine(Object.assign({ days: d }, o)); ok('전화 안내는 앱이 한 말로 적는다', [0, -1].every((d) => /\(앱 안내: [^)]*전화가 낫습니다\)$/.test(L(d))) && !/앱 안내/.test(L(3))); }
+{   // 새 생산 일정 메일이 왔는데 날짜를 못 읽으면 그 사실을 같이 적는다
+  const I = g._in, x = (o) => Object.assign({ t: 5, w: '이보기', se: '', sj: '1월 생산 일정 공유', b: '아래와 같이 공유드립니다.' }, o), f = (L) => I.newPlan({ T: { a: L }, S: [], AD: {} }, 3);
+  ok('더 늦은 일정 메일', f([x(), x({ t: 4 })]).t === 5); ok('답장·내 글·날짜를 읽은 글·앞선 글은 아님', !f([x({ sj: 'Re: 생산 일정' }), x({ mine: true }), x({ b: '123456 : 1/5' }), x({ t: 2 })]));
+  const L = I.planLine({ no: ['1'], f: 'A', due: +new Date(2027, 0, 5), t: +new Date(2026, 11, 15), w: '김견본', nw: { t: +new Date(2026, 11, 25), w: '이보기', sj: '새 일정' } }); ok('줄에 적음', /12\/25 에 이보기 님이 새 일정 메일/.test(L) && !/바뀌었을/.test(L)); }
 {   // 📬 부탁한 것에 온 답은 숫자가 아니라 줄로
   const c = (o) => Object.assign({ kind: 'reply', t: +new Date(2026, 11, 24), who: '김견본', sj: 'RE: RE: 견본 일정', txt: '안녕하세요. 금요일에 보냅니다.', age: 3 }, o), I = g._in;
   const L = I.cameOf({ got: [c({ t: 1 }), c({ gone: 1 })], read: [c({ t: 5, part: 1 }), c({ kind: 'list' }), c({ age: 30 })] }); ok('확인한 것·오래된 것·명단은 빼고 늦은 것부터', L.length === 2 && L[0].t === 5);
