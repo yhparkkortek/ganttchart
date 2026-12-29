@@ -53,7 +53,7 @@
             // 단계 날짜는 사람이 간트에 적은 값이 먼저 — 계산값은 하위 업무가 늦어지면 같이 늘어나 끝난 단계가 '진행 중' 이 된다
             if (row._level === 0 && (s || e)) {
                 var nm0 = taskName(row), s0 = (row._startForced && row._explicitStartTs) || s || e, e0 = (row._planForced && row._explicitPlanTs) || e || s;
-                if (nm0) out.ms.push({ name: nm0, at: s0, end: Math.max(s0, e0) });
+                if (nm0) out.ms.push({ name: nm0, at: s0, end: Math.max(s0, e0), done: String(row[ci.status] || '').trim() === '완료' });
             }
             var nx = rows[i + 1];
             var leaf = !(nx && typeof nx._level === 'number' && nx._level > row._level);
