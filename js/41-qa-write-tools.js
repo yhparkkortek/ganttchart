@@ -682,6 +682,13 @@
         t = String(t || ''); var i = t.search(/제목\**\s*[:：]|subject\**\s*[:：]/i); if (i < 0) return []; t = t.slice(i).split(/\n\s*(?:-{3,}|#+\s|\**\s*(?:초안\s*밖|확인|보내기\s*전|말하지\s*않은|남은\s*메일))/)[0].replace(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, '$1/$2');
         var to = v ? 'x@vendor.invalid' : 'x@' + (cust.doms[0] || 'none.invalid'); return v ? window._qaOutRisk9({ to: to, body: t }, '', rows, cust) : window._qaOutRisk9({ to: cust.doms.map(function (d) { return 'x@' + d; }).join(','), body: t }, '', rows, cust);
     };
+    /** 📇 물음에 적힌 이름의 주소 — 메일 머리의 이름과, "Hi ○○" 로 부르며 보낸 글의 첫 받는 사람(별명)에서. 안 주면 "주소를 못 찾았다" 거나 비슷한 이름으로 바꿨다 */
+    window._qaAddrHint9 = function (q, rows) {
+        var W = {}, O = []; (String(q || '').split(' — ')[0].match(/[A-Za-z]{3,}|[가-힣]{2,}/g) || []).forEach(function (w) { w = w.replace(/(한테|에게|께서|께|에|님|책임|매니저|팀장)+$/, '').toLowerCase(); if (w.length >= (/[가-힣]/.test(w) ? 2 : 3) && !/^(메일|답장|회신|부탁|요청|확인|고객|업체|협력사|샘플|입고|승인|구매팀|영업팀|개발팀|the|for|mail)$/.test(w)) W[w] = 1; });
+        Object.keys(W).forEach(function (w) { var A = {}, G = {}, hi = new RegExp('\\b(?:hi|hello|dear)\\s+' + w.replace(/[^a-z0-9가-힣]/g, '') + '\\b'); rows.forEach(function (r) { (r.f + ',' + r.t).split(/,(?![^<]*>)/).forEach(function (z) { var e = (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(z) || [''])[0].toLowerCase(), n = z.replace(/<[^>]*>/, '').toLowerCase(); if (e && !/@([\w-]+\.)*kortek\./.test(e) && (/[가-힣]/.test(w) ? n.indexOf(w) >= 0 : new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(n))) A[e] = (A[e] || 0) + 1; }); if (/[a-z]/.test(w) && hi.test(r.x.replace(/^\s*(re|fw|fwd)\s*:.*\n/, '').slice(0, 300))) { var f = (r.t.split(/,(?![^<]*>)/)[0].match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) || [])[0]; if (f && !/kortek\./i.test(f)) G[f.toLowerCase()] = (G[f.toLowerCase()] || 0) + 1; } });
+            var top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); }, a = top(A), g = top(G); if (a.length && a.length <= 5) O.push('- ' + w + ': ' + a.slice(0, 3).map(function (e) { return e + ' (메일 ' + A[e] + '통)'; }).join(', ')); else if (!a.length && g.length && G[g[0]] >= 2 && (!g[1] || G[g[0]] >= 3 * G[g[1]])) O.push('- ' + w + ': ' + g[0] + ' (우리가 "Hi ' + w + '" 로 부르며 보낸 메일 ' + G[g[0]] + '통)'); });
+        return O.length ? '[물음에 적힌 이름의 주소 — 앱에 있는 메일에서 찾은 것. 받는 사람은 이것을 먼저 써라]\n' + O.join('\n') : '';
+    };
     /** 승인을 부탁하는 글을 쓰기 전에 — 그 이야기를 고객이 이미 승인한 글이 있는지 찾는다. 있으면 재료에 싣는다 */
     window._qaCustOk9 = function (q, rows, cust) {
         q = String(q || '').split(' — ')[0]; if (!/(승인|컨펌|확정|approv)/i.test(q) || !/부탁|요청|달라|받/.test(q) || !/메일/.test(q)) return ''; var KE = window.QA_KO_EN9 || {}, X = { '라벨': 'label', '도면': 'drawing', '샘플': 'sample', '포장': 'pack', '로고': 'logo' };
@@ -777,6 +784,8 @@
         }
         if (tool.id === 'gw_mail_send' && context) {
             var known = _qaCollectKnownEmails(context.steps, context.question);
+            // 앱에 있는 메일에서 오간 주소는 지어낸 것이 아니다 — 물음에 이름만 적으면 조회가 없어 멀쩡한 글을 막았다
+            try { window._qaDirRows9().forEach(function (r) { ((r.f + ',' + r.t).toLowerCase().match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).forEach(function (e) { known[e] = 1; }); }); } catch (e) { /* 조회 결과만으로 본다 */ }
             Object.keys(context._resolved || {}).forEach(function (k) { known[k] = 1; });   // 이름으로 주소록에서 푼 주소
             // [2026-12-28 실측] 방금 확인된 초안을 "이대로 다시" 라고 하니 그 주소를 모르는 주소라고 막았다 → 이미 통과한 초안의 주소는 30분 동안 안다
             if (_okAddr.at && Date.now() - _okAddr.at < 18e5) Object.keys(_okAddr.m).forEach(function (k) { known[k] = 1; });
