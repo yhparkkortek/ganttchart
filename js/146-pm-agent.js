@@ -272,7 +272,7 @@
         var bs = bossOf(G), O = []; if (!bs.length) return O; Object.keys(G.T).forEach(function (k) { G.T[k].forEach(function (x) { if (now - x.t > P.lookDays * DAY) return; var s = bossSay(G, x, bs), y; if (!s || M.seen['m|' + Math.round(x.t / 6e4)]) return; y = rel(G, k).filter(function (z) { return z.mine && z.t > x.t; })[0]; O.push({ t: x.t, sj: x.sj, w: bs[0].name, s: s, part: !!(x.part && !x.m), re: y ? y.t : 0 }); }); }); return O.sort(function (a, b) { return b.t - a.t; });
     }
     function bossLine(o) { return md(o.t) + ' ' + o.w + ' 팀장님: "' + o.s + '"' + (o.part ? ' (편지함 앞부분만 보임)' : '') + ' — ' + (o.re ? md(o.re) + ' 에 같은 제목으로 쓰신 글이 있습니다. 끝난 일인지 봐 주세요' : '그 뒤 같은 제목으로 쓰신 글이 없습니다'); }
-    // 📤 "금형비·자재비를 업데이트해서 영업으로 전달해 달라" 에는 부탁한 분이 아니라 영업에 보낸 글이 답이다 — 다 한 일을 안 한 일로 세고 있었다
+    // 📤 "정리해서 ○○팀으로 전달해 달라" 에는 부탁한 분이 아니라 그 팀에 보낸 글이 답이다 — 다 한 일을 안 한 일로 세고 있었다
     function relayed(G, x) {
         var m = /([가-힣]{2,6}?)(?:팀)?\s*(?:으로|로|에게|에|께)\s*(?:바로\s*|직접\s*)?(?:전달|공유|송부|회신)/.exec(x.b), to = m && m[1].replace(/팀$/, ''); if (!to || to.length < 2 || /^(메일|아래|첨부|파일|회의|다음)$/.test(to)) return null;
         var bs = String(x.b).slice(0, m.index), ij = G.my ? bs.lastIndexOf(G.my) : -1; if (ij >= 0) bs = bs.slice(ij + G.my.length);   // 나를 부른 뒤의 말만 — 앞의 인사말 두 낱말이 우연히 맞아 엉뚱한 메일을 근거로 댔다
@@ -937,7 +937,7 @@
     }
     function tail() { return [['못 넣은 것', RUN.rest.length], ['온 답', RUN.got.length + RUN.read.length], ['시스템 요청', (RUN.drop.sys || []).length], ['반송 알림', (RUN.drop.back || []).length], ['이미 회신·뺀 것', RUN.no.length], ['오래된 결재', RUN.drop.old ? 1 : 0], ['아직 안 읽은 후보', RUN.drop.more || 0]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(' · '); }
     // 팀장님이 맡기신 일·내 차례 결재는 접지 않는다 — 개수만 보이면 모르고 지나간다
-    function sysSoon(x) { return !!x.due && x.due - t00() <= 7 * DAY; }   // 12/31 까지인 반납이 "시스템 요청 4" 안에 접혀 있었다
+    function sysSoon(x) { return !!x.due && x.due - t00() <= 7 * DAY; }   // 기한이 코앞인 것이 개수 안에 접혀 있었다
     function mineText() { if (RUN.how && RUN.how !== 'close') return ''; var b = RUN.drop.boss || [], t = (RUN.G.turn || {}).L || [], sn = (RUN.drop.sys || []).filter(sysSoon); return (sn.length ? '\n\n⏳ 기한이 다가온 것(시스템에서 직접)\n' + sn.map(function (x) { return '- ' + md(x.t) + ' ' + cut(x.sj, 60) + nthSay(x); }).join('\n') : '') + (b.length ? '\n\n👤 팀장님이 맡기신 일\n' + b.map(function (o) { return '- ' + bossLine(o); }).join('\n') : '') + (t.length ? '\n\n🖊 내 차례인 결재\n' + t.slice(0, 5).map(function (d) { return '- ' + turnSay(d); }).join('\n') : ''); }
     function dayLeft() { return dayList(dayRest(RUN.G, RUN.L.concat(RUN.rest), RUN.no.concat(RUN.got.concat(RUN.read).map(function (c) { return { sj: c.sj, no: c.no }; })), RUN.drop), 12); }
     function hm(t) { var d = new Date(t); return md(t) + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
