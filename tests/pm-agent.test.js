@@ -520,4 +520,8 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
     ok('이름과 이야기', n('라견본 님께 상자 확인 메일 써줘') === '상자 규격'); ok('이름만이면 그분 것 모두', n('라견본 님께 재촉 메일 써줘') === '시험 분석 회신/상자 규격');
     ok('카드에 없는 이야기는 넘김', n('라견본 님께 회식 장소 확인 메일 써줘') === '' && n('바견본 님께 재촉 메일 써줘') === '' && n('두 번째 거 자세히 보여줘') === '' && n('2번 말고 1번 재촉해줘') === '');
 }
+{
+    const M = [], T = 6e4 * 60; for (let i = 0; i < 6; i++) { M.push({ mine: 1, t: i * T + 1e12, to: 'do@x.kr', cc: 'old@x.kr, ra@x.kr', sj: '가' }); M.push({ t: i * T + 1e12 + 6e4, sj: 'Delivery failure', to: '' }); M.push({ mine: 1, t: i * T + 1e12 + 18e5, to: 'do@x.kr', cc: 'ra@x.kr', sj: '나' }); }
+    ok('거의 늘 반송과 겹치는 주소만', Object.keys(I.deadAddr(M)).join() === 'old@x.kr'); ok('반송이 드물면 없음', !Object.keys(I.deadAddr(M.slice(0, 6))).length);
+}
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
