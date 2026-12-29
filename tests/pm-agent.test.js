@@ -530,7 +530,7 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
   ok('이름이 뒤에 와도', I.listPick('상자 규격 라견본 님께 확인하는 메일 써줘', [], [{ kind: 'nudge', who: '라견본', to: 'ra@x.kr', sj: '상자 규격' }]).length === 1 && !I.listPick('회식 라견본 님께 확인하는 메일 써줘', [], [{ kind: 'nudge', who: '라견본', to: 'ra@x.kr', sj: '상자 규격' }]).length); }
 { const td = W.tabData; W.tabData = Object.assign({}, td, { addressBook: [{ name: '도견본', dept: '견본팀', email: 'do@x.kr' }] });
   ok('올렸는지 여쭈는 말', I.upAsk('도견본 책임한테 올라갔는지 물어봐줘') === '도견본' && I.upAsk('도견본 님께 상신하셨는지 확인 메일 써줘') === '도견본');
-  ok('조회하는 말은 넘김', !I.upAsk('도견본 결재 어디까지 올라갔어?') && !I.upAsk('바견본 책임한테 올라갔는지 물어봐줘') && !I.upAsk('도견본 책임한테 회식 물어봐줘'));
+  ok('조회하는 말은 넘김', !I.upAsk('도견본 결재 어디까지 올라갔어?') && !I.upAsk('바견본 책임한테 올라갔는지 물어봐줘') && !I.upAsk('도견본 책임한테 회식 물어봐줘') && I.upAsk('도견본 님께 결재 확인 부탁 메일 써줘') === '도견본' && I.upAsk('도견본 책임께 결재 부탁드린다고 메일 하나 써줘') === '도견본');
   ok('결재·설계변경 카드만', I.upCards([{ kind: 'nudge', who: '도견본', to: 'do@x.kr' }, { kind: 'nudge', vw9: 1, who: '도견본', to: 'do@x.kr' }], '도견본').length === 1); W.tabData = td; }
 { const t = +new Date(2030, 2, 1), m = { id: 'y|1', t, w: '도견본', who: '라견본', no: ['590011'], due: t + 9e8, sj: 'Re: 상자 모형', ask: '모형을 다시 보내 주세요.', x: {}, seE: 'do@x.kr', to: 'ra@x.kr' }, G = { my: '나견본' }, c = I.mateCard(G, m, t + 3e8);
   ok('대신 여쭙는 글은 부탁한 분을 참조에', c.to === 'ra@x.kr' && c.cc === 'do@x.kr' && /라견본님 !/.test(c.body) && /도견본님이 부탁하신/.test(c.body) && /모형을 다시 보내/.test(c.body) && !I.quoteOf(c));
@@ -540,4 +540,6 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
 { const td = W.tabData; W.tabData = { addressBook: [{ name: '도견본', dept: '견본팀', email: 'do@kortek.co.kr' }] }; const t = +new Date(2030, 2, 1), G = { my: '나견본', AD: { 도견본: { 'do@kortek.co.kr': 1 } } }, L = [{ no: ['590011'], due: t + 9e8, prep: t + 8e8, t, w: '도견본', f: 'a', nw: { t: t + 1e8, w: '도견본', sj: '새 일정' } }, { no: ['590012'], due: 0, say: '4월 초', t, w: '도견본', f: 'a', nw: { t: t + 1e8, w: '도견본', sj: '새 일정' } }];
   ok('내 제품 날짜를 여쭈는 말', I.planAsk('그럼 내 제품 날짜만 알려 달라고 도견본 님께 메일 써줘').who === '도견본' && !!I.planAsk('우리 제품 생산 일정 바뀐 거 있는지 물어봐줘') && !I.planAsk('내 제품 생산 날짜 언제야?') && !I.planAsk('도견본 님께 상자 날짜 메일 써줘'));
   const c = I.planCard(G, L, '도견본'); ok('내 제품만, 아는 날짜와 함께', c && c.to === 'do@kortek.co.kr' && /590011: \d/.test(c.body) && /590012: 4월 초/.test(c.body) && !I.quoteOf(c)); ok('다른 분께는 넘김', !I.planCard(G, L, '라견본')); W.tabData = td; }
+{ const L = [{ kind: 'nudge', who: '도견본', sj: '가', t: 1, line: '- 가' }]; ok('뺀 최근 것은 몇 건인지', /3일이 안 된 것 2건은 뺐습니다/.test(I.waitSay(L, { prod: [], who: '' }, 2)) && !/뺐습니다/.test(I.waitSay(L, { prod: [], who: '' }, 0)) && /최근 것까지\)/.test(I.waitSay(L, { prod: [], who: '', rec: 1 }, 0)) && /뺐습니다/.test(I.waitSay([], { prod: [], who: '' }, 1)));
+  ok('최근 것까지', !!I.waitQ('최근 것까지 답 안 온 거 보여줘')); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
