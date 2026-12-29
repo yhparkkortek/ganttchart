@@ -683,6 +683,7 @@
         var to = v ? 'x@vendor.invalid' : 'x@' + (cust.doms[0] || 'none.invalid'); return v ? window._qaOutRisk9({ to: to, body: t }, '', rows, cust) : window._qaOutRisk9({ to: cust.doms.map(function (d) { return 'x@' + d; }).join(','), body: t }, '', rows, cust);
     };
     /** 📇 물음에 적힌 이름의 주소 — 메일 머리의 이름과, "Hi ○○" 로 부르며 보낸 글의 첫 받는 사람(별명)에서. 안 주면 "주소를 못 찾았다" 거나 비슷한 이름으로 바꿨다 */
+    window._qaIsSales9 = function (to, body) { var e = (/[\w.+-]+@[\w.-]+/.exec(String(to || '').toLowerCase()) || [''])[0]; return !!e && /고객[^\n]{0,40}(확인|문의|여쭤|소통|물어)/.test(String(body || '')) && ((window.tabData || {}).addressBook || []).some(function (a) { return a && String(a.email || '').trim().toLowerCase() === e && /영업/.test(a.dept || ''); }); };
     window._qaAddrHint9 = function (q, rows) {
         var W = {}, O = []; (String(q || '').split(' — ')[0].match(/[A-Za-z]{3,}|[가-힣]{2,}/g) || []).forEach(function (w) { w = w.replace(/(한테|에게|께서|께|에|님|책임|매니저|팀장)+$/, '').toLowerCase(); if (w.length >= (/[가-힣]/.test(w) ? 2 : 3) && !/^(메일|답장|회신|부탁|요청|확인|고객|업체|협력사|샘플|입고|승인|구매팀|영업팀|개발팀|이사|대표|사장|상무|전무|부장|차장|과장|대리|선임|수석|실장|파트장|담당|담당자|연구원|언제|다시|the|for|mail)$/.test(w)) W[w] = 1; });
         Object.keys(W).forEach(function (w) { var A = {}, G = {}, hi = new RegExp('\\b(?:hi|hello|dear)\\s+' + w.replace(/[^a-z0-9가-힣]/g, '') + '\\b'); rows.forEach(function (r) { (r.f + ',' + r.t).split(/,(?![^<]*>)/).forEach(function (z) { var e = (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(z) || [''])[0].toLowerCase(), n = z.replace(/<[^>]*>/, '').toLowerCase(); if (e && !/@([\w-]+\.)*kortek\./.test(e) && (/[가-힣]/.test(w) ? n.indexOf(w) >= 0 : new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(n))) A[e] = (A[e] || 0) + 1; }); if (/[a-z]/.test(w) && hi.test(r.x.slice(0, 400))) { var f = (r.t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).filter(function (e) { return !/kortek\./i.test(e); })[0]; if (f) G[f.toLowerCase()] = (G[f.toLowerCase()] || 0) + 1; } });
@@ -764,6 +765,8 @@
             var cuDm = (((window.QA_PROJECT_MAIL || {}).customerDomains || {})[cuNm] || []).map(function (x) { return String(x).toLowerCase(); });
             var notCust = String(v.args.to || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean).filter(function (x) {
                 var dmK = ((x.match(/@([A-Za-z0-9.-]+)/) || [])[1] || '').toLowerCase();
+                // 고객 창구인 우리 영업 담당께 고객 확인을 부탁하는 글이면 막지 않는다(2026-12-30 실측 — 고객 담당자의 주소를 모를 때 갈 길이 없었다)
+                if (window._qaIsSales9(x, String(v.args.body || ''))) return false;
                 return !(dmK && ((cuTk.length >= 2 && dmK.replace(/[^a-z0-9]/g, '').indexOf(cuTk) >= 0) || cuDm.indexOf(dmK) >= 0));
             });
             if (notCust.length) {
