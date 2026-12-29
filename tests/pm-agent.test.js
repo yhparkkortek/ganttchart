@@ -302,6 +302,12 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('낱말 하나·먼저 온 글·재촉 카드는 잇지 않는다', !go({ sj: '야외용 의자', b: '확인 부탁드립니다' })[0].tie && !go({ t: N - 25 * D })[0].tie && !go({ kind: 'nudge' })[0].tie);
   { const T = {}; for (let i = 0; i < 30; i++) T['k' + i] = [{ sj: '고객 변경 ' + i, b: '향후 방안' }]; ok('흔한 낱말만 같으면 잇지 않는다', !go({ sj: '견본 의자', b: '고객 변경 건 확인 부탁드립니다' }, '고객 변경 대응', { T })[0].tie && !!go({}, '', { T })[0].tie); }
   ok("'제작 추진' 만 같으면 잇지 않는다", !go({ sj: '견본 상자 제작 추진', b: '제작 추진 일정 확인' }, '제작 추진 건')[0].tie && /끝난 일인지/.test(I.bossLine(go({ kind: 'nudge' })[0]))); }
+{   // 이름을 부른 물음은 js/109 로 — 함수가 없거나 오류면 여기서 받는다
+  const nm = ['김견본 님 출장 가 있는 동안 내가 뭘 챙겨야 해?', '박견본 책임님 휴가 간 동안 내가 뭐 챙겨야 하지?'], no = '내가 자리 비운 사람들 일 대신 봐야 하는 거 있어?', keep = W._qaAwayName9, oth = ['ask', 'stat', 'done', 'close', 'mail', 'day', 'first', 'apv', 'form', 'team', 'poke', 'hand', 'again', 'sheet'];
+  delete W._qaAwayName9; ok('함수가 없으면 예전처럼 여기서 받는다', g._in.covQ(nm[0]) && g._in.covQ(no));
+  W._qaAwayName9 = (q) => (/([가-힣]{2,4}?)\s*(책임|매니저)?\s*님/.exec(q) || [])[1] || null; ok('이름을 부르면 넘기고, 이름이 없으면 받는다', nm.every((q) => !g._in.covQ(q)) && g._in.covQ(no));
+  ok('넘긴 물음을 다른 규칙이 가로채지 않는다', nm.every((q) => !oth.some((k) => A[k] && A[k].test && A[k].test(q)) && !g.owns(q)));
+  W._qaAwayName9 = () => { throw 1; }; ok('그 함수가 오류면 여기서 받는다', g._in.covQ(nm[0])); if (keep) W._qaAwayName9 = keep; else delete W._qaAwayName9; }
 {   // 자리 비울 때 넘기기
   const H = (s) => A.hand.test(s);
   ok('자리 비울 때 넘길 일을 묻는 말', ['나 다음 주에 자리 비우는데 누구한테 뭘 넘겨야 해?', '휴가 가기 전에 넘길 일 정리해줘', '출장 가는 동안 맡길 거 뭐 있어?', '업무 인수인계 준비해줘', '인계 글 써줘'].every(H));
@@ -322,5 +328,5 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('되풀이 요청은 나에게 온 것만, 끊긴 지난달은 빼고 센다', r.n === 4 && r.t0 === d(24)); }
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
-  ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => gate.includes('P.' + k + '.test') && h.includes('P.' + k + '.test'))); }
+  ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => { const u = k === 'cover' ? 'covQ(' : 'P.' + k + '.test'; return gate.includes(u) && h.includes(u); })); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
