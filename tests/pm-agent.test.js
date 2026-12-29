@@ -321,6 +321,12 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const L = I.planLine({ no: ['1'], f: 'A', due: +new Date(2027, 0, 5), t: +new Date(2026, 11, 15), w: '김견본', nw: { t: +new Date(2026, 11, 25), w: '이보기', sj: '새 일정' } }); ok('줄에 적음', /12\/25 에 이보기 님이 새 일정 메일/.test(L) && !/바뀌었을/.test(L)); }
 {   // 보관함 메일의 부탁 — 처리·등록 부탁도 부탁이다
   const B = g._in.boxAsk; ok('처리·등록 부탁', B('구매 완료되어 전표처리 요청드립니다.') && B('멀티 등록 부탁드립니다.') && B('검토 부탁드립니다.')); ok('알림이나 앞사람 글의 부탁은 아님', !B('구매 처리가 끝났습니다.') && !B('잘 받았습니다.\n--- Original Message ---\n등록 부탁드립니다.')); }
+{   // 보고서에 넣는 짧은 줄
+  const I = g._in, T = (m, d, y) => +new Date(y || 2027, m - 1, d), n = T(1, 2);
+  const S = [I.shortOf('due', { sj: 'RE: ' + '긴 제목 '.repeat(30), due: T(1, 12), deleg: 1 }), I.shortOf('apv', { sj: '시험 의뢰서', who: '김견본' }), I.shortOf('reply', { sj: 'Fwd: 선반 도면', who: '이보기, 박시험' }), I.shortOf('plan', { no: ['1', '2'], due: T(1, 5), nw: { t: T(12, 25, 2026) } })];
+  ok('60자 안쪽', S.every((s) => s.length <= 60)); ok('기한과 상대 이름', /^팀 자료 취합: 긴 제목.*\(기한 1\/12\)$/.test(S[0]) && S[1] === '김견본 님 결재 확인: 시험 의뢰서' && S[2] === '이보기 님 외 1명께 답: 선반 도면' && S[3] === '1/5 생산 대응: 1, 2 (12/25 새 일정 메일 확인)');
+  const x = (o) => Object.assign({ kind: 'reply', sj: 'a', t: n, line: '', short: 's' }, o), P = I.monthPick([x({ short: '답' }), x({ kind: 'nudge' }), x({ line: '참조로 받음' }), x({ t: n - 30 * 864e5 }), x({ kind: 'sys', sj: '근무계획 확인' }), x({ kind: 'due', due: T(1, 12), short: '기한' }), x({ kind: 'due', due: T(12, 20, 2026) })], n, {});
+  ok('기한 있는 것부터, 기다리는 답·참조·근태·지난 기한은 뺌', P.map((p) => p.text).join() === '기한,답'); }
 {   // 자르지 않는 것
   const K = g._in.keepAll; ok('명단·남은 기한·나에게만 온 부탁은 늘 보인다', K({ kind: 'list' }) && K({ kind: 'due', dleft: 0 }) && K({ kind: 'reply', direct: true })); ok('지난 기한·보통 답장은 5건 안에서', !K({ kind: 'due', dleft: -1 }) && !K({ kind: 'reply' }) && !K({ kind: 'nudge' })); }
 {   // 카드번호 가리기
