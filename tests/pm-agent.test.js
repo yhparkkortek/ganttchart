@@ -475,4 +475,7 @@ ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', 
   const no = W.filter((x) => K(x[0]) !== x[1]).map((x) => x[0] + ' → ' + K(x[0])); ok('번호 뒤의 여러 말 ' + no.join(' / '), !no.length);
   ok('뭐 남았는지', ['뭐 남았어?', '아직 몇 개 남았어?', '남은 거 뭐야', '안 한 거 뭐 있어?', '그럼 할 일 뭐 남았지?'].every((q) => A.left.test(q)) && !['견본제품 뭐 남았어?', '승인 뭐 남았어?', '남은 자재 뭐야'].some((q) => A.left.test(q)) && A.next.test('그럼 다음 거 보여줘')); }
 ok('동료가 답할 것의 짧은 말', /^12\/28 생산 전 동료 답: 김견본 님 /.test(I.shortOf('mate', { due: +new Date(2026, 11, 28), who: '김견본', sj: 'RE: 시험용 도면 요청' })));
+{ // 다른 분께 여쭙는 글로 바꾸기 — 카드번호는 어디에도 안 실린다
+  const n = ['1234', '5678', '9012', '3456'].join(' '), x = { se: '박보기 <b@example.com>', to: 'me@example.com', sj: '구매 건', t: +new Date(2026, 11, 9), b: '전표 부탁드립니다. 카드번호: ' + n, m: { body2000: '전표 부탁드립니다. 카드번호: ' + n } }, c = { kind: 'reply', x, who: '박보기', sj: 'Fwd: 구매 건', t: x.t, asked: ['전표 부탁드립니다. 카드번호: ' + n], over9: 1, co9: +new Date(2027, 0, 7) };
+  const a = I.askNote({ my: '나견본' }, c, '김견본', 'a@example.com'), z = (s) => !/\d{4} \d{4}/.test(s); ok('새로 여쭙는 글', a.to === 'a@example.com' && a.cc === '' && /김견본/.test(a.body) && /12\/9 박보기 님/.test(a.body) && /1\/7/.test(a.body) && !/^(RE|Fwd)/i.test(a.subject) && z(a.body) && I.quoteOf(Object.assign({}, c, a)) === ''); ok('딸려 가는 원래 글의 카드번호를 가린다', /Original Message/.test(I.quoteOf(c)) && z(I.quoteOf(c))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
