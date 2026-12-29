@@ -932,6 +932,7 @@
         var t = window._extractGanttQaAiText(r); if (!t || t === '(빈 응답)') return null;
         return { stop_reason: 'end_turn', content: [{ type: 'text', text: t }], usage: null, model9: r.modelUsed || p };
     };
+    function OLD_BELOW9(p) { return /편지함에 온 글 —|같은 때에 쓴 글 —/.test(String(p || '')) ? '_아래는 앱에 저장된 메일만으로 만든 자료라 편지함의 새 글이 빠져 있습니다. 날짜나 상태가 다르면 위 답이 더 새 소식입니다._\n\n' : ''; }
     window._qaDeepAnswer = async function (q, txt, pack) {
         var D = window.QA_DEEP, cl = window._qaPolishOn() ? await client() : null, model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
         var les = window._qaLessonsText ? await window._qaLessonsText(q) : ''; if (les) pack = les + '\n\n' + pack;   // 📘 사람이 가르친 교훈(js/145)
@@ -943,7 +944,7 @@
         if (G.cut) { try { if (window._issueLog) window._issueLog('qa-deep-ungrounded', { q: String(q).slice(0, 80), cut: G.cut, all: !G.text }); } catch (e) { } }
         if (r.model9) model = r.model9;
         window._qaDeepLast = { q: q, model: model, usage: r.usage, cut: G.cut, pack: pack.length, at: Date.now() };
-        return G.text ? '🧠 ' + G.text + '\n\n---\n' + (/편지함에 온 글 —|같은 때에 쓴 글 —/.test(pack) ? '_아래는 앱에 저장된 메일만으로 만든 자료라 편지함의 새 글이 빠져 있습니다. 날짜나 상태가 다르면 위 답이 더 새 소식입니다._\n\n' : '') + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
+        return G.text ? '🧠 ' + G.text + '\n\n---\n' + OLD_BELOW9(pack) + txt + '\n\n_🧠 위 답은 ' + model + ' 가 아래 자료와 프로젝트의 최근 메일·일정을 읽고 썼습니다' + (G.cut ? ' (근거를 못 찾은 ' + G.cut + '줄은 뺐습니다)' : '') + '_' : '';
     };
     // 🔁 [2026-12-27 실측] "27 UHD 터치 업체 누구" → "저장된 BOM 에 없다" 로 끝났는데 메일에는 있었다 → 코드가 못 찾은 답이면 에이전트가 다른 곳까지 한 번 더 찾는다.
     //    건수를 묻는 말(몇 통·몇 건)은 0이 답이라 그대로 둔다. Claude 를 고른 사람만. 어휘·수치는 QA_RETRY(데이터), 끄기 gantt_qa_retry_off=1
@@ -964,7 +965,7 @@
             var H = (window._ganttQaHistory || []).filter(function (m) { return m && !m.pending; }), ev = '';
             if (String(q0 || '').length < 300) { try { ev = await window._qaDeepPack(q0) || await window._qaTeamPack(q0); } catch (e0) { ev = ''; } }
             var r = await Promise.race([window._qaAgentLoop(q0, { provider: 'claude', priorHistory: H, evidence: '[먼저 찾아본 곳의 결과 — 여기엔 없었다. 다른 곳(메일·앱 자료·부품 라이브러리·다른 프로젝트)을 찾아라]\n' + t.slice(0, 1200) + (ev ? '\n\n' + ev : '') }), new Promise(function (ok) { setTimeout(function () { ok(null); }, window.QA_RETRY.timeoutSec * 1000); })]);
-            return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + t : '';
+            return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + OLD_BELOW9(ev) + t : '';
         } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
     };
     // 👋 처음 보는 사람에게 하는 설명 — [2026-12-28 실측] 개요에 용도·시장·연간 수량·납품 목표가 다 있는데 AI 는 부품 번호와 업무 건수만 늘어놓았다 → 개요 사실을 먼저 주고 읽는 사람을 밝힌다
