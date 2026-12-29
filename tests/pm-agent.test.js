@@ -368,6 +368,12 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('제품 하나에 한 통, 올린 분들께', L.length === 1 && c.to === 'd@kortek.co.kr, r@kortek.co.kr' && /도견본 님, .* 지금 마견본 님 차례/.test(c.body) && !/English/.test(c.body) && /아직 결재 중/.test(I.whenOf(c)) && /설계변경 결재 확인/.test(I.whatOf(c)) && I.bucket(c, null, now) === 0 && I.quoteOf(c) === '' && I.keepAll(c) === true && /여쭤볼 분 도견본/.test(I.todoLine({}, c)));
   ok('끝난 것·내 것·다른 양식·다른 제품·먼 생산은 아니다', !run([d({ status: '완료' }), d({ drafterName: '나견본' }), d({ formName: '견본 품의서' }), d({ title: '[ECO2702ZZ03] ACME 다른 모델' }), d({ title: 'Quillon77 590099' })]).length && !run([d()], [Object.assign({}, P[0], { due: now + 20 * D })]).length && !run([d()], [Object.assign({}, P[0], { say: '3월 초' })]).length);
   ok('이미 그 번호로 결재를 여쭸으면 아니다', !run([d()], null, [{ t: now - D, mine: true, sj: '문의', b: 'ECO2702ZZ01 결재 부탁드립니다' }]).length && run([d()], null, [{ t: now - D, mine: true, sj: '문의', b: 'ECO2702ZZ99 결재 부탁드립니다' }]).length === 1); W.tabData = old; }
+{   // 약속한 날이 지난 업체 줄 — 업체와 약속을 한 줄로. 모두 지어낸 것
+  const I = g._in, x = (b, se) => ({ t: 1, mine: false, se: se || '<v@nate.com>', w: '바견본', b, sj: 'a', to: '', ps: [] }), c = { kind: 'nudge', who: '바견본', to: 'v@nate.com', t: +new Date(2027, 1, 3), sj: '견본', prom: { d: +new Date(2027, 1, 8), s: '견본 케이블 30개는 다음 주 월요일 발송 예정입니다' } };
+  const G = { T: { k: [x('안녕하십니까 라라전자 바견본입니다'), x('마마상사 물건 말고 라라전자 것으로'), x('다다테크 입니다', '<z@q.com>')] } }, l = I.todoLine(G, c);
+  ok('업체 이름과 약속한 말', I.firmName(G, c) === '라라전자' && /라라전자 바견본 님 — "견본 케이블 30개는 .*발송 예정입니다"/.test(l) && /약속한 2\/8 지남/.test(l));
+  ok('이름을 못 찾으면 회사 주소, 개인 주소면 비운다', I.firmName({ T: {} }, { to: 'a@qzx.co.kr' }) === 'qzx.co.kr' && I.firmName({ T: {} }, c) === '' && I.firmName(G, { to: 'a@kortek.co.kr' }) === '');
+  const s = '"가, 나" <a@b.c>,다 <d@e.f>,,\'라\' <g@h.i>'; ok('주소 줄 나누기는 옛 방법과 같다', JSON.stringify(I.addrs(s)) === JSON.stringify(s.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/))); }
 {   // 카드 첫 줄과 묶음 — 지어낸 글
   const I = g._in, w = I.whatOf, n = Date.now(), D = 864e5, G = { away: { 'z@kortek.co.kr': [{ a: n + 5 * D, b: n + 9 * D, w: '출장' }] } }, b = (o) => I.bucket(Object.assign({ to: 'y@kortek.co.kr' }, o), G, n);
   ok('첫 줄은 누구께 무엇을', w({ kind: 'reply', who: '도견본', sj: 'Re: Fwd: [내부] (QWZX-77) 나사 길이 문의' }) === '도견본 님께 답장 — 나사 길이 문의' && /^팀원 3명에게 자료 다시 부탁/.test(w({ kind: 'due', deleg: {}, who: '가, 나, 다', sj: '견본 자료' })) && /^라견본 님께 결재 부탁 — \[견본 의뢰서\]/.test(w({ kind: 'apv', who: '라견본', sj: '[견본 의뢰서] QW' })) && /^sales 에 답장/.test(w({ kind: 'reply', who: 'sales', sj: '견본 가격 문의' })));
