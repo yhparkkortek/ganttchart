@@ -159,7 +159,7 @@
         model: function () { return window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5'; },
         hasKey: function () { var c = (window.AI_PROVIDERS || {}).claude; return !!(c && localStorage.getItem(c.keyName)); },
         init: async function (system, tools, question, model) {
-            return { cl: await client(), model: model, system: system, tools: tools, fast: /계획 기간은 |다만 한 달치다/.test(String(question || '')) /* 생각까지 끄는 것은 계획만 — 자재 확인은 끄니 조립 날짜를 틀리고 어긋남을 놓쳤다(2026-12-29 실측) */, low: /계획 기간은 |고객이 우리에게\*\* 부탁한 것이다|\[재료는 여기까지 다 읽었다/.test(String(question || '')) /* 재료를 앱이 다 읽어 준 일 — 오래 생각하다 글자 한도에 걸려 9번에서 끊겼다(2026-12-29 실측) */, messages: [{ role: 'user', content: window._qaCardNo9(question) }] };
+            return { cl: await client(), model: model, system: system, tools: tools, fast: /계획 기간은 |다만 한 달치다/.test(String(question || '')) /* 생각까지 끄는 것은 계획만 — 자재 확인은 끄니 조립 날짜를 틀리고 어긋남을 놓쳤다(2026-12-29 실측) */, low: /계획 기간은 |\[재료는 여기까지 다 읽었다/.test(String(question || '')) /* 재료를 앱이 다 읽어 준 일 — 오래 생각하다 글자 한도에 걸려 9번에서 끊겼다(2026-12-29 실측) */, messages: [{ role: 'user', content: window._qaCardNo9(question) }] };
         },
         call: async function (st, last) {
             var C = window.QA_CLAUDE_AGENT;
