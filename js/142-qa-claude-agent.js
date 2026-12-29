@@ -604,10 +604,10 @@
     };
     window._qaDeepPack = async function (q) {
         q = window._qaNorm ? window._qaNorm(q) : q; var t = await window._qaDeepPack0(q), t00 = t; var n9 = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); });
-        try { var me9 = await window._qaProjMentioned(q); if (me9 && me9.entries && me9.entries.length > n9.length && me9.entries.length <= 4) n9 = me9.entries.map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); } catch (e) { /* 읽은 프로젝트만 */ }
+        try { var me9 = await window._qaProjMentioned(q); if (me9 && me9.entries && me9.entries.length > n9.length && me9.entries.length <= 12) n9 = me9.entries.map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); } catch (e) { /* 읽은 프로젝트만 */ }
         // 물은 낱말이 업무 이름에 없으면 재료를 통째로 비웠다(2026-12-30 실측) → 프로젝트를 말했으면 마지막 글이라도 준다
-        if (!t00) t = n9.length && n9.length <= 4 ? '읽은 프로젝트: ' + n9.join(', ') : '';
-        if (window._qaEndNews9 && n9.length && n9.length <= 4) { try { t += await Promise.race([window._qaEndNews9(String(q).split(' — ')[0], n9), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]); } catch (e) { /* 원래 재료만 */ } }
+        if (!t00) t = n9.length && n9.length <= 12 ? '읽은 프로젝트: ' + n9.join(', ') : '';
+        if (window._qaEndNews9 && n9.length && n9.length <= 12 /* 고객 이름으로 물으면 넷을 넘는다 */) { try { t += await Promise.race([window._qaEndNews9(String(q).split(' — ')[0], n9), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]); } catch (e) { /* 원래 재료만 */ } }
         if (!t00) return /\n\[/.test(t) ? t : '';
         if (!window._qaSideNews9 || !/문제|불량|이슈|현상|시험|신뢰성|갈림|깨|잔사|빛샘|떨림|깜박|변색|파손|들뜸|소음/.test(String(q || ''))) return t;
         var n = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); }); if (!n.length || n.length > 3) return t;
