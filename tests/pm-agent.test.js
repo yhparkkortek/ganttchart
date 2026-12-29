@@ -478,4 +478,11 @@ ok('동료가 답할 것의 짧은 말', /^12\/28 생산 전 동료 답: 김견�
 { // 다른 분께 여쭙는 글로 바꾸기 — 카드번호는 어디에도 안 실린다
   const n = ['1234', '5678', '9012', '3456'].join(' '), x = { se: '박보기 <b@example.com>', to: 'me@example.com', sj: '구매 건', t: +new Date(2026, 11, 9), b: '전표 부탁드립니다. 카드번호: ' + n, m: { body2000: '전표 부탁드립니다. 카드번호: ' + n } }, c = { kind: 'reply', x, who: '박보기', sj: 'Fwd: 구매 건', t: x.t, asked: ['전표 부탁드립니다. 카드번호: ' + n], over9: 1, co9: +new Date(2027, 0, 7) };
   const a = I.askNote({ my: '나견본' }, c, '김견본', 'a@example.com'), z = (s) => !/\d{4} \d{4}/.test(s); ok('새로 여쭙는 글', a.to === 'a@example.com' && a.cc === '' && /김견본/.test(a.body) && /12\/9 박보기 님/.test(a.body) && /1\/7/.test(a.body) && !/^(RE|Fwd)/i.test(a.subject) && z(a.body) && I.quoteOf(Object.assign({}, c, a)) === ''); ok('딸려 가는 원래 글의 카드번호를 가린다', /Original Message/.test(I.quoteOf(c)) && z(I.quoteOf(c))); }
+{ // 입구에 붙는 차례 — 다른 파일이 늦게 감싸 앞 표시를 지워도 할 일 화면이 붙는다(가짜는 시계뿐, 붙이는 코드는 진짜)
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), a = src.indexOf('(function install() {', src.indexOf('var WEX9 = 0')), code = src.slice(a, src.indexOf('})();', a) + 5);
+  const go = (start, later) => { let now = 0, Q = []; const W = { sendGanttQaMessage: start, _ganttQaShowConfirmButtons: () => {} }, run = new Function('window', 'setTimeout', 'wrapExec', 'var INST = 0, WEX9 = 0, IN9 = "", RUN = null, P = {};' + code);
+    run(W, (f, ms) => Q.push([now + ms, f]), () => {}); let at = W.sendGanttQaMessage._pmAgent ? 0 : -1; while (Q.length && now < 12e4) { Q.sort((x, y) => x[0] - y[0]); const j = Q.shift(); now = j[0]; if (later && now >= later) { later = 0; W.sendGanttQaMessage = function () {}; at = -1; } j[1](); if (at < 0 && W.sendGanttQaMessage._pmAgent) at = now; } return at; };
+  const f = (k) => Object.assign(function () {}, k ? { _deepQ: 1 } : {}), t = [go(f(1)), go(f(0)), go(f(1), 20000)];
+  ok('늦게 붙어도 할 일 화면이 붙는다 ' + t.join('/'), t[0] === 0 && t[1] > 0 && t[1] <= 12000 && t[2] >= 20000 && t[2] <= 26000); }
+ok('돌아온 말', ['2번은 왜 해야 돼?', '그럼 4번 보여줘', '뭐 남았어?'].every(I.backTo) && !['첫 번째 거 보여줘', '1번째 줄', '다음 거 보여줘', '그럼 언제 돼?', '고객한테 뭐라고 해?', '항공으로 하면?'].some(I.backTo));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
