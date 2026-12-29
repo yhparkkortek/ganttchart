@@ -466,4 +466,13 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
 ok('개인 예약·결제 알림은 보낸 사람으로 뺀다', ['Korean Air', '"Trip.com" <kr@trip.com>', 'Hotels.com 한국', 'PRIVIA 여행', '아시아나항공', 'onlinesupport@eximbay.com'].every((s) => I.privSe(s)) && !['김견본 <kim@example.com>', 'Aaron Air <a@example.com>', '견본항공물류 <b@example.com>', ''].some((s) => I.privSe(s)));
 { const src = fs.readFileSync(path.join(__dirname, '..', 'js', '146-pm-agent.js'), 'utf8'), ks = (/on\(\) && \[([^\]]+)\]\.some/.exec(src)[1].match(/\w+/g)), gate = /var hit = [^;]+/.exec(src)[0], h = src.slice(src.indexOf('async function handle'));
   ok('넘겨받는 말은 입구와 처리에도 다 있다', ks.length >= 7 && ks.every((k) => { const u = k === 'cover' ? 'covQ(' : 'P.' + k + '.test'; return gate.includes(u) && h.includes(u); })); }
+{ // 번호 뒤에 오는 여러 말 — VERB 에 없는 것(2026-12-29)
+  const K = (q) => { const r = I.talk9(q); return r ? r.k + (r.a && r.k !== 'fix' ? ':' + r.a : '') : ''; }, W = [
+    ['8번 다시 살려줘', 'undo'], ['2번 건너뛴 거 취소해줘', 'undo'], ['4번 복구해줘', 'undo'], ['3번 고치기 전으로 되돌려줘', 'was'], ['1번 원래대로 해줘', 'was'], ['5번 처음 초안으로', 'was'],
+    ['2번은 왜 해야 돼?', 'why'], ['7번 이유가 뭐야', 'why'], ['6번 이건 왜 나온 거야?', 'why'], ['4번 원문 보여줘', 'raw'], ['3번 받은 글 읽어줘', 'raw'],
+    ['1번 참조에 김견본 책임 넣어줘', 'ccin:김견본 책임'], ['2번 참조에서 박보기 빼줘', 'ccout:박보기'], ['1번 김견본 님도 참조로 넣어줘', 'ccin:김견본 님'],
+    ['5번 말고 박보기 님한테 물어보는 걸로 바꿔줘', 'to:박보기 님'], ['4번 받는 사람을 김견본 책임으로 바꿔줘', 'to:김견본 책임'], ['3번에 1/8 까지 달라고 적어줘', 'fix'], ['2번 샘플 이야기는 빼줘', 'fix'], ['4번 담당자 누구야?', 'menu']];
+  const no = W.filter((x) => K(x[0]) !== x[1]).map((x) => x[0] + ' → ' + K(x[0])); ok('번호 뒤의 여러 말 ' + no.join(' / '), !no.length);
+  ok('뭐 남았는지', ['뭐 남았어?', '아직 몇 개 남았어?', '남은 거 뭐야', '안 한 거 뭐 있어?', '그럼 할 일 뭐 남았지?'].every((q) => A.left.test(q)) && !['견본제품 뭐 남았어?', '승인 뭐 남았어?', '남은 자재 뭐야'].some((q) => A.left.test(q)) && A.next.test('그럼 다음 거 보여줘')); }
+ok('동료가 답할 것의 짧은 말', /^12\/28 생산 전 동료 답: 김견본 님 /.test(I.shortOf('mate', { due: +new Date(2026, 11, 28), who: '김견본', sj: 'RE: 시험용 도면 요청' })));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
