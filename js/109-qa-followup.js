@@ -11021,7 +11021,7 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
     var w = function (q) {
         var s = String(q || '').trim(); try {
             var IX = (window._projectIndexCache || {}).data, P = Array.isArray(IX) ? IX : (IX && IX.projects) || [], N = window._qaNorm ? window._qaNorm(s) : s, h = s.length < 80 && !/#G|써\s*줘\s*—|\n/.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(N)) ? window._qaByInch9(N, P) : null;
-            if (h && h.L.length === 1) return { q: N.replace(h.w, h.L[0]) };   // 이름을 바꾼 물음으로 처음부터 다시
+            if (h && h.L.length === 1) return { q: N.replace(h.w, h.L[0].split('_').slice(1).join(' ').replace(/\s*\d+(\.\d+)?\s*$/, '').trim() || h.L[0]) };   // 이름을 바꾼 물음으로 처음부터 다시
             if (h && h.L.length <= 8) return { local: '"' + h.w + '" 라는 이름의 프로젝트를 찾지 못했습니다. 화면 크기가 ' + h.n + '인치인 프로젝트는 이렇습니다. 어느 것인가요?\n\n' + h.L.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') + '\n\n프로젝트 이름의 영문 낱말을 넣어 다시 물어봐 주세요.' };
         } catch (e) { /* 원래 길로 */ }
         return o.apply(this, arguments);
