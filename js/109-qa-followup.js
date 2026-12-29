@@ -9804,6 +9804,12 @@ window._qaRetest9 = function (text) {
         return ask >= 0 && res < ask ? b + '\n  · ⛔ 코드 판정: 재시험 이야기는 있는데 결과가 적힌 뒤 소식이 없음 → 막는 것("진행하겠습니다" 는 했다는 말이 아니다)' : b;
     }).join('\n');
 };
+/** 🧩 자리표가 둘 이상이면 앞엣것만 채우고 끝나 뒤 재료가 통째로 빠졌다(2026-12-29 실측 — 불량이 빠진 까닭이었다) → 남은 자리표가 없을 때까지 돈다 */
+(function prepAll9() {
+    var o = window._qaHardPrep9; if (typeof o !== 'function' || o._all9) return;
+    var w = async function (q) { var x = q; for (var i = 0; i < 8; i++) { var y = await o.call(this, x); if (typeof y !== 'string' || y === x || !/⟦[^⟧\n]{1,20}⟧/.test(y)) return y; x = y; } return x; };
+    w._all9 = 1; window._qaHardPrep9 = w;
+})();
 /** ❗ 회의 보고에서 빠지면 안 되는 불량의 이름 — 재료에 표시가 있어도 AI 가 매번 다른 것을 빠뜨렸다(2026-12-29 실측). 끝났다고 표시된 것은 뺀다 */
 window._qaMust9 = function (text) {
     var seen = {}; return String(text || '').split(/\n(?=- )/).filter(function (b) { return /^- /.test(b) && !/앱에 끝난 일로 표시됨/.test(b); }).map(function (b) { var h = b.split('\n')[0].replace(/^- /, ''), k = ((/\[([A-Z]{4,7}-\d+)\]/.exec(h) || /"([^"]{6,40})/.exec(h) || [])[1] || h.slice(0, 30)); return { k: k, x: '- ' + (/⛔/.test(b) ? '(재시험 결과 없음) ' : '') + h.replace(/\s+/g, ' ').slice(0, 170), w: /⛔/.test(b) ? 0 : 1 }; }).filter(function (o) { return seen[o.k] ? false : (seen[o.k] = 1); }).sort(function (a, b) { return a.w - b.w; }).slice(0, 5).map(function (o) { return o.x; }).join('\n');
