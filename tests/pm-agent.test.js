@@ -554,4 +554,7 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
   ok('부른 분 것만', c.who === '도견본, 라견본' && z.who === '라견본' && z.to === 'ra@kortek.co.kr' && /상자 변경 2/.test(z.body) && !/상자 변경 1/.test(z.body) && /도견본 님께 결재 확인 메일/.test(z.pre) && I.ecoOnly(G, z, '라견본') === z); }
 ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-590099\n-----Original Message-----\n590077').join() === '590011');
 { const L = [{ id: 1, eco: 'ECO9001AA01', who: '도견본', turn: '라견본', body: '추가 11590022590011LABEL 1' }], h = I.ecoIn(L, ['590011', '590012']); ok('결재 중 문서에 든 것', h.length === 1 && h[0].nos.join() === '590011' && !h[0].all && /ECO9001AA01 에 포함, 결재 중\(라견본 님 차례\)/.test(h[0].say) && !I.ecoIn(L, ['590013']).length); }
-console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
+(async () => { const k = W._qaBoxLater9; let n = 0, from = 0; W._qaBoxLater9 = async f => { n++; from = f; return [1]; };
+  let go; const p = new Promise(r => { go = r; }), w = I.warmBox(p); await 0; ok('편지함을 읽기 전에는 안 부름', n === 0); go({ L: [] }); ok('읽은 뒤에 한 번', (await w).length === 1 && n === 1 && Date.now() - from > 19 * 864e5);
+  ok('편지함을 못 읽으면 안 부름', (await I.warmBox(Promise.resolve(null))) === null && n === 1); W._qaBoxLater9 = async () => { throw new Error('x'); }; ok('실패해도 조용히', (await I.warmBox(Promise.resolve({}))) === null); W._qaBoxLater9 = k;
+console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
