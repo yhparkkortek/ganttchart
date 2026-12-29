@@ -140,7 +140,7 @@
     function resultText(step) {
         var s = '';
         try { s = window._qaToolResultsText ? window._qaToolResultsText([step]) : JSON.stringify(step); } catch (e) { s = String(step && step.message || ''); }
-        s = window._qaNoPriv9(s);
+        s = window._qaNoPriv9(s); try { if (window._qaPlanMark9) s = window._qaPlanMark9(s); } catch (e) { /* 표시 없이 */ }
         s = s.replace(/(다시 열림|열림|진행 중|해결됨|닫힘)(다시 열림|열림|진행 중|해결됨|닫힘)/g, '$1 → $2(지금 상태는 $2)');   // JIRA 메일은 앞 상태와 뒤 상태를 붙여 적는다 — '열림닫힘' 을 불명확하다고 읽었다
         var C9 = window.QA_CLAUDE_AGENT, mx = (C9.bigResults || {})[step && step.id] || C9.maxResultChars;   // 월 단위 돌아보기는 길어 뒤쪽(막힌 일·다음 주)이 잘렸다
         return s.length > mx ? s.slice(0, mx) + '\n…(결과가 길어 ' + mx + '자에서 잘랐다)' : s;
