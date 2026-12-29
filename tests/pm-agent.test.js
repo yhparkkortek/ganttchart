@@ -509,7 +509,7 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
     ok('이번 달', mq('이번 달 마감인 내 일 뭐야') === '2026-12');
     ['도견본 1월까지 해야 할 일 뭐야?', '라견본 님 1월 마감 할 일 뭐야', '11월 마감 지난 내 일 뭐야', '1월 5일까지 해야 할 일 뭐야', '1월 생산 뭐야', '간트에서 1월 마감인 내 일 알려줘'].forEach(q => ok('넘길 말: ' + q, mq(q) === ''));
     ['연말에 답 못 받고 1월로 넘어가는 거 뭐야?', '답 안 온 거 중에 해 넘기는 거 알려줘'].forEach(q => ok('넘어가는 답 물음: ' + q, I.waitQ(q)));
-    ['내가 보낸 메일 중 답 안 온 거 뭐야', '도견본 답 못 받고 1월로 넘어가는 거 뭐야', '연말 휴무 언제야'].forEach(q => ok('넘길 말: ' + q, !I.waitQ(q)));
+    ['고객이 답 못 받은 거 뭐야', '상자 견적 답 못 받고 1월로 넘어가는 거 뭐야', '연말 휴무 언제야', '답 없어', '답 안 온 건 빼줘'].forEach(q => ok('넘길 말: ' + q, !I.waitQ(q)));
     const T9 = [{ kind: 'due', due: +new Date(2027, 0, 12), t: 2, line: '- 둘째' }, { kind: 'plan', due: +new Date(2027, 0, 6), t: 1, line: '- 첫째' }, { kind: 'mate', due: +new Date(2027, 0, 9), t: 1, line: '- 동료' }, { kind: 'nudge', due: 0, t: 5, line: '- 기다림' }, { kind: 'reply', due: +new Date(2026, 11, 30), t: 1, line: '- 섣달' }], s9 = I.monthSay(T9, I.monthQ('1월까지 해야 할 일 뭐야?', N9));
     ok('날짜순·동료 따로·날짜 없는 수', /2건입니다/.test(s9) && s9.indexOf('첫째') < s9.indexOf('둘째') && /동료가 답할 것\(1건\)/.test(s9) && /할 일이 1건/.test(s9) && !/섣달/.test(s9));
     ok('답 못 받은 것만', /1건입니다/.test(I.waitSay(T9)) && /기다림/.test(I.waitSay(T9)) && !/첫째/.test(I.waitSay(T9)) && /없습니다/.test(I.waitSay([])));
@@ -524,4 +524,8 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
     const M = [], T = 6e4 * 60; for (let i = 0; i < 6; i++) { M.push({ mine: 1, t: i * T + 1e12, to: 'do@x.kr', cc: 'old@x.kr, ra@x.kr', sj: '가' }); M.push({ t: i * T + 1e12 + 6e4, sj: 'Delivery failure', to: '' }); M.push({ mine: 1, t: i * T + 1e12 + 18e5, to: 'do@x.kr', cc: 'ra@x.kr', sj: '나' }); }
     ok('거의 늘 반송과 겹치는 주소만', Object.keys(I.deadAddr(M)).join() === 'old@x.kr'); ok('반송이 드물면 없음', !Object.keys(I.deadAddr(M.slice(0, 6))).length);
 }
+['연말까지 답 없는 거 정리', '내가 보낸 메일 중 답 안 온 거 뭐야', '아직 답 못 받은 거 알려줘'].forEach(q => ok('답 없음 물음: ' + q, !!I.waitQ(q)));
+{ const L = [{ f: 'A_01', who: '도견본', sj: '가', line: '' }, { f: 'B_02', who: '라견본, 도견본', sj: '나', line: '' }, { f: '', who: '라견본', sj: 'Zebron 다', line: '' }], n = (o, f) => I.waitCut(L, o, f).map(x => x.sj).join('/');
+  ok('사람으로 거르기', n({ prod: [], who: '도견본' }) === '가/나'); ok('제품은 파일이나 제목으로', n({ prod: ['ZEBRON'], who: '' }, ['A_01']) === '가/Zebron 다'); ok('둘 다', n({ prod: ['ZEBRON'], who: '도견본' }, ['A_01']) === '가'); ok('안 거름', n({ prod: [], who: '' }) === '가/나/Zebron 다');
+  ok('이름이 뒤에 와도', I.listPick('상자 규격 라견본 님께 확인하는 메일 써줘', [], [{ kind: 'nudge', who: '라견본', to: 'ra@x.kr', sj: '상자 규격' }]).length === 1 && !I.listPick('회식 라견본 님께 확인하는 메일 써줘', [], [{ kind: 'nudge', who: '라견본', to: 'ra@x.kr', sj: '상자 규격' }]).length); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
