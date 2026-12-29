@@ -157,7 +157,7 @@
         model: function () { return window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5'; },
         hasKey: function () { var c = (window.AI_PROVIDERS || {}).claude; return !!(c && localStorage.getItem(c.keyName)); },
         init: async function (system, tools, question, model) {
-            return { cl: await client(), model: model, system: system, tools: tools, fast: /계획 기간은 |다만 한 달치다/.test(String(question || '')) /* 생각까지 끄는 것은 계획만 — 자재 확인은 끄니 조립 날짜를 틀리고 어긋남을 놓쳤다(2026-12-29 실측) */, low: /계획 기간은 |\[재료는 여기까지 다 읽었다/.test(String(question || '')) /* 재료를 앱이 다 읽어 준 일 — 오래 생각하다 글자 한도에 걸려 9번에서 끊겼다(2026-12-29 실측) */, messages: [{ role: 'user', content: String(question || '') }] };
+            return { cl: await client(), model: model, system: system, tools: tools, fast: /계획 기간은 /.test(String(question || '')) /* 생각까지 끄는 것은 계획만 — 자재 확인은 끄니 조립 날짜를 틀리고 어긋남을 놓쳤다(2026-12-29 실측) */, low: /계획 기간은 |\[재료는 여기까지 다 읽었다/.test(String(question || '')) /* 재료를 앱이 다 읽어 준 일 — 오래 생각하다 글자 한도에 걸려 9번에서 끊겼다(2026-12-29 실측) */, messages: [{ role: 'user', content: String(question || '') }] };
         },
         call: async function (st, last) {
             var C = window.QA_CLAUDE_AGENT;
@@ -168,7 +168,7 @@
             var send = function () { return /haiku/.test(st.model) ? st.cl.messages.create(req) : st.cl.beta.messages.create(Object.assign({ betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, req)); };
             var resp = await send(), u = (resp && resp.usage) || {};
             // 한도에 걸려 잘린 답은 그대로 보이지 않는다 — 생각을 줄여 한 번만 다시, 그래도 잘리면 밝힌다
-            if (resp && resp.stop_reason === 'max_tokens' && !st.cut) { st.cut = 1; st.low = true; req.output_config = { effort: 'low' }; quick(); var o1 = u.output_tokens || 0; resp = await send(); u = Object.assign({}, (resp && resp.usage) || {}); u.output_tokens = (u.output_tokens || 0) + o1; }
+            if (resp && resp.stop_reason === 'max_tokens' && !st.cut) { st.cut = 1; /* 이미 얕은 생각이었는데 또 걸리면 두 배로 느리기만 했다 — 그때는 생각을 끈다(월간 보고, 2026-12-29 실측) */ if (st.low) st.fast = true; st.low = true; req.output_config = { effort: 'low' }; quick(); var o1 = u.output_tokens || 0; resp = await send(); u = Object.assign({}, (resp && resp.usage) || {}); u.output_tokens = (u.output_tokens || 0) + o1; }
             if (resp && resp.stop_reason === 'max_tokens') { var lt = (resp.content || []).filter(function (b) { return b && b.type === 'text'; }).pop(); if (lt) lt.text = lt.text.replace(/\n[^\n]*$/, '') + '\n\n⚠️ 답이 길어 여기서 끊겼습니다. 나눠서 물어봐 주세요.'; }
             if (!resp || resp.stop_reason === 'refusal') return { kind: 'refusal', usage: {} };
             st.messages.push({ role: 'assistant', content: resp.content });   // thinking 블록까지 통째로 되돌린다
