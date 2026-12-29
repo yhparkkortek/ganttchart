@@ -544,4 +544,6 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
   ok('최근 것까지', !!I.waitQ('최근 것까지 답 안 온 거 보여줘')); }
 { const t = +new Date(2030, 2, 1), G = { my: '나견본', AD: { 도견본: { 'do@kortek.co.kr': 1 }, 라견본: { 'ra@kortek.co.kr': 1 } } }, d = (id, n) => ({ id, title: '[ECO9001AA0' + id + '] 상자 변경 ' + id, drafterName: n, draftedAt: '2030-02-2' + id, currentUsers: '바견본' }), c = I.ecoOf(G, { f: 'a', due: t, no: ['590011'], D: [d(1, '도견본'), d(2, '라견본')] }, 'k'), z = I.ecoOnly(G, c, '라견본');
   ok('부른 분 것만', c.who === '도견본, 라견본' && z.who === '라견본' && z.to === 'ra@kortek.co.kr' && /상자 변경 2/.test(z.body) && !/상자 변경 1/.test(z.body) && /도견본 님께 결재 확인 메일/.test(z.pre) && I.ecoOnly(G, z, '라견본') === z); }
+ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-590099\n-----Original Message-----\n590077').join() === '590011');
+{ const L = [{ id: 1, eco: 'ECO9001AA01', who: '도견본', turn: '라견본', body: '추가 11590022590011LABEL 1' }], h = I.ecoIn(L, ['590011', '590012']); ok('결재 중 문서에 든 것', h.length === 1 && h[0].nos.join() === '590011' && !h[0].all && /ECO9001AA01 에 포함, 결재 중\(라견본 님 차례\)/.test(h[0].say) && !I.ecoIn(L, ['590013']).length); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
