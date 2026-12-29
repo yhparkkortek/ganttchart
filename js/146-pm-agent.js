@@ -192,8 +192,8 @@
         var N = []; RUN.L.forEach(function (c, i) { if (wdays(c.t, Date.now()) < P.nudgeMin) N.push(i + 1); });
         say('내가 ' + nm + ' 님께 부탁한 글 가운데 메일로 답을 못 받은 것입니다. 전화나 메신저로 받으신 답은 모르니, 이미 들으신 것은 건너뛰어 주세요.' + (N.length ? '\n\nℹ️ ' + N.join('·') + '번은 부탁한 지 근무일 ' + P.nudgeMin + '일이 안 됐습니다. 답은 열에 여덟이 사흘 안에 옵니다.' : '')); return true;
     }
-    async function boxAll(days) {
-        if (BXC && Date.now() - BXC.at < 3e5) return BXC; if (window._gwEnsureLogin) { var l = await window._gwEnsureLogin(function () { }); if (l && l.ok === false) return null; }
+    async function boxAll(days, inn) {
+        if (BXC && Date.now() - BXC.at < 3e5) { if (inn) inn(BXC); return BXC; } if (window._gwEnsureLogin) { var l = await window._gwEnsureLogin(function () { }); if (l && l.ok === false) return null; } if (inn) inn(1);
         var ymd = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, U = {}, t0 = t00(), low = 0;
         var get = async function (fo, a, z) { var j = await (await fetch('http://127.0.0.1:5000/gw/mail/recent?limit=500&folder=' + fo + '&from=' + ymd(a) + '&to=' + ymd(z))).json(); if (!j || j.ok === false) throw new Error((j && j.message) || '편지함 응답 없음'); (j.mails || []).forEach(function (x) { U[fo + x.id] = { t: +new Date(x.at), sj: String(x.subject || ''), f: String(x.from || ''), to: String(x.to || ''), c: String(x.preview || '').replace(/^\s*이메일\s*서명\s*/, '').split(/\s(?:From|보낸\s*사람)\s*:/)[0].trim(), sent: fo === 'Sent' }; }); return j.mails || []; };
         // 닷새씩 나눠 한꺼번에(차례로 6.4초 → 2.1초, 통수 같음). '어디부터 봤나' 는 최근부터 끊기지 않고 읽힌 데까지만
@@ -395,11 +395,11 @@
     function quote(c) { var x = c.x; if (!x || c.fwd || c.news || (c.kind !== 'reply' && c.kind !== 'nudge' && c.kind !== 'due')) return ''; var z = String((x.m && x.m.body2000) || x.b || '').split(/-{3,}\s*Original|\nFrom\s*:|\*{12,}|This message and attach|본\s*(전자)?\s*메일\S*\s*(및|에|은)/i)[0].replace(/\n{3,}/g, '\n\n').trim(); z = hideCard(z); return z ? '\n\n-----Original Message-----\nFrom: ' + nmOf(x.se) + '\nSent: ' + new Date(x.t).toLocaleString('ko-KR') + '\nTo: ' + cut(nmOf(x.to), 60) + '\nSubject: ' + x.sj + '\n\n' + z.slice(0, P.quoteMax) + (z.length > P.quoteMax || x.part && !x.m ? '\n…' : '') : ''; }
 
     // ── 자료 모으기 ─────────────────────────────────────────────
-    // 답장 목록(js/109)도 편지함을 읽는데 프로젝트를 다 읽은 뒤에야 시작해 4초를 더 기다렸다(2026-12-30 실측) → 옆에서 먼저 읽어 두면 그쪽이 이어 쓴다. 내 편지함 읽기 뒤에 불러 로그인을 두 번 하지 않는다
+    // 답장 목록(js/109)도 편지함을 읽는데 프로젝트를 다 읽은 뒤에야 시작해 4초를 더 기다렸다(2026-12-30 실측) → 옆에서 먼저 읽어 두면 그쪽이 이어 쓴다. 로그인이 확인된 바로 뒤에 불러 로그인을 두 번 하지 않는다
     function warmBox(p) { return Promise.resolve(p).then(function (b) { return b && window._qaBoxLater9 ? window._qaBoxLater9(t00() - 20 * DAY) : null; }).catch(function () { return null; }); }
     async function gather(step) {
         // 편지함·결재 문서함은 앱 메일을 읽는 동안 옆에서 함께 읽는다(서로 기다릴 것이 없다)
-        var bp = boxAll(P.nudgeMax).catch(function () { return null; }), tl = turnList(), dl = docList(), vl = ecoDocs(), sd0 = window._qaSaidList, due9 = dueList(); warmBox(bp); [dl, vl, due9].forEach(function (p) { p.catch(function () { }); });   // 답장 목록은 프로젝트 파일을 따로 한 번 더 읽는다 — 뒤에 세우면 처음 물을 때 5초를 놀았다(2026-12-29 실측)
+        var inn, lg = new Promise(function (z) { inn = z; }), bp = boxAll(P.nudgeMax, inn).catch(function () { return null; }), tl = turnList(), dl = docList(), vl = ecoDocs(), sd0 = window._qaSaidList, due9 = dueList(); warmBox(lg); [dl, vl, due9].forEach(function (p) { p.catch(function () { }); });   // 답장 목록은 프로젝트 파일을 따로 한 번 더 읽는다 — 뒤에 세우면 처음 물을 때 5초를 놀았다(2026-12-29 실측)
         var id = String((window._qaMailId9 && window._qaMailId9(me())) || me()).toLowerCase(), g = await window._qaSourcesFor('모든 프로젝트 업무'), S = (g && g.srcs) || [], now = Date.now(), tb9 = window._qaPlanTbl9 ? Promise.resolve(window._qaPlanTbl9()).catch(function () { return null; }) : null;
         var my = (S.map(function (s) { return s; }), (window.getActiveUserName && window.getActiveUserName()) || ''), T = {}, AD = {}, lm = 0;
         var isMe = function (se) { return !!id && emails(se).some(function (e) { return e.split('@')[0] === id; }); };
