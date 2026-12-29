@@ -8739,6 +8739,19 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return '🔀 **JIRA 는 해결됐는데 간트 업무는 아직 안 끝난 것** — 이슈 ' + A.length + '건' + (ns.length ? ' (' + cut(ns.join(', '), 60) + ')' : '') + (A.length ? '\n\n| 이슈 | 제목 | 간트 업무 | 프로젝트 |\n|---|---|---|---|\n' + A.slice(0, 25).map(function (x) { return '| ' + [x.k, cut(K[x.k].summary, 45), (x.g >= 0 ? '#G' + x.g + ' ' : '') + cut(x.t, 45) + (x.n > 1 ? ' 외 ' + (x.n - 1) + '줄' : ''), x.p].map(cell).join(' | ') + ' |'; }).join('\n') + (A.length > 25 ? '\n\n외 ' + (A.length - 25) + '건' : '') + '\n\n업무 이름·메일 제목·내용에 이슈 번호가 적힌 것만 맞대 봤습니다. 간트에서 상태를 한 일로 바꾸면 여기서 빠집니다.' : '\n\n업무에 이슈 번호가 적힌 것 중에는 없습니다. 번호가 안 적힌 업무는 맞대 볼 수 없습니다.') + T0;
     };
     // 📧 [2026-12-23 실측 956] "어제 온 메일 중 단가 얘기 있는 거" 가 AI 로 — 그 기간 메일에서 그 말(같은 뜻 말 포함)
+    /** 같은 회의나 같은 건에서 갈라진 제목의 앞머리 — "주간 회의 > 화분" 과 "주간 회의_1201 > 흙" 은 한 줄기다 */
+    window._qaSubjFam9 = function (sj) { var x = String(sj || ''), p; do { p = x; x = x.replace(/^\s*((re|fw|fwd|회신|전달)\s*[:：]|\[[^\]]{1,24}\])\s*/i, ''); } while (x !== p); if (x.indexOf('>') < 0) return ''; x = x.split('>')[0].replace(/[_\s]*\d{1,2}\s*[A-Za-z]{3}\s*\d{2,4}\s*$|[_\s]*\d{4,8}\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase(); return x.length >= 12 && /\s/.test(x) ? x : ''; };
+    /** 📬 이력 답이 앱에 담긴 메일까지만 보고 "26일째 소식이 없다" 고 했는데 같은 회의 줄기의 글이 편지함에 이어지고 있었다(2026-12-30 실측) */
+    window._qaFamNews9 = async function (txt) {
+        try {
+            var id = (String(txt).match(/#G(\d+)/g) || []).map(function (x) { return +x.slice(2); }), F = {}, last = 0, pp = []; id.forEach(function (i) { var m = ((window.globalData || [])[i] || {})._mailRaw; if (!m) return; var f = window._qaSubjFam9(m.subject), t = +hdDate(String(m.date || '')) || 0; if (f) F[f] = 1; if (t > last) last = t; pp.push(String(m.sender || '') + String(m.to || '') + String(m.cc || '')); }); if (!Object.keys(F).length || !last || last < t00() - 60 * DAY) return txt;
+            var bx = await Promise.race([window._qaBoxLater9(Math.max(last, t00() - 28 * DAY)), new Promise(function (z) { setTimeout(function () { z(null); }, 9000); })]); if (!bx) return txt; var who = pp.join(' ').toLowerCase();
+            var L = bx.filter(function (y) { return y.t > last + 6e4 && F[window._qaSubjFam9(y.sj)] && !/DOCTYPE/.test(y.c) && who.indexOf(String(who9(y.w)).toLowerCase()) >= 0; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 6); if (!L.length) return txt;
+            var n = '\n\n**앱에 안 담긴 더 새 글 — 같은 회의나 같은 건의 편지함 메일** ' + L.length + '건\n' + L.map(function (y) { return '- ' + md(y.t) + ' ' + who9(y.w) + ' **' + cut(y.sj, 90) + '** — ' + cut(y.c, 170); }).join('\n') + '\n앞부분만 보입니다. 이 이야기의 결론이 들어 있을 수 있으니 원문을 확인해 주세요.';
+            txt = String(txt).replace(/ *—? *⚠️ \d+일째 새 소식이 없습니다\.[^\n]*/g, ' — 앱에 담긴 것은 여기까지이고, ' + md(L[0].t) + ' 까지 이어진 글이 편지함에 있습니다'); var k = txt.indexOf('\n\n처음부터 보시려면'); return k > 0 ? txt.slice(0, k) + n + txt.slice(k) : txt + n;
+        } catch (e) { return txt; }
+    };
+    setTimeout(function () { var h0 = window._qaHist5W; if (typeof h0 !== 'function' || h0._fam9) return; var h = async function () { var t = await h0.apply(this, arguments); return typeof t === 'string' && /#G\d/.test(t) && !/^\s*🧠/.test(t) ? await window._qaFamNews9(t) : t; }; Object.keys(h0).forEach(function (k) { h[k] = h0[k]; }); h._fam9 = 1; window._qaHist5W = h; }, 0);
     /** 📬 앱의 마지막 메일 뒤에 편지함에만 온 이 프로젝트의 글 — 기간 답이 며칠 전 상태로 끝나 이미 온 회신을 기다린다고 했다(2026-12-30 실측) */
     window._qaProjBox9 = async function (g, ns, a, b) {
         try {
