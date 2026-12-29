@@ -667,10 +667,11 @@
     /** 👥 우리 직원의 영문 이름 = 한글 이름 — 메일 머리의 사내 주소와 주소록으로 짝짓는다(이름을 코드에 적지 않는다). 영업 담당을 고객이라고 적었다(2026-12-29 실측) */
     var IN9 = null; window._qaInNames9 = function (gd, book) {
         if (!gd && IN9 && Date.now() - IN9.at < 6e5 && IN9.f === window.currentDriveFileName) return IN9.x;
-        var A = book; if (!A) { try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } } var by = {}, M = {}, re = /"?([A-Za-z][A-Za-z.\-]*(?: [A-Za-z][A-Za-z.\-]*)+)"?\s*<([\w.+-]+@(?:[\w-]+\.)*kortek\.[\w.]+)>/gi;
+        var A = book; if (!A) { try { A = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || []; } catch (e) { A = []; } } var by = {}, M = {}, gen = /^(sales|team|support|info|admin|service|center|noreply|mars|itam|master)$/i, re = /"?([A-Za-z][A-Za-z.\-]{2,}(?: [A-Za-z][A-Za-z.\-]*)*)"?\s*<([\w.+-]+@(?:[\w-]+\.)*kortek\.[\w.]+)>/gi;
         A.forEach(function (p) { if (p && /^[가-힣]{2,4}$/.test(p.name || '')) String(p.email || '').toLowerCase().split(/[,;\s]+/).forEach(function (e) { if (e) by[e] = p.name; }); });
-        (gd || window.globalData || []).forEach(function (r) { var m = r && r._mailRaw; if (!m) return; [m.sender, m.to, m.cc].forEach(function (f) { var h; re.lastIndex = 0; while ((h = re.exec(String(f || '')))) { var k = h[1].trim(); if (by[h[2].toLowerCase()]) (M[k] = M[k] || {})[by[h[2].toLowerCase()]] = 1; } }); });
-        var x = Object.keys(M).filter(function (k) { return Object.keys(M[k]).length === 1; }).slice(0, 40).map(function (k) { return k + ' = ' + Object.keys(M[k])[0]; }).join(' · '); if (!gd) IN9 = { at: Date.now(), f: window.currentDriveFileName, x: x }; return x;
+        (gd || window.globalData || []).forEach(function (r) { var m = r && r._mailRaw; if (!m) return; [m.sender, m.to, m.cc].forEach(function (f) { var h; re.lastIndex = 0; while ((h = re.exec(String(f || '')))) { var k = h[1].trim(); if (!gen.test(k) && by[h[2].toLowerCase()]) (M[k] = M[k] || {})[by[h[2].toLowerCase()]] = 1; } }); });
+        var id0 = String(window._appUserKey || window._nasAccount || '').toLowerCase(), dp0 = (A.filter(function (p) { return p && id0 && String(p.email || '').toLowerCase().indexOf(id0 + '@') === 0; })[0] || {}).dept; if (dp0) A.forEach(function (p) { var k = String((p && p.nameEn) || '').trim(); if (p && p.dept === dp0 && k.length > 2 && /^[가-힣]{2,4}$/.test(p.name || '')) (M[k] = M[k] || {})[p.name] = 1; });   // 한 낱말 영문 이름(부서 사람)을 "앱에 없는 사람" 이라고 했다
+        var x = Object.keys(M).filter(function (k) { return Object.keys(M[k]).length === 1; }).slice(0, 60).map(function (k) { return k + ' = ' + Object.keys(M[k])[0]; }).join(' · '); if (!gd) IN9 = { at: Date.now(), f: window.currentDriveFileName, x: x }; return x;
     };
     /** 이름마다 회사 밖 사람인지·영문 이름이면 한글 이름을 붙인다(주소록에 정확히 있을 때만) */
     window._qaWhoTag9 = function (s) {
