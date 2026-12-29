@@ -924,6 +924,7 @@
     };
     window._qaNotFound = function (q, t) {
         var R = window.QA_RETRY; try { if (window._qaClaudeAgentOn() !== 'claude' || localStorage.getItem('gantt_qa_retry_off') === '1') return false; } catch (e) { return false; }
+        if (/^\s*🔖 📤/.test(String(t || ''))) return false;   /* 보낸 메일은 코드가 편지함까지 다 봤다 — AI 가 다시 찾아 답이 둘로 나왔다(2026-12-29 실측) */
         /* 🔖·📘 답은 첫 줄이 답이다 — 끝의 주의 글('…는 알 수 없습니다')을 못 찾은 답으로 읽어 같은 답을 AI 가 한 번 더 썼다(2026-12-28 실측). 표·목록이 있으면 찾은 것이다 */ if (typeof t === 'string' && /^\s*(🔖|📘)/.test(t) && (/\n\s*(\||- |\d+\. )/.test(t) || !R.re.test(t.trim().split('\n')[0]))) return false;
         return typeof t === 'string' && t.length < R.maxChars && R.re.test(t.slice(0, R.headChars)) && !/적는\s*칸이\s*없/.test(t.slice(0, R.headChars)) /* 앱에 칸 자체가 없으면 다시 찾아도 없다 — 상관없는 메일만 늘어놓았다 */ && !/^\s*🔖[\s\S]*\n(- |\d+\. )/.test(t) /* 목록을 보여 준 답은 첫 줄이 0건이어도 답이다 */ && !R.notQ.test(String(q || '')) && !window._qaIsAsking(t) && typeof window._qaAgentLoop === 'function';
     };
