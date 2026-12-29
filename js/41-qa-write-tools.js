@@ -653,9 +653,12 @@
         for (var i = H.length - 1; i >= 0 && H[i].role !== 'user'; i--) if (H[i][key] === id) return true;
         return false;
     };
+    window._qaHideCard9 = function (t) { return String(t || '').replace(/(^|[^\d])\d{4}([-\s])[\d*]{4}\2[\d*]{4}\2[\d*]{4}(?!\d)/g, '$1[카드번호 가림]'); };
     window._qaMakeWriteDraft = function (id, rawArgs, context) {
         var tool = window._qaWriteToolById(id);
         if (!tool) return { ok: false, message: '없는 쓰기 도구입니다: ' + id };
+        // 💳 붙여 온 원래 글에 카드 번호가 그대로 실렸다 — 밖으로 나갈 초안은 여기 한 곳에서 가린다
+        if (rawArgs && window._qaHideCard9) { rawArgs = Object.assign({}, rawArgs); Object.keys(rawArgs).forEach(function (k) { if (typeof rawArgs[k] === 'string') rawArgs[k] = window._qaHideCard9(rawArgs[k]); }); }
         var v = validateWriteArgs(tool, rawArgs);
         if (tool.id === 'gw_mail_send' && rawArgs && rawArgs.body && /regards|sincerely|thank/i.test(rawArgs.body)) { var fx9 = window._qaFixEnSign9(rawArgs.body); if (fx9 !== rawArgs.body) { rawArgs = Object.assign({}, rawArgs, { body: fx9 }); v = validateWriteArgs(tool, rawArgs); } }
         // 받는 사람을 아직 모르는 메일 — 글을 버리고 오류만 보이지 않는다. 발송 확인은 걸지 않는다
