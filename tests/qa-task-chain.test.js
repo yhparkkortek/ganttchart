@@ -164,5 +164,6 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const CM = {}; new Function('window', cut9('window._qaCameMark9 = ', '(function prepAll9() {'))(CM); const cm = CM._qaCameMark9('- 6/3 예정 POT 샘플 왔는지 모름\n- 6/3 예정 SOIL 왔는지 모름', ['- 6/3 #G9 달구름 "POT": 샘플 확인 했습니다'], ''); T(/POT.*받은 것으로 보인다/.test(cm.split('\n')[0]) && !/받은 것으로/.test(cm.split('\n')[1]), '받은 자재는 늦었다고 하지 않는다');
   T((R('달구름 님이 화분 지원 요청한 거 있어? 내가 답했나?') || {}).direct === '_qaDidISend9', '요청한 것에 답했나');
   T(/_qaMyWork9/.test((R('지난주 주간 보고 써줘') || {}).q || '') && /_qaEcoLive9/.test((R('결재 중인 설계변경 때문에 내가 할 일 뭐야?') || {}).q || ''), '주간 보고·결재 중 설계변경');
+  const DN = {}; new Function('window', cut9('window._qaDoneMail9 = ', 'window._qaPlanMark9 = '))(DN); T(DN._qaDoneMail9({ body2000: '화분 번호가 등록되었습니다. 감사합니다.' }) && !DN._qaDoneMail9({ body2000: '화분 번호가 등록되었습니다. 확인 부탁드립니다.' }), '끝났다는 알림은 할 일이 아니다');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
