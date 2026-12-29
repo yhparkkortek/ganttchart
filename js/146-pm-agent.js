@@ -221,11 +221,12 @@
     function attLine(c) { return !c.att ? '' : c.att.n.length ? (c.att.s ? '첨부를 보고 답해야 합니다: ' : '붙어 온 파일이 있습니다: ') + c.att.n.slice(0, 3).map(function (n) { return cut(n, 46); }).join(', ') + (c.att.n.length > 3 ? ' 외 ' + (c.att.n.length - 3) + '개' : '') : '첨부를 보고 답해야 하는 메일입니다(파일 이름은 읽지 못했습니다)'; }
     // 상대가 스스로 적은 날 — "12/18 까지 회신드리겠습니다"·"차주 중 올리겠습니다". 끝난 일·부탁하는 말·60일 넘는 날은 아니다
     function vowed(b, t) {
-        var L = String(b || '').slice(0, 900).split(/[.\n!]/), day = new Date(t).getDay(), VW = /(?:드리|하|올리|보내|넘기|마치)겠|할\s*예정|예정입|예정이/;
+        var L = String(b || '').slice(0, 900).split(/[.\n!]/), day = new Date(t).getDay(), VW = /(?:드리|하|올리|보내|넘기|마치)겠|(?:할|될)\s*예정|예정입|예정이|(?:발송|입고|출하|출고|송부|전달|납품|도착|완료)\s*(?:이\s*|은\s*)?(?:가능\s*(?:합니다|할\s*것|하십니다|해\s*보)|예정(?![인일]))|소요\s*(?:될|예상|예정|됩니다)/;   // 업체는 '차주 월요일 발송가능합니다', '2주정도 소요예상됩니다' 로 적는다(2026-12-29 실측)
         for (var i = 0; i < L.length; i++) {
             var s = L[i], d = 0; if (!VW.test(s) || /부탁|바랍|감사하겠|요청\s*드|했습|되었|완료\s*했/.test(s)) continue;
             var m = /(\d{1,2})\s*(?:\/|월)\s*(\d{1,2})/.exec(s); if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) { d = +new Date(new Date(t).getFullYear(), m[1] - 1, +m[2]); if (d - t < -200 * DAY) d = +new Date(new Date(t).getFullYear() + 1, m[1] - 1, +m[2]); }
-            else if (/내일|명일|익일/.test(s)) d = t + DAY; else if (/금주|이번\s*주/.test(s)) d = t + Math.max(0, 5 - day) * DAY; else if (/차주|다음\s*주/.test(s)) d = t + (12 - (day || 7)) * DAY;
+            else if (/내일|명일|익일/.test(s)) d = t + DAY; else if (/금주|이번\s*주|차주|다음\s*주/.test(s)) { var nx = /차주|다음\s*주/.test(s), wd = /(?:금주|이번\s*주|차주|다음\s*주)\s*(월|화|수|목|금|토|일)\s*(?:요일)/.exec(s), k = wd ? '월화수목금토일'.indexOf(wd[1]) + 1 : /주말/.test(s) ? 7 : 5; d = t + Math.max(nx ? 1 : 0, (nx ? 7 : 0) + k - (day || 7)) * DAY; }
+            else if ((m = /(\d{1,2})\s*(주|일)\s*(?:(?:정도|가량|간|이내|내|후|뒤)\s*(?:후|뒤|에|내|이내|정도)?\s*(?:소요|발송|입고|출하|출고|송부|전달|납품|도착|완료)|소요)/.exec(s)) && +m[1] > 0) d = t + m[1] * (m[2] === '주' ? 7 : 1) * DAY;
             if (d && d - t > -DAY && d - t < 60 * DAY) return { d: new Date(d).setHours(0, 0, 0, 0), s: cut(s.replace(/\s+/g, ' ').replace(/["“”]/g, '').trim().replace(/^[가-힣]{2,4}\s*(?:책임매니저|책임|매니저|팀장|부장|과장|차장|선임|수석|이사|대표|사장)님?\s*[,.!]?\s*/, ''), 90) };
         }
         return null;
