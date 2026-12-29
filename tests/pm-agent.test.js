@@ -239,6 +239,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('나에게만 온 근태 요청은 넣고, 뒤에 승인됐으면 뺀다', I.sysNote(g, h(), []) && !I.sysNote(g, h(), [okd]) && I.sysNote(g, h(), [{ ...okd, t: at(90) }]));
   ok('여럿에게 온 글·남에게 온 글·그냥 안내는 아니다', !I.sysNote(g, h({ to: 'me@kortek.co.kr, a1@kortek.co.kr' }), []) && !I.sysNote(g, h({ to: 'a1@kortek.co.kr' }), []) && !I.sysNote(g, h({ b: '근무계획을 사전등록하시기 바랍니다.' }), []) && !I.sysNote(g, h({ mine: 1 }), []));
   ok('나에게만 온 "N일 남았습니다" 는 날짜로 바꿔 넣고, 광고·여럿에게 온 것은 뺀다', I.sysNote(g, h({ sj: '[자산관리] KA1 자산의 반납까지 3일 남았습니다.', b: '' }), []) && I.leftOf({ sj: '자산의 반납까지 3일 남았습니다.', t: +new Date(2026, 11, 28, 18) }) === +new Date(2026, 11, 31) && !I.sysNote(g, h({ sj: '할인 마감 3일 남았습니다', b: '' }), []) && !I.sysNote(g, h({ sj: '자산의 반납까지 3일 남았습니다', b: '', to: 'me@kortek.co.kr, a1@kortek.co.kr' }), []));
+  ok('내 차례 결재 한 줄', /^출장 보고서 — 김하나 님이 1\/2 올림, 근무일 \d+일째$/.test(I.turnSay({ sj: '출장 보고서', w: '김하나', t: +new Date(2025, 0, 2, 9) })));
   ok('사내 앱의 기한 알람', I.sysNote(g, h({ sj: "[기한알람] '견본 대여' 앱의 알람", b: '반납 예정' }), []) && !I.sysNote(g, h({ sj: 'RE: 기한알람 문의', b: '' }), []));
   const S = [{ t: at(31), sj: '견본 가', mine: 1 }, { t: at(200), sj: '견본 나', mine: 1 }, { t: at(30), sj: 'Delivery failure' }, { t: at(30), sj: 'Delivery failure' }, { t: at(120), sj: 'Delivery failure' }, { t: at(60 * 24 * 9), sj: 'Delivery failure' }], B = I.bounces(S, n0);
   ok('반송은 바로 앞에 보낸 메일과 짝짓고, 겹친 알림은 한 번, 지난 것은 뺀다', B.length === 2 && B[0].Y.length === 1 && B[0].Y[0].sj === '견본 가' && B[1].Y.length === 0);
