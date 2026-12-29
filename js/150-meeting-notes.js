@@ -323,6 +323,7 @@
             if (root._renderGanttQaMessages) { try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
         };
         Object.keys(orig).forEach(function (k) { root.sendGanttQaMessage[k] = orig[k]; });
+        Object.keys(orig).forEach(function (k) { if (!(k in root.sendGanttQaMessage)) root.sendGanttQaMessage[k] = orig[k]; });   // 앞 표시를 잃으면 뒤에 붙는 기능이 영영 기다린다
         root.sendGanttQaMessage._meetWrapped = true;
     })(40);
     // 앞 답이 알려 준 다른 노트를 이름으로 부른 것 — 프로젝트 이름이 든 말은 다른 답으로 새므로 여기서 먼저 잡는다

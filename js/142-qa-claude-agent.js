@@ -1097,8 +1097,8 @@
         var f = window.sendGanttQaMessage; if (typeof f !== 'function' || f._queue9) return; var w = window._qaQueue9(f, function () { return window.event; }); Object.keys(f).forEach(function (k) { w[k] = f[k]; }); w._queue9 = 1; window.sendGanttQaMessage = w;
     }, 9000);
 
-    (function installDeep() {
-        if (typeof window.sendGanttQaMessage !== 'function' || !window.sendGanttQaMessage._hardQ || !window._renderGanttQaMessages) { setTimeout(installDeep, 1500); return; }
+    var dpT9 = 0; (function installDeep() {
+        if (typeof window.sendGanttQaMessage !== 'function' || (!window.sendGanttQaMessage._hardQ && ++dpT9 < 8) || !window._renderGanttQaMessages) { setTimeout(installDeep, 1500); return; }
         if (window.sendGanttQaMessage._deepQ) return;
         var orig = window.sendGanttQaMessage;
         var w = async function () {

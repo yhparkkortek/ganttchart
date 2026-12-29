@@ -158,6 +158,7 @@
             render();
             if (input) input.focus();
         };
+        Object.keys(orig).forEach(function (k) { if (!(k in window.sendGanttQaMessage)) window.sendGanttQaMessage[k] = orig[k]; });   // 앞 표시를 잃으면 뒤에 붙는 기능이 영영 기다린다
         window.sendGanttQaMessage._ddWrapped = true;
         return true;
     }

@@ -874,6 +874,7 @@
                 }
             }
         };
+        Object.keys(orig).forEach(function (k) { if (!(k in window.sendGanttQaMessage)) window.sendGanttQaMessage[k] = orig[k]; });   // 앞 표시를 잃으면 뒤에 붙는 기능이 영영 기다린다
         window.sendGanttQaMessage._contamWrapped = true;
         ['_gdWrapped', '_psWrapped', '_ddWrapped', '_gfcWrapped'].forEach(function (k) { if (orig[k]) window.sendGanttQaMessage[k] = orig[k]; });
     })(40);
