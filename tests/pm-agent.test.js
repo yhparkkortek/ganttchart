@@ -301,6 +301,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('지난 날·먼 날·생산 이야기가 아닌 글·예정이라 안 쓴 날은 뺀다', !go([x('700001 : 2026년 12월 5일 (예상)')]).length && !go([x('700001 : 2027년 3월 5일 (예상)')]).length && !go([x('700001 : 2027년 1월 5일 (예상)', { sj: '회의 일정' })]).length && !go([x('700001 : 1/5 사전조립')]).length);
   { const tb = { t: N - 5 * D, w: '박견본', R: { 700001: { prod: '1/5', prep: '1/4', note: '30대 먼저 진행, 50대 잔량 1/13주간 진행' } } }, P = (m, d) => I.planJobs({ my: '나견본', id: 'me', S, T: { k: [] } }, +new Date(2027, m - 1, d), 21, tb), a = P(1, 4)[0], b = P(1, 8)[0];
     ok('먼저 만든 날이 지나면 잔량의 날로 이어 본다', !a.rest && new Date(a.due).getDate() === 5 && b.rest === 50 && new Date(b.due).getDate() === 13 && /1\/13 주간 예상\*\*\(나중에 만드는 잔량 50대\)/.test(I.planLine(b)) && !/사전 조립/.test(I.planLine(b)) && !P(1, 14).length);
+    ok('먼저 만든 수량의 출하는 늦다고 하지 않는다', /예정일은 지났습니다/.test(I.shipLine({ name: '가본', f: ['가'], n: 5, t: N, due: N, made: 1 })) && !/⚠/.test(I.shipLine({ name: '가본', f: ['가'], n: 5, t: N, due: N, made: 1 })));
     ok('묵은 회의록은 며칠 전 것인지 적는다', /24일 전이라/.test(I.shipLine({ name: '가본', f: ['가'], n: 5, t: N, due: N, old: 24 })) && !/일 전이라/.test(I.shipLine({ name: '가본', f: ['가'], n: 5, t: N, due: N, old: 9 }))); }
   ok('두 분의 제품에 같이 있는 번호는 뺀다', !I.planJobs({ my: '나견본', id: 'me', S: S.concat([{ file: '다제품', meta: { 프로젝트담당자: '김견본', KTKPN: '700001' } }]), T: { k: [x('700001 : 2027년 1월 5일 (예상)')] } }, N, 21).length); }
 {   // 🔗 맡기신 일 ↔ 다른 제목으로 온 부탁
