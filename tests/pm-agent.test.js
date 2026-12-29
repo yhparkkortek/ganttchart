@@ -374,6 +374,12 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('업체 이름과 약속한 말', I.firmName(G, c) === '라라전자' && /라라전자 바견본 님 — "견본 케이블 30개는 .*발송 예정입니다"/.test(l) && /약속한 2\/8 지남/.test(l));
   ok('이름을 못 찾으면 회사 주소, 개인 주소면 비운다', I.firmName({ T: {} }, { to: 'a@qzx.co.kr' }) === 'qzx.co.kr' && I.firmName({ T: {} }, c) === '' && I.firmName(G, { to: 'a@kortek.co.kr' }) === '');
   const s = '"가, 나" <a@b.c>,다 <d@e.f>,,\'라\' <g@h.i>'; ok('주소 줄 나누기는 옛 방법과 같다', JSON.stringify(I.addrs(s)) === JSON.stringify(s.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/))); }
+{   // 우리 팀 다른 분이 먼저 답한 부탁 — 모두 지어낸 것
+  const I = g._in, old = W.tabData, D = 864e5; W.tabData = { addressBook: [['나견본', 'me', '견본7팀'], ['사견본', 's', '견본7팀'], ['아견본', 'o', '견본2팀'], ['자견본', 'q', '견본5팀']].map((r) => ({ name: r[0], email: r[1] + '@kortek.co.kr', dept: r[2] })) };
+  const m = (se, to, t, o) => Object.assign({ se: '<' + se + '@kortek.co.kr>', to: to + '@kortek.co.kr', t, mine: false, w: '', b: '' }, o), x = m('q', 'me', D), G = { id: 'me' }, f = (...L) => I.mateOf(G, x, [x].concat(L));
+  ok('같은 팀이 물은 분께 답했으면 찾는다', !!f(m('s', 'q', 2 * D)));
+  ok('다른 팀·다른 분께 쓴 글·물은 분 자신·이레 뒤·앞선 글·내 글은 아니다', !f(m('o', 'q', 2 * D), m('s', 'o', 2 * D), m('q', 'q', 2 * D), m('s', 'q', 9 * D), m('s', 'q', D / 2), m('me', 'q', 2 * D, { mine: true })));
+  ok('뒤로 보낸다', I.bucket({ kind: 'reply', mate: 1, soon: Date.now() + D, to: 'q@kortek.co.kr' }, { away: {} }, Date.now()) === 2); W.tabData = old; }
 {   // 카드 첫 줄과 묶음 — 지어낸 글
   const I = g._in, w = I.whatOf, n = Date.now(), D = 864e5, G = { away: { 'z@kortek.co.kr': [{ a: n + 5 * D, b: n + 9 * D, w: '출장' }] } }, b = (o) => I.bucket(Object.assign({ to: 'y@kortek.co.kr' }, o), G, n);
   ok('첫 줄은 누구께 무엇을', w({ kind: 'reply', who: '도견본', sj: 'Re: Fwd: [내부] (QWZX-77) 나사 길이 문의' }) === '도견본 님께 답장 — 나사 길이 문의' && /^팀원 3명에게 자료 다시 부탁/.test(w({ kind: 'due', deleg: {}, who: '가, 나, 다', sj: '견본 자료' })) && /^라견본 님께 결재 부탁 — \[견본 의뢰서\]/.test(w({ kind: 'apv', who: '라견본', sj: '[견본 의뢰서] QW' })) && /^sales 에 답장/.test(w({ kind: 'reply', who: 'sales', sj: '견본 가격 문의' })));
