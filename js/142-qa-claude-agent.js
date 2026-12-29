@@ -622,7 +622,7 @@
         } catch (e) { return ''; }
     };
     window._qaDeepPack = async function (q) {
-        q = window._qaNorm ? window._qaNorm(q) : q; var t = await window._qaDeepPack0(q), t00 = t; var n9 = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); });
+        q = window._qaNorm ? window._qaNorm(q) : q; window._qaLoopQuestion = { q: String(q).split(' — ')[0], at: Date.now() }; var t = await window._qaDeepPack0(q), t00 = t; var n9 = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); });
         try { var me9 = await window._qaProjMentioned(q); if (me9 && me9.entries && me9.entries.length > n9.length && me9.entries.length <= 12) n9 = me9.entries.map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); } catch (e) { /* 읽은 프로젝트만 */ }
         // 물은 낱말이 업무 이름에 없으면 재료를 통째로 비웠다(2026-12-30 실측) → 프로젝트를 말했으면 마지막 글이라도 준다
         if (!t00) t = n9.length && n9.length <= 12 ? '읽은 프로젝트: ' + n9.join(', ') : '';
@@ -713,6 +713,7 @@
     window._qaTeamQ = function (q) { var T = window.QA_TEAM_PACK, s = String(q || ''); return s.length >= 8 && s.length <= 300 && (T.re.test(s) || T.wide.test(s) || window._qaWaitDir9(s)) && !T.not.test(s) && !T.here.test(s); };
     window._qaTeamPack = async function (q) {
         var T = window.QA_TEAM_PACK, s = String(q || ''); if (!window._qaSourcesFor || !window._mailContentParse || !window._qaTeamQ(s)) return '';
+        /* 바로 앞 물음이 남아 있어 '고객' 을 물은 뒤에는 업체 줄이 모두 빠졌다(2026-12-30 실측, 31건이 9건으로) */ window._qaLoopQuestion = { q: s, at: Date.now() };
         if (window._qaProjMentioned) { var men = await window._qaProjMentioned(s); if (men && men.entries && men.entries.length) return ''; }
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }); if (SS.length < 2) return '';
         var day = 864e5, t0 = new Date(); t0.setHours(0, 0, 0, 0); var now = +t0 + day, y = t0.getFullYear(), mo = t0.getMonth(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
