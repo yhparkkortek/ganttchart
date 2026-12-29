@@ -542,4 +542,6 @@ ok('업체 분은 전에 부른 직함으로, 제목은 RE 하나', I.honBy('도
   const c = I.planCard(G, L, '도견본'); ok('내 제품만, 아는 날짜와 함께', c && c.to === 'do@kortek.co.kr' && /590011: \d/.test(c.body) && /590012: 4월 초/.test(c.body) && !I.quoteOf(c)); ok('다른 분께는 넘김', !I.planCard(G, L, '라견본')); W.tabData = td; }
 { const L = [{ kind: 'nudge', who: '도견본', sj: '가', t: 1, line: '- 가' }]; ok('뺀 최근 것은 몇 건인지', /3일이 안 된 것 2건은 뺐습니다/.test(I.waitSay(L, { prod: [], who: '' }, 2)) && !/뺐습니다/.test(I.waitSay(L, { prod: [], who: '' }, 0)) && /최근 것까지\)/.test(I.waitSay(L, { prod: [], who: '', rec: 1 }, 0)) && /뺐습니다/.test(I.waitSay([], { prod: [], who: '' }, 1)));
   ok('최근 것까지', !!I.waitQ('최근 것까지 답 안 온 거 보여줘')); }
+{ const t = +new Date(2030, 2, 1), G = { my: '나견본', AD: { 도견본: { 'do@kortek.co.kr': 1 }, 라견본: { 'ra@kortek.co.kr': 1 } } }, d = (id, n) => ({ id, title: '[ECO9001AA0' + id + '] 상자 변경 ' + id, drafterName: n, draftedAt: '2030-02-2' + id, currentUsers: '바견본' }), c = I.ecoOf(G, { f: 'a', due: t, no: ['590011'], D: [d(1, '도견본'), d(2, '라견본')] }, 'k'), z = I.ecoOnly(G, c, '라견본');
+  ok('부른 분 것만', c.who === '도견본, 라견본' && z.who === '라견본' && z.to === 'ra@kortek.co.kr' && /상자 변경 2/.test(z.body) && !/상자 변경 1/.test(z.body) && /도견본 님께 결재 확인 메일/.test(z.pre) && I.ecoOnly(G, z, '라견본') === z); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
