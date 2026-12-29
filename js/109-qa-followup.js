@@ -11009,3 +11009,22 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
     };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._ps9 = 1; window._qaPersonReview = w;
 })();
+// 📐 한글 소리로 적은 제품 이름을 못 알아듣고 열린 프로젝트로 바꿔 답했다(2026-12-30 실측) → 이름 뒤에 적은 화면 크기가 같은 프로젝트가 하나면 그것으로, 여럿이면 되묻는다
+(function byInch9() {
+    var NOT = /^(최근|상위|하위|이번|지난|다음|오늘|내일|어제|오전|오후|매주|매달|버전|번호|회의|총|합계|약|앞|뒤|위|아래|기준|수량|샘플|패널|모델|제품|프로젝트|업무|메일|이슈|인치|크기|사이즈|결재|문서|품번|우리|고객|업체|견적|주차|생산|출하|양산|개발|시험|일정|터치|컨버터|보드|라벨|버튼|커브드|곡면|평면|화면|대략|거의|정도)$/;
+    window._qaByInch9 = function (s, P) {
+        var m = /(?:^|\s)([가-힣]{2,6})\s*(\d{1,2}(?:\.\d)?)\s*(인치|["”″])?(?=\s|$|[은는이가의도을를])(?!\s*(?:대|개|건|번|장|매|일|주|월|년|명|시|분|통|줄|가지|차|세트|원|만|천|%|EA|set|pcs)(?![가-힣]{2}))/i.exec(String(s || '')); if (!m || NOT.test(m[1])) return null; var n = +m[2]; if (!(n >= 6) || (!m[3] && n % 1 === 0 && n < 14)) return null;
+        var L = (P || []).filter(function (e) { var f = String(e.file_name || '').replace(/\.json$/i, ''), z = (f.match(/\d{1,2}(?:\.\d)?/g) || []).map(Number), i = parseFloat(e.inch || e.인치) || 0; return !/개발업무/.test(f) && (i === n || z.indexOf(n) >= 0); }).map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); });
+        return L.length ? { w: m[1], n: m[2], L: L } : null;
+    };
+    var o = window._qaFollowupResolve; if (typeof o !== 'function' || o._bi9) { if (!(o && o._bi9)) setTimeout(byInch9, 500); return; }
+    var w = function (q) {
+        var s = String(q || '').trim(); try {
+            var IX = (window._projectIndexCache || {}).data, P = Array.isArray(IX) ? IX : (IX && IX.projects) || [], N = window._qaNorm ? window._qaNorm(s) : s, h = s.length < 80 && !/#G|써\s*줘\s*—|\n/.test(s) && !(window._qaIsProjWord && window._qaIsProjWord(N)) ? window._qaByInch9(N, P) : null;
+            if (h && h.L.length === 1) return o.call(this, N.replace(h.w, h.L[0])) || { q: N.replace(h.w, h.L[0]) };
+            if (h && h.L.length <= 8) return { local: '"' + h.w + '" 라는 이름의 프로젝트를 찾지 못했습니다. 화면 크기가 ' + h.n + '인치인 프로젝트는 이렇습니다. 어느 것인가요?\n\n' + h.L.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') + '\n\n프로젝트 이름의 영문 낱말을 넣어 다시 물어봐 주세요.' };
+        } catch (e) { /* 원래 길로 */ }
+        return o.apply(this, arguments);
+    };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._bi9 = 1; window._qaFollowupResolve = w;
+})();
