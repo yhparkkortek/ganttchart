@@ -327,6 +327,13 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const Q = I.plansIn('LNX, 123456 : 2027년 1월 5일 (자재 일정에 따라, 1월말 ~ 2월 1주 예상 LNX, 123457 ~ 8 : 2027년 1월 5일~ (예상) 첨부', t);
   ok('괄호와 줄바꿈이 없어도 다음 품번을 삼키지 않는다', Q.map((o) => o.no + o.say).join() === '1234561월말 ~ 2월 1주,123457,123458');
   ok('날짜 대신 시기로 적는다', /생산 \*\*1월말 ~ 2월 1주 예상\*\*/.test(I.planLine({ no: ['1'], f: 'A', due: O[0].d, say: O[0].say, t: t, w: '김견본' })) && I.shortOf('plan', { no: ['1'], due: O[0].d, say: O[0].say }) === '1월말 ~ 2월 1주 생산 대응: 1 (예상일)'); }
+{   // 고객 회의록의 출하 약속 — 이름과 숫자는 지어낸 것
+  const I = g._in, t = +new Date(2026, 11, 18), S = [{ file: 'AAA_ZEPHYR_40.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'Zephyr, Z40' } }, { file: 'AAA_QUILLON_04.3', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 4.3' } }, { file: 'AAA_QUILLON_03.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 3' } }, { file: 'BBB_MORDANT', meta: { 프로젝트담당자: '김견본', 메일키워드: 'Mordant' } }];
+  const W = I.shipWords({ S, my: '나견본' }), txt = 'Zephyr (Z40)\nwaiting for mordant and quillon parts\nMain Schedule – On track\nProduction begins on 1/18 ETD\nKortek current delivery schedule:\n70 set: ETD KTK 1/15/2027\n150 sets: ETD KTK 1/22/2027\nLid Schedule – ok\nKortek current delivery schedule for Lid (Tooled):\n150 sets: ETD KTK 2/22/2027\nQuillon Displays\n4.3” display\n230 units ETD KTK 1/15, ETA 1/22\nMordant X\n99 sets: ETD KTK 1/11';
+  const L = I.shipsIn(txt, W, t), d = (o) => (new Date(o.due).getMonth() + 1) + '/' + new Date(o.due).getDate();
+  ok('섞인 회의록에서 내 제품 줄만, 제 이름으로', L.map((o) => o.name + o.n + '@' + d(o)).join('|') === 'Zephyr Main70@1/15|Zephyr Main150@1/22|Zephyr Lid150@2/22|Quillon230@1/15' && L[3].f.join() === 'AAA_QUILLON_04.3' && new Date(L[3].due).getFullYear() === 2027);
+  ok('생산 시작은 제 구역 것만', new Date(L[0].start).getDate() === 18 && !L[2].start && !L[3].start);
+  ok('어긋나면 알린다', /우리 생산 예정은 1\/14/.test(I.shipLine(Object.assign({ t, plan: { due: +new Date(2027, 0, 14), no: ['1'], t } }, L[3]))) && /생산 시작은 1\/18/.test(I.shipLine(Object.assign({ t, late: L[0].start }, L[0]))) && !/⚠/.test(I.shipLine(Object.assign({ t }, L[3])))); }
 {   // 틀로 채운 단계 날짜
   const T = g._in.TMPL_GAPS.gap, add = (t, n) => { const d = new Date(t); while (n > 0) { const w = d.getDay(); if (w && w < 6) n--; d.setDate(d.getDate() + 1); } return +d; };
   const mk = (off) => { const K = Object.keys(T); let t = +new Date(2026, 9, 5); const L = [{ name: K[0].split('>')[0] + '*', at: t }]; K.forEach((k, i) => { t = add(t, T[k] + off(i)); L.push({ name: k.split('>')[1], at: t }); }); return L; };
