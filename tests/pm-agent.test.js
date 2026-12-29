@@ -565,6 +565,9 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   const b = I.dutySay(L, dq('다음 주에 챙길 거'), now, { err: 1, L: [] }).t; ok('다음 주 답', b.indexOf('그때 날짜가 걸린 것** 2건') > 0 && b.indexOf('그 전에 하실 것** 2건') > 0 && !/답하실 것/.test(b) && /일정\*\* 읽지 못했습니다/.test(b));
   ok('놓친 일', k('요즘 내가 놓치고 있는 일 있어?') === 'day'); const u = dq('금요일까지 끝내야 되는 거 뭐야'); ok('요일까지', u.k === 'till' && new Date(u.z - 1).getDay() === 5 && u.z - t0 < 8 * D && !dq('다음 주 금요일까지 할 일'));
   const G = { my: '나견본', T: { a: [{ mine: 1, t: now - D, b: '안녕하십니까. 저는 3/11 ~ 3/14 출장입니다.' }, { t: now - D, se: 'do@x.kr', b: '제가 3/8 ~ 3/9 출장입니다.' }] } }, tr = I.tripOf(G, now); ok('내가 적은 출장만', tr && tr.a === +new Date(2030, 2, 11) && !I.tripOf({ my: '나견본', T: { a: G.T.a.slice(1) } }, now));
+  { const r = (sj, line, t, d) => ({ x: { kind: 'reply', sj, line, t }, d: d || 0 }), bo = { x: { kind: 'boss', sj: '선반', line: '- [팀장님이 맡기신 일] 아직 남은 일: 도견본 님이 부탁하신 "Fwd: 선반 도면 검토" 에 답하신 글을 못 찾았습니다', t: now }, d: 0 }, bo2 = { x: { kind: 'boss', sj: '색', line: '- 색', t: now }, d: 0 };
+    const Z = I.dutyAns([bo2, bo, r('Fwd: 선반 도면 검토', '- 가', now), r('옛 알림', '- 참조로 받음 · ', now - 20 * D), r('틈', '- [✉️ 답장 · 3/14 조립·생산 앞둔 제품] 틈', now), r('비용', '- 비용', now, now)], now).map(p => p.x.sj);
+    ok('답할 것 차례와 겹친 줄', Z.join('/') === '비용/틈/색/Fwd: 선반 도면 검토'); }
   if (process.env.SHOW) console.log(a + '\n-----\n' + b); }
 { ['1월 첫 주 S&OP 회의에서 내가 말할 거 정리해줘', 'S&OP에서 뭐 얘기해야 돼? 안건 뽑아줘', '생산 회의 준비해줘'].forEach(q => ok('생산·출하 회의: ' + q, I.meetQ(q)));
   ['S&OP 회의 언제야', '지난 S&OP 회의록 보여줘', '팀 회의에서 말할 거 정리해줘', 'S&OP 회의 안건 메일 써줘', '생산 일정 알려줘'].forEach(q => ok('넘기는 회의 말: ' + q, !I.meetQ(q)));
