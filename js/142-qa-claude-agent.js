@@ -695,7 +695,12 @@
         againQ: /다시\s*(나|발생|생)|재발|또\s*(나|생|발생)|되살아|해결했다고/, again: /재발(?!송|주|행|급)[^.]{0,25}|다시\s*(발생|나타|열림)[^.]{0,20}|또다시[^.]{0,20}|동일(한)?\s*(현상|증상|불량|이슈|문제)[^.]{0,20}(발생|확인)/, againNot: /재발\s*(을\s*)?방지|발생\s*(시|하지|가능)|재현되지|재현\s*불가/
     };
     // 프로젝트를 안 적고 우리 일 전체를 묻는 말인가 — 앱 자료 찾기(js/108)도 같은 판정을 쓴다
-    window._qaTeamQ = function (q) { var T = window.QA_TEAM_PACK, s = String(q || ''); return s.length >= 8 && s.length <= 300 && (T.re.test(s) || T.wide.test(s)) && !T.not.test(s) && !T.here.test(s); };
+    /** ⏳ 우리가 답을 기다리는 것을 묻는 말인가 — '회신 대기 중인 거' 에 우리가 답할 것을 답했다(2026-12-30 실측) */
+    window._qaWaitDir9 = function (s) {
+        s = String(s || ''); if (/(우리|내|제)\s*(답|회신)\S{0,2}\s*(을\s*)?기다리|(고객|업체|상대|거래선|남|사람)\S{0,3}\s*(우리\s*답\S*\s*)?기다리|우리가?\s*답|답해야|답할\s*(것|거)|답\S{0,2}\s*안\s*(한|했|해)/.test(s)) return false;
+        return /(회신|답|답장|답변)\S{0,2}\s*(을\s*)?(대기|기다)|(회신|답|답장|답변)\S{0,2}\s*(아직\s*)?(안|못)\s*(온|왔|받)|(물어|여쭤)\s*(봤|본|보고)|문의(한|했)/.test(s);
+    };
+    window._qaTeamQ = function (q) { var T = window.QA_TEAM_PACK, s = String(q || ''); return s.length >= 8 && s.length <= 300 && (T.re.test(s) || T.wide.test(s) || window._qaWaitDir9(s)) && !T.not.test(s) && !T.here.test(s); };
     window._qaTeamPack = async function (q) {
         var T = window.QA_TEAM_PACK, s = String(q || ''); if (!window._qaSourcesFor || !window._mailContentParse || !window._qaTeamQ(s)) return '';
         if (window._qaProjMentioned) { var men = await window._qaProjMentioned(s); if (men && men.entries && men.entries.length) return ''; }
@@ -895,8 +900,8 @@
         out[0] = out[0].replace('{n}', SHOW.length);
         out.push('[메일 — 최신순. 날짜는 메일 받은 날이지 기한이 아니다. ▶ 뒤의 📦 는 그 뒤에 재고를 찾았거나 물건이 들어왔다는 소식이다 — 그 일을 아직 부족하다·못 만든다고 하지 마라. 💬 답 옴 은 부탁받은 쪽이 답한 것이다 — "회신이 없다" 고 하지 말고 그 답에 적힌 날짜·내용으로 말하라. ▶ 는 같은 줄기의 뒤 소식이니 그것으로 풀렸으면 지금 문제로 꼽지 마라. 📝 는 같은 일의 뒤 메일에 적힌 결론·원인이니, 그것이 있으면 앞 메일의 서로 다른 의견보다 먼저 쓰고 "합의가 없다" 고 하지 마라]\n' + SHOW.map(function (o) { return o.x; }).join('\n'));
         // [2026-12-28 실측] "답을 안 줘서 멈춘 일" 은 약속·회신 도구를 부를 때와 메일 묶음만 볼 때 답이 달랐다 → 같은 목록을 늘 맨 앞에 싣는다
-        var ow9 = /답\S{0,2}\s*(을|를|이|도)?\s*\S{0,4}\s*(안|못|없|늦)|회신|기다리/.test(s), wa9 = /부탁|요청(해|한|했)|잊|까먹|안\s*(온|왔|들어)|못\s*받|받기로|받아야/.test(s);
-        if ((ow9 || wa9) && window._qaCommitmentsTool) { try { var cm9 = await window._qaCommitmentsTool({ q: wa9 && !/우리가?\s*답/.test(s) ? '전체 프로젝트 우리가 요청한 회신 받아야 할 것' : '전체 프로젝트 우리가 줘야 할 회신' }), k9 = String(cm9 && cm9.summary || ''), p9 = k9.indexOf('▶'); if (p9 >= 0) out.unshift('[이 질문의 답은 이 목록에서 고른다 — 보낸 사람·받는 사람과 뒤 메일을 코드로 맞춰 본 것이다. 아래 다른 메일(사내 메일 포함)은 이 목록의 일을 설명할 때만 쓰고, 목록에 없는 일을 답 안 한 것·안 온 것으로 더하지 마라. 건수는 제목의 수를 그대로 쓰고, 기한 지난 것은 빠짐없이 적어라]\n' + k9.slice(p9).split('\n■')[0].slice(0, 7000)); } catch (e) { console.warn('[문답] 약속 목록', e); } }
+        var ow9 = /답\S{0,2}\s*(을|를|이|도)?\s*\S{0,4}\s*(안|못|없|늦)|회신|기다리/.test(s), wa9 = window._qaWaitDir9(s) || /부탁|요청(해|한|했)|잊|까먹|안\s*(온|왔|들어)|못\s*받|받기로|받아야/.test(s);
+        if ((ow9 || wa9) && window._qaCommitmentsTool) { try { var cm9 = await window._qaCommitmentsTool({ q: wa9 && !/우리가?\s*답/.test(s) ? '전체 프로젝트 우리가 요청한 회신 받아야 할 것' : '전체 프로젝트 우리가 줘야 할 회신' }), k9 = String(cm9 && cm9.summary || ''), p9 = k9.indexOf('▶'); if (p9 >= 0) out.unshift('[이 질문의 답은 이 목록에서 고른다 — 보낸 사람·받는 사람과 뒤 메일을 코드로 맞춰 본 것이다. 아래 다른 메일(사내 메일 포함)은 이 목록의 일을 설명할 때만 쓰고, 목록에 없는 일을 답 안 한 것·안 온 것으로 더하지 마라. 건수는 제목의 수를 그대로 쓰고, 기한 지난 것은 빠짐없이 적어라. 줄 끝에 "편지함에 뒤에 온 글" 이 있으면 그 글이 답인지 읽고 가려, 답이면 빼고 모르면 "온 글이 있으니 확인" 이라고 적어라. 감사 인사나 예약 알림은 기다릴 일이 아니니 빼라]\n' + k9.slice(p9).split('\n■')[0].slice(0, 7000)); } catch (e) { console.warn('[문답] 약속 목록', e); } }
         return out.join('\n\n').slice(0, T.maxChars) + '\n\n[답하는 법] 첫 줄에 결론을 단정해서 쓴다. "어떤 건을 말씀하시는지"·"번호로 알려 주세요" 처럼 되묻는 것으로 답을 대신하지 마라 — 위에서 찾은 것이 답이다. 프로젝트는 [ ] 안의 이름 그대로 적고, 이름에 없는 고객사를 앞에 붙이지 마라. 도구를 쓰지 않았으면 "나머지 프로젝트는 보지 못했다" 고 쓰지 마라(위 자료가 전부를 본 것이다). 길이: 바쁜 사람이 한 화면에서 읽게 1,000자 안팎으로 쓴다. 물은 것에 맞는 것만 많아야 다섯 가지, 하나에 두세 줄(무엇이 · 언제 · 누가 하면 되는지)로 적고, "그 밖에" 는 꼭 필요할 때만 한 줄에 세 개까지. 한 메일에 나란히 적힌 두 가지를 까닭과 결과로 잇지 마라 — 원문에 "때문에·따라·로 인해" 가 있을 때만 이어 쓴다. 같은 일을 여러 항목에 나눠 되풀이하지 마라. 날짜를 적을 때는 누가 정한 날짜인지(고객 요청·우리 목표·협력사 예상) 자료에 적힌 대로만 쓰고, 적혀 있지 않으면 누구 것이라고 하지 마라.';
     };
     // 되묻는 답(번호로 고르기·어느 프로젝트인지)에는 AI 를 끼우지 않는다 — 고를 것이 묻힌다
