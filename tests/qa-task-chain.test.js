@@ -200,5 +200,6 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const CL = {}; new Function('window', cut9('    window._qaCalled9 = ', '    window._qaNoAns9 = '))(CL); T(CL._qaCalled9('안녕하십니까 이구름 입니다. 김화분 부장님 ! 씨앗 부탁드립니다', '이구름', 'x1') === '김화분 부장' && CL._qaCalled9('씨앗 부탁드립니다', '이구름', 'x1') === 'x1', '부른 분 이름으로');
   const DW = {}; new Function('window', cut9('    window._qaDocWords9 = ', '    window._qaForDoc9 = '))(DW); T(DW._qaDocWords9('MOON에 낼 개발1팀 자료 초안 만들어줘').join() === 'MOON', '낼 자료의 이름: ' + DW._qaDocWords9('MOON에 낼 개발1팀 자료 초안 만들어줘').join());
   const OL = {}; new Function('window', cut9('    window._qaOurLines9 = ', '    window._qaMeetDo9 = '))(OL); const ol = OL._qaOurLines9('Pot size agreed. Kortek to send seed list by 12/21 to Moon. Kortek will water the pot today.', 'Kortek will water the pot today.', 2020); T(ol.length === 2 && ol[0].isNew && ol[0].d > 0 && !ol[1].isNew, '회의록에서 우리 줄과 새 줄: ' + JSON.stringify(ol));
+  T(OL._qaOurLines9('Moon Pot Large\nKortek to send seed list by 12/21 to Star.', '', 2020)[0].sec === 'Moon Pot Large', '회의록 줄에 제품 제목');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
