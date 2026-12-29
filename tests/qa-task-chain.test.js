@@ -156,5 +156,6 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const O = z._qaOrderPick9([{ t: 1, sj: '화분', x: '바람, 구름 화분 받침에서 1. 물구멍 2. 별도 조명' }, { t: 2, sj: '씨앗', x: '달구름 책임. 별도 저울 기안하시고' }, { t: 3, sj: '흙', x: '김바람 매니저님. 업무 챙기기 바랍니다', one: true }, { t: 4, sj: '평가 결과', x: '달구름 책임님 확인 바랍니다', one: true }, { t: 5, sj: '삽', x: '긴급으로 비교 작성 요(목표일 12/10)', one: true }], '달구름');
   T(O.map(o => o.sj).join() === '씨앗,화분,삽', '윗분이 나를 불러 시킨 것만, 사적인 글은 빼고');
   const E = z._qaEcoText9('<td>변경 사유 서술</td><td>- 화분 떨림 발생- 받침을 둥근 것으로 변경- Một số chậu bị rung</td>변경 사유 1<b>신뢰성 시험 완료</b>'); T(/떨림/.test(E) && !/Một/.test(E) && /시험 완료/.test(E), '설계변경 본문에서 까닭만');
+  const Y = {}; new Function('window', cut9('window._qaTripSpan9 = ', 'window._qaTripDoc9 = '))(Y); const D = (h, p) => '제 목\n' + h + '\n' + p + '\n출장자\n달구름,바람들\n목적'; T(/6\/1 9시 출발 → 6\/9 5시 귀국/.test(Y._qaTripSpan9([D('변경 신청', '2026-06-06(토) 06시~ 2026-06-09(화) 05시'), D('신청', '2026-06-01(월) 09시~ 2026-06-06(토) 18시')])), '늘린 출장은 한 기간으로');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
