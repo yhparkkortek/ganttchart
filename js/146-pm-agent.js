@@ -949,16 +949,16 @@
     // 이름을 부른 물음("김견본 님 출장 가 있는 동안")은 js/109 가 답한다 — 그 함수가 없으면 여기서 받는다
     /* 📅 "1월에 마감 걸린 내 일" · "답 못 받고 1월로 넘어가는 거"(2026-12-29) — AI 에 맡기니 지난해 1월 줄을 '마감 지남' 으로 내고 남의 일을 섞었다.
        할 일 목록이 이미 아는 날짜로 코드가 답한다. 제품·사람·간트를 짚어 물으면 넘긴다 */
-    var PLAIN9 = /^(?:그럼|이제|자|내년\S{0,3}|이번달\S{0,2}|다음달\S{0,2}|나|내|내가|제가|나의|이번|다음|달\S{0,2}|\d{1,2}월\S{0,2}|월\S{0,2}|\d{1,2}|마감\S{0,3}|기한\S{0,3}|걸린|잡힌|있는|있을|남은|까지\S?|안에|일\S{0,3}|거\S{0,3}|것\S{0,3}|건\S?|할|해야|하는|할일\S{0,2}|할거\S?|업무\S?|끝내야|끝낼|중에?|가운데|날짜\S{0,3}|순\S{0,2}|뭐\S{0,3}|알려\S{0,3}|줘|정리\S{0,3}|보여\S{0,3}|있어\S?|있나\S?|전부|다|모두|답\S{0,3}|회신\S{0,2}|못|안|못받\S{0,2}|안온|안왔\S{0,2}|받\S{0,3}|온|왔\S{0,2}|없\S{0,2}|연말\S?|해|해를|넘\S{0,5}|부탁\S{0,3}|보낸|메일\S?|아직)$/;
+    var PLAIN9 = /^(?:그럼|이제|자|내년\S{0,3}|이번달\S{0,2}|다음달\S{0,2}|나|내|내가|제가|나의|이번|다음|달\S{0,2}|\d{1,2}월\S{0,2}|월\S{0,2}|\d{1,2}|마감\S{0,3}|기한\S{0,3}|걸린|잡힌|있는|있을|있지|남은|처리할|처리해야|챙길|챙겨야|채로|되는|되도록|없이|미회신\S{0,2}|기다리는|중인|까지\S?|안에|일\S{0,3}|거\S{0,3}|것\S{0,3}|건\S?|할|해야|하는|할일\S{0,2}|할거\S?|업무\S?|끝내야|끝낼|중에?|가운데|날짜\S{0,3}|순\S{0,2}|뭐\S{0,3}|알려\S{0,3}|줘|정리\S{0,3}|보여\S{0,3}|있어\S?|있나\S?|전부|다|모두|답\S{0,3}|회신\S{0,2}|못|안|못받\S{0,2}|안온|안왔\S{0,2}|받\S{0,3}|온|왔\S{0,2}|없\S{0,2}|연말\S?|해|해를|넘\S{0,5}|부탁\S{0,3}|보낸|메일\S?|아직)$/;
     function plain9(q) { return String(q).replace(/[?.!,~]/g, ' ').trim().split(/\s+/).every(function (w) { return PLAIN9.test(w); }); }   // 모르는 낱말(제품·사람·간트)이 하나라도 있으면 넘긴다
     function monthQ(q, now) {
         q = String(q || ''); if (q.length > 60 || !plain9(q) || !/마감|기한|까지/.test(q)) return null;
         var d = new Date(now), m = /(?:^|\s)(\d{1,2})\s*월(?!\s*\d)/.exec(q), y = d.getFullYear(), n = m ? +m[1] - 1 : /다음\s*달/.test(q) ? d.getMonth() + 1 : /이번\s*달/.test(q) ? d.getMonth() : -1;
         if (n < 0 || n > 12) return null; if (m && n < d.getMonth()) y++; var a = new Date(y, n, 1), gap = (a.getFullYear() - d.getFullYear()) * 12 + a.getMonth() - d.getMonth(); return gap > 6 ? null : { a: +a, z: +new Date(y, n + 1, 1), n: a.getMonth() + 1, y: a.getFullYear() };
     }
-    function waitQ(q) { q = String(q || ''); return q.length <= 60 && !!plain9(q) && /(?:답|답장|회신)\S{0,2}\s*(?:못\s*받|안\s*온|안\s*왔|없)/.test(q) && /연말|해\s*(?:를\s*)?넘|내년|월로|달로|넘어/.test(q); }
+    function waitQ(q) { q = String(q || ''); return q.length <= 60 && !!plain9(q) && /(?:답|답장|회신)\S{0,2}\s*(?:못\s*받|안\s*온|안\s*왔|없|기다리)|미회신/.test(q) && /연말|해\s*(?:를\s*)?넘|내년|월로|달로|넘어/.test(q); }
     // 생산 줄마다 되풀이되는 '새 일정 메일' 안내는 맨 뒤에 한 번만
-    function nwOnce(s) { var w = ''; s = s.replace(/\. 그 뒤 (\d+\/\d+ 에 .{2,20}? 님이 새 일정 메일\([^\n]*?열어 보세요)/g, function (z, a) { w = a; return ''; }); return w ? s + '\n\n⚠️ 생산일 뒤로 ' + w + '.' : s; }
+    function nwOnce(s) { var w = ''; s = s.replace(/\. 그 뒤 (\d+\/\d+ 에 .{2,20}? 님이 새 일정 메일\([^\n]*?열어 보세요)/g, function (z, a) { w = a; return ''; }); return w ? s + '\n\n⚠️ 위 생산일보다 늦게 ' + w + '.' : s; }
     function noMark(s) { return String(s).replace(/^- /, ''); }
     function monthSay(I, o) {
         var L = I.filter(function (x) { return x.due >= o.a && x.due < o.z; }).sort(function (a, b) { return a.due - b.due; }), N = I.filter(function (x) { return !x.due && x.kind !== 'plan' && x.kind !== 'mate'; }).length, my = L.filter(function (x) { return x.kind !== 'mate'; }), mt = L.filter(function (x) { return x.kind === 'mate'; });
