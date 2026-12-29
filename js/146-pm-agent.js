@@ -909,7 +909,13 @@
                 body: '안녕하십니까 ' + (G.my || '') + ' 입니다.\n' + hon(a.name) + ' !\n' + nm + ' 출하일이 생산 일정과 맞지 않아 확인 부탁드립니다.\n\n- 고객 회의록(' + md(o.t) + ' 메일): ' + md(o.due) + ' 출하\n- 우리 생산 일정(' + md(o.plan.t) + ' ' + o.plan.w + ' 님 메일): ' + md(o.plan.due) + ' 생산' + (o.plan.prep ? ', 사전 조립·검토 ' + md(o.plan.prep) : '') + '\n\n고객에게 안내할 출하일을 조정할지 검토 부탁드립니다.\n수고하십시요.' });
         }); return O;
     }
-    function shipLine(o) { return o.name + ' (' + o.f.join(', ') + ') ' + o.n + '대 **' + md(o.due) + ' 출하**로 고객 회의록에 적힘 — ' + md(o.t) + ' 메일' + (o.plan ? '. ⚠️ 우리 생산 예정은 ' + md(o.plan.due) + '(' + o.plan.no.join(', ') + ', ' + md(o.plan.t) + ' 메일)' + (o.plan.due > o.due ? '이라 출하일보다 늦습니다' : '이라 맞지 않아 보입니다') : '') + (o.fit ? '. 우리 생산 예정은 ' + md(o.fit.due) + (o.fit.note ? '(' + cut(o.fit.note, 40) + ')' : '') + '라 날짜는 맞습니다' : '') + (o.late ? '. ⚠️ 같은 회의록의 생산 시작은 ' + md(o.late) + ' 라 출하일보다 늦습니다' : ''); }
+    /* 나눠 만드는 품번은 비고에 "○대 먼저, △대 잔량 m/d주간" 처럼 적힌다 — 뒤 수량의 출하를 앞 생산일과 견줘 "맞습니다" 라고 하면 틀린다(2026-12-30 1월 첫 출근일로 옮겨 보고 찾음) */
+    function restSay9(o) {
+        var m = /(\d+)\s*(?:대|set|ea)?\s*잔량\s*(?:은|분|분은)?\s*(\d{1,2})\s*[\/월]\s*(\d{1,2})\s*일?\s*(주간|주)?/i.exec((o.fit && o.fit.note) || ''); if (!m || +m[1] !== +String(o.n).replace(/\D/g, '')) return '';
+        var y = new Date(o.due), d = new Date(y.getFullYear(), m[2] - 1, +m[3]); if (d - y > 200 * DAY) d.setFullYear(d.getFullYear() - 1); var gap = Math.round((o.due - d) / DAY); if (gap >= 7) return '';
+        return '. ⚠️ 이 ' + m[1] + '대는 나중에 만드는 잔량이라 우리 생산이 ' + md(+d) + (m[4] ? ' 주간' : '') + '입니다 — ' + (gap < 0 ? '출하일보다 늦습니다' : '출하까지 ' + gap + '일이라 빠듯합니다');
+    }
+    function shipLine(o) { return o.name + ' (' + o.f.join(', ') + ') ' + o.n + '대 **' + md(o.due) + ' 출하**로 고객 회의록에 적힘 — ' + md(o.t) + ' 메일' + (o.plan ? '. ⚠️ 우리 생산 예정은 ' + md(o.plan.due) + '(' + o.plan.no.join(', ') + ', ' + md(o.plan.t) + ' 메일)' + (o.plan.due > o.due ? '이라 출하일보다 늦습니다' : '이라 맞지 않아 보입니다') : '') + (o.fit ? restSay9(o) || '. 우리 생산 예정은 ' + md(o.fit.due) + (o.fit.note ? '(' + cut(o.fit.note, 40) + ')' : '') + '라 날짜는 맞습니다' : '') + (o.late ? '. ⚠️ 같은 회의록의 생산 시작은 ' + md(o.late) + ' 라 출하일보다 늦습니다' : ''); }
     function planLine(o) { return o.no.join(', ') + ' (' + o.f + ') 생산 **' + (o.say || md(o.due)) + ' 예상**' + (o.prep ? '(사전 조립·검토 ' + md(o.prep) + ')' : '') + (o.note ? ' · ' + cut(o.note, 50) : '') + ' — ' + md(o.t) + ' ' + o.w + ' 님 메일. ' + (o.nw ? '그 뒤 ' + md(o.nw.t) + ' 에 ' + o.nw.w + ' 님이 새 일정 메일("' + cut(o.nw.sj, 50) + '")을 보냈습니다. 날짜를 읽지 못했으니 열어 보세요' : '바뀌었을 수 있습니다'); }
     // 이레 안에 자리를 비우는 동료가 맡긴 일 가운데 아직 답하지 않은 것 — 오늘 할 일에 없었다(2026-12-29 실측)
     function covJobs(G, now, M) {
