@@ -589,7 +589,13 @@
         return s.length < 400 && D.re.test(s) && !D.not.test(s);
     };
     // 그 질문의 프로젝트 근거 묶음(글). 프로젝트를 안 말했거나 너무 많으면 빈 글
+    /** 불량이나 시험 이야기를 물으면 제목이 다른 새 소식도 재료 끝에 붙인다(js/109 _qaSideNews9) */
     window._qaDeepPack = async function (q) {
+        var t = await window._qaDeepPack0(q); if (!t || !window._qaSideNews9 || !/문제|불량|이슈|현상|시험|신뢰성|갈림|깨|잔사|빛샘|떨림|깜박|변색|파손|들뜸|소음/.test(String(q || ''))) return t;
+        var n = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); }); if (!n.length || n.length > 3) return t;
+        try { t += await Promise.race([window._qaSideNews9(String(q).split(' — ')[0], n), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]); } catch (e) { /* 원래 재료만 */ } return t;
+    };
+    window._qaDeepPack0 = async function (q) {
         var D = window.QA_DEEP; if (!window._qaProjMentioned || !window._qaSourcesFor || !window._mailContentParse) return '';
         var men = await window._qaProjMentioned(q); if (!men || !men.entries || !men.entries.length || men.entries.length > D.maxFamily) return '';
         var g = await window._qaSourcesFor(q), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }); if (!SS.length) return '';
