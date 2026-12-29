@@ -380,6 +380,15 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('같은 팀이 물은 분께 답했으면 찾는다', !!f(m('s', 'q', 2 * D)));
   ok('다른 팀·다른 분께 쓴 글·물은 분 자신·이레 뒤·앞선 글·내 글은 아니다', !f(m('o', 'q', 2 * D), m('s', 'o', 2 * D), m('q', 'q', 2 * D), m('s', 'q', 9 * D), m('s', 'q', D / 2), m('me', 'q', 2 * D, { mine: true })));
   ok('뒤로 보낸다', I.bucket({ kind: 'reply', mate: 1, soon: Date.now() + D, to: 'q@kortek.co.kr' }, { away: {} }, Date.now()) === 2); W.tabData = old; }
+{   // 해가 바뀐 뒤 첫 출근날 — 모두 지어낸 것
+  const I = g._in, D = 864e5, now = +new Date(2027, 4, 3, 9), T0 = new Date().setHours(0, 0, 0, 0), mk = (o) => Object.assign({ kind: 'reply', sj: 'Fwd: 견본 구매', txt: '구매 완료되어 전표처리 요청드립니다', score: 5, age: 20, t: +new Date(2027, 3, 13), who: '도견본', to: 'd@kortek.co.kr' }, o);
+  const c = I.costOld(mk(), now, '마견본'); I.costUp(c, now, null);
+  ok('지난달 비용 부탁은 확인할 분과 함께 이번 주로', c.lateCost === 1 && !c.cost && c.score === 45 && /^4월에 받은 .*마견본 님께/.test(c.pre) && I.bucket(c, { away: {} }, now) === 1 && /비용 처리 답장/.test(I.whatOf(c)) && /지난달 비용 부탁/.test(I.whenOf(c)));
+  const GC = { T: { a: [{ t: now - 9 * D, w: '바견본', se: 'b', sj: '[공지] 4월 경비 마감 일정 [2027년 5월 6일]', b: '협조 바랍니다' }, { t: now - 12 * D, w: '사견본', se: 's', sj: '4월 마감 공지', b: '비용 처리 4/26(월)까지 전달 부탁드립니다' }] } }, co = I.costCo(GC, now), e = I.costOld(mk(), now, I.costMan(GC, now), co);
+  ok('모으는 분과 회사 마감을 가려 쓴다', I.costMan(GC, now) === '사견본' && co.d === +new Date(2027, 4, 6) && /5\/6 입니다\. 사견본 님께/.test(e.pre) && /회사 마감 5\/6/.test(I.whenOf(e)) && I.bucket(e, { away: {} }, now) === 0 && I.costCo(GC, now + 4 * D) === null);
+  ok('이번 달 부탁과 비용이 아닌 글은 그대로', !I.costOld(mk({ t: +new Date(2027, 4, 1) }), now).lateCost && !I.costOld(mk({ txt: '나사 문의' }), now).lateCost);
+  ok('지난 기한은 지났다고 적는다', /기한 지남/.test(I.nthSay({ due: T0 - D, n: 1 })) && /까지/.test(I.nthSay({ due: T0, n: 1 })) && I.soonHead([{ due: T0 - D }]) === '기한이 지난 것' && I.soonHead([{ due: T0 }]) === '기한이 다가온 것' && /지났거나/.test(I.soonHead([{ due: T0 }, { due: T0 - D }])));
+  ok('사흘 안의 생산만 펼친다', /590011/.test(I.planSoon([{ due: T0 + 2 * D, no: ['590011'] }])) && I.planSoon([{ due: T0 + 9 * D, no: ['590011'] }, { due: T0 + D, say: '3월 초', no: ['1'] }]) === ''); }
 {   // 카드 첫 줄과 묶음 — 지어낸 글
   const I = g._in, w = I.whatOf, n = Date.now(), D = 864e5, G = { away: { 'z@kortek.co.kr': [{ a: n + 5 * D, b: n + 9 * D, w: '출장' }] } }, b = (o) => I.bucket(Object.assign({ to: 'y@kortek.co.kr' }, o), G, n);
   ok('첫 줄은 누구께 무엇을', w({ kind: 'reply', who: '도견본', sj: 'Re: Fwd: [내부] (QWZX-77) 나사 길이 문의' }) === '도견본 님께 답장 — 나사 길이 문의' && /^팀원 3명에게 자료 다시 부탁/.test(w({ kind: 'due', deleg: {}, who: '가, 나, 다', sj: '견본 자료' })) && /^라견본 님께 결재 부탁 — \[견본 의뢰서\]/.test(w({ kind: 'apv', who: '라견본', sj: '[견본 의뢰서] QW' })) && /^sales 에 답장/.test(w({ kind: 'reply', who: 'sales', sj: '견본 가격 문의' })));
