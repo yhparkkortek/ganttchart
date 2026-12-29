@@ -360,6 +360,14 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('다른 부분이 승인된 글과 승인원은 승인으로 보지 않는다', run([x({ t: t + D, b: 'Hello, the box is approved' }), x({ t: t + D, b: '900077 터치 승인원 송부드립니다' })]).length === 1);
   ok('새로 쓰는 메일이라 받은 글을 붙이지 않고, 다섯 건 제한과 따로 둔다', I.quoteOf(c) === '' && I.keepAll(c) === true && c.from9 === '도견본' && I.quoteOf({ kind: 'nudge', x: { b: '견본 글', se: 'a', to: 'b', t, sj: 'c' } }) !== '');
   ok('그 뒤 등록했다는 글은 함께 알린다', /등록·상신/.test(run([x({ t: t + D, b: '문서 상신했습니다' })])[0].diff[0])); W.tabData = old; }
+{   // 곧 생산하는데 동료의 설계변경이 결재 중 — 모두 지어낸 것
+  const I = g._in, old = W.tabData, D = 864e5, now = Date.now(); W.tabData = { addressBook: [{ name: '도견본', email: 'd@kortek.co.kr', dept: '견본8팀' }, { name: '라견본', email: 'r@kortek.co.kr', dept: '견본9팀' }] };
+  const G = (m) => ({ my: '나견본', id: 'me', AD: { 도견본: { 'd@kortek.co.kr': 1 }, 라견본: { 'r@kortek.co.kr': 1 } }, S: [], T: { k: m || [] } }), P = [{ no: ['590011'], f: 'ACME_QUILLON77_12.0', due: now + 8 * D, say: '' }];
+  const d = (o) => Object.assign({ id: 1, formName: 'E.C.O', status: '진행중', currentUsers: '마견본 ', drafterName: '도견본', draftedAt: new Date(now - 6 * D).toISOString(), title: '[ECO2702ZZ01] ACME Quillon 77 견본 변경 / English' }, o), run = (L, p, m) => I.ecoCards(G(m), p || P, L, { seen: {} });
+  const L = run([d(), d({ id: 2, drafterName: '라견본', title: '[ECO2702ZZ02] 견본 보드 590011, 590012' })]), c = L[0];
+  ok('제품 하나에 한 통, 올린 분들께', L.length === 1 && c.to === 'd@kortek.co.kr, r@kortek.co.kr' && /도견본 님, .* 지금 마견본 님 차례/.test(c.body) && !/English/.test(c.body) && /아직 결재 중/.test(I.whenOf(c)) && /설계변경 결재 확인/.test(I.whatOf(c)) && I.bucket(c, null, now) === 0 && I.quoteOf(c) === '' && I.keepAll(c) === true && /여쭤볼 분 도견본/.test(I.todoLine({}, c)));
+  ok('끝난 것·내 것·다른 양식·다른 제품·먼 생산은 아니다', !run([d({ status: '완료' }), d({ drafterName: '나견본' }), d({ formName: '견본 품의서' }), d({ title: '[ECO2702ZZ03] ACME 다른 모델' }), d({ title: 'Quillon77 590099' })]).length && !run([d()], [Object.assign({}, P[0], { due: now + 20 * D })]).length && !run([d()], [Object.assign({}, P[0], { say: '3월 초' })]).length);
+  ok('이미 그 번호로 결재를 여쭸으면 아니다', !run([d()], null, [{ t: now - D, mine: true, sj: '문의', b: 'ECO2702ZZ01 결재 부탁드립니다' }]).length && run([d()], null, [{ t: now - D, mine: true, sj: '문의', b: 'ECO2702ZZ99 결재 부탁드립니다' }]).length === 1); W.tabData = old; }
 {   // 카드 첫 줄과 묶음 — 지어낸 글
   const I = g._in, w = I.whatOf, n = Date.now(), D = 864e5, G = { away: { 'z@kortek.co.kr': [{ a: n + 5 * D, b: n + 9 * D, w: '출장' }] } }, b = (o) => I.bucket(Object.assign({ to: 'y@kortek.co.kr' }, o), G, n);
   ok('첫 줄은 누구께 무엇을', w({ kind: 'reply', who: '도견본', sj: 'Re: Fwd: [내부] (QWZX-77) 나사 길이 문의' }) === '도견본 님께 답장 — 나사 길이 문의' && /^팀원 3명에게 자료 다시 부탁/.test(w({ kind: 'due', deleg: {}, who: '가, 나, 다', sj: '견본 자료' })) && /^라견본 님께 결재 부탁 — \[견본 의뢰서\]/.test(w({ kind: 'apv', who: '라견본', sj: '[견본 의뢰서] QW' })) && /^sales 에 답장/.test(w({ kind: 'reply', who: 'sales', sj: '견본 가격 문의' })));
