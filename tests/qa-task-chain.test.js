@@ -161,5 +161,7 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   const Q = {}; new Function('window', cut9('    window._qaPlanRaw9 = ', '    window._qaFailNews9 = '))(Q); T(/받침 변경 검토 부탁/.test(Q._qaPlanRaw9({ body2000: '안녕하십니까. 받침 변경 검토 부탁드립니다. 감사합니다.' })), '대책은 원문 말투와 같이');
   const DC = {}; new Function('window', cut9('    window.QA_DECIDE9 = ', '    window._qaDecide9 = '))(DC); T(DC._qaDecidePick9([{ t: 1, sj: '화분', se: 'a', x: '받침 값은 면제를 바랍니다' }, { t: 1, sj: '흙', se: 'a', x: '어느 흙이 맞을지 의견 부탁드립니다' }, { t: 2, sj: '흙', se: 'me', x: '검은 흙으로 합니다' }, { t: 3, sj: '삽', se: 'a', x: '파일이 커서 나눠 보내니 양해 부탁드립니다' }], o => o.se === 'me', k => k).map(o => o.sj).join() === '화분', '정할 거리는 답 안 한 물음만');
   T(/_qaClose9/.test((R('개발 발주한 것 중에 마감자료 아직 안 낸 거 있어?') || {}).q || ''), '마감자료 물음');
+  const CM = {}; new Function('window', cut9('window._qaCameMark9 = ', '(function prepAll9() {'))(CM); const cm = CM._qaCameMark9('- 6/3 예정 POT 샘플 왔는지 모름\n- 6/3 예정 SOIL 왔는지 모름', ['- 6/3 #G9 달구름 "POT": 샘플 확인 했습니다'], ''); T(/POT.*받은 것으로 보인다/.test(cm.split('\n')[0]) && !/받은 것으로/.test(cm.split('\n')[1]), '받은 자재는 늦었다고 하지 않는다');
+  T((R('달구름 님이 화분 지원 요청한 거 있어? 내가 답했나?') || {}).direct === '_qaDidISend9', '요청한 것에 답했나');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
