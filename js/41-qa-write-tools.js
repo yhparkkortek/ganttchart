@@ -581,7 +581,12 @@
     }
     window._qaComposePreview = composePreview;
     var _okAddr = { at: 0, m: {} };
-    window._qaDropRowNo9 = function (t) { return String(t).replace(/(#G\d+)(?:\s*[·,\/~]\s*#?G?\d{3,4}(?![\d\/.%A-Za-z가-힣]))+/g, '$1').replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
+    /** 행 번호를 지운 자리가 비어 "은 …", "과 ·입니다" 가 됐다 → 번호가 문장의 이름 노릇을 하면 그 업무 이름으로 바꾼다 */
+    window._qaRowName9 = function (t) {
+        var ci = typeof colIdx === 'undefined' ? {} : colIdx, nm = function (i) { var r = (window.globalData || [])[+i]; return r ? String((ci.wbs >= 0 && r[ci.wbs]) || r._origDev || (r._mailRaw || {}).subject || '').replace(/^＊AI📧\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 32) : ''; };
+        return String(t).replace(/#G\d+\s*\(([^()#]{4,60})\)/g, '$1').replace(/#G(\d+)(?=\s*(?:은|는|이|가|을|를|과|와|의|도|에|입니다|및|[,·])(?:[\s.,]|$|\s*#G))/g, function (a, i) { var n = nm(i); return n ? "'" + n + "'" : a; });
+    };
+    window._qaDropRowNo9 = function (t) { return (window._qaRowName9 ? window._qaRowName9(t) : String(t)).replace(/(#G\d+)(?:\s*[·,\/~]\s*#?G?\d{3,4}(?![\d\/.%A-Za-z가-힣]))+/g, '$1').replace(/\s*\(\s*(?:간트\s*)?#G\d+\s*\)/g, '').replace(/(?:간트\s*)?#G\d+[ \t]*/g, ''); };
     /** ✍️ 영문 서명의 내 이름 — AI 가 철자를 지어냈다(2026-12-29 실측). 내가 보낸 메일의 짧은 줄에 되풀이된 'AB.Name' 모양을 쓴다. 다섯 번이 안 되면 손대지 않는다 */
     window._qaMyEnSign9 = function (gd) {
         var id = String(window._appUserKey || window._nasAccount || '').toLowerCase(), C = {}; if (!id) return '';

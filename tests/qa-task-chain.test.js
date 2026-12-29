@@ -157,5 +157,7 @@ T(/a 님 6\/12~6\/15 출장/.test(N9('A@x.kr, b@x.kr', d0)) && N9('b@x.kr', d0) 
   T(O.map(o => o.sj).join() === '씨앗,화분,삽', '윗분이 나를 불러 시킨 것만, 사적인 글은 빼고');
   const E = z._qaEcoText9('<td>변경 사유 서술</td><td>- 화분 떨림 발생- 받침을 둥근 것으로 변경- Một số chậu bị rung</td>변경 사유 1<b>신뢰성 시험 완료</b>'); T(/떨림/.test(E) && !/Một/.test(E) && /시험 완료/.test(E), '설계변경 본문에서 까닭만');
   const Y = {}; new Function('window', cut9('window._qaTripSpan9 = ', 'window._qaTripDoc9 = '))(Y); const D = (h, p) => '제 목\n' + h + '\n' + p + '\n출장자\n달구름,바람들\n목적'; T(/6\/1 9시 출발 → 6\/9 5시 귀국/.test(Y._qaTripSpan9([D('변경 신청', '2026-06-06(토) 06시~ 2026-06-09(화) 05시'), D('신청', '2026-06-01(월) 09시~ 2026-06-06(토) 18시')])), '늘린 출장은 한 기간으로');
+  T(/회의 보고|팀 회의에서/.test((R('내일 회의 준비해줘') || {}).q || ''), '회의 준비는 회의 보고로'); say('정해 주셔야 할 것 1. 화분 막힌 것 1. 물길'); T(/막힌 것/.test((R('그중에 막힌 것만 다시 정리해줘') || {}).q || '') && /예상 질문이라는 말/.test((R('이거 팀장님께 미리 보낼 메일로 써줘') || {}).q || ''), '회의 보고 이어 묻기');
+  const Q = {}; new Function('window', cut9('    window._qaPlanRaw9 = ', '    window._qaFailNews9 = '))(Q); T(/받침 변경 검토 부탁/.test(Q._qaPlanRaw9({ body2000: '안녕하십니까. 받침 변경 검토 부탁드립니다. 감사합니다.' })), '대책은 원문 말투와 같이');
   T((R('박구름 팀장님이 나한테 시킨 거 중에 아직 안 한 거 뭐야?') || {}).agent === 1 && /_qaEolNow9/.test((R('단종 통보 온 부품들 지금 어떻게 처리되고 있어?') || {}).q || ''), '시킨 일·단종 처리 물음'); }
 console.log(n + '/' + (n + bad)); process.exitCode = process.exitCode || (bad ? 1 : 0);
