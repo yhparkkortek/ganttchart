@@ -358,6 +358,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   ok('확인을 부탁받은 분께 버전과 생산일을 적어 여쭌다', c && c.to === 'r@kortek.co.kr' && /900077 터치 v3\.4/.test(c.subject) && /승인 회신 대기중/.test(c.body) && /생산 예정/.test(c.body) && !/답 없음/.test(I.whenOf(c)) && /승인 확인/.test(I.kindOf(c)) && !/하견본/.test(c.body) && /여쭤볼 분 라견본/.test(I.todoLine({}, c)) && /생산 전 확인: 900077/.test(I.shortOf('nudge', c)));
   ok('승인됐거나 이미 여쭸거나 생산이 지났으면 만들지 않는다', !run([x({ t: t + D, b: '900077 터치 고객 승인 완료했습니다' })]).length && !run([x({ t: t + D, mine: true, to: 'r@kortek.co.kr', b: '900077 터치 고객 승인 여부 문의드립니다' })]).length && !run(null, [Object.assign({}, P[0], { due: now - 3 * D })]).length);
   ok('다른 부분이 승인된 글과 승인원은 승인으로 보지 않는다', run([x({ t: t + D, b: 'Hello, the box is approved' }), x({ t: t + D, b: '900077 터치 승인원 송부드립니다' })]).length === 1);
+  ok('새로 쓰는 메일이라 받은 글을 붙이지 않고, 다섯 건 제한과 따로 둔다', I.quoteOf(c) === '' && I.keepAll(c) === true && c.from9 === '도견본' && I.quoteOf({ kind: 'nudge', x: { b: '견본 글', se: 'a', to: 'b', t, sj: 'c' } }) !== '');
   ok('그 뒤 등록했다는 글은 함께 알린다', /등록·상신/.test(run([x({ t: t + D, b: '문서 상신했습니다' })])[0].diff[0])); W.tabData = old; }
 {   // 생산을 앞둔 제품에 온 기술 요청 답장 — 글·이름·숫자 모두 지어낸 것
   const I = g._in, old = W.tabData, t = +new Date(2027, 4, 20), D = 864e5; W.tabData = { addressBook: [{ name: '나견본', email: 'me@kortek.co.kr', dept: '견본5팀' }, { name: '구견본', email: 'g@kortek.co.kr', dept: '견본5팀' }, { name: '물류2팀', email: 'l@kortek.co.kr', dept: '물류2팀' }] };
