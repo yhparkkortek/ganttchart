@@ -594,6 +594,14 @@
     };
     // 그 질문의 프로젝트 근거 묶음(글). 프로젝트를 안 말했거나 너무 많으면 빈 글
     /** 불량이나 시험 이야기를 물으면 제목이 다른 새 소식도 재료 끝에 붙인다(js/109 _qaSideNews9) */
+    // 🔗 '거기서 우리가 답 안 한 거 있어?' 가 모든 프로젝트로 넓어졌다(2026-12-30 실측) → 제 이름이 없는 짧은 이어 묻기는 앞 물음의 제품을 잇는다
+    window._qaCarry9 = async function (q, H) {
+        var s = String(q || '').trim(); if (s.length > 40 || !window._qaProjMentioned || /우리\s*팀|전체|모든|열린\s*프로젝트|오늘|이번\s*주|내\s*(일|할|결재)/.test(s) || !/^(그럼|그러면|거기|그거|그건|그게|그걸|그\s|그쪽|그다음|이거|이건|언제|누가|누구|왜|얼마|아직|늦어|답)|거기서/.test(s)) return '';
+        var N = function (x) { return window._qaNorm ? window._qaNorm(x) : x; }, m = await window._qaProjMentioned(N(s)); if (m && m.entries && m.entries.length) return '';
+        var U = (H || []).filter(function (x) { return x && x.role === 'user' && String(x.text || '').trim() !== s; }).slice(-4).reverse();
+        for (var i = 0; i < U.length; i++) { var t = N(String(U[i].text || '').slice(0, 120)), p = await window._qaProjMentioned(t); if (p && p.entries && p.entries.length && p.entries.length <= 4) return t; if (t.length > 40) return ''; }
+        return '';
+    };
     window._qaDeepPack = async function (q) {
         q = window._qaNorm ? window._qaNorm(q) : q; var t = await window._qaDeepPack0(q), t00 = t; var n9 = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); });
         try { var me9 = await window._qaProjMentioned(q); if (me9 && me9.entries && me9.entries.length > n9.length && me9.entries.length <= 4) n9 = me9.entries.map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); } catch (e) { /* 읽은 프로젝트만 */ }
@@ -643,6 +651,8 @@
             if (stuck.length) out.push('[막힌 일·결정할 것]\n' + stuck.map(function (o) { return (o.P.isMail ? '- ' + [o.nm, o.st, '메일 ' + o.at.slice(0, 10) + (o.P.from ? ' ' + one(o.P.from, 20) + '→' + one(o.P.to, 20) : '')].join(' · ') + (o.P.core ? ' — ' + one(o.P.core, 160) : '') : line(o)) + (o.P.issue ? ' — 문제: ' + one(o.P.issue, 160) : '') + (o.P.isMail && later9(o.r) ? ' ▶ ' + one(later9(o.r), 260) : ''); }).join('\n'));
             var due = L.filter(function (o) { var t = +new Date(o.e || o.s); return o.st !== '한 일' && t >= now - 14 * day && t <= now + D.dueDays * day; }).sort(function (a, b) { return a.e < b.e ? -1 : 1; }).slice(0, D.tasks);
             if (due.length) out.push('[계획 업무 — 최근 2주 지난 것과 앞으로 ' + D.dueDays + '일]\n' + due.map(line).join('\n'));
+            if (!i && window._qaCommon9) { try { var cm9 = await window._qaCommon9(); } catch (e) { cm9 = null; } }
+            if (cm9) { var M9 = M.filter(function (o) { return !cm9(o.r._mailRaw); }); if (M9.length >= 3) M = M9; }   // 여러 제품이 함께 받은 메일은 뺀다
             M.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
             var pick = M.filter(function (o) { return o.hit; }).sort(function (a, b) { return b.hit - a.hit || (a.at < b.at ? 1 : -1); }).slice(0, D.topicMails);
             M.forEach(function (o) { if (pick.length < D.mails / SS.length && pick.indexOf(o) < 0 && now - +new Date(o.at.replace(' ', 'T')) < D.mailDays * day) pick.push(o); });
@@ -1167,7 +1177,7 @@
                 if (nb9) { try { return await window._qaAgentLoop(nb9.q, Object.assign({}, opts, { provider: window._qaClaudeAgentOn(), evidence: nb9.ev })); } catch (e9) { console.warn('[신입 설명] 보통 길로:', e9 && e9.message); } }
                 // [2026-12-28 실측] 앱이 덧붙인 지시 때문에 300자를 넘으면 자료를 안 모아 조회 16번·87초가 됐다 → 자료는 사람이 친 말(' — ' 앞)로 모은다
                 var sq9 = String(question || ''), hd9 = sq9.split(' — ')[0]; if (sq9.length >= 300 && hd9.length < 60 && !/^["“]/.test(hd9)) sq9 = hd9;
-                var ev = ''; if (window._qaDeepQ(sq9) || (sq9.length < 300 && !window._qaWebQ(sq9))) { try { ev = await window._qaDeepPack(sq9) || await window._qaTeamPack(sq9); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
+                var ev = ''; if (window._qaDeepQ(sq9) || (sq9.length < 300 && !window._qaWebQ(sq9))) { try { var cy9 = await window._qaCarry9(sq9, (opts && opts.priorHistory) || window._ganttQaHistory); ev = cy9 ? await window._qaDeepPack(cy9 + ' ' + sq9) : ''; if (ev) ev = '[이어 묻는 말이다 — 앞 물음 "' + cy9 + '" 의 제품만 답하라. 다른 프로젝트로 넓히거나 열린 프로젝트로 바꾸지 마라]\n' + ev; else ev = await window._qaDeepPack(sq9) || await window._qaTeamPack(sq9); } catch (e6) { ev = ''; } }   // 🔬 프로젝트 근거를 먼저 준다 — 조회 횟수가 줄고 답이 깊어진다
                 try { var ra9 = window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? (window._qaReplyTarget9 ? await window._qaReplyTarget9(question) : '') || await window._qaRowAfter9(question) : ''; if (ra9) ev = ra9 + (ev ? '\n\n' + ev : ''); } catch (e5) { }
                 // 🧩 [2026-12-28 실측] 단종 안내 메일이 다른 제품의 부품을 열려 있던 프로젝트에 쓰인다고 적었다 → 부품 번호가 든 안내·메일 부탁이면 쓰는 프로젝트를 코드가 찾아 먼저 준다
                 try { var pu9 = window._qaPartNotice9(question) && window._qaPartUse9 ? await window._qaPartUse9(question) : ''; if (pu9) ev = '[이 부품을 쓰는 프로젝트 — 앱이 찾은 것. 받는 고객과 제품은 저장된 부품표에서 찾은 프로젝트로 하고, 메일에만 이름이 나온 프로젝트는 쓰는지 확인되지 않은 곳이니 쓴다고 적지 말고 초안 밖에 "확인 필요" 로 알려라. 열려 있는 프로젝트라고 짐작하지 마라]\n' + pu9 + (ev ? '\n\n' + ev : ''); } catch (e7) { }
