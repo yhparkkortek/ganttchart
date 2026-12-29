@@ -980,7 +980,7 @@
         var ua = window._qaUserAsked, q0 = ua && Date.now() - ua.at < 120000 ? ua.q : q;
         try {
             var H = (window._ganttQaHistory || []).filter(function (m) { return m && !m.pending; }), ev = '';
-            if (String(q0 || '').length < 300) { try { ev = await window._qaDeepPack(q0) || await window._qaTeamPack(q0); } catch (e0) { ev = ''; } }
+            if (String(q0 || '').length < 300) { try { ev = await window._qaDeepPack(q0) || (q !== q0 ? await window._qaDeepPack(q) : '') || await window._qaTeamPack(q0); } catch (e0) { ev = ''; } }
             var r = await Promise.race([window._qaAgentLoop(q0, { provider: 'claude', priorHistory: H, evidence: '[먼저 찾아본 곳의 결과 — 여기엔 없었다. 다른 곳(메일·앱 자료·부품 라이브러리·다른 프로젝트)을 찾아라]\n' + t.slice(0, 1200) + (ev ? '\n\n' + ev : '') }), new Promise(function (ok) { setTimeout(function () { ok(null); }, window.QA_RETRY.timeoutSec * 1000); })]);
             return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + OLD_BELOW9(ev) + t : '';
         } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
