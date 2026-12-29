@@ -594,7 +594,8 @@
     // 그 질문의 프로젝트 근거 묶음(글). 프로젝트를 안 말했거나 너무 많으면 빈 글
     /** 불량이나 시험 이야기를 물으면 제목이 다른 새 소식도 재료 끝에 붙인다(js/109 _qaSideNews9) */
     window._qaDeepPack = async function (q) {
-        var t = await window._qaDeepPack0(q); if (!t) return t; var n9 = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); });
+        q = window._qaNorm ? window._qaNorm(q) : q; var t = await window._qaDeepPack0(q); if (!t) return t; var n9 = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); });
+        try { var me9 = await window._qaProjMentioned(q); if (me9 && me9.entries && me9.entries.length > n9.length && me9.entries.length <= 4) n9 = me9.entries.map(function (e) { return String(e.file_name || '').replace(/\.json$/i, ''); }); } catch (e) { /* 읽은 프로젝트만 */ }
         if (window._qaEndNews9 && n9.length && n9.length <= 4) { try { t += await Promise.race([window._qaEndNews9(String(q).split(' — ')[0], n9), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]); } catch (e) { /* 원래 재료만 */ } }
         if (!window._qaSideNews9 || !/문제|불량|이슈|현상|시험|신뢰성|갈림|깨|잔사|빛샘|떨림|깜박|변색|파손|들뜸|소음/.test(String(q || ''))) return t;
         var n = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); }); if (!n.length || n.length > 3) return t;
