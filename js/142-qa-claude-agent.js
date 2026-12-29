@@ -234,6 +234,7 @@
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         system += '\n\n[없다와 못 찾았다] 조회에서 안 나온 것은 "없다"·"기록 없음" 이 아니라 "앱에서 찾지 못했다" 로 적어라. 누가 묻고 누가 답했는지는 그 메일을 보낸 사람으로 가리고, 제목에 불린 사람을 말한 사람으로 바꾸지 마라.';
         if (opts.evidence) opts.evidence = window._qaNoPriv9(opts.evidence);
+        var nw9 = window._qaNthWeek9 && window._qaNthWeek9(String(question || '').split(' — ')[0]); if (nw9) system += '\n\n[기간 읽기] ' + nw9.x + '. 이 날짜 안에 드는 것만 그 주의 일이다. 나가는 것(출고·출하)과 만드는 것(생산)을 나눠 적어라.';
         var ln9 = window._qaLen9(question); if (ln9) system += '\n\n' + ln9;
         if (/(기안|의뢰서|신청서|보고서|품의|의뢰)\S*\s*(좀\s*)?(써|작성|만들)/.test(String(question || '').split(' — ')[0])) system += '\n\n[기안·의뢰서 쓰기] 틀로 쓸 지난 문서는 같은 양식 가운데 **같은 제품의 가장 최근 문서**이고, 없으면 내가 올린 가장 최근 문서다. 1년 전 문서를 틀로 고르지 마라. 복사를 권할 때는 지난 문서의 품번·수량·날짜·사람이 그대로 남는다고 한 줄로 알려라. 자재번호와 부품 이름은 가장 최근 문서에 적힌 짝을 쓰고, 프로젝트 정보와 최근 문서가 다르면 둘 다 적고 어느 것이 맞는지 확인하라고 해라.';
         if (/\[방향을 바꾼 결정/.test(String(opts.evidence || '')) && !/써\s*줘|초안|작성/.test(String(question || '').split(' — ')[0])) system += '\n\n[방향을 바꾼 결정이 있는 프로젝트] 자료의 [방향을 바꾼 결정] 에 이 제품을 접거나 미루거나 다른 회사로 정했다는 글이 있으면 답의 **첫 줄에 그 결정과 날짜**를 쓴다. 그 날짜보다 앞선 부탁과 간트의 단계 날짜(D-며칠)는 급한 일로 적지 말고 "결정 전의 부탁이라 아직 필요한지 확인" 한 줄로 묶어라. 한 부품이나 한 시험만 미룬 글이면 그 일에만 쓰고 첫 줄로 올리지 마라.';
@@ -708,6 +709,7 @@
             if (ah >= 1 && ah <= 3 && !past9) { if (!FU) FU = [+new Date(y, mo + ah, 1), +new Date(y, mo + ah + 1, 1)]; } else MS.push(+new Date(m > mo ? y - 1 : y, m, 1)); return a; });
         if (!FU && /다음\s*달|내달/.test(s)) FU = [+new Date(y, mo + 1, 1), +new Date(y, mo + 2, 1)]; if (FU && /첫\s*주|초(?=\s|에|$|까)/.test(s)) FU[1] = FU[0] + 10 * day;
         if (!FU && !past9 && /상반기|하반기/.test(s)) { var h9 = /하반기/.test(s) ? 6 : 0, y9 = /내년/.test(s) || mo >= h9 + 6 ? y + 1 : y; FU = [Math.max(+t0, +new Date(y9, h9, 1)), +new Date(y9, h9 + 6, 1)]; }
+        var nk9 = window._qaNthWeek9 && window._qaNthWeek9(s, now); if (nk9 && nk9.b >= +t0) FU = [Math.max(+t0, nk9.a), nk9.b + day];
         if (!FU && /다음\s*주|차주/.test(s)) { var m9 = +t0 + (8 - (t0.getDay() || 7)) * day; FU = [m9, m9 + 7 * day]; }
         if (/지난\s*달/.test(s)) MS.push(+new Date(y, mo - 1, 1)); if (/이번\s*달|이달/.test(s)) MS.push(+new Date(y, mo, 1));
         if (/올해|지금까지|그동안/.test(s)) { from = +new Date(y, 0, 1); per = '올해(앱에 있는 메일 전부)'; }
