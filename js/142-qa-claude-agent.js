@@ -239,6 +239,7 @@
         if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) system += '\n\n' + window.QA_MAIL_WRITE_RULE + (window.getActiveUserName && /^[가-힣]{2,4}$/.test(window.getActiveUserName() || '') ? '\n- 보내는 사람: ' + window.getActiveUserName() : '');
         if (window._qaIsReplyAsk && window._qaIsReplyAsk(question) && window._qaAwayBook9 && !(window._qaAway9 && Date.now() - window._qaAway9.at < 18e5)) { try { await window._qaAwayBook9(false); } catch (e) { /* 알림만 못 함 */ } }
+        if (window._qaCustOk9) { try { var ok9 = window._qaCustOk9(question, window._qaDirRows9(), window._qaOutCust9()); if (ok9) system += '\n\n' + ok9; } catch (e) { /* 재료만 못 더함 */ } }
         var who9 = function (t) { try { return window._qaWhoAll9 ? window._qaWhoAll9(t) : t; } catch (e) { return t; } }; if (/〔/.test(who9(question + '\n' + (opts.evidence || '')))) system = who9(system);
         system += '\n\n[담당 읽기] 〔부탁받은 분 …〕 은 메일 원문에서 앱이 읽은 것이다. 담당은 이것을 먼저 쓴다. 보낸 분을 담당으로 적지 마라. HW·ME·PM·ETC·SAL 같은 글자는 업무 구분이지 사람이 아니니 담당으로 적지 마라. 〔 〕 기호는 답에 쓰지 마라. 메일이나 앞 답의 인용문에 나오는 "제가·저는·I" 는 그 메일을 보낸 사람이다. 묻는 사람의 일정이나 약속으로 옮기지 마라. 한 현상의 원인을 다른 현상에 붙이지 마라.';
         var st = await A.init(system, tools, who9(question), model);
@@ -259,6 +260,7 @@
                 r.text = r.text.replace(/\n*_🧠 [^\n]*에이전트\([^\n]*/g, '').trim() || r.text;   // 앞 대화의 꼬리말을 흉내 내 두 번 붙던 것
                 var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question + '\n' + (opts.evidence || '')) : r.text;
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
+                if (window._qaProseRisk9 && !calls.some(function (c) { return /gw_mail_send/.test(JSON.stringify(c)); })) { try { var pr9 = window._qaProseRisk9(question, g, window._qaDirRows9(), window._qaOutCust9()); if (pr9.length) g = '🚧 **보내기 전에 꼭 고칠 것**\n' + pr9.map(function (x) { return '- ' + x; }).join('\n') + '\n\n' + g; } catch (e) { /* 알림만 못 함 */ } }
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }
                 if (window._qaForeignNote) { try { g = await window._qaForeignNote(question, g); } catch (eF) { /* 안내는 덧붙임 */ } }
                 if (window._qaIsReplyAsk && window._qaIsReplyAsk(question)) { window._qaDraftEv9 = { at: Date.now(), t: question + '\n' + (opts.evidence || '') + '\n' + JSON.stringify(steps).slice(0, 2e5) }; g = window._qaCleanReply9(g); g += window._qaSentClaim9(g); }
