@@ -4139,9 +4139,24 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         var z = ''; try { z = String(await window._qaPersonDid9(p.name, a, b, md(a) + ' ~ ' + md(b)) || ''); } catch (e) { z = ''; }
         return '[기간 ' + md(a) + ' ~ ' + md(b) + ' — 모든 프로젝트]\n[완료로 표시된 내 업무 ' + L.length + '건]\n' + (L.slice(0, 25).map(function (r) { return '- ' + md(r.e) + ' ' + cut(r.n, 90) + ' (' + r.p + ')'; }).join('\n') || '- 없음(완료 표시를 안 했을 수 있다)') + '\n[내가 직접 쓴 메일 — 보냈다·전달했다·정했다고 적은 것은 끝낸 일로 볼 수 있다. 부탁만 한 것은 끝낸 일이 아니다]\n' + (z.slice(0, 7000) || '- 없음');
     };
+    /** 📮 편지함에만 있는 기한 — 우리 팀 분이 쓰거나 우리 팀이 받은 글의 "○월 ○일까지". 간트만 보고 이번 주 기한이 없다고 했다(2026-12-30 실측) */
+    window._qaDueOf9 = function (x, t) {
+        var o = [], y = new Date(t); String(x || '').replace(/(\d{1,2})\s*(?:\/|월\s*)\s*(\d{1,2})(?!\s*\d)\s*일?\s*(?:\(\s*\S{1,3}\s*\)|[월화수목금토일]요일)?\s*(?:이전\s*)?까지/g, function (z, m, d, i) { if (/~\s*$/.test(x.slice(0, i)) && /\d\s*일?\s*~\s*$/.test(x.slice(0, i))) return z; if (m < 1 || m > 12 || d < 1 || d > 31) return z; var v = +new Date(y.getFullYear() + (m - 1 < y.getMonth() - 6 ? 1 : 0), m - 1, +d); o.push({ v: v, i: i }); return z; }); return o;
+    };
+    window._qaBoxDue9 = async function (a, b) {
+        var bx = await window._qaBoxLater9(t00() - 14 * DAY), out = [], S = {}; if (!bx) return ''; var me = person('내') || {}, IX = (window._projectIndexCache || {}).data, P = Array.isArray(IX) ? IX : (IX && IX.projects) || [], N = {}; roster().forEach(function (r) { if (r.name) N[r.name] = 1; }); if (me.name) N[me.name] = 1;
+        bx.slice().sort(function (x, y) { return y.t - x.t; }).forEach(function (y) { var x = y.sj + '\n' + y.c; if (/DOCTYPE/.test(y.c) || /\[ad\]|\(광고\)|unsubscribe/i.test(x) || (window.QA_PRIVATE_SENDER && window.QA_PRIVATE_SENDER.test(y.f)) || /인사\s*(평가|고과)|연봉|급여|성과급|건강\s*검진/.test(y.sj)) return; var w = who9(y.f), mine = N[w], us = mine || Object.keys(N).some(function (n) { return y.to.indexOf(n) >= 0; }) || /개발\s*3팀|연구소/.test(y.to + ' ' + y.sj); if (!us) return;
+            window._qaDueOf9(x, y.t).forEach(function (h) { if (h.v < a || h.v > b) return; var k = THK(y.sj) + h.v; if (S[k]) return; S[k] = 1; out.push({ v: h.v, s: '- ' + md(h.v) + '까지 · ' + md(y.t) + ' ' + w + (mine ? '(우리 팀)' : '') + ' → ' + cut(y.to.replace(/["']/g, ''), 30) + ' "' + cut(y.sj, 70) + '": ' + cut(x.slice(Math.max(0, h.i - 60)).replace(/\s+/g, ' '), 170) }); }); });
+        out.sort(function (x, y) { return x.v - y.v; }); return out.length ? '\n[편지함의 메일에 적힌 기한 — 간트에 없는 것도 있다. 보낸 분이 받는 분에게 부탁한 것이다. 우리가 업체에 부탁한 것이면 "받아야 할 것" 으로, 우리가 부탁받은 것이면 "해야 할 것" 으로 적고, 표보다 먼저 쓴다]\n' + out.slice(0, 12).map(function (o) { return o.s; }).join('\n') : '';
+    };
+    /** 🔎 제목에 그 이름과 크기가 적힌 메일 — 다른 프로젝트에 들어 있어도 이 제품의 소식이다 */
+    window._qaNamedMail9 = async function (w, n) {
+        var A = await rawMails9(80), T = {}, re = new RegExp('(^|[^a-z])' + String(w).toLowerCase().replace(/[^a-z0-9]/g, '') + '([^a-z]|$)'), rn = new RegExp('(^|[^0-9.])' + String(n).replace('.', '\\.') + '([^0-9.]|$)'); A.forEach(function (r) { var j = r.sj.toLowerCase(); if (!re.test(j) || !rn.test(j)) return; var k = THK(r.sj); (T[k] = T[k] || []).push(r); });
+        var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (x, y) { return y[0].t - x[0].t; }).slice(0, 8); return L.length ? '\n[제목에 ' + w + ' ' + n + ' 이 적힌 메일 — 다른 프로젝트에 들어 있어도 물은 제품의 소식이다. 먼저 읽어라]\n' + L.map(function (z) { return z.slice(0, 2).map(function (r) { return '- ' + md(r.t) + ' ' + who9(r.se) + ' "' + cut(r.sj, 80) + '": ' + cut(own9s(r).replace(/\s+/g, ' '), 420); }).join('\n'); }).join('\n') : '';
+    };
     window._qaTeamWeek9 = async function (q) {
-        var n = /다음\s*주/.test(q) ? 1 : 0, d = new Date(t00()), w = (d.getDay() + 6) % 7, a = t00() + (n ? (7 - w) * DAY : 0), b = n ? a + 6 * DAY : t00() + (6 - w) * DAY; if (/오늘/.test(q)) b = a; var x = ''; try { x = String(await window._qaRangeDue9(a, b) || ''); } catch (e) { x = ''; }
-        return '[기간 ' + md(a) + ' ~ ' + md(b) + ' — 우리 팀 모든 진행 중 프로젝트]\n' + (x.replace(/^.*\[\[마감표\]\].*$/m, '') || '- 찾지 못함');
+        var n = /다음\s*주/.test(q) ? 1 : 0, d = new Date(t00()), w = (d.getDay() + 6) % 7, a = t00() + (n ? (7 - w) * DAY : 0), b = n ? a + 6 * DAY : t00() + (6 - w) * DAY; if (/오늘/.test(q)) b = a; var x = ''; try { x = String(await window._qaRangeDue9(a, b) || ''); } catch (e) { x = ''; } var bd = ''; try { bd = await window._qaBoxDue9(a, b); } catch (e) { bd = ''; }
+        return '[기간 ' + md(a) + ' ~ ' + md(b) + ' — 우리 팀 모든 진행 중 프로젝트]' + bd + '\n[간트에서]\n' + (x.replace(/^.*\[\[마감표\]\].*$/m, '') || '- 찾지 못함');
     };
     /** 📬 먼저 볼 메일 — 스팸 보고서와 광고를 세 통으로 골랐다(2026-12-30 실측). 우리와 주고받은 적이 있는 사람의 글만, 줄기마다 마지막 글, 내게 온 부탁 먼저 */
     window._qaReadFirst9 = async function () {
@@ -11045,6 +11060,11 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._ps9 = 1; window._qaPersonReview = w;
 })();
 // 📐 한글 소리로 적은 제품 이름을 못 알아듣고 열린 프로젝트로 바꿔 답했다(2026-12-30 실측) → 이름 뒤에 적은 화면 크기가 같은 프로젝트가 하나면 그것으로, 여럿이면 되묻는다
+(function namedNews9() {
+    var o = window._qaEndNews9; if (typeof o !== 'function' || o._nm9) return;
+    var w = async function (q, names) { var r = await o.apply(this, arguments), z = window._qaSizeSrc9; if (typeof r === 'string' && z && Date.now() - z.at < 12e4 && (names || []).indexOf(z.p) >= 0) { try { r = (await window._qaNamedMail9(z.w, z.n)) + r; } catch (e) { /* 없이 */ } } return r; };
+    w._nm9 = 1; window._qaEndNews9 = w;
+})();
 (function byInch9() {
     var NOT = /^(최근|상위|하위|이번|지난|다음|오늘|내일|어제|오전|오후|매주|매달|버전|번호|회의|총|합계|약|앞|뒤|위|아래|기준|수량|샘플|패널|모델|제품|프로젝트|업무|메일|이슈|인치|크기|사이즈|결재|문서|품번|우리|고객|업체|견적|주차|생산|출하|양산|개발|시험|일정|터치|컨버터|보드|라벨|버튼|커브드|곡면|평면|화면|대략|거의|정도|중에|중에서|가운데|에서|까지|부터|으로|에게|한테|보다|처럼|그리고|또는|이랑|하고|목록|리스트|전체|모든|모두|몇|어떤|어느|무슨|신규|새로|기존)$/;
     window._qaDone9 = function (s) { return s.length < 60 && /(결론|결정)\S{0,2}\s*(났|나왔|됐|된\s*거)|정해졌|정해진\s*거|확정\S{0,2}\s*(됐|났)/.test(s) && !/#G|써\s*줘|결재/.test(s); };
@@ -11074,7 +11094,7 @@ window._qaMailTo9 = function (s) { s = String(s || ''); return s.length < 160 &&
                 if (/(우리\s*)?팀/.test(s) && /이번\s*주|금주|오늘|다음\s*주/.test(s) && /끝내|끝나야|마감|마쳐/.test(s) && !/마감\s*자료|비용/.test(s) && window._qaRangeDue9) return { agent: 1, q: s + ' — 우리 팀 모든 프로젝트의 일이다(열린 프로젝트만 보지 마라). 아래 표에서 날짜가 그 기간에 있는 것만. 메일에 누가 "…까지" 라고 적은 것과 생산·출하에 걸린 것이 먼저, 이름만 있는 일정 틀(INITIAL SPEC, DISPLAY MODULE, SUBMIT QUOTE 같은 영문 단계)은 끝에 건수로만. 한 건에 한 줄: 무엇 · 담당 · 언제까지 · 프로젝트. 많아야 10건.\n⟦바로답:_qaTeamWeek9⟧' };
             }
             var so = !h && s.length < 80 && !/#G|써\s*줘\s*—|\n/.test(s) ? window._qaSizeOff9(N, P) : null;
-            var sn = so && so.K.length === 1 ? so.K[0].split('_').slice(1).join(' ') : ''; if (/[a-z]{2,}/i.test(sn)) return { q: N.replace(new RegExp(so.w + '\\s*' + so.n.replace('.', '\\.') + '(\\s*인치|["”″])?', 'i'), sn) };
+            var sn = so && so.K.length === 1 ? so.K[0].split('_').slice(1).join(' ') : ''; if (/[a-z]{2,}/i.test(sn)) window._qaSizeSrc9 = { at: Date.now(), w: so.w, n: so.n, p: so.K[0] }; if (/[a-z]{2,}/i.test(sn)) return { q: N.replace(new RegExp(so.w + '\\s*' + so.n.replace('.', '\\.') + '(\\s*인치|["”″])?', 'i'), sn) };
             if (so && !so.K.length && so.L.length <= 8) return { local: so.w + ' 프로젝트 가운데 ' + so.n + '인치는 없습니다. 있는 것은 이렇습니다. 어느 것인가요?\n\n' + so.L.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') };
         } catch (e) { /* 원래 길로 */ }
         // ✍️ '여쭤보는 글', '재촉하는 말' 이라고만 하면 그분과 오간 메일을 재료로 모으지 않아 딴 건으로 썼다(2026-12-30 실측) → 메일로 읽는다
