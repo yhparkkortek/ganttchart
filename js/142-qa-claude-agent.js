@@ -234,6 +234,7 @@
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         system += '\n\n[없다와 못 찾았다] 조회에서 안 나온 것은 "없다"·"기록 없음" 이 아니라 "앱에서 찾지 못했다" 로 적어라. 누가 묻고 누가 답했는지는 그 메일을 보낸 사람으로 가리고, 제목에 불린 사람을 말한 사람으로 바꾸지 마라.';
         if (opts.evidence) opts.evidence = window._qaNoPriv9(opts.evidence);
+        if (/(기안|의뢰서|신청서|보고서|품의|의뢰)\S*\s*(좀\s*)?(써|작성|만들)/.test(String(question || '').split(' — ')[0])) system += '\n\n[기안·의뢰서 쓰기] 틀로 쓸 지난 문서는 같은 양식 가운데 **같은 제품의 가장 최근 문서**이고, 없으면 내가 올린 가장 최근 문서다. 1년 전 문서를 틀로 고르지 마라. 복사를 권할 때는 지난 문서의 품번·수량·날짜·사람이 그대로 남는다고 한 줄로 알려라. 자재번호와 부품 이름은 가장 최근 문서에 적힌 짝을 쓰고, 프로젝트 정보와 최근 문서가 다르면 둘 다 적고 어느 것이 맞는지 확인하라고 해라.';
         // 결재 중인 설계변경에 이미 든 자재를 '아직 안 된 부탁' 으로 적었다 — 재료에 자재번호가 있으면 맞춰 준다(js/146, 10분 기억)
         if (window._pmAgent && window._pmAgent.ecoHas) { var et9 = String(question || '') + '\n' + String(opts.evidence || ''); if (/\d{6}/.test(et9) && /ECO|설계\s*변경|BOM|라벨|추가\s*(요청|부탁)/i.test(et9)) { try { var eh9 = await Promise.race([window._pmAgent.ecoHas(et9.slice(0, 40000)), new Promise(function (z) { setTimeout(function () { z([]); }, 4000); })]); if (eh9 && eh9.length) system += '\n\n[결재 중인 설계변경에 이미 든 자재 — 이 번호의 추가·변경 부탁은 "안 된 일" 이 아니라 결재 중이다]\n' + eh9.map(function (e) { return '- ' + e.say; }).join('\n'); } catch (e) { /* 재료만 못 더함 */ } } }
         var in9 = window._qaInNames9 ? window._qaInNames9() : ''; if (in9) system += '\n\n[우리 회사 사람의 영문 이름 — 고객이나 업체가 아니다. 답에는 한글 이름으로 적어라]\n' + in9;
