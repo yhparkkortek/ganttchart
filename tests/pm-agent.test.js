@@ -308,6 +308,9 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   W._qaAwayName9 = (q) => (/([가-힣]{2,4}?)\s*(책임|매니저)?\s*님/.exec(q) || [])[1] || null; ok('이름을 부르면 넘기고, 이름이 없으면 받는다', nm.every((q) => !g._in.covQ(q)) && g._in.covQ(no));
   ok('넘긴 물음을 다른 규칙이 가로채지 않는다', nm.every((q) => !oth.some((k) => A[k] && A[k].test && A[k].test(q)) && !g.owns(q)));
   W._qaAwayName9 = () => { throw 1; }; ok('그 함수가 오류면 여기서 받는다', g._in.covQ(nm[0])); if (keep) W._qaAwayName9 = keep; else delete W._qaAwayName9; }
+{   // 숫자와 안내를 잘못 옮기지 않게
+  ok('몇 명 가운데 몇 명만 답했는지 풀어 적는다', g._in.ansSay(1, 10) === '10명 가운데 1명만 답함' && g._in.ansSay(0, 4) === '4명 가운데 아무도 답하지 않음');
+  const o = { t: Date.now(), w: '김견본', when: '휴가', sj: '견본 지원' }, L = (d) => g._in.covLine(Object.assign({ days: d }, o)); ok('전화 안내는 앱이 한 말로 적는다', [0, -1].every((d) => /\(앱 안내: [^)]*전화가 낫습니다\)$/.test(L(d))) && !/앱 안내/.test(L(3))); }
 {   // 자리 비울 때 넘기기
   const H = (s) => A.hand.test(s);
   ok('자리 비울 때 넘길 일을 묻는 말', ['나 다음 주에 자리 비우는데 누구한테 뭘 넘겨야 해?', '휴가 가기 전에 넘길 일 정리해줘', '출장 가는 동안 맡길 거 뭐 있어?', '업무 인수인계 준비해줘', '인계 글 써줘'].every(H));
