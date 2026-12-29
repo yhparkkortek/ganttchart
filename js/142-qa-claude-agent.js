@@ -386,7 +386,7 @@
         var N = String(names || '').split(' · ').map(function (x) { var i = x.indexOf(' = '); return i > 0 ? [x.slice(0, i), x.slice(i + 3)] : null; }).filter(Boolean); if (!N.length) return t;
         return String(t || '').split('\n').map(function (l) {
             if (!/[가-힣]/.test(l)) return l;
-            N.forEach(function (n) { if (l.indexOf(n[0]) < 0) return; var e = n[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            N.forEach(function (n) { if (l.indexOf(n[0]) < 0 || /\b(Center|Team|Dept|Division|Group|Sales|Support)\b/i.test(n[0])) return; /* 부서 이름이 사람 이름으로 바뀌었다 */ var e = n[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 l = l.replace(new RegExp('고객\\s*(사|측|쪽)?\\s*\\(\\s*' + e + '\\s*\\)', 'g'), '고객$1').replace(new RegExp('(고객|LNW|거래선)(사|측|쪽)?(의)?\\s+' + e, 'g'), n[1] + '(사내)');
                 if (l.indexOf(n[1]) < 0) l = l.replace(new RegExp('(^|[^A-Za-z"“])' + e + '(?![A-Za-z"”])'), '$1' + n[1] + '(' + n[0] + ')'); });
             return l; }).join('\n');
