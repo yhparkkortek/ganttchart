@@ -6603,7 +6603,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     /** 📨 고객이 직접 보낸 메일은 앱에 없고 우리 쪽이 넘긴 글로만 남은 지적 — 제목에 손상·시정조치·8D 가 있는 줄기(2026-12-29 실측: 가장 큰 건이 빠졌다) */
     window.QA_CLAIM_SUBJ = window.QA_CLAIM_SUBJ || /\b8D\b|damage|complain|\bclaim|quality\s*incident|corrective\s*action|burn(ed|t)|고객\s*(불만|지적|클레임|컴플레인)/i;
     window._qaFwdClaims9 = function (X, t0, cust) {   // cust = 고객사 이름(소문자)
-        var G = {}, key = function (v) { return String(v || '').replace(/(\[[^\]]*\]|\b(re|fw|fwd)\s*:|回复:)\s*/gi, '').toLowerCase().replace(/[^a-z가-힣0-9]+/g, ' ').trim().slice(0, 22); }, had = {}; X.L.forEach(function (o) { had[key(o.sj)] = 1; });
+        var G = {}, key = function (v) { return String(v || '').replace(/(\[[^\]]*\]|\b(re|fw|fwd)\s*:|回复\s*[:：]|(회신|답장|전달)\s*[>:])\s*/gi, '').toLowerCase().replace(/[^a-z가-힣0-9]+/g, ' ').trim().slice(0, 22); }, had = {}; X.L.forEach(function (o) { had[key(o.sj)] = 1; });
         X.A.forEach(function (y) { if (y.t < t0 || !window.QA_CLAIM_SUBJ.test(y.sj) || /\(JIRA\)|IT Serv/i.test(y.se)) return; var k = key(y.sj); if (!k || had[k]) return; (G[k] = G[k] || []).push(y); });
         // 우리가 공급사에 시정조치를 요청한 줄기는 고객 지적이 아니다(2026-12-29 실측) — 밖에서 글을 쓴 쪽이 있는데 고객사가 하나도 없으면 뺀다(고객은 참조에만 있기도 하다)
         var ex9 = function (l) { var D = {}; l.forEach(function (y) { (String(y.se).toLowerCase().match(/@[\w.-]+/g) || []).forEach(function (d) { if (!/kortek/.test(d)) D[d] = 1; }); }); D = Object.keys(D); return D.length > 0 && !D.some(function (d) { return (cust || []).some(function (c) { return c.length >= 3 && d.replace(/[^a-z0-9]/g, '').indexOf(c) >= 0; }); }); };
