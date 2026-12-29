@@ -4069,7 +4069,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     /** 변경점 신고 접수 메일의 표 한 줄이 내 것인가 — mine: { codes, projs(파일 이름), me }. 까닭을 돌려준다 */
     window._qaChgHit9 = function (line, mine) {
         var z = String(line), l = z.toLowerCase(), c = (mine.codes || []).filter(function (x) { return z.indexOf(x) >= 0; }); if (c.length) return '품번 ' + c.join(', ');
-        var g = ''; (mine.projs || []).some(function (p) { var a = String(p).split('_'), cu = (a[0] || '').toLowerCase(), sz = parseFloat(a[a.length - 1]), w = a.slice(1, -1).join(' ').replace(/[\d.]+/g, ' ').split(/[\s_]+/).filter(function (x) { return x.length > 4; }).map(function (x) { return x.toLowerCase(); }), hw = w.some(function (x) { return l.indexOf(x) >= 0; }), hs = sz > 0 && new RegExp('(^|[^\\d.])' + (sz < 10 && sz % 1 === 0 ? sz + '\\.0' : String(sz).replace('.', '\\.')) + '(?![\\d.])').test(z); if (hw && (hs || !/\d\s*(inch|"|”|인치)/i.test(z)) || cu.length >= 3 && l.indexOf(cu) >= 0 && hs) { g = p; return true; } return false; }); if (g) return g;
+        var g = ''; (mine.projs || []).some(function (p) { var a = String(p).split('_'), cu = (a[0] || '').toLowerCase(), sz = parseFloat(a[a.length - 1]), w = a.slice(1, -1).join(' ').replace(/[\d.]+/g, ' ').split(/[\s_]+/).filter(function (x) { return x.length > 4; }).map(function (x) { return x.toLowerCase(); }), hw = w.some(function (x) { var i = l.indexOf(x), nx = i >= 0 && /^[\s_\-]*(\d{2}(?:\.\d)?)(?!\d)/.exec(l.slice(i + x.length)); return i >= 0 && !(nx && parseFloat(nx[1]) !== sz); }), hs = sz > 0 && new RegExp('(^|[^\\d.])' + (sz < 10 && sz % 1 === 0 ? sz + '\\.0' : String(sz).replace('.', '\\.')) + '(?![\\d.])').test(z); if (hw && (hs || !/\d\s*(inch|"|”|인치)/i.test(z)) || cu.length >= 3 && l.indexOf(cu) >= 0 && hs) { g = p; return true; } return false; }); if (g) return g;
         return mine.me && z.split('│').some(function (x) { return x.trim() === mine.me; }) ? '본인이 올림' : '';
     };
     /** 📑 변경점 신고 접수 목록에서 내 제품 — 메일 앞부분만 봐 옛 목록으로 답했다. 전문의 표를 읽는다(AI 0회) */
@@ -9130,7 +9130,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     //    → 방금 말한 프로젝트·묻던 말·사람을 잠깐 기억해 짧은 말을 온전한 질문으로 바꾼다. 낱말은 데이터, 20분 지나거나 다른 이야기를 하면 잊는다.
     window.QA_SHORT = window.QA_SHORT || [
         [/담당자?|PM|책임자/i, 'PM 누구야'], [/(열린\s*)?(이슈|JIRA|지라)/i, 'JIRA 열린 이슈 보여줘'], [/(최근\s*)?메일/, '최근 메일 보여줘'], [/패널|판넬/, '패널 뭐야'], [/A\/?D\s*(보드|BD)|보드/i, 'AD 보드 뭐 써'], [/컨버터/, '컨버터 뭐 써'], [/터치(\s*(컨트롤러|보드))?/, '터치 컨트롤러 뭐 써'],
-        [/일정|단계|스케줄/, '일정 알려줘'], [/양산(일|\s*일정)?|MP/i, '양산 언제야'], [/샘플/, '샘플 언제 나가'], [/막힌\s*(거|것|일|건)/, '막힌 일 뭐야'], [/재료비|원가/, '재료비 얼마야'], [/상태|현황|진행(\s*상황)?/, '지금 어디까지 왔어']
+        [/일정|단계|스케줄/, '일정 알려줘'], [/양산(일|\s*일정)?|MP/i, '양산 언제야'], [/샘플/, '샘플 언제 나가'], [/(막힌|안\s*풀린|걸린|미해결|안\s*끝난)\s*(거|것|일|건)/, '막힌 일 뭐야'], [/재료비|원가/, '재료비 얼마야'], [/상태|현황|진행(\s*상황)?/, '지금 어디까지 왔어']
     ];
     var CTX = null, CTXN = null;
     function projStr(q) { var W = String(q).split(/\s+/), o = [], on = false; W.forEach(function (w) { var b = w.replace(/(에서|으로|이랑|하고|은|는|이|가|을|를|의|에|도|랑)$/, '').replace(/[?？,]/g, ''); if (/[A-Za-z]{2,}/.test(b) && (projIn(b) || custIn(b)) && !/^(JIRA|BOM|SAP|PM|E3|DVR|PP|MP|PO|FW|HW)$/i.test(b)) { o.push(w); on = true; } else if (on && (/^\d{1,2}(\.\d)?"?$/.test(b) || /^(FLAT|DB|MVD-?C?|BTN|iDeck|KGP-\d|PUB|DUAL|PROFILE)$/i.test(b))) o.push(w); else on = false; }); return { w: o, p: o.map(function (w) { return w.replace(/(에서|으로|이랑|하고|은|는|이|가|을|를|의|에|도|랑)$/, ''); }).join(' '), t: W.filter(function (w) { return o.indexOf(w) < 0; }).join(' ') }; }
@@ -9653,6 +9653,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     var w = async function (q) {
         var a = await o.apply(this, arguments);
         try {
+            if (typeof a === 'string' && /생산/.test(q) && window._qaPlanTbl9) { var np = await window._qaPlanTbl9(), qw = (String(q).match(/[A-Za-z]{4,}/g) || []).map(function (x) { return x.toLowerCase(); }), qz = (/(\d{2}(\.\d)?)/.exec(String(q)) || [])[1], hp = Object.keys(np.R || {}).filter(function (c) { var n = np.R[c].name.toLowerCase(); return String(q).indexOf(c) >= 0 || qw.some(function (w) { return n.indexOf(w) >= 0; }) && (!qz || n.indexOf(qz) >= 0); });
+                if (hp.length) a = '🏭 **생산운영팀 일정표(' + new Date(np.t).getMonth().toString().replace(/^\d+$/, function (x) { return +x + 1; }) + '/' + new Date(np.t).getDate() + ' 메일)** — 아래 메일 글의 날짜보다 이 표가 새 것입니다\n' + hp.map(function (c) { var x = np.R[c]; return '- ' + c + ' ' + x.name + (x.n ? ' ' + x.n + '대' : '') + ': 사전 조립 ' + (x.prep || '안 적힘') + ', **생산 ' + (x.prod || '안 적힘') + '**' + (x.note ? ' (' + String(x.note).slice(0, 80) + ')' : ''); }).join('\n') + '\n\n' + a; }   /* 표가 있는데 3주 전 메일 글의 날짜를 답했다 */
             var m = String(q).match(/(\d)\s*차/); if (typeof a !== 'string' || !m) return a;
             if (new RegExp(m[1] + '\\s*차').test(a)) return a;
             return '❓ **"' + m[1] + '차" 라고 적힌 메일은 없습니다** — 아래는 같은 말이 든 가장 가까운 이야기입니다(다른 차수일 수 있습니다).\n\n' + a;
