@@ -1052,7 +1052,7 @@
         var res = await window.callAiBackend(key, sys + '\n\n' + text, { feature: 'qa-reshape' }); try { return String(window._extractGanttQaAiText ? window._extractGanttQaAiText(res) : '').trim(); } catch (e) { return ''; }
     };
     /** 코드가 답을 다 낸 답 — AI 글을 붙이는 세 곳이 모두 이것을 본다. 위에 붙인 글이 다른 부품 이야기를 결론으로 적었다(2026-12-30 실측) */
-    window._qaFinal9 = function (t) { t = String(t || ''); return /앱에 안 담긴 더 새 글/.test(t) || /^\s*(🔧 \*\*지금 진행 중인 ECO|💲 \*\*[^\n]{1,80}단가는 앱에|📧 \*\*(오늘|어제|그제)은? [^\n]*없습니다|💹 \*\*|🏖 \*\*춘절)/.test(t); };
+    window._qaFinal9 = function (t) { t = String(t || ''); return /앱에 안 담긴 더 새 글/.test(t) || /^\s*(🔧 \*\*지금 진행 중인 ECO|💲 \*\*[^\n]{1,80}단가는 앱에|📧 \*\*(오늘|어제|그제)은? [^\n]*없습니다|💹 \*\*|🏖 \*\*춘절|⏭ \*\*다음 단계|📅 \*\*일정 차이|📅 \*\*[^\n]* — (이번|지난) 주\(|⏳ \*\*[^\n]*까지)/.test(t); };
     window._qaPolishText = async function (q, txt) {
         // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
         if (window._qaFinal9(txt)) return txt;
