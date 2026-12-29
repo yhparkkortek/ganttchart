@@ -2638,7 +2638,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     };
     // 🌴 휴가·출장 — 일일 노트의 종류 칸
     window._qaAway = async function (q) {
-        if (/(이번|다음|지난)\s*주|차주|금주/.test(q) && !/노트/.test(q)) { var al9 = await window._qaAwayList9(q); if (al9) return al9; }   // 노트에 안 적은 연차를 '없다' 고 했다(2026-12-30 실측) — 메일에 적힌 것으로
+        if (/(이번|다음|지난)\s*주|차주|금주|오늘|내일|모레|어제/.test(q) && !/노트/.test(q)) { var al9 = await window._qaAwayList9(q); if (al9) return al9; }   // 노트에 안 적은 연차를 '없다' 고 했다(2026-12-30 실측) — 메일에 적힌 것으로
         await ident(); var t0 = t00(), dw = (new Date().getDay() + 6) % 7, days = [], NM2 = { leave: '휴가', half: '반차', trip: '출장', training: '교육' }, R = []; if (/(이번|다음)\s*주/.test(q)) for (var off7 = /다음\s*주/.test(q) ? 7 : 0, d = t0 + (off7 - dw) * DAY; d < t0 + (off7 + 5 - dw) * DAY; d += DAY) days.push(ymd(d + 36e5)); else days.push(ymd((/어제/.test(q) ? t0 - DAY : /내일/.test(q) ? t0 + DAY : t0) + 36e5)); var W = {};
         for (var i = 0; i < days.length; i++) (await window.dailyLoadDay(days[i]) || []).forEach(function (o) { var k = String(o.key || o.userKey || '').toLowerCase(), r = roster().filter(function (x) { return String(x.key || '').toLowerCase() === k; })[0], n = (r && r.name) || o.name || k; W[n] = 1; if (NM2[o.dayType]) R.push(days[i].slice(5) + ' ' + n + ' — ' + NM2[o.dayType]); });
         return '🌴 일일 노트 기준 ' + days.map(function (x) { return x.slice(5); }).join(', ') + ' 휴가·반차·출장·교육: **' + R.length + '건**' + (R.length ? '\n' + R.map(function (x) { return '- ' + x; }).join('\n') : '') + '\n\n' + (/다음\s*주/.test(q) ? '아직 오지 않은 날이라 미리 적어 둔 것만 나옵니다. ' : '') + (Object.keys(W).length ? '노트를 적은 사람은 ' + Object.keys(W).join(', ') + ' 뿐입니다. ' : '그 날 노트를 적은 사람이 아직 없습니다. ') + '**노트를 안 적은 사람이 휴가인지는 여기서 알 수 없습니다** — 인사관리나 그룹웨어에서 확인해 주세요.\n\n_(일일 노트의 종류 칸 — AI 호출 0회)_';
@@ -7968,7 +7968,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window._qaAwayList9 = async function (q) {
         var g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!g) return null; var n = new Date(), W = null, m = /(\d{1,2})\s*월\s*(첫|둘|셋|넷|다섯|\d)\s*(?:번)?째?\s*주/.exec(q), m2 = /(\d{1,2})\s*월/.exec(q);
         if (m || m2) { var mo = +(m || m2)[1], y = n.getFullYear() + (mo < n.getMonth() + 1 - 2 ? 1 : 0), d1 = new Date(y, mo - 1, 1); if (m) { var k = { '첫': 1, '둘': 2, '셋': 3, '넷': 4, '다섯': 5 }[m[2]] || +m[2], mon = new Date(y, mo - 1, 1 + (8 - (d1.getDay() || 7)) % 7); W = k === 1 ? [+d1, +mon + 6 * DAY] : [+mon + 7 * (k - 1) * DAY, +mon + (7 * (k - 1) + 6) * DAY]; } else W = [+d1, +new Date(y, mo, 0)]; }
-        else { var w0 = week(q); if (!w0) return null; W = [w0[0], w0[1]]; }
+        else { var dy9 = /모레/.test(q) ? 2 : /내일/.test(q) ? 1 : /오늘/.test(q) ? 0 : /어제/.test(q) ? -1 : null, w0 = dy9 === null ? week(q) : [t00() + dy9 * DAY, t00() + dy9 * DAY]; if (!w0) return null; W = [w0[0], w0[1]]; }
         var re = /(?:(20\d\d)\s*[년.\/]\s*)?(\d{1,2})\s*[월.\/]\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,4}\))?\s*(?:부터|~|-|–)\s*(?:(?:20\d\d\s*[년.\/]\s*)?(\d{1,2})\s*[월.\/]\s*)?(\d{1,2})\s*일?/g, wr = /출장|연차|휴가|부재/, P = {}, U = [];
         sumMails(g, t00() - 75 * DAY, t00() + DAY).forEach(function (o) {
             [o.c, o.b, o.d, String((o.m || {}).body2000 || '').split(/\n\s*(?:From|보낸\s*사람|발신|-{3,}\s*(?:Original|원본))/i)[0]].join('\n').split(/\n|(?<=[다요음함임])[.]\s+/).forEach(function (z) {
