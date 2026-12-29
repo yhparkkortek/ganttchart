@@ -234,6 +234,8 @@
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         system += '\n\n[없다와 못 찾았다] 조회에서 안 나온 것은 "없다"·"기록 없음" 이 아니라 "앱에서 찾지 못했다" 로 적어라. 누가 묻고 누가 답했는지는 그 메일을 보낸 사람으로 가리고, 제목에 불린 사람을 말한 사람으로 바꾸지 마라.';
         if (opts.evidence) opts.evidence = window._qaNoPriv9(opts.evidence);
+        // 결재 중인 설계변경에 이미 든 자재를 '아직 안 된 부탁' 으로 적었다 — 재료에 자재번호가 있으면 맞춰 준다(js/146, 10분 기억)
+        if (window._pmAgent && window._pmAgent.ecoHas) { var et9 = String(question || '') + '\n' + String(opts.evidence || ''); if (/\d{6}/.test(et9) && /ECO|설계\s*변경|BOM|라벨|추가\s*(요청|부탁)/i.test(et9)) { try { var eh9 = await Promise.race([window._pmAgent.ecoHas(et9.slice(0, 40000)), new Promise(function (z) { setTimeout(function () { z([]); }, 4000); })]); if (eh9 && eh9.length) system += '\n\n[결재 중인 설계변경에 이미 든 자재 — 이 번호의 추가·변경 부탁은 "안 된 일" 이 아니라 결재 중이다]\n' + eh9.map(function (e) { return '- ' + e.say; }).join('\n'); } catch (e) { /* 재료만 못 더함 */ } } }
         var in9 = window._qaInNames9 ? window._qaInNames9() : ''; if (in9) system += '\n\n[우리 회사 사람의 영문 이름 — 고객이나 업체가 아니다. 답에는 한글 이름으로 적어라]\n' + in9;
         if (opts.evidence) system += '\n\n[이미 모은 프로젝트 자료 — 앱이 읽은 사실이다. 충분하면 조회 없이 이걸로 답하고, 모자란 것만 도구로 찾아라. 답은 첫 줄에 결론을 굵게 쓰고, 가장 중요한 것 3~5개만 이유·담당·날짜와 함께, 끝에 다음에 할 일 1~3개. 나머지는 줄줄이 늘어놓지 말고 「그 밖에」 한 줄로 이름만]\n' + opts.evidence;
         if (/(월간|주간)\s*(업무\s*)?보고|보고서|인계/.test(question)) system += '\n\n[보고·인계 글] #G 번호를 쓰지 말고 업무 이름으로 적어라. 약속·회신 기록의 방향(우리가 답해야 하는 것 / 상대에게 부탁한 것)을 바꾸지 말고, 사내 사람(kortek 주소)이 부탁한 것은 고객 요청이 아니라 사내 요청으로 적어라.';
