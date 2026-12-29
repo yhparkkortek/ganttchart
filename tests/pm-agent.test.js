@@ -485,4 +485,10 @@ ok('동료가 답할 것의 짧은 말', /^12\/28 생산 전 동료 답: 김견�
   const f = (k) => Object.assign(function () {}, k ? { _deepQ: 1 } : {}), t = [go(f(1)), go(f(0)), go(f(1), 20000)];
   ok('늦게 붙어도 할 일 화면이 붙는다 ' + t.join('/'), t[0] === 0 && t[1] > 0 && t[1] <= 12000 && t[2] >= 20000 && t[2] <= 26000); }
 ok('돌아온 말', ['2번은 왜 해야 돼?', '그럼 4번 보여줘', '뭐 남았어?'].every(I.backTo) && !['첫 번째 거 보여줘', '1번째 줄', '다음 거 보여줘', '그럼 언제 돼?', '고객한테 뭐라고 해?', '항공으로 하면?'].some(I.backTo));
+{ // 한 분을 부르며 물은 자리 비움
+  const old = W.tabData, D = (m, d) => +new Date(2099, m - 1, d); W.tabData = { addressBook: [{ name: '도견본', email: 'd@kortek.co.kr', dept: '견본8팀' }, { name: '라견본', email: 'r@kortek.co.kr', dept: '견본8팀' }] };
+  const yes = ['도견본 책임 출장 동안 내가 대신 챙길 거 정리해줘', '도견본 책임님 휴가 가기 전에 받아둘 거 있어?', '도견본 출장 동안 챙길 거', '도견본 매니저님 다음 주 연차 전에 물어볼 거 뭐야?'], no = ['다음 주에 누가 자리 비워?', '모르는 책임 출장 동안 챙길 거', '도견본 책임 출장 신청 올려줘', '내 출장 전에 챙길 거', '도견본 책임 출장 언제야?'];
+  ok('부른 이름 ' + yes.map(I.awayName).join('/') + ' | ' + no.map(I.awayName).join('/'), yes.every((q) => I.awayName(q) === '도견본') && no.every((q) => !I.awayName(q)));
+  const t = I.awaySay({ nm: '도견본', L: [{ a: D(1, 4), b: D(1, 12), w: '출장' }], C: [{ kind: 'reply', who: '도견본', sj: 'Fwd: 견본 도면', t: D(1, 1), f: 'X' }, { kind: 'due', deleg: {}, who: '라견본, 도견본', sj: '견본 자료', due: D(1, 10), t: D(1, 1), f: 'X' }, { kind: 'reply', who: '라견본', sj: '남의 일', t: D(1, 1), f: 'Y' }], mate: [{ who: '도견본', w: '라견본', ask: '파일을 다시 보내 주세요', no: ['590001'], due: D(1, 18), t: D(1, 1) }], plan: [{ f: 'P1', no: ['590001'], due: D(1, 18), t: D(1, 1), w: '라견본' }, { f: 'P2', no: ['590002'], due: D(1, 6), t: D(1, 1), w: '라견본' }], files: ['P1'], R: [], S: [], G: {} });
+  ok('그분과 걸린 것만', /받을 것 2건, 내가 답할 것 1건/.test(t) && /돌아오시고 6일 뒤/.test(t) && /비우시는 동안/.test(t) && !/590002|남의 일/.test(t)); W.tabData = old; }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0);
