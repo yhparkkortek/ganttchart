@@ -331,6 +331,8 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const Q = I.plansIn('LNX, 123456 : 2027년 1월 5일 (자재 일정에 따라, 1월말 ~ 2월 1주 예상 LNX, 123457 ~ 8 : 2027년 1월 5일~ (예상) 첨부', t);
   ok('괄호와 줄바꿈이 없어도 다음 품번을 삼키지 않는다', Q.map((o) => o.no + o.say).join() === '1234561월말 ~ 2월 1주,123457,123458');
   ok('날짜 대신 시기로 적는다', /생산 \*\*1월말 ~ 2월 1주 예상\*\*/.test(I.planLine({ no: ['1'], f: 'A', due: O[0].d, say: O[0].say, t: t, w: '김견본' })) && I.shortOf('plan', { no: ['1'], due: O[0].d, say: O[0].say }) === '1월말 ~ 2월 1주 생산 대응: 1 (예상일)'); }
+{   // 전문을 받지 않아도 되는 글
+  const f = g.ownDone; ok('인용 자리까지 있을 때만 전문을 건너뛴다', f('가본 글\n--- Original Message ---\n옛글') && f('가본 글\nFrom: a') && !f('가본 글만 있고 짧다') && !f('') && !f(undefined)); }
 {   // 고객 회의록의 출하 약속 — 이름·숫자·날짜·문장 모두 지어낸 것
   const I = g._in, t = +new Date(2027, 1, 20), S = [{ file: 'AAA_ZEPHYR_41.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'Zephyr, Z41' } }, { file: 'AAA_QUILLON_07.5', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 7.5' } }, { file: 'AAA_QUILLON_02.0', meta: { 프로젝트담당자: '나견본', 메일키워드: 'QUILLON 2' } }, { file: 'BBB_MORDANT', meta: { 프로젝트담당자: '김견본', 메일키워드: 'Mordant' } }];
   const W = I.shipWords({ S, my: '나견본' }), txt = 'Zephyr news\nstill missing mordant and quillon samples\nHull Schedule\nproduction begins on 3/9\n33 units: ETD KTK 3/4/2027\n44 units: ETD KTK 3/21/2027\ndelivery schedule for Rudder:\n55 units: ETD KTK 4/8/2027\nQuillon\nabout 7.5" lamps\n66 pcs ETD KTK 3/12\nMordant\n77 pcs: ETD KTK 3/2';
