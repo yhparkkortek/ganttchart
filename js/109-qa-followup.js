@@ -5132,6 +5132,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         return +new Date(String(s).replace(/^[A-Za-z]+,\s*/, '').replace(/\s+at\s+/i, ' ')) || 0;
     }
     var HIST_NOISE = /^(T|F|M|E|Tel|Fax|Mobile|Office|E-?mail|전화|메일|주소|홈피|소속|Sent|To|Cc|Subject)\s*[│|:+]|www\.|^\S+@\S+$|WARNING|external email|^[-=_]{3,}|^안녕하|^수고하|수고하십|업무\s*참조\s*부탁|^감사합니다|^(Best|Kind)?\s*Regards|^Best,?$|^(Hi|Hello|Dear)\b.{0,30}$|^Thank you.{0,45}(swift|below|reply|replies|you\.).*$|Venture-ro|Engineer\s*\||Office Phone|^이메일 서명|^Kortek( Korea)? Corp|^\S{2,12}\s*\S{0,8}\s*님\s*[!.,~]*$|책임입니다\.?$|^.{2,9}\s*입니다\.?$|see my replies|see below answers|see (responses|comments?|by comments) below/i;
+    window._qaMailSplit9 = function (body, o) { return mailSplit(body, o || {}); };   // js/108 이 보관함 메일을 한 통씩 나눠 읽는다
     function mailSplit(body, o) {
         var L = String(body).replace(/\r/g, '').replace(/(From\s*:[^\n]{3,140}?)\s+(Sent|Date)\s*:/g, '$1\n$2:').replace(/\s+(Từ|Đã gửi|Đến|Chủ đề)\s*:/g, '\n$1:').split('\n').map(function (l) { return l.replace(/\*/g, '').replace(/^[\s>│|_]+/, '').trim(); }), S = [{ se: o.se, to: o.to, t: o.t, L: [], top: true }], i = 0;
         while (i < L.length) {

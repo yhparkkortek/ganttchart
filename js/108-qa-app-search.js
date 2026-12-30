@@ -183,11 +183,15 @@
     /** 보관함 대기 카드의 글 조각 — 프로젝트를 하나로 좁힌 물음이면 그 이름이 적힌 메일만 */
     function cardsFor(srcs) {
         var out = [], C = [], wd = []; try { C = window._qaCards ? window._qaCards() : []; } catch (e) { C = []; }
-        if (srcs.length < 4) srcs.forEach(function (s) { (String(s.file || s.label || '').toLowerCase().match(/[a-z]{5,}|\d{2}[a-z]{1,2}(?![a-z])/g) || []).forEach(function (w) { if (!/^(json|kortek)$/.test(w) && wd.indexOf(w) < 0) wd.push(w); }); });
+        if (srcs.length < 4) srcs.forEach(function (s) { (String(s.file || s.label || '').toLowerCase().match(/[a-z]{5,}|\d{2}[a-z]{1,2}(?![a-z])/g) || []).forEach(function (w) { if (!/^(json|kortek)$/.test(w) && wd.indexOf(w) < 0) wd.push(w); }); String((s.meta || {}).메일키워드 || '').toLowerCase().split(/[,，\n]/).forEach(function (w) { w = w.trim(); if (w.length >= 5 && !/^\d{1,5}$/.test(w) && wd.indexOf(w) < 0) wd.push(w); }); (JSON.stringify((s.td || {}).projectModels || (s.open && (window.tabData || {}).projectModels) || '').match(/(?:^|\D)(\d{7})(?=\D)/g) || []).forEach(function (w) { w = w.replace(/\D/g, ''); if (wd.indexOf(w) < 0) wd.push(w); }); });
         C.forEach(function (c) {
-            var m = c && c.mailRaw; if (!m || m.approval || !m.body2000 || String(c.status || '') !== '대기') return; var b = String(window._qaMailOwn ? window._qaMailOwn(m.body2000) : m.body2000), hay = (String(m.subject || '') + ' ' + b).toLowerCase();
-            if (srcs.length < 4 && (!wd.length || !wd.some(function (w) { return hay.indexOf(w) >= 0; }))) return; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, wh = T('📥 배치 전 메일', '📥 Inbox mail') + ' ▸ ' + cell(m.subject).slice(0, 40) + (m.sender ? ' (' + cell(String(m.sender).replace(/\s*<.*$/, '') || m.sender) + ')' : '');
-            segs(b).forEach(function (s) { out.push({ where: wh, text: s, ts: t }); });
+            var m = c && c.mailRaw; if (!m || m.approval || !m.body2000 || String(c.status || '') !== '대기') return; var t0 = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, Z = [];
+            // 전달한 회의록은 새 글이 한 줄이고 알맹이는 아래 딸린 글에 있다 → 한 통씩 나눠, 그 글이 쓰인 날로 센다
+            try { Z = window._qaMailSplit9 ? window._qaMailSplit9(m.body2000, { se: m.sender, to: m.to, t: t0 }).slice(0, 4).map(function (g) { return { t: g.t || t0, x: g.L.join('\n'), w: String(g.se || m.sender || '').replace(/[<(].*$/, '').replace(/"/g, '').trim() }; }).filter(function (g) { return g.x.length > 20 && g.t > t0 - 45 * 864e5; }) : []; } catch (e) { Z = []; }
+            if (!Z.length) Z = [{ t: t0, x: String(m.body2000), w: String(m.sender || '').replace(/[<(].*$/, '').trim() }];
+            var hay = (String(m.subject || '') + ' ' + Z.map(function (g) { return g.x; }).join(' ')).toLowerCase();
+            if (srcs.length < 4 && (!wd.length || !wd.some(function (w) { return hay.indexOf(w) >= 0; }))) return;
+            Z.forEach(function (g) { var wh = T('📥 배치 전 메일', '📥 Inbox mail') + ' ▸ ' + cell(m.subject).slice(0, 40) + (g.w ? ' (' + cell(g.w) + ')' : ''); segs(g.x).forEach(function (s) { out.push({ where: wh, text: s, ts: g.t }); }); });
         }); return out;
     }
 
