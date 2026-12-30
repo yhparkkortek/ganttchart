@@ -966,4 +966,10 @@ ok('목록 뒤의 지우기는 그 줄만', I.decQ('도면 지워줘', true, [])
   ok('했다는 말을 번호와 이름으로', T('1번 했어').N[0] === 1 && !T('1번 했어').end && T('2번 답 받았어').end && T('1번, 3번 했어').N.length === 2 && T('상자 반납했어').X.length === 1 && T('연장 기안 올렸어').X[0] === sy[0] && T('화분 계획 등록했어').X.length === 1 && T('화분 계획 했어').X.length === 2);
   ok('했다는 말이 아닌 것', !['1번 했어?', '1번 아직 안 했어', '1번 메일 써줘', '도면 보냈어', '회의에서 하기로 했어', '했어'].some(T)); }
 ok('줄여도 문서 번호는 남긴다', /- 문서: ECO3001AB01, ECO3001AB02\n/.test(I.keepNo9('결재 부탁드립니다.\n수고하십시요.', '[ECO3001AB01] 상자, [ECO3001AB02] 화분, ECO3001AB01')) && I.keepNo9('ECO3001AB01 부탁', 'ECO3001AB01') === 'ECO3001AB01 부탁');
+{ const D = 864e5, t = +new Date(2030, 2, 11), S = (due, pd) => ({ name: 'Flowerpot', n: 5, due: +new Date(2030, 2, due), t: t - 20 * D, f: ['x'], plan: { due: +new Date(2030, 2, pd), no: ['590002'] } }), M = I.missCut([S(8, 11), S(8, 5), S(12, 14), S(1, 4)], t);
+  ok('못 지킨 출하 약속은 지난 뒤에도', M.length === 1 && M[0].miss === 1 && /Flowerpot 590002 5대/.test(M[0].nm));
+  const s = I.dutySay(M, { k: 'day', a: t, z: t + 2 * D, n: '오늘' }, t + 9 * 36e5, null, null, '', []).s, b = I.brfSay('say', I.brfTopics(M, t + 9 * 36e5), []); ok('지난 생산을 당기라고 하지 않는다', /언제 나가는지, 고객께/.test(I.meetSay(M, '')) && !/당길지/.test(I.meetSay(M, ''))); ok('언제 나가는지 정하라고', /정할 것:\*\* 3\/8 출하 약속이 지났고 생산 예정은 3\/11/.test(s) && /나가지 못한 것으로 보입니다/.test(b));
+  const h = I.dutySay([{ kind: 'ship', short: '3/11 출하 약속: 화분 9대', due: t, line: '' }], { k: 'day', a: t, z: t + 2 * D, n: '오늘' }, t + 9 * 36e5, null, null, '', []).s; ok('출하 날엔 나갔는지', /화분 9대\*\* — 나갔는지/.test(h) && h.split('화분 9대').length === 2);
+  const h2 = I.dutySay([{ kind: 'sys', short: '시스템 입력: 화분 대장', due: t - D, line: '' }, { kind: 'ship', short: '3/11 출하 약속: 화분 9대', due: t, line: '' }], { k: 'day', a: t, z: t + 2 * D, n: '오늘' }, t + 9 * 36e5, null, null, '', []).s; ok('다른 일이 먼저여도 출하는 따로', /오늘 출하 약속:\*\* 화분 9대 — 나갔는지/.test(h2) && h2.split('화분 9대').length === 2);
+  ok('할 말이 없으면 없다고', /못 찾았습니다\*\*/.test(I.brfSay('say', [{ say: '', q: '화분은?', a: '', unk: '', src: '' }], ['회의']))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
