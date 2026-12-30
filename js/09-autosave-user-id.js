@@ -120,7 +120,14 @@
     };
 
     // 로컬 이름 묻기
+    /** 계정 id 뿐일 때 사람 이름으로 — 화면이 다 열리기 전엔 이름 자리에 id 가 들어 있어, 내 제품을 못 찾고 메일에 id 로 인사했다(2026-12-31) */
+    window._nameOfId9 = function (v) {
+        v = String(v || ''); if (!/^[a-z][a-z0-9._-]{2,20}$/i.test(v)) return v; var id = v.toLowerCase();
+        try { var u = JSON.parse(localStorage.getItem('gantt_app_user') || 'null'); if (u && String(u.key || '').toLowerCase() === id && /[가-힣]/.test(u.name || '')) return u.name; } catch (e) { /* 아래에서 */ }
+        try { var b = JSON.parse(localStorage.getItem('gantt_address_book_shared') || '[]'), L = Array.isArray(b) ? b : b.rows || b.list || [], H = L.filter(function (p) { return p && p.name && String(p.email || '').toLowerCase().split('@')[0] === id; }); if (H.length === 1) return H[0].name; } catch (e) { /* id 그대로 */ } return v;
+    };
     window.getActiveUserName = function() {
+        if (window.currentUserName && window._nasAccount && String(window.currentUserName).toLowerCase() === String(window._nasAccount).toLowerCase()) return window._nameOfId9(window.currentUserName);
         if (window.currentUserName && window.currentUserName !== "비로그인 (로컬)" && window.currentUserName !== "익명 사용자") {
             return window.currentUserName;
         }
