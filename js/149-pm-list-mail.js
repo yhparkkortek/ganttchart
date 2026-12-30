@@ -411,7 +411,7 @@
                 if (away && num(away[1]) >= num(td) && num(away[1]) <= b) return before.push({ n: num(away[1]), s: away[1] + ' 전에 ' + who + ' 님께 답: ' + sj + ' (그날부터 자리 비움)' }); if ((m = new RegExp(D + ' (조립|생산)').exec(l)) && num(m[1]) <= b + 110) open.push({ n: 2, s: who + ' 님께 답: ' + sj + ' (' + m[1] + ' ' + m[2] + ' 앞)' }); return;
             }
             if (/^- \[🔏 고객 승인 확인\]/.test(l)) return open.push({ n: 1, s: '고객 승인 확인: ' + cut(l.replace(/^- \[[^\]]*\]\s*/, '').split(' — ')[0], 60) + ((m = /여쭤볼 분 (\S+)/.exec(l)) ? ' (' + m[1] + ' 님)' : '') });
-            if (/^- \[⏰ 회신 요청\]/.test(l) && (m = /답을 기다리는 분 ([^·]+)/.exec(l))) open.push({ n: 3 + open.length / 100, s: m[1].trim() + ' 님 답 확인: ' + cut(l.replace(/^- \[[^\]]*\]\s*/, '').split(' · ')[0], 70) });
+            if (/^- \[⏰ 회신 요청[^\]]*\]/.test(l) && (m = /답을 기다리는 분 ([^·]+)/.exec(l))) { var bf = new RegExp('^- \\[⏰ 회신 요청 · ' + D + ' ([^\\]]*?)\\s*앞둔').exec(l), tx = m[1].trim() + ' 님 답 확인: ' + cut(l.replace(/^- \[[^\]]*\]\s*/, '').split(' · ')[0], 70); if (bf && num(bf[1]) >= a && num(bf[1]) <= b) before.push({ n: num(bf[1]) - 0.5, s: bf[1] + ' ' + bf[2] + ' 전에 ' + tx }); else open.push({ n: (bf ? 1.5 : 3) + open.length / 100, s: tx }); }
         });
         var by = function (x, y) { return x.n - y.n; }; return { past: function (k) { return num(k) < num(td); }, days: days, key: key, on: on, before: before.sort(by), after: after.sort(by), open: open.sort(by), eco: ec, prep: prep };
     };
