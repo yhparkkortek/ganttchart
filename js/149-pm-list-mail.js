@@ -885,14 +885,22 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var DO = '(?:해\\s*)?(?:줘|주세요|주라|줄래|놔|놓아|라)';
     /** "… 추가해줘, 1/5까지" → 뒤에 붙인 날짜와 담당을 앞으로 */
     var tidy9 = function (q) { var s = String(q || '').trim().replace(/[.!~]+$/, ''), m = /^(.*?(?:줘|주세요))\s*[,.]?\s+((?:담당|(?:20\d\d[-./]\s*)?\d{1,2}\s*[-./월]|오늘|내일|모레|오전|오후).{0,40})$/.exec(s); return m ? m[2] + ' ' + m[1] : s; };
+    /** '다음 주 월요일'·'금요일'·'월말'·'3일 뒤' → '1/4'. 못 바꾸면 오늘로 채워져 지난 시각의 알람이 됐다(2026-12-30 실측) */
+    var relDay9 = function (q, now) {
+        var n = new Date(now || Date.now()), y = n.getFullYear(), m = n.getMonth(), d = n.getDate(), dw = (n.getDay() + 6) % 7, WD = '월화수목금토일', f = function (x) { var t = new Date(y, m, d + x); return (t.getMonth() + 1) + '/' + t.getDate(); };
+        return String(q || '').replace(/(이번\s*주|금주|다다음\s*주|다음\s*주|차주|내주)?\s*(돌아오는\s*)?([월화수목금토일])요일/g, function (a, w, z, c, at, all) { var i = WD.indexOf(c), x = i - dw; if (w) x += /다다음/.test(w) ? 14 : /다음|차주|내주/.test(w) ? 7 : 0; else if (x < 0 || (x === 0 && z)) x += 7; if (!w && /\d\s*일?\s*[(（]?\s*$/.test(all.slice(0, at))) return a; return (/^\s/.test(a) ? ' ' : '') + f(x); })
+            .replace(/(\d{1,2})\s*일\s*(뒤|후)(?=\s|에|까지)/g, function (a, k) { return f(+k); }).replace(/(일주일|1주일?)\s*(뒤|후)(?=\s|에|까지)/g, f(7)).replace(/글피/g, f(3)).replace(/(이번\s*달\s*말|이달\s*말|(^|\s)월말)(?=\s|에|까지)/g, function (a) { var t = new Date(y, m + 1, 0); return (/^\s/.test(a) ? ' ' : '') + (t.getMonth() + 1) + '/' + t.getDate(); });
+    };
     /** 말 → {k: 'cal'|'add'|'ok'|'alarm'|'notice'|'card'|'shift'|'trip'} | null */
     var doKind9 = function (q, pend) {
         var s = tidy9(q); if (!s || s.length > 140 || /#G\d|\?|？|어떻게|방법|했어|했나|됐|목록|내역\s*보/.test(s)) return null;
         if (pend && /^(네|응|예|그래|이대로|그대로)?[,\s]*추가\s*해?\s*(줘|주세요)$/.test(s)) return { k: 'ok' };
+        if (/카드(를|도)?\s*(안|못)\s*찍(었|고)\S*$|카드\s*찍는\s*(거|것)(을|를)?\s*(깜빡|잊|까먹)/.test(s)) return { k: 'card' };
         if (/카드\s*(누락|미\s*체크|안\s*찍)/.test(s) && /사유서|작성|신청|써|올려/.test(s)) return { k: 'card' };
         if (/근무\s*변동계/.test(s) && /작성|신청|써|올려/.test(s) && !/승인/.test(s)) return { k: 'shift' };
         if (/출장\s*(신청서?|품의서?)/.test(s) && /작성|신청|써|올려|기안/.test(s) && !/보고서|메일|정산/.test(s)) return { k: 'trip' };
-        if (!new RegExp('(등록|추가|예약|잡아|넣어|올려|걸어|맞춰|만들어|설정|알람)\\s*' + DO + '$').test(s) || /게시판|주소록|메일\s*키워드|이슈\s*카드|일일\s*(노트|보고|업무)|회의실|jira|지라/i.test(s)) return null;
+        if (/하라고\s*(좀\s*)?(알려|말해)\s*(줘|주세요)$/.test(s) && /\d\s*시|\d:\d\d|오늘|내일|모레|요일|\d\/\d/.test(s) && !/에게|한테|님께/.test(s)) return { k: 'alarm' };
+        if (!new RegExp('(등록|추가|예약|잡아|넣어|올려|걸어|맞춰|만들어|설정|알람|공지)\\s*' + DO + '$').test(s) || /게시판|주소록|메일\s*키워드|이슈\s*카드|일일\s*(노트|보고|업무)|회의실|jira|지라/i.test(s)) return null;
         var when = /\d{1,2}\s*시|\d{1,2}:\d{2}|오늘|내일|모레|\d{1,2}\s*월\s*\d{1,2}|\d{1,2}\/\d{1,2}|요일|다음\s*주|이번\s*주/.test(s);
         if (/공지/.test(s)) return { k: 'notice' };
         if (/알람|리마인더|리마인드/.test(s)) return when && !/핀셋|간트|결재|메일\s*알람|꺼/.test(s) ? { k: 'alarm' } : null;
@@ -902,27 +910,32 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 간트에 넣을 이름만 남긴다. words = 프로젝트 이름 낱말 */
     var addName9 = function (q, words) {
         var s = ' ' + String(q || '').trim().replace(/[.!~]+$/, '') + ' '; (words || []).forEach(function (w) { if (w.length > 2) s = s.replace(new RegExp('\\s' + w.replace(/[^\w가-힣]/g, '.') + '(\\s*\\d+(\\.\\d+)?(인치|")?)?\\s*(프로젝트)?(에|의|에다)?(?=\\s)', 'ig'), ' '); });
-        s = s.replace(/\s간트(\s*차트)?\s*에(다가?|도)?\s/g, ' ').replace(/,?\s*담당(자)?\s*(은|는|:|이)?\s*[가-힣]{2,4}(\s*(책임|선임|매니저|팀장|님))*(\s*(으로|로))?/g, ' ').replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)\s*(까지|부터|에|로)?(?=\s)/g, ' ')
+        s = s.replace(/\s간트(\s*차트)?\s*에(다가?|도)?\s/g, ' ').replace(/\s간트(\s*차트)?(?=\s)/g, ' ').replace(/,?\s*담당(자)?\s*(은|는|:|이)?\s*[가-힣]{2,4}(\s*(책임|선임|매니저|팀장|님))*(\s*(으로|로))?/g, ' ').replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)\s*(까지|부터|에|로)?(?=\s)/g, ' ')
             .replace(new RegExp('\\s*(이라는|라는|이라고|라고)?\\s*(업무|할\\s*일)?(을|를|로|으로|도)?\\s*(하나|한\\s*줄)?\\s*(새로)?\\s*(추가|등록|넣어|만들어|올려)\\s*' + DO + '\\s*$'), ' '); return s.replace(/["'“”]/g, '').replace(/\s+/g, ' ').trim();
     };
     /** 알람·공지에 적을 말만 */
     var sayCore9 = function (q) {
-        var s = ' ' + String(q || '').trim().replace(/[.!~]+$/, '') + ' '; s = s.replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)(에)?(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁|밤)?\s*\d{1,2}(시(\s*(반|\d{1,2}\s*분))?|:\d{2})(에|쯤)*(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁)(에)?(?=\s)/g, ' ').replace(/\s(나(에게|한테)|팀(에|원들?에게)?)(?=\s)/g, ' ')
+        var s = ' ' + String(q || '').trim().replace(/[.!~]+$/, '').replace(/\s*하라고\s*(좀\s*)?(알려|말해)\s*(줘|주세요)$/, '') + ' '; s = s.replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)(에)?(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁|밤)?\s*\d{1,2}(시(\s*(반|\d{1,2}\s*분))?|:\d{2})(에|쯤)*(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁)(에)?(?=\s)/g, ' ').replace(/^\s*에(?=\s)/, ' ').replace(/\s(우리\s*)?(팀\s*전체|팀원\s*(전체|모두|전원)?|전\s*팀원)(에게|에|한테|로)?(?=\s)/g, ' ').replace(/\s(나(에게|한테)|팀(에|원들?에게)?)(?=\s)/g, ' ')
             .replace(new RegExp('\\s*(하라고|라고|으?로|을|를)?\\s*(업무\\s*)?(알람|리마인드|리마인더|공지(\\s*메일)?)(을|를|으?로)?\\s*(하나|좀)?\\s*(등록|추가|예약|넣어|올려|걸어|맞춰|만들어|설정)?\\s*' + DO + '\\s*$'), ' '); return s.replace(/["'“”]/g, '').replace(/\s+/g, ' ').trim();
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.doKind9 = doKind9; module.exports.addName9 = addName9; module.exports.tidy9 = tidy9; module.exports.sayCore9 = sayCore9; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports.doKind9 = doKind9; module.exports.addName9 = addName9; module.exports.tidy9 = tidy9; module.exports.sayCore9 = sayCore9; module.exports.relDay9 = relDay9; return; }
     var put = function (q, t, x) { var H = root._ganttQaHistory = root._ganttQaHistory || []; H.push({ role: 'user', text: q }); H.push(Object.assign({ role: 'ai', text: t, uid: 'qamsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), question: q, route: { cls: 'project', local: true } }, x || {})); if (root._renderGanttQaMessages) { try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } };
     var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, dayOf = function (q) { var x = root._insaGuideDateOf ? root._insaGuideDateOf(q) : ''; return x && x < iso(new Date(Date.now() - 60 * 864e5)) ? (+x.slice(0, 4) + 1) + x.slice(4) : x; }, md = function (x) { return +x.slice(5, 7) + '/' + +x.slice(8, 10); };
     var timeOf = function (q) { var t = root._insaGuideTimeOf ? root._insaGuideTimeOf(q) : '', m = /(오전|아침|오후|저녁|밤)?\s*(\d{1,2})\s*(?:시(?:\s*(반|(\d{1,2})\s*분))?|:(\d{2}))/.exec(q); if (!m) return t || ''; var h = +m[2], n = m[3] === '반' ? 30 : +(m[4] || m[5] || 0); if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12; return h > 23 || n > 59 ? '' : ('0' + h).slice(-2) + ':' + ('0' + n).slice(-2); };
     var form = async function (q, alarm) {
-        var c = sayCore9(q), d = dayOf(q) || iso(new Date()), t = timeOf(q), nm = alarm ? '알람' : '공지'; if (c.length < 2) return '📌 무엇을 ' + (alarm ? '알려 드릴지' : '공지할지') + ' 한 줄로 적어 주세요. 예: "내일 오전 10시에 도면 보내라고 알람 해줘"';
-        if (root._tgqaRemote) return '📌 ' + nm + ' 등록 창은 PC 앱에서만 열립니다. PC 에서 같은 말을 해 주세요.\n\n- 내용: ' + c + '\n- 날짜: ' + md(d) + (t ? ' ' + t : '');
+        var q0 = q, no = ''; q = relDay9(q); var c = sayCore9(q), d0 = dayOf(q), d = d0 || iso(new Date()), t = timeOf(q), nm = alarm ? '알람' : '공지'; if (c.length < 2) return '📌 무엇을 ' + (alarm ? '알려 드릴지' : '공지할지') + ' 한 줄로 적어 주세요. 예: "내일 오전 10시에 도면 보내라고 알람 해줘"';
+        if (t && +t.slice(0, 2) >= 1 && +t.slice(0, 2) <= 6 && !/오전|새벽|아침|\d:\d/.test(q)) { t = (+t.slice(0, 2) + 12) + t.slice(2); no += '\n- 오전인지 오후인지 적지 않으셔서 **오후** 로 읽었습니다.'; }
+        if (!d0 && /다음\s*주|이번\s*주|차주|다음\s*달/.test(q)) no += '\n- 날짜를 정확히 읽지 못해 오늘로 두었습니다. **날짜를 꼭 고쳐 주세요.**';
+        else if (d === iso(new Date()) && t && t <= new Date().toTimeString().slice(0, 5)) { if (d0) no += '\n- 오늘 그 시각은 이미 지났습니다. **날짜나 시각을 고쳐 주세요.**'; else { d = iso(new Date(Date.now() + 864e5)); no += '\n- 오늘 그 시각은 이미 지나 **내일** 로 적었습니다.'; } }
+        var dl = md(d) + '(' + '일월화수목금토'[new Date(d + 'T00:00:00').getDay()] + ')';
+        if (root._tgqaRemote) return '📌 ' + nm + ' 등록 창은 PC 앱에서만 열립니다. PC 에서 같은 말을 해 주세요.\n\n- 내용: ' + c + '\n- 날짜: ' + dl + (t ? ' ' + t : '') + no;
         var set = function (id, v) { var e = document.getElementById(id); if (e) { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); } };
         if (alarm) await root.openTaskReminder(c, c); else { await root.openNoticeModal(); set('nm-title', c); set('nm-body', c); var r = document.getElementById('nm-mode-recur'); if (r) { r.checked = true; root._nmToggleMode(); } var g = document.getElementById('nm-datemode-range'); if (g) { g.checked = true; root._nmToggleDateMode(); } }
         set('nm-recur-start', d); set('nm-recur-end', d); if (t) set('nm-recur-send-time', t);
-        return '📌 **' + nm + ' 등록 창을 채워 열었습니다.** 아직 등록하지 않았습니다.\n\n- 내용: ' + c + '\n- 날짜: ' + md(d) + '\n- 시각: ' + (t || '적지 않으셔서 창의 기본 시각 그대로') + '\n- 받는 분: ' + (alarm ? '나' : '창에서 골라 주세요') + '\n\n창에서 확인하고 **직접 저장**해 주세요. ' + (alarm ? '설정의 "업무 알람" 이 켜져 있어야 나갑니다.' : '설정의 "공지 메일" 이 켜져 있어야 나갑니다.');
+        return '📌 **' + nm + ' 등록 창을 채워 열었습니다.** 아직 등록하지 않았습니다.\n\n- 내용: ' + c + '\n- 날짜: ' + dl + '\n- 시각: ' + (t || '적지 않으셔서 창의 기본 시각 그대로') + '\n- 받는 분: ' + (alarm ? '나' : (/팀\s*전체|팀원|팀에/.test(q0) ? '팀 전체를 ' : '') + '창에서 골라 주세요') + no + '\n\n창에서 확인하고 **직접 저장**해 주세요. ' + (alarm ? '설정의 "업무 알람" 이 켜져 있어야 나갑니다.' : '설정의 "공지 메일" 이 켜져 있어야 나갑니다.');
     };
     var addRow = async function (q) {
+        q = relDay9(q);
         var g = root._qaGanttSourcesFor ? await root._qaGanttSourcesFor(q) : null, men = root._qaProjMentioned ? await root._qaProjMentioned(q) : null, src = ((g && g.srcs) || []), open = src.filter(function (x) { return x.open; })[0], here = document.title || '';
         if (men && src.length === 1 && !src[0].open) return { t: '➕ **' + src[0].file + '** 프로젝트에 넣으려면 먼저 그 프로젝트를 열어야 합니다. "' + src[0].file + ' 열어줘" 라고 하신 뒤 같은 말을 다시 해 주세요.' };
         if (!(root.globalData || (typeof globalData !== 'undefined' && globalData) || []).length || !root._parseGanttAddDraftBlock) return { t: '➕ 열린 프로젝트가 없습니다. 프로젝트를 먼저 열어 주세요.' };
