@@ -229,14 +229,18 @@
         }); return Object.keys(K).map(function (k) { return K[k]; }).filter(function (j) { return !j.done; });
     };
     if (typeof module !== 'undefined' && module.exports) module.exports.rel.issOf = issOf;
-    var fixAns = async function (q, my) {
+    /** 안 닫힌 시험 문제 — W: 제품 낱말(영문 소문자, 없으면 전부). {iss: [{k, title, own, pj, t, c}], mail: [{t, sj}]} 또는 null(못 읽음) */
+    var openOf = root._relOpen9 = async function (W) {
         var g = null; try { g = await Promise.race([root._qaAllSourcesFor('모든 프로젝트'), new Promise(function (r) { setTimeout(function () { r(null); }, 15000); })]); } catch (e) { g = null; } if (!g || !g.srcs) return null;
         var M = [], S = {}; g.srcs.forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m) return; var sj = String(m.subject || ''), id = sj + m.date; if (S[id]) { S[id].lb += ' ' + s.label; return; } M.push(S[id] = { t: Date.parse(String(m.date).replace(' ', 'T')) || 0, sj: sj, f: String(m.from || ''), x: m.body2000 || m.body || '', lb: s.label || '' }); }); });
-        var now = Date.now(), W = prod(q), on = function (s) { s = String(s).toLowerCase(); return W.every(function (w) { return s.indexOf(w) >= 0; }); }, one = function (s, n) { s = String(s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-        var J = issOf(M).filter(function (j) { return now - j.t < 90 * DAY && P.test.test(j.title) && on(j.title + ' ' + j.pj + ' ' + j.lb); }), mf = function (a, b) { return (b.own === my) - (a.own === my) || b.t - a.t; }, no = J.filter(function (j) { return !j.c; }).sort(mf), yes = J.filter(function (j) { return j.c; }).sort(mf);
+        var now = Date.now(), on = function (s) { s = String(s).toLowerCase(); return W.every(function (w) { return s.indexOf(w) >= 0; }); };
+        var J = issOf(M).filter(function (j) { return now - j.t < 90 * DAY && P.test.test(j.title) && on(j.title + ' ' + j.pj + ' ' + j.lb); });
         /* 이슈로 안 올라간 것 — 시험 이야기에 현상 이름이 적힌 메일 */
         var T = {}; M.forEach(function (m) { if (now - m.t > 45 * DAY || /JIRA|의뢰서|결과\]?\s*보고/i.test(m.sj) || !P.test.test(m.sj) || !P.sym.test(m.sj) || /[A-Z]{3,7}-\d/.test(m.sj) || !on(m.sj + ' ' + m.lb)) return; var k = m.sj.replace(/^(\s*(re|fw|fwd|회신|전달)\s*:|\s*\[[^\]]*\])+/gi, '').replace(/\s/g, '').toLowerCase(); if (!T[k] || T[k].t < m.t) T[k] = m; });
-        var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 8), who = function (j) { return j.own === my ? '**나**' : j.own || '안 적힘'; }, pn = function (j) { return j.pj ? one(j.pj, 40) + ' · ' : ''; };
+        return { iss: J, mail: Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 8) };
+    };
+    var fixAns = async function (q, my) {
+        var R = await openOf(prod(q)); if (!R) return null; var J = R.iss, L = R.mail, one = function (s, n) { s = String(s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; }, mf = function (a, b) { return (b.own === my) - (a.own === my) || b.t - a.t; }, no = J.filter(function (j) { return !j.c; }).sort(mf), yes = J.filter(function (j) { return j.c; }).sort(mf), who = function (j) { return j.own === my ? '**나**' : j.own || '안 적힘'; }, pn = function (j) { return j.pj ? one(j.pj, 40) + ' · ' : ''; };
         if (!J.length && !L.length) return null;
         return '🔖 🧯 **시험에서 나온 문제 가운데 아직 안 닫힌 것 ' + J.length + '건** (최근 90일)' + (no.length ? '\n\n**답이 안 보이는 것 ' + no.length + '건**\n| 이슈 | 문제 | 담당 | 마지막 알림 |\n|---|---|---|---|\n' + no.slice(0, 15).map(function (j) { return '| ' + j.k + ' | ' + pn(j) + one(j.title, 60) + ' | ' + who(j) + ' | ' + md(j.t) + ' |'; }).join('\n') : '') + (yes.length ? '\n\n**답은 있지만 안 닫힌 것 ' + yes.length + '건**\n| 이슈 | 문제 | 담당 | 마지막 글 |\n|---|---|---|---|\n' + yes.slice(0, 15).map(function (j) { return '| ' + j.k + ' | ' + pn(j) + one(j.title, 60) + ' | ' + who(j) + ' | ' + md(j.c.t) + ' ' + j.c.who + ': ' + one(j.c.x, 130) + ' |'; }).join('\n') : '') + (L.length ? '\n\n**이슈 번호 없이 메일로 오간 것**\n' + L.map(function (m) { return '- ' + md(m.t) + ' ' + one(m.sj, 90); }).join('\n') : '') + '\n\nJIRA 에서 온 알림 메일로 봤습니다. 알림이 오지 않은 댓글이나 닫힘은 빠질 수 있습니다. 대책이 충분한지는 마지막 글을 보고 판단해 주세요.';
     };
