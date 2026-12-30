@@ -1869,7 +1869,7 @@ ${question}
             out.push(renderLine(lines[li]));
         }
         flushFu();
-        if (foldAt >= 0) { const tail = out.splice(foldAt).join(''); out.push('<details style="margin:8px 0 2px; border-top:1px solid #e3e7ec; padding-top:6px;"><summary style="cursor:pointer; user-select:none; font-size:11.5px; color:#888;">🔎 말이 겹치는 메일 목록 펼치기</summary>' + tail + '</details>'); }
+        if (foldAt >= 0) { const tail = out.splice(foldAt).join(''); out.push('<details style="margin:8px 0 2px; border-top:1px solid #e3e7ec; padding-top:6px;"><summary style="cursor:pointer; user-select:none; font-size:11.5px; color:#888;">🔎 찾은 자료 펼치기</summary>' + tail + '</details>'); }
         return out.join('');
     };
     /** AI 가 쓴 답 아래 붙은 찾기 목록이 시작하는 줄(--- 의 자리), 접을 것이 없으면 -1 */
@@ -1878,7 +1878,7 @@ ${question}
             if (!/^\s*-{3,}\s*$/.test(L[i])) continue;
             const head = L.slice(0, i).join('\n'), rest = L.slice(i + 1).filter(function (x) { return x.trim(); });
             const first = /^_아래는 앱에 저장된/.test(rest[0] || '') ? rest[1] : rest[0];
-            return /에이전트\(/.test(head) && /^🔎 \*\*/.test(first || '') && rest.length > 6 ? i : -1;
+            return /에이전트\(/.test(head) && /^\s*(#{1,4}\s|\*\*)?[^\w\s가-힣|*\-🛠🧠⚡💡🩺]/u.test(first || '') && rest.length > 6 && !rest.some(function (x) { return /^\s*\|/.test(x); }) ? i : -1;
         }
         return -1;
     };
