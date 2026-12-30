@@ -54,7 +54,7 @@
             '등록요청자':     { from: 'user' },
             '패널인치':       { from: 'spec', label: ['패널인치', 'Size', 'Panel Size', '화면크기', 'Active Screen Size'] },
             '패널타입':       { from: 'spec', label: ['패널타입', 'Panel Type', 'LCD Type', 'Driving mode'] },
-            '터치타입':       { from: 'spec', label: ['터치타입', 'Touch Type', 'TSP', 'Touch'] },
+            '터치타입':       { from: 'spec', label: ['터치타입', 'Touch Type', 'Touch Technology', 'Touch or Glass'] }   /* 'Touch' 로만 찾으면 터치 소비전력 줄을 집었다 */,
             'AD Board.':     { from: 'spec', label: ['AD Board', 'AD BD', 'ADBD', 'A/D Board'] },
             'Type&Optical':  { from: 'spec', label: ['Type&Optical', 'Optical', 'Optical Type'] },
             // 🏭 자재번호를 같이 주면 SAP 에서 읽어 채운다. 안 주면 아래 fallback 대로
@@ -119,7 +119,7 @@
         },
         'DMS 등록 신청서': {
             '1. 자재/제품 번호': { from: 'sap', key: 'self',  fallback: 'source' },
-            '주요모델명':         { from: 'meta', key: '모델명' },
+            '주요모델명':         { from: 'metaJoin', keys: ['KTKPN', 'KTK모델명'], fmt: '{0}_{1}' },   // 지난 문서의 모양
             '2. DMS 문서번호':   { from: 'blank', why: 'DMS 문서번호는 등록 후에 생기므로 사람이 채워주세요' }
         },
         // 🧪 [2026-11-09] 기안서[시제품 제작의뢰서] — 값이 **입력칸이 아니라 본문 표**에 있다.
@@ -191,7 +191,7 @@
             '제품명 / 제품코드':    { from: 'metaJoin', keys: ['KTKPN', 'PN_모델명'], fmt: '{0} {1}' },
             '회로 / 기구 담당자':   { from: 'metaJoin', keys: ['HW담당자', '기구담당자'], fmt: '{0}/{1}' },
             // 기한·접수일은 **이번 요청의 값**이다. 원본의 지난 날짜가 올라가면 안 된다.
-            '고객요청 접수일':      { from: 'today' },
+            '고객요청 접수일':      { from: 'blank', why: '고객이 요청한 날을 적어주세요' },
             '대응완료 요청일자':    { from: 'blank', why: '요청 기한은 사람이 정해주세요' },
             '대응가능 일자':        { from: 'blank', why: '대응 가능일은 사람이 정해주세요' }
         },
@@ -206,7 +206,11 @@
             '품명(Serial No.)': { from: 'mat', matCat: 'PANEL', matKey: 'description' },
             // 시료수·시험기간·접수일은 이번 의뢰의 값이다 — 지난 값이 올라가면 안 된다.
             '시료수(Q\'ty)':  { from: 'blank', why: '시료 수량은 사람이 정해주세요' },
-            '시험 기간':      { from: 'blank', why: '시험 기간은 사람이 정해주세요' }
+            '시험 기간':      { from: 'blank', why: '시험 기간은 사람이 정해주세요' },
+            // 모델 칸은 지금 프로젝트로 바뀌는데 이 칸들이 지난 제품의 값으로 남으면 서로 다른 제품이 된다.
+            '제품명/부품명':   { from: 'blank', why: '모델 칸과 같은 제품으로 적어주세요' },
+            'Firmware 형명':  { from: 'blank', why: '이번 시료의 펌웨어를 적어주세요' },
+            'Rev':            { from: 'blank', why: '이번 시료의 리비전을 적어주세요' }
         },
         '개발품 자재상태 전환 요청서': {
             '제품코드':             { from: 'sap', key: 'self',  fallback: 'blank', why: '제품코드를 같이 주세요' },
@@ -402,7 +406,7 @@
                      : { value: srcValue || '', from: _t('원본 기안(사용자 이름 없음)', 'source doc'), kind: 'source' };
         }
         if (rule.from === 'meta') {
-            var v = ((window.projectMeta || {})[rule.key] || '').toString().trim();
+            var v = ((window.projectMeta || {})[rule.key] || '').toString().trim(); if (rule.key === '고객사') v = v.split('>')[0].trim();   // '고객사>프로젝트명' 으로 적는 칸이다
             if (v) return { value: v, from: _t('프로젝트 > ', 'project > ') + rule.key, kind: 'app' };
             // 폴백을 적은 규칙만 내려간다 — 기존 규칙(폴백 없음)은 예전처럼 'miss' 그대로.
             if (rule.fallback) return _fb(_t('프로젝트에 ' + rule.key + ' 없음', 'no ' + rule.key));

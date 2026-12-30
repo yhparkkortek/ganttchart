@@ -10870,6 +10870,7 @@ window._qaRecurAns = async function (q) {
         // 🗓 [2026-12-28] 고객이 매주 이어 쓰는 회의 노트 → 새로 적힌 말·우리 할 일·회의에서 할 말 — js/150
         if (window._meetAns && s.length < 45 && !(window._qaIsProjWord && window._qaIsProjWord(s)) && !/써\s*줘|초안|#G|회의실|예약|회의록/.test(s) && (/(주간|고객|정기|위클리|weekly)\S*\s*(\S+\s*)?(회의|미팅|콜|meeting)\S*\s*(\S+\s*)?(준비|바뀐|달라진|새로|할\s*(일|말))/i.test(s) || /(회의|미팅)\s*노트\S*\s*.{0,8}(준비|바뀐|달라진|새로|할\s*(일|말))/.test(s))) return { direct: '_meetAns' };
         // 📑 [2026-12-28] 명단 메일(승인원 미등록·원가 업데이트처럼 표에 담당자가 적힌 것)에서 내 줄만 — js/149
+        if (window._pmTblQ9 && window._pmTblAns9 && window._pmTblQ9(s)) return { direct: '_pmTblAns9' };   // 이름을 댄 메일의 표에서 내 줄만(js/146) — 없으면 null 로 하던 길
         if (window._pmListAns && s.length < 50 && !/써\s*줘|초안|#G|\d{6}/.test(s) && (/명단|리스트|목록|표/.test(s) && /메일|알림|취합|회신/.test(s) && /(내|나|제)\s*(거|것|게|몫|이름|줄|담당)/.test(s) || /명단/.test(s) && /(내|제)\s*(거|것|게|몫|이름|줄)/.test(s) || /승인원/.test(s) && /(내가|나|내|제가)(\s|$)/.test(s) && /(안\s*올|미등록|미상신|못\s*올|남은|아직)/.test(s))) return { direct: '_pmListAns' };
         if (s.length < 50 && /UL/i.test(s) && /(파일|file)\s*(번호|넘버|no\b|number)|E\s*번호/i.test(s) && !/써\s*줘|초안/.test(s)) return { direct: '_qaUlFileNo9' };
         if (s.length < 45 && /라벨/.test(s) && /정격|소비\s*전력|입력\s*전압/.test(s) && !/써\s*줘|초안|메일|#G/.test(s)) return { direct: '_qaLabelRating9' };
