@@ -764,4 +764,15 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   ok('적은 글이 있거나 다른 물음은 넘긴다', !I.asmQ('오늘 조립 결과 정리해줘: 1호기 이상', n) && !I.asmQ('조립 전에 확인할 거 뭐야', n) && !I.asmQ('조립 언제 해', n) && !I.asmQ('조립 지그 확인할 거', n));
   const P = [{ no: ['590001'], f: '가', due: t0 + 7 * D9, prep: t0 + 6 * D9, t: n, w: '김견본' }, { no: ['590002'], f: '나', due: t0 + 9 * D9, t: n, w: '김견본' }]; ok('그날 것, 없으면 가까운 것', I.asmNext(P, t0 + 9 * D9, t0).now[0].no[0] === '590002' && I.asmNext(P, t0, t0).hit === 0 && I.asmNext(P, t0, t0).now[0].no[0] === '590001');
   const s = I.asmSay({ plan: P.slice(0, 1), name: '590001', ask: t0, hit: 0, asm: { a: [], b: [{ s: '**AAA-1 견본 문제**' }] }, rel: [], eco: [], done: [], err: 0 }).t; ok('답이 있는 문제도 이름까지 적는다', /AAA-1 견본 문제/.test(s) && /가장 가까운 것으로/.test(s)); ok('누구에게 알릴지', /기구: 도견본 님 ✈️ 1\/4 출장/.test(I.asmTrb({ name: '590001', who: [{ r: '기구', n: '도견본', off: '1/4 출장' }], keys: ['AAA'] }))); }
+{ // 조립 결과를 적으면 그대로 정리하고, JIRA 글·물어볼 글로 바꾼다
+  const a = I.resQ('오늘 조립 결과 정리해줘: 1호기 배선 간섭 있음, 라벨 어긋남. 2호기 이상 없음'); ok('적은 글을 받는다', a && a.new9 && a.k === '조립' && !I.resQ('이거 JIRA 에 올릴 글로 써줘'));
+  const R = I.resRead(a.txt); ok('문제와 이상 없음을 가른다', R.bad.length === 1 && /1호기 배선 간섭 있음, 라벨 어긋남/.test(R.bad[0]) && R.ok.length === 1);
+  const o = { k: '조립', txt: a.txt, d: Date.now(), no: [], may: ['590001', '590002'] }, s = I.resSay(o); ok('제품이 없으면 되묻는다', /어느 제품인가요/.test(s) && /590001, 590002/.test(s) && !/어느 제품인가요/.test(I.resSay(Object.assign({}, o, { no: ['590001'] }))));
+  ok('안 적은 것은 지어내지 않는다', /제품 번호\]/.test(I.resJira(o)) && /몇 대 가운데 몇 대: \[확인 필요\]/.test(I.resJira(o)) && /보내지 않았습니다/.test(I.resAsk(o, '도견본', '김견본', '도견본 책임님'))); }
+{ // 생산 뒤에 묻는 말
+  ok('생산 뒤 물음 둘', I.prdQ('이번 생산에서 나온 문제 정리해줘').asm === 'prd' && I.prdQ('지난 생산이랑 비교해서 줄었어').asm === 'cmp' && !I.prdQ('생산 전에 남은 문제 뭐야') && !I.prdQ('이번 달 생산 일정 언제야') && !I.prdQ('우리 팀 이번 생산에서 나온 문제'));
+  const n = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), D9 = 864e5, L = [{ no: ['590001'], f: '가', due: n - 3 * D9, t: n, w: '김견본' }, { no: ['590002'], f: '나', due: n + 3 * D9, t: n, w: '김견본' }];
+  ok('이미 생산한 것만', I.prdPast(L, n, []).length === 1 && I.prdPast(L, n, ['590002']).length === 0); ok('없으면 없다고', /찾지 못했습니다/.test(I.prdSay({ P: [], next: L[1], L: [] })) && /590002/.test(I.prdSay({ P: [], next: L[1], L: [] })));
+  { const q = (d) => { const z = new Date(n + d * D9); return (z.getMonth() + 1) + '/' + z.getDate(); }, X = [{ t: n - 9 * D9, w: '김견본', b: '590001 - 사전 조립 ' + q(-6) + '(금), 양산 ' + q(-5) + '(월)~100set' }, { t: n - 8 * D9, w: '김견본', b: '590001 - 양산 ' + q(-3) + '(월)' }]; const M = I.prdMade(X, { 590001: '가' }, n); ok('미뤄진 날짜는 빼고 마지막 날짜만', M.length === 1 && M[0].due === new Date(n - 3 * D9).setHours(0, 0, 0, 0)); }
+  ok('불량 수가 없으면 비교하지 않는다', /알 수 없습니다/.test(I.prdSay({ P: [L[0]], L: [], cmp: 1 })) && /문제가 없었다는 뜻은 아닙니다/.test(I.prdSay({ P: [L[0]], L: [] }))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
