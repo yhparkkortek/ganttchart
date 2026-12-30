@@ -683,6 +683,8 @@
         var to = v ? 'x@vendor.invalid' : 'x@' + (cust.doms[0] || 'none.invalid'); return v ? window._qaOutRisk9({ to: to, body: t }, '', rows, cust) : window._qaOutRisk9({ to: cust.doms.map(function (d) { return 'x@' + d; }).join(','), body: t }, '', rows, cust);
     };
     /** 📇 물음에 적힌 이름의 주소 — 메일 머리의 이름과, "Hi ○○" 로 부르며 보낸 글의 첫 받는 사람(별명)에서. 안 주면 "주소를 못 찾았다" 거나 비슷한 이름으로 바꿨다 */
+    /** 앱이 스스로 넣는 약속 — 지시문으로 막아도 '결과는 따로 보내겠다' 가 그대로 나왔다(2026-12-30 실측) → 찾아서 알린다. 고치는 것은 사람이 */
+    window._qaVow9 = function (body) { return String(body || '').split(/(?<=[.!?])\s+|\n+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 6 && !/\?$/.test(x) && (/\b(will|shall|'ll)\s+(be\s+)?(\w+ly\s+)?(send|sent|share|shared|provide|provided|follow|submit|submitted|deliver|delivered|update|forward|forwarded|get\s+back)\b/i.test(x) && !/\b(you|your\s+team)\s+(will|shall)\b/i.test(x) || /(보내|공유해?|전달해?|회신|제출해?|알려|안내해?|송부해?)\s*(드리)?겠습니다|(별도로|따로|추후)\s*[^.]{0,14}(보내|공유|전달|송부|안내)[^.]{0,6}(예정|드리|하겠)/.test(x)); }).slice(0, 3).map(function (x) { return x.length > 90 ? x.slice(0, 90) + '…' : x; }); };
     window._qaIsSales9 = function (to, body) { var e = (/[\w.+-]+@[\w.-]+/.exec(String(to || '').toLowerCase()) || [''])[0]; return !!e && /고객[^\n]{0,40}(확인|문의|여쭤|소통|물어)/.test(String(body || '')) && ((window.tabData || {}).addressBook || []).some(function (a) { return a && String(a.email || '').trim().toLowerCase() === e && /영업/.test(a.dept || ''); }); };
     window._qaAddrHint9 = function (q, rows) {
         var W = {}, O = []; (String(q || '').split(' — ')[0].match(/[A-Za-z]{3,}|[가-힣]{2,}/g) || []).forEach(function (w) { w = w.replace(/(한테|에게|께서|께|에|님|책임|매니저|팀장)+$/, '').toLowerCase(); if (w.length >= (/[가-힣]/.test(w) ? 2 : 3) && !/^(메일|답장|회신|부탁|요청|확인|고객|업체|협력사|샘플|입고|승인|구매팀|영업팀|개발팀|이사|대표|사장|상무|전무|부장|차장|과장|대리|선임|수석|실장|파트장|담당|담당자|연구원|언제|다시|the|for|mail)$/.test(w)) W[w] = 1; });
@@ -908,6 +910,7 @@
             lines.push('> ' + (t.pendingWhy || '요청 본문이 미확정입니다.'));
         } else {
             if (t.id === 'gw_mail_send' && window._qaSentClaim9) { var sc9 = window._qaSentClaim9(draft.args.body); if (sc9) lines.push(sc9.trim()); }
+            if (t.id === 'gw_mail_send') { var vw9 = window._qaVow9(draft.args.body); if (vw9.length) lines.push('⚠️ 이 초안에는 내가 하겠다고 하는 약속이 있습니다: ' + vw9.map(function (x) { return '"' + x + '"'; }).join(', ') + ' — 그럴 계획이 없으면 지우고 보내세요.'); }
             if (t.id === 'gw_mail_send' && window._qaAwayNote9) { var aw9 = window._qaAwayNote9(draft.args.to); if (aw9) lines.push(aw9); }
             if (t.id === 'gw_mail_send') { var ms9 = window._qaMissTo9(draft.args.body, draft.args.to, draft.args.cc); if (ms9.length) lines.push('⚠️ 본문에 이름이 있지만 받는 사람에는 없는 분: ' + ms9.join(', ') + ' — 주소를 확인해 주세요.'); }
             lines.push('되돌리기: ' + (t.undoNote || '정보 없음'));
