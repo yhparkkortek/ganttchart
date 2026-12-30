@@ -1824,7 +1824,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     var testReqAsk9 = function (q) { var s = String(q || '').trim(); return s.length < 50 && /시험|신뢰성|테스트/.test(s) && /의뢰/.test(s) && /(해야|올려야|올릴|할\s*(거|것|게)|남은|안\s*(올린|한)|필요한)/.test(s) && !/메일|써\s*줘|작성|만들|#G|\d{6}|님/.test(s); };
     /** 시험이나 개선 샘플 확인이 아직 남았다고 읽히는 문장 */
-    var testSay9 = function (z) { z = String(z || ''); if (z.length < 12 || /기안\s|완료(됨|했|함|되)|의뢰서\s*[·_]/.test(z)) return false; return /(재시험|신뢰성|고온|고습|진동|낙하|시험)/.test(z) && /(의뢰|재시험|투입|시료|시험)/.test(z) && /(필요|예정|해야|진행할|검토\s*(중|필요)|대기|판단)/.test(z) || /(개선|대책|변경)\S*\s*.{0,14}(샘플|시료)/.test(z) && /(입고|평가|검증|홀딩|보류|회신)/.test(z) && /(예정|대기|필요|요청|홀딩|보류)/.test(z); };
+    var testSay9 = function (z) { z = String(z || ''); if (z.length < 12 || /기안\s|완료(됨|했|함|되)|의뢰서\s*[·_]/.test(z)) return false; return /(재시험|신뢰성|고온|고습|진동|낙하|시험)/.test(z) && /(의뢰|재시험|투입|시료|시험)/.test(z) && /(필요|예정|해야|진행할|검토\s*(중|필요)|대기|판단)/.test(z) || /(개선|대책|변경)\S*\s*.{0,14}(샘플|시료)/.test(z) && /(입고|평가|검증|홀딩|보류|회신)/.test(z) && /(예정|대기|필요|요청|홀딩|보류)/.test(z) || /(샘플|시료)/.test(z) && /(입고\s*(일정|일)|신뢰성\s*(시험\s*)?결과)/.test(z) && /(회신|문의|요청|대기)/.test(z) || /(장기\s*수명|수명\s*시험|챔버|고온|고습|진동|낙하|방치|에이징)/.test(z) && /(발생|불량|무너|들뜸)/.test(z) && !/해결|개선됨/.test(z); };
     /** 의뢰서 제목이 내 제품 것인가 — 이름이 같아도 적힌 크기가 다르면 남의 것 */
     var testMine9 = function (t, W) { t = String(t || '').toLowerCase(); var z = (t.match(/\d+(?:\.\d+)?(?=\s*(?:["”″]|inch|인치))/g) || []).map(parseFloat); return W.some(function (w) { return t.indexOf(w.w) >= 0 && (!z.length || !w.z || z.some(function (x) { return Math.abs(x - w.z) < 1; })); }); };
     /** 그 줄기의 뒤 글이 일을 끝냈다고 말하나 — 이미 보낸 신청서를 남은 일로 보였다 */
