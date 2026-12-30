@@ -636,21 +636,25 @@
         try { t += await Promise.race([window._qaSideNews9(String(q).split(' — ')[0], n), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]); } catch (e) { /* 원래 재료만 */ } return t;
     };
     /** 🧹 다른 고객 일로 보이는 메일 줄기 — 제목만으로는 못 거르고 줄기 전체를 봐야 걸린다. 우리 말이 한 번도 없고 다른 고객 이름이 든 메일이 60% 이상일 때만. 답에서만 빼고 자리는 안 옮긴다. 고객·제품 이름은 여기 적지 않고 프로젝트 목록에서 읽는다 */
-    window.QA_FOREIGN9 = window.QA_FOREIGN9 || { on: false /* 제 메일까지 빼서 꺼 둠 — 규칙을 다시 맞춘 뒤 켠다 */, min: 0.6, common: /^(led|lcd|oled|display|monitor|content|developers?|curved|flat|upright|dual|main|upper|button|touch|panel|new|the|and|for)$/i };
+    window.QA_FOREIGN9 = window.QA_FOREIGN9 || { on: true, min: 0.6, cover: 0.75 /* 제 말이 이만큼 나오는 프로젝트에서만 — 아니면 제 메일까지 빠진다 */, thread: 3, common: /^(led|lcd|oled|display|monitor|content|developers?|curved|flat|upright|dual|main|upper|button|touch|panel|topper|new|the|and|for)$/ };
+    window._qaForeignW9 = function (t) { return String(t || '').toLowerCase().split(/[^a-z0-9.-]+/).filter(function (w, i, z) { return (/^[a-z][a-z0-9.-]{2,}$/.test(w) || /^\d{6,7}$/.test(w)) && !window.QA_FOREIGN9.common.test(w) && z.indexOf(w) === i; }); };
     window._qaForeign9 = function (rows, own, others) {
-        var F = window.QA_FOREIGN9, T = {}, out = [], rx = function (w) { return new RegExp('(^|[^a-z0-9])' + w.replace(/[^a-z0-9]/g, '\\$&') + '([^a-z0-9]|$)', 'i'); }, cl = function (L) { var o = []; L.forEach(function (w) { w = String(w || '').toLowerCase(); if ((/^[a-z][a-z0-9.-]{2,}$/.test(w) || /^\d{6,7}$/.test(w)) && !F.common.test(w) && o.indexOf(w) < 0) o.push(w); }); return o; };
-        var O0 = cl(own), O = O0.map(rx), X = cl(others).filter(function (w) { return O0.indexOf(w) < 0; }).map(rx); if (!O.length || !X.length) return out;
-        rows.forEach(function (r) { var m = Array.isArray(r) && r._mailRaw; if (!m || m.approval || !m.subject) return; var k = String(m.subject).replace(/^(\s*(re|fw|fwd|回复|답장|전달)\s*\d*\s*[:：])+/i, '').replace(/\s+/g, '').toLowerCase(); (T[k] = T[k] || []).push({ r: r, x: [m.subject, m.sender, m.to, m.cc, m.body2000].join(' ') }); });
-        Object.keys(T).forEach(function (k) { var L = T[k]; if (L.some(function (z) { return O.some(function (w) { return w.test(z.x); }); })) return; if (L.filter(function (z) { return X.some(function (w) { return w.test(z.x); }); }).length >= F.min * L.length) L.forEach(function (z) { out.push(z.r); }); });
+        var F = window.QA_FOREIGN9, T = {}, out = [], n = 0, h = 0, rx = function (w) { return new RegExp('(^|[^a-z0-9])' + w.replace(/[^a-z0-9]/g, '\\$&') + (/^[a-z]{5,}$/.test(w) ? '' : '([^a-z0-9]|$)'), 'i'); }, any = function (L, x) { return L.some(function (w) { return w.test(x); }); };
+        var O = own.map(rx), X = others.filter(function (w) { return own.indexOf(w) < 0; }).map(rx); if (!O.length || !X.length) return out;
+        rows.forEach(function (r) { var m = Array.isArray(r) && r._mailRaw; if (!m || m.approval || !m.subject) return; var k = String(m.subject).replace(/^(\s*(re|fw|fwd|回复|답장|전달)\s*\d*\s*[:：])+/i, '').replace(/\s+/g, '').toLowerCase(), x = [m.subject, m.sender, m.to, m.cc, m.body2000].join(' '), o = any(O, x); n++; if (o) h++; (T[k] = T[k] || []).push({ r: r, x: x, o: o, s: String(m.subject) }); });
+        if (!n || h / n < F.cover) return out;
+        Object.keys(T).forEach(function (k) { var L = T[k]; if (L.some(function (z) { return z.o; })) return; if (L.length < F.thread && !any(X, L[0].s)) return; if (L.filter(function (z) { return any(X, z.x); }).length >= F.min * L.length) L.forEach(function (z) { out.push(z.r); }); });
         return out;
     };
     window._qaForeignOf9 = async function (S) {
         try {
-            if (!window.QA_FOREIGN9.on || /개발업무/.test(String(S.file || S.label || ''))) return []; var a = await window._qaSourcesFor('모든 프로젝트 업무'), A = (a && a.srcs) || [], W = function (x) { var m = x.meta || {}; return [x.file, x.label, m.고객사, m.고객모델명, m.모델명, m.프로젝트코드, m.KTKPN, m.KTK모델명].concat((m.models || []).map(function (y) { return y ? [y.고객모델명, y.KTKPN, y.KTK모델명, y.프로젝트코드].join(' ') : ''; })).join(' ').split(/[^A-Za-z0-9.-]+/); };
-            var cu = function (x) { var f = String(x.file || x.label || '').split(/[_\s]/)[0].toLowerCase(); return /^[a-z]{3,}$/.test(f) ? f : ''; }, own = W(S), C = A.map(cu).filter(function (c, i, z) { return c && z.indexOf(c) === i; });
-            C.filter(function (c) { return own.some(function (w) { return w.toLowerCase() === c; }); }).forEach(function (c) { A.forEach(function (x) { if (cu(x) === c) own = own.concat(W(x)); }); });   // 같은 고객의 다른 제품 이름도 우리 말
-            var mine = own.map(function (w) { return w.toLowerCase(); }), H = {}; A.forEach(function (x) { var c = cu(x); if (c && mine.indexOf(c) < 0) W(x).forEach(function (w) { H[w.toLowerCase()] = 1; }); }); own = own.filter(function (w) { return !H[w.toLowerCase()]; });   // 다른 고객 제품 이름에도 나오는 말(해상도, 크기)은 흔한 말이다
-            return window._qaForeign9(S.gd || [], own, C);
+            if (!window.QA_FOREIGN9.on || /개발업무/.test(String(S.file || S.label || ''))) return []; var a = await window._qaSourcesFor('모든 프로젝트 업무'), A = (a && a.srcs) || [], by = {};
+            var W = function (x) { var m = x.meta || {}; return window._qaForeignW9([x.file, m.고객사, m.고객모델명, m.모델명, m.프로젝트코드, m.KTKPN, m.KTK모델명].concat((m.models || []).map(function (y) { return y ? [y.고객모델명, y.KTKPN, y.KTK모델명, y.프로젝트코드].join(' ') : ''; })).join(' ')); };
+            var cu = function (x) { var f = String(x.file || '').split(/[_\s]/)[0].toLowerCase(); return /^[a-z]{3,}$/.test(f) && f !== 'kortek' ? f : ''; }, C = A.map(cu).filter(function (c, i, z) { return c && z.indexOf(c) === i; }), own = W(S), mine = C.filter(function (c) { return own.indexOf(c) >= 0; }); if (!mine.length) return [];
+            A.forEach(function (x) { var c = cu(x); if (!c) return; W(x).forEach(function (w) { by[w] = by[w] || {}; by[w][c] = 1; if (mine.indexOf(c) >= 0 && own.indexOf(w) < 0) own.push(w); }); });
+            own = own.filter(function (w) { return mine.indexOf(w) >= 0 || !Object.keys(by[w] || {}).some(function (c) { return mine.indexOf(c) < 0; }); });   // 다른 고객 제품 이름에도 나오는 말은 흔한 말
+            var oth = C.concat(Object.keys(by).filter(function (w) { return /^[a-z]{5,}$/.test(w) && Object.keys(by[w]).length === 1; })).filter(function (w, i, z) { return z.indexOf(w) === i && mine.indexOf(w) < 0 && own.indexOf(w) < 0; });
+            return window._qaForeign9(S.gd || [], own, oth);
         } catch (e) { return []; }
     };
     window._qaDeepPack0 = async function (q) {
