@@ -152,7 +152,7 @@
     //   각 어댑터: init(system, tools, question) → 대화 상태 / call(st, last) → { kind:'tool'|'end'|'refusal', text, uses:[{id,name,input}], usage:{in,out,cache} }
     //             pushResults(st, [{use, text, ok}])
     /** 메일에 법인카드 번호가 그대로 있었다 — AI 에 보내기 전에 가린다 */
-    window._qaCardNo9 = function (t) { return String(t || '').replace(/(^|[^\d-])(\d{4})[- ](\d{4})[- ](\d{4})[- ](\d{4})(?![\d-])/g, '$1****-****-****-$5'); };
+    window._qaCardNo9 = function (t) { return String(t || '').replace(/(^|[^\d-])(\d{4})[- ](\d{4})[- ](\d{4})[- ](\d{4})(?![\d-])/g, '$1****-****-****-****'); };
     var ADAPTERS = {};
     ADAPTERS.claude = {
         label: 'Claude',
