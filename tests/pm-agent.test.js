@@ -978,4 +978,8 @@ ok('목록 일을 잇는 동안만 번호를 이어 쓴다', I.dutyLink(['1번 �
 { const M = { seen: {} }, a = '[상자] A1 의 반납까지 3일 남았습니다.', b = '[상자] A1 의 반납까지 1일 남았습니다.'; M.seen[I.sysKey9(b)] = { at: 100, how: 'read' };
   ok('남은 날수만 다른 알림은 한 건', !!I.sysSeen9(M, { sj: a, t: 50 }) && !!I.sysSeen9(M, { sj: b, t: 90 }) && !I.sysSeen9(M, { sj: a, t: 200 }) && !I.sysSeen9(M, { sj: '[상자] B2 의 반납까지 3일 남았습니다.', t: 50 })); }
 ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- 시스템 입력: 상자 반납 (기한 3/4, 지났습니다)\n- 화분 옮기기\n3. 답 확인', [3], ['시스템 입력: 상자 반납']) === '**바로** 2건\n- ✅ 하신 것 · 시스템 입력: 상자 반납 (기한 3/4, 지났습니다)\n- 화분 옮기기\n3. ✅ 하신 것 · 답 확인');
+{ const now = +new Date(2030, 2, 6, 9), a = { nm: 'Flowerpot 590002 5대', warn: true }, b = { nm: 'Teapot 590003 7대' };
+  ok('출하일이 정해졌다는 말', I.decShipQ('화분 출하일 3/11 로 정해졌어', now) === +new Date(2030, 2, 11) && I.decShipQ('출하일 정해졌어 3/11', now) && !I.decShipQ('출하일 정해졌어?', now) && !I.decShipQ('출하일 아직 안 정해졌어', now) && !I.decShipQ('생산일 3/11 로 정해졌어', now));
+  ok('어느 출하인지', I.decShipPick([a, b], 'Flowerpot 출하일 정해졌어').length === 1 && I.decShipPick([a, b], '출하일 정해졌어').length === 2 && I.decShipPick([a, b], '7대 출하일')[0] === b);
+  ok('영업에 보낼 출하 메일', I.salesQ9('영업에 출하일 다시 알려야 한다고 메일 써줘') && !I.salesQ9('영업에 견적 메일 써줘') && !I.salesQ9('고객께 출하일 알리는 메일 써줘')); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
