@@ -1252,7 +1252,7 @@
             return orig.apply(this, arguments);
         };
         wrapped._claudeAgent = 1;
-        var dow9 = async function () { var r = await wrapped.apply(this, arguments); if (r && typeof r.reply === 'string' && !r.draft) r.reply = window._qaFixDow9(r.reply); return r; }; Object.keys(wrapped).forEach(function (k) { dow9[k] = wrapped[k]; });
+        var dow9 = async function () { var r = await wrapped.apply(this, arguments); if (r && typeof r.reply === 'string' && !r.draft) r.reply = window._qaFixDow9(r.reply); var sn9 = String(window._qaScanNote || ''); /* 프로젝트 목록을 못 읽어 하나만 보고 답한 것을 말하지 않았다(2026-12-30 실측) */ if (sn9 && r && typeof r.reply === 'string') { window._qaScanNote = ''; if (r.reply.indexOf(sn9) < 0) r.reply = sn9 + '\n\n' + r.reply; } return r; }; Object.keys(wrapped).forEach(function (k) { dow9[k] = wrapped[k]; });
         window._qaToolLoop = dow9;
     })();
 })();
