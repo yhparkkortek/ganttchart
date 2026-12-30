@@ -1,0 +1,40 @@
+// 값 점검(js/151) — 이름·코드·값은 모두 지어낸 것. node tests/value-check.test.js
+const V = require('../js/151-qa-value-check.js'); let ok = 0, bad = 0; const T = (c, m) => { if (c) ok++; else { bad++; console.log('❌ ' + m); } };
+const row = (IDNRK, OJTXP) => ({ IDNRK, OJTXP });
+const spec = (o) => Object.entries(o).map(([k, v]) => ({ type: k, sub: '', modelA: v }));
+const filler = Array.from({ length: 10 }, (_, i) => row('90000' + i, 'SCREW,' + i));
+const bomA = [row('111111', 'LCM IPS>ZZ315QAM-N41-D000,100X100'), row('222222', 'PBA-AD>VIDEO,MAPLE-QX,R1'), row('333333', 'PBA-CNV>LEDRV,QQB-01234B-60,R0'), row('444444', 'TSP PCT>TOUCH,PP999ZZ123,USB'), ...filler];
+const bomB = [row('111111', 'LCM IPS>ZZ315QAM-N41-D000,100X100'), row('222222', 'PBA-AD>VIDEO,MAPLE-QX,R1'), row('555555', 'GLASS CHEM>320,-,SAMPLE,3T'), row('666666', 'PBA-LED>PCB,DECO1,V00'), ...filler];
+const td = {
+    bomByUnit: { AAA: { rows: bomA }, BBB: { rows: bomB } },
+    briefSpecByUnit: {
+        AAA: spec({ Panel: '[ACME] ZZ315QAM-N41', 'AD Board': 'CEDAR-4CH LVDS', Converter: 'QQB-01234B-60', 'Touch or Glass': 'With touch', Light: '12V 2A = 24W' }),
+        BBB: spec({ Panel: '[ACME] ZZ315QAM-N41', 'AD Board': 'MAPLE-QX', 'Touch or Glass': 'With touch', Light: '12V 2A = 24W', Converter: '' })
+    },
+    projectModels: [
+        { unitId: 'AAA', 'KTK모델명': 'KTQ320ABC01', materials: [{ category: 'PANEL', ktkPn: '111111', description: 'ZZ315QAB-N41-A000' }, { category: 'AD BOARD', ktkPn: '222222', description: 'MAPLE-QX' }] },
+        { unitId: 'BBB', 'KTK모델명': '', materials: [{ category: 'PANEL', ktkPn: '222222', description: 'ZZ315QAM-N41' }] }
+    ],
+    documents: { 'product-spec#BBB': { fields: { hasTouch: 'NO' } } },
+    summary: { milestones: { PPStart: { date: '2030-05-01', actualDate: '2030-03-11' }, PPEnd: { date: '2030-07-30', actualDate: '2030-02-09' }, ESStart: { date: '2030-02-01' }, ESEnd: { date: '' } } }
+};
+const r = V.check({ td, mails: ['model KTR320ABC01 form', 'KTQ320ABC01 ok', 'KTR320ABC01 again'] });
+const all = L => L.map(x => x.item + '[' + x.units.join(',') + '] ' + x.where).join('\n');
+const has = (L, item, unit, re) => L.some(x => x.item === item && (!unit || x.units.includes(unit)) && (!re || re.test(x.where)));
+T(has(r.bad, 'AD 보드', 'AAA', /CEDAR/), 'AD 보드 이름이 다름: ' + all(r.bad));
+T(!has(r.bad, '패널', 'AAA') && !has(r.bad, '컨버터', 'AAA'), '같은 패널·컨버터는 안 셈(끝 리비전 글자 차이 무시)');
+T(has(r.bad, '터치', 'BBB', /유리만.*제품 사양서/) && !has(r.bad, '터치', 'AAA'), '유리만 있는 모델의 With touch');
+T(has(r.bad, '장식 LED', null) === false ? false : true, '장식 LED 줄이 있음');
+T(has(r.bad, '장식 LED', 'AAA', /BBB/) && !has(r.bad, '장식 LED', 'BBB'), 'LED 보드 없는 모델의 Light: ' + all(r.bad));
+T(has(r.bad, 'PANEL', 'AAA', /ZZ315QAB/), '주요자재 설명의 형번이 부품표와 다름: ' + all(r.bad));
+T(has(r.bad, 'PANEL', 'BBB', /AD 보드/), '패널 칸에 다른 종류 품번: ' + all(r.bad));
+T(!has(r.bad, 'AD BOARD'), '맞는 품번은 안 셈');
+T(has(r.ask, '모델명', 'AAA', /KTR320ABC01" 2곳/), '메일의 앞 글자만 다른 이름: ' + all(r.ask));
+T(has(r.ask, '마일스톤', null, /실적.*PPEnd/) && !has(r.bad, '마일스톤'), '실적 칸 순서는 확인할 것, 계획은 맞으면 안 셈');
+T(!has(r.ask, '마일스톤', null, /ESEnd/), '빈 칸은 안 셈');
+const e = V.check({ td: { briefSpecByUnit: { AAA: spec({ 'AD Board': '-', Panel: '' }) }, bomByUnit: { AAA: { rows: bomA } } } });
+T(!e.bad.length && !e.ask.length, '빈 값·- 는 안 셈');
+T(/부품표가 없어/.test(V.text('x', V.check({ td: {} }))), '부품표가 없으면 그렇다고 말함');
+['ZZ32 값 어긋난 데 있어', '고객 사양이랑 부품표랑 맞아', '셔틀 사양 점검해줘', '사양 안 맞는 거 있어'].forEach(q => T(V.asks(q), '받는 물음: ' + q));
+['셔틀 일정 점검해줘', '고객 사양 보여줘', '메일이랑 사양 다른 거', '주요자재랑 BOM 불일치', '해상도 사양 점검', '부품표 보여줘', '사양서 첨부 어디 있어', 'BOM 비교해줘'].forEach(q => T(!V.asks(q), '안 받는 물음: ' + q));
+console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
