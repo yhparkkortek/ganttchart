@@ -761,3 +761,8 @@ window._ganttMailSkipped = function (row, ci) {
     window._biT = function (ko, en) { return 'title="' + esc(cur(ko, en)) + '" data-ko-title="' + esc(ko) + '" data-en-title="' + esc(en) + '"'; };
     window._biPh = function (ko, en) { return 'placeholder="' + esc(cur(ko, en)) + '" data-ko-ph="' + esc(ko) + '" data-en-ph="' + esc(en) + '"'; };
 })();
+
+// 🔒 [2026-12-30] 인사·급여·법인카드 같은 개인 메일의 제목 — 이 낱말이 든 메일은 자동 수집에서 AI 분석에 보내지 않고(js/15b),
+//    보관함 AI 나눠 보기(js/148)와 문답 도구(js/40)·통화·회의 답(js/149)에서도 뺀다. 메일은 그룹웨어 편지함에 그대로 있다.
+window.PRIV_SJ = window.PRIV_SJ || /인사\s*(평가|고과)|평가\s*(결과|면담|등급)|고과|연봉|급여|성과급|인센티브|상여|법인\s*카드|건강\s*검진|항공권|여행/;
+window._isPrivMail = function (subject) { try { return localStorage.getItem('gantt_priv_mail_off') !== '1' && window.PRIV_SJ.test(String(subject || '')); } catch (e) { return window.PRIV_SJ.test(String(subject || '')); } };

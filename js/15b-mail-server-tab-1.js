@@ -606,6 +606,8 @@ window._msStage0Filter = function(mail) {
     if (window._mailIsAutoNotice && window._mailIsAutoNotice({ subject: mail.subject, body2000: mail.body })) {
         return { action: 'discard', reason: 'auto_notice' };
     }
+    // 🔒 인사·급여 같은 개인 메일은 제목도 본문도 AI 에 보내지 않는다(낱말은 js/04a PRIV_SJ)
+    if (window._isPrivMail && window._isPrivMail(mail.subject)) return { action: 'discard', reason: 'private' };
     const rules = window._msGetFilterRules();
     const subject = (mail.subject || '').toLowerCase();
     for (const kw of rules.subjectKeywords) {

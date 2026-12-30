@@ -372,7 +372,7 @@
     window._qaTaskInboxStatus = function (args) {
         if (!window.TaskInbox || typeof window.TaskInbox.load !== 'function') throw new Error('업무 보관함이 로드되지 않았습니다');
         if (window.TaskInbox.isReady && !window.TaskInbox.isReady()) throw new Error('업무 보관함을 아직 NAS 에서 읽는 중입니다 — 잠시 뒤 다시 물어 주세요');
-        var list = window.TaskInbox.load() || [];
+        var list = (window.TaskInbox.load() || []).filter(function (it) { return !(window._isPrivMail && window._isPrivMail(((it || {}).mailRaw || {}).subject)); });
         var byStatus = {};
         list.forEach(function (it) { var s = (it && it.status) || '?'; byStatus[s] = (byStatus[s] || 0) + 1; });
         var want = String((args && args.status) || '대기');
@@ -2932,6 +2932,7 @@
             if (!d || d.ok === false) {
                 return { ok: false, id: id, args: v.args, notes: v.notes, message: (d && d.message) || ('HTTP ' + res.status) };
             }
+            if (id === 'gw_mail' && window._isPrivMail && Array.isArray(d.mails)) { var pvN = d.mails.length; d.mails = d.mails.filter(function (m) { return !window._isPrivMail(m && m.subject); }); if (d.mails.length < pvN) d.privateHidden = pvN - d.mails.length; }   // 🔒 개인 메일은 AI 에 넘기지 않는다
             var rows = tool.pick ? (d[tool.pick] || []) : d;
             if (sent9 && Array.isArray(rows)) { var me8 = String(window._appUserKey || window._nasAccount || '').toLowerCase(); rows = rows.filter(function (x) { return x && (x.folder === 'Sent' || (me8 && String(x.from || '').toLowerCase().indexOf(me8 + '@') >= 0)); }); }
             _qaDropDupIds(rows);

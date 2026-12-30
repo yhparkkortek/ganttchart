@@ -6546,7 +6546,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
     /** 할 일 목록(js/146)을 첫 출근용으로 가른다 — 날짜가 적힌 것이 맨 앞이다. I = [{kind, due, line}], f = 첫 근무일 */
     window._qaFirstPick9 = function (I, now, f) {
-        var due = function (x) { if (x.due) return x.due; if (x.at && /nudge|apv/.test(x.kind)) return x.at; /* 생산이나 조립 앞에 끝나야 하는 결재·답은 그 날이 기한이다 — 14번째 줄로 밀렸다 */ var m = /\*\*(\d{1,2})\/(\d{1,2})\s*까지|기한\s*(\d{1,2})\/(\d{1,2})/.exec(x.line); if (!m) return 0; var d = new Date(now), y = d.getFullYear(), mo = +(m[1] || m[3]); if (mo < d.getMonth() + 1 - 6) y++; return +new Date(y, mo - 1, +(m[2] || m[4])); };
+        var due = function (x) { if (x.due) return x.due; if (x.at && /nudge|apv/.test(x.kind)) return x.at; /* 생산이나 조립 앞에 끝나야 하는 결재·답은 그 날이 기한이다 — 14번째 줄로 밀렸다 */ var m = /\*\*(\d{1,2})\/(\d{1,2})\s*까지|(?:기한|회사 마감)\s*(\d{1,2})\/(\d{1,2})/.exec(x.line); if (!m) return 0; var d = new Date(now), y = d.getFullYear(), mo = +(m[1] || m[3]); if (mo < d.getMonth() + 1 - 6) y++; return +new Date(y, mo - 1, +(m[2] || m[4])); };
         var A = I.map(function (x) { return { k: x.kind, d: due(x), l: String(x.line).replace(/^- /, '') }; }), D = A.filter(function (x) { return x.d; }).sort(function (a, b) { return a.d - b.d; });
         return { pre: A.filter(function (x) { return x.k === 'cover' && !x.d; }).concat(D.filter(function (x) { return x.d < f; })), post: D.filter(function (x) { return x.d >= f; }), me: A.filter(function (x) { return !x.d && /turn|boss|reply|sys/.test(x.k); }), wait: A.filter(function (x) { return !x.d && /nudge|apv/.test(x.k); }) };
     };
