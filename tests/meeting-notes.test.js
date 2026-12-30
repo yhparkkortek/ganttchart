@@ -66,4 +66,8 @@ T(N2.people.length === 1 && N2.people[0].who === 'Nari', '기한 지난 것만')
 T(M.asksNarrow('1번 사람 것만').n === 1 && M.asksNarrow('2번 것만 보여줘').n === 2 && M.asksNarrow('그 중 기한 지난 것만').over && !M.asksNarrow('1번 사람한테 확인 메일 써줘') && !M.asksNarrow('기한 지난 업무 알려줘'), '이어 거르기 말 가름');
 const B2 = M.byOwner({ ours: [], theirs: [{ h: 'Fern', x: 'Omar and Lena to review and advise', ctx: '' }, { h: 'Fern', x: 'Omar to ask Lena about the van', ctx: '' }] }, { us: [], them: ['omar', 'lena'] });
 T(B2.people.length === 2 && B2.people.find(p => p.who === 'Lena').items.length === 1 && B2.people.find(p => p.who === 'Omar').items.length === 2, '둘이 같이 맡은 줄은 둘 다, 상대로만 나온 이름은 아님');
+const sent = (d, to, body, from) => ({ t: t(d), sj: 'Cust Meet follow-up', sender: from || '"Lena Park" <lena@kortek.co.kr>', to, cc: '', body });
+const out = 'Hi Omar,\n1. Red pot,\nWe glazed it.\n: Please let us know when we start planting.\n2. Green pot\nPlease confirm the size.\n--- Original Message ---\nPlease advise on the old matter.';
+const q = M.asked([sent('2026-12-12', 'omar@cust.example', out), sent('2026-12-13', 'hong@kortek.co.kr', 'Please confirm the soil.'), sent('2026-12-13', 'lena@kortek.co.kr', 'Please confirm the date.', 'omar@cust.example'), sent('2026-12-08', 'omar@cust.example', 'Please confirm the lid.')], t('2026-12-10'));
+T(q.map(x => x.h + '|' + x.x.slice(0, 18)).join('/') === 'Red pot|Please let us know/Green pot|Please confirm the', '노트 뒤 우리가 바깥에 청한 줄만(사내·고객 발신·노트 앞·인용은 뺌): ' + JSON.stringify(q.map(x => x.h + '|' + x.x)));
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

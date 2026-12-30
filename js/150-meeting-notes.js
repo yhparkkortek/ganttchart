@@ -5,7 +5,7 @@
 //   누구 편인지는 이름표를 코드에 두지 않고 그 메일의 보낸 사람·받는 사람 주소에서 읽는다. 보내지 않는다 — 읽기만.
 (function (root) {
     var P = root.MEET_NOTES = root.MEET_NOTES || {
-        minLen: 1500, minTimes: 3, overlap: 0.35, lookDays: 100, gap: [5, 16], itemMax: 12, newMax: 14, evMax: 3,
+        minLen: 1500, minTimes: 3, overlap: 0.35, lookDays: 100, gap: [5, 16], itemMax: 12, newMax: 14, evMax: 3, askMax: 6,
         own: /@([\w.-]*kortek[\w.-]*)/i, ownWords: ['kortek', 'ktk'],
         done: /\b(completed?|closed|cancell?ed|no longer|not necessary|delivered)\b|\b(units?|po|quote|tooling)\b[^.]{0,20}\breceived\b|\b(estimated?|quote)\s+(was\s+)?provided\b/i,
         act: /\b((?<!due )(?<!up )(?<!prior )to (?!be\b|the\b|tooling|have\b)[a-z][a-z-]{2,}|will|needs? to|able to|is (?:checking|working|preparing|requesting)|(?:are|is) still|still (?:waiting|awaiting|working)|(?:is )?waiting|going to|working on|targeting)\b/i,
@@ -242,7 +242,24 @@
         L.push('', 'New items', '- ', '  Decision: ', '  Action: ', '  Owner: ', '  Due: ');
         return L.join('\n');
     }
-    var API = { minutes: minutes, items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
+    /** 순수 함수 — 노트 뒤에 우리가 바깥에 보낸 글에서 답·확인을 청한 줄. 회의에서 꺼낼 말이다. 인용된 지난 글은 보지 않는다 */
+    var ASK = /\bplease\s+(?:let\s+(?:us|me)\s+know|confirm|advise)\b[^\n]{0,140}/i;
+    function asked(mails, t) {
+        var o = [], seen = {};
+        (mails || []).filter(function (m) {
+            var out = (String([m.to, m.cc].join(' ')).match(/@[\w.-]+/g) || []).some(function (d) { return !P.own.test(d); });
+            return m.t > t && P.own.test(m.sender) && out;
+        }).sort(function (a, b) { return b.t - a.t; }).forEach(function (m) {
+            var head = '';
+            own(m.body).split('\n').forEach(function (l) {
+                var h = /^\s*\d{1,2}[.)]\s*([^:]{3,60}?)[,:]?\s*$/.exec(l); if (h) { head = one(h[1]); return; }
+                var a = ASK.exec(l); if (!a) return; var line = one(a[0]), k = nz(head + line);
+                if (seen[k] || o.length >= P.askMax) return; seen[k] = 1; o.push({ h: head, x: line, m: m });
+            });
+        });
+        return o;
+    }
+    var API = { asked: asked, minutes: minutes, items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
     API.pick = pick; API.byOwner = byOwner; API.asksByOwner = asksByOwner; API.byOwnerText = byOwnerText; API.addressOf = addressOf; API.noteAt = noteAt; API.narrow = narrow; API.asksNarrow = asksNarrow;
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
@@ -396,6 +413,11 @@
         else if (r.news.length) h += '\n\n**이번에 새로 적힌 말**\n' + r.news.slice(0, P.newMax).map(function (x) { return '- ' + cut(x.x, 200) + (x.h ? ' — ' + cut(x.h, 40) : ''); }).join('\n');
         if (a1.length) h += '\n\n### 우리가 할 일 — 이번에 새로\n' + a1.map(function (o) { return row(o, N.indexOf(o)); }).join(''); if (a2.length) h += '\n\n### 우리가 할 일 — 지난 노트부터 그대로(이미 끝났으면 고객에게 지워 달라고 하세요)\n' + a2.map(function (o) { return row(o, N.indexOf(o)); }).join('');
         if (a3.length) h += '\n\n### 적힌 날짜가 지난 것 — 끝났는지 확인하고, 끝났으면 지워 달라고 하세요\n' + a3.map(function (o) { return row(o, N.indexOf(o)); }).join('');
+        // 노트에는 없어도 그 뒤에 우리가 청한 것 — 회의에서 답을 받을 것
+        var cust = M.filter(function (m) { return m.t > c.t && P.own.test(m.sender) && !inner(m); });
+        await Promise.all(cust.map(async function (m) { if (m.full) return; try { var b = (await root._mbFullBody(m.raw)).body; if (b && b.length > m.body.length) m.body = b; } catch (e) { /* 앞부분만 */ } m.full = 1; }));
+        var want = asked(cust, c.t);
+        if (want.length) h += '\n\n### 노트 뒤에 우리가 청한 것(답을 받았는지 회의에서 확인)\n' + want.map(function (w) { return '- ' + (w.h ? w.h + ' — ' : '') + '*' + cut(w.x, 160) + '* (' + md(w.m.t) + ' ' + nm(w.m.sender) + ' "' + cut(w.m.sj, 50) + '")'; }).join('\n');
         if (r.theirs.length) h += '\n\n### 고객이 할 차례(물어볼 것)\n' + r.theirs.slice(0, 8).map(function (o) { return '- ' + (o.isNew ? '**새로** ' : '') + (o.ctx && nz(o.ctx) !== nz(o.x) ? cut(o.ctx, 90) + ' → ' : '') + cut(o.x, 180) + (o.past ? ' *(적힌 날짜 지남)*' : '') + (o.h ? ' — ' + cut(o.h, 40) : ''); }).join('\n');
         return h + '\n\n누구 차례인지는 노트에 적힌 이름과 마지막 말로 가렸습니다. 오래된 줄은 고객이 지우지 않은 것일 수 있습니다. 회의 뒤에 "회의록 초안" 이라고 하면 적어 넣을 틀을 만듭니다.' + (err ? '\n⚠️ 한국어 정리와 회의에서 할 말은 만들지 못했습니다(' + err + ').' : '') + (others.length ? '\n다른 노트: ' + others.join(' · ') + ' — 이름을 넣어 "OOO 주간 회의 준비" 라고 하면 그것으로 만듭니다' : '')
     };
