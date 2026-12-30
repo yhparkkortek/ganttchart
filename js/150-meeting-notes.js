@@ -14,6 +14,7 @@
         pastDays: 3, staleAge: 4,                                                     // 적힌 날짜가 이만큼 지남 · 이만큼 넘게 같은 말
         rosterMin: 3, notName: /^(team|sales|engineering|quality|purchasing|design|support|service|center|group|korea|admin|info|customer|technical|product|project|manager|dev|moving|iqc|vqa|account|system|office)$/,
         loadFirst: 4, loadOverlap: 0.25,                                              // 먼저 몇 통만 전문을 읽고 겹치는 묶음만 더 읽는다
+        sub: /^(schedule|production schedule|eco release|forecast)\b/i, subWithin: 6, notHead: /\b(schedule|release|forecast|launch|pilot|meeting|notes)\b/i,
         headStop: /^(content|developers?|flat|curved|dual|upright|scaler|button|console|standalone|narrow|slim|slot|prime|deluxe|profile|review|change|design|meeting|weekly|updates?)$/, // 제목 판정에 안 쓰는 흔한 말
         boxStop: /^(team|will|with|from|that|this|have|been|provide|update|send|sent|working|checking|sample|samples|units|unit|proto|order|quote|date|today|week|next|once|also|they|their|need|needs|waiting|shared|issue|sets|released|updated|existing|using|feedback|necessary|confirm|review)$/
     };
@@ -38,6 +39,14 @@
     }
     /** 한 줄에 붙어 버린 글을 가른다: 줄바꿈 · " -다음 말" · 문장 끝 · "...itemsNext" 처럼 붙은 자리 */
     function lines(t) {
+        return [].concat.apply([], t.split('\n').map(function (raw) { return titleLine(one(raw)) ? [one(raw)] : split(raw); }));   // 제목처럼 생긴 짧은 줄은 'DeckMate' 같은 붙은 이름을 가르지 않는다
+    }
+    /** 첫 글자가 모두 대문자인 두세 낱말짜리 짧은 줄(마침표·숫자 없음) */
+    function titleLine(l) {
+        var W = l.replace(/\s*:$/, '').split(' ');
+        return W.length > 1 && W.length < 6 && l.length <= 45 && !/[.,!?;:\d]/.test(l.replace(/\s*:$/, '')) && W.every(function (w) { return /^[A-Z(“"&\/-]/.test(w); });
+    }
+    function split(t) {
         return t.replace(/([a-z)\d:.])(?=[A-Z][a-z]+[\s:\/])/g, function (m, a, i, s) { return /\s/.test(s[i + 1]) ? m : m + '\n'; }).replace(/([a-z)]|\d[.:]|[a-z]\.)(?=[A-Z]{3,}\b)/g, '$1\n').replace(/([a-z]{2}[.!?])(?=[A-Z])/g, '$1\n').replace(/([a-z)])\.(?=x\d)/g, '$1.\n').split('\n').map(one).filter(function (l) { return l.length > 3; });
     }
     var HEAD = /^[A-Z][\w .&\/-]{2,40}\s*\([^)]{2,60}\)\s*:?$|^[A-Z][a-z]+(?: [A-Z]\w+)? \d{2}["”']?\s*:?$/;
@@ -57,11 +66,15 @@
         if (!P.heads || l.length > 45 || W.length > 5 || /[.,!?;]|\d\/\d|\b(ETD|ETA|ATD|PO)\b/.test(l) || !W.every(function (w) { return /^[A-Z0-9(“"'&\/-]/.test(w); })) return false;
         return W.some(function (w) { return P.heads.indexOf(w.toLowerCase().replace(/[^a-z]/g, '')) >= 0; });
     }
+    /** 프로젝트 목록에 없는 이름의 절 — 제목 같은 줄 바로 아래에 다른 제품 절과 같은 소제목(일정·ECO·수요 예측)이 다시 시작된다. 앞 제품 것이라고 하지 않고 그 줄을 제목으로 둔다 */
+    function unknownHead(L, i) {
+        return titleLine(L[i]) && !P.sub.test(L[i]) && !P.notHead.test(L[i]) && L.slice(i + 1, i + 1 + P.subWithin).some(function (x) { return P.sub.test(x); });
+    }
     /** 노트 → 항목 [{h: 제품, parts:[이어 적은 말…]}] */
     function items(t) {
         var h = '', out = [];
-        lines(t).forEach(function (l) {
-            if (isHead(l) && !P.act.test(l)) { h = l; return; }
+        lines(t).forEach(function (l, i, L) {
+            if ((isHead(l) || (h && unknownHead(L, i))) && !P.act.test(l)) { h = l; return; }
             var ps = l.split(/\s+[-–]+\s*(?=[A-Z])|(?<=[a-z)\d]{2}[.!?])\s+(?=[A-Z])/).map(function (x) { return one(x).replace(/^[-–.\s]+|[-–\s]+$/g, ''); }).filter(function (x) { return nz(x).length > 3; });
             if (!ps.length) return;
             if (/^\s*[-–]/.test(l) && out.length && out[out.length - 1].h === h) out[out.length - 1].parts = out[out.length - 1].parts.concat(ps); else out.push({ h: h, parts: ps });

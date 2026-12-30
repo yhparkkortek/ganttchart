@@ -79,4 +79,11 @@ M.P.heads = ['gardenia'];
 const It = M.items('Alpha Stand (A32)\nKortek to send drawings\nGardenia Displays\nPots on track\nGardenia pot ETD 12/20\nKortek to repaint the Gardenia fence\nGardenia is fine.\n');
 T(It.map(x => x.h + ':' + x.parts[0].slice(0, 12).trim()).join('|') === 'Alpha Stand (A32):Kortek to se|Gardenia Displays:Pots on trac|Gardenia Displays:Gardenia pot|Gardenia Displays:Kortek to re|Gardenia Displays:Gardenia is', '괄호 없는 제목 줄 아래는 그 제품으로: ' + JSON.stringify(It.map(x => [x.h, x.parts[0]])));
 M.P.heads = null;
+// 목록에 없는 이름의 절은 앞 제품에서 뗀다(지어낸 이름)
+M.P.heads = ['gardenia'];
+const Iu = M.items('Gardenia Displays\nPots on track\nMoonLeaf Ultra Kit\n3” pot Proto B - x50 units\nSchedule\nPilot July\nLet me know if you need anything.\n');
+T(Iu.map(x => x.h).filter((v, i, a) => a.indexOf(v) === i).join('|') === 'Gardenia Displays|MoonLeaf Ultra Kit', '모르는 절은 그 줄이 제목: ' + JSON.stringify(Iu.map(x => [x.h, x.parts[0]])));
+const Ik = M.items('Gardenia Displays\nKortek Team Update\nPots on track\nAll good here\n');
+T(Ik.every(x => x.h === 'Gardenia Displays'), '소제목이 안 따라오면 떼지 않음: ' + JSON.stringify(Ik.map(x => [x.h, x.parts[0]])));
+M.P.heads = null;
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
