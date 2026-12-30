@@ -993,5 +993,7 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
   const E = I.eodSaid(M, t0, [{ sj: '상자' }]), P = I.cloPick([], [], [], { now: t0, said: E });
   ok('하신 것과 정한 것', E.did.length === 2 && /여쭤 봄: 김견본 님께 씨앗 묻기/.test(E.did.map(z => z.s).join()) && E.dec.length === 1 && E.me.length === 1);
   ok('행정 일은 노트에서 빠지고 이름은 남음', P.did.length === 1 && P.adm.length === 1 && /^김견본 님께 말하기 — 3\/7/.test(P.next[0].s) && P.dec.length === 1);
+  { const w = I.didDay([{ t: t0 + 1, sj: '화분 마감', b: '김견본님께 아래 업무의 완료 예정일이 D-1일 (2030-03-07) 입니다.', to: '김견본 <a@b.c>', mine: true, m: 1 }], [], '나견본', 'me', () => '', {}); ok('앱이 보낸 마감 알림은 한 일이 아님', w.n === 0 && w.auto === 1); }
+  ok('한 줄은 부탁한 일부터', /^3\/6 한 일: 김견본 님에게 요청 상자 도면/.test(I.eodOne({ did: [{ p: '', name: '씨앗', s: '', by: '나견본 님에게 회신' }, { p: 'AB', name: '상자 도면', s: '', by: '김견본 님에게 요청' }], dec: [], next: [] }, t0)) && I.eodSaid(M, t0 - 864e5, [], t0).did.length === 0);
   ok('한 줄 보고', !/\n/.test(I.eodOne(P, t0)) && /정한 것: 화분 출하/.test(I.eodOne(P, t0)) && /만들지 못/.test(I.eodOne({ did: [], dec: [], next: [] }, t0))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
