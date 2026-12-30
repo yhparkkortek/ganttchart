@@ -417,9 +417,10 @@
     async function srcAll(wait) { var g = null; for (var i = 0; i < 3; i++) { if (i && wait !== 0) await new Promise(function (z) { setTimeout(z, wait || 1500); }); g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!srcBad(g)) break; } return g; }
     async function gather(step) {
         // 편지함·결재 문서함은 앱 메일을 읽는 동안 옆에서 함께 읽는다(서로 기다릴 것이 없다)
-        var inn, lg = new Promise(function (z) { inn = z; }), bp = boxAll(P.nudgeMax, inn).catch(function () { return null; }), tl = turnList(), dl = docList(), vl = ecoDocs(), sd0 = window._qaSaidList, due9 = dueList(); warmBox(bp);   // 앞엣것이 받아 둔 것을 쓴다 — 로그인 확인 뒤 둘이 동시에 시작해 같은 메일을 두 번씩 받았다(2026-12-30 실측)
+        var inn, lg = new Promise(function (z) { inn = z; }), bp = boxAll(P.nudgeMax, inn).catch(function () { return null; }), tl = turnList(), dl = docList(), vl = ecoDocs(), sd0 = window._qaSaidList, due9 = dueList(); warmBox(bp); vl.then(function (x) { return ecoBodies(x); }).catch(function () { });   // 설계변경 본문은 끝에 가서 차례로 읽느라 1.4초를 놀았다   // 앞엣것이 받아 둔 것을 쓴다 — 로그인 확인 뒤 둘이 동시에 시작해 같은 메일을 두 번씩 받았다(2026-12-30 실측)
         [dl, vl, due9].forEach(function (p) { p.catch(function () { }); });   // 답장 목록은 프로젝트 파일을 따로 한 번 더 읽는다 — 뒤에 세우면 처음 물을 때 5초를 놀았다(2026-12-29 실측)
         var id = String((window._qaMailId9 && window._qaMailId9(me())) || me()).toLowerCase(), g = await srcAll(), S = (g && g.srcs) || [], now = Date.now(), tb9 = window._qaPlanTbl9 ? Promise.resolve(window._qaPlanTbl9()).catch(function () { return null; }) : null;
+        var SC = schedNew(S).catch(function () { return []; });
         var my = (S.map(function (s) { return s; }), (window.getActiveUserName && window.getActiveUserName()) || ''), T = {}, AD = {}, lm = 0;
         var isMe = function (se) { return !!id && emails(se).some(function (e) { return e.split('@')[0] === id; }); };
         var addr = function (n, e) { n = nmOf(n).replace(/\s*(책임|매니저|팀장|이사|부장|차장|과장|선임|수석|님).*$/, ''); if (n && e && n.indexOf('@') < 0 && !BOT.test(e)) (AD[n] = AD[n] || {})[e] = 1; };
@@ -453,7 +454,7 @@
         });
         Object.keys(T).forEach(function (k) { T[k].sort(function (a, b) { return a.t - b.t; }); });
         ((window.tabData || {}).addressBook || []).concat((window._dailyRoster && window._dailyRoster()) || []).forEach(function (r) { var e = r && emails(r.email)[0]; if (e && r.name) addr(r.name, e); });
-        return { reg: RG9, srcErr: srcBad(g), turn: await tl, dl: dl, vl: vl, due9: due9, sd0: sd0, tb9: tb9, S: S, T: T, R: {}, F: {}, AD: AD, id: id, my: my, isMe: isMe, box: !!box, boxFrom: (box || {}).from || 0, lm: lm };
+        return { SCp: SC, reg: RG9, srcErr: srcBad(g), turn: await tl, dl: dl, vl: vl, due9: due9, sd0: sd0, tb9: tb9, S: S, T: T, R: {}, F: {}, AD: AD, id: id, my: my, isMe: isMe, box: !!box, boxFrom: (box || {}).from || 0, lm: lm };
     }
     // 같은 일의 흔적: 드문 품번(여기저기 나오는 완제품 코드·프로젝트 품번은 뺀다) · 업체 이름 · 부품 종류
     function parts(G, s) {
@@ -630,7 +631,7 @@
         drop.boss = bossJobs(G, now, M);
         drop.sys = []; Object.keys(G.T).forEach(function (k) { G.T[k].forEach(function (x) { var n = now - x.t < P.hideDays * DAY || (leftOf(x) && now - leftOf(x) < P.hideDays * DAY) ? sysAsk(G, x) || sysNote(G, x, ALL9) : 0; if (!n) return; var sk9 = M.seen['s|' + sid(x.sj)]; if (sk9 && now - sk9.at < P.hideDays * DAY) return; var o = drop.sys.filter(function (z) { var c9 = function (s) { return String(s).replace(/\d+\s*일\s*(이\s*)?남/, '남'); }; return c9(z.sj) === c9(x.sj); })[0]; if (!o) { o = { t: 0, sj: x.sj }; drop.sys.push(o); } if (x.t > o.t) { o.t = x.t; o.sj = x.sj; o.due = leftOf(x); Object.assign(o, nth(x, ALL9)); } }); });
         await Promise.all(drop.sys.map(async function (o) { var no = assetNo(o.sj); if (no) o.past = await renewDocs(no, G.my); }));
-        drop.sys = drop.sys.concat(notices(G, t00(), M)); drop.cov = covJobs(G, now, M); try { G.SC = await Promise.race([schedNew(G.S), new Promise(function (z) { setTimeout(z, 7000, []); })]); } catch (e) { G.SC = []; } try { var tb9 = window._qaPlanTbl9 ? await Promise.race([G.tb9 || window._qaPlanTbl9(), new Promise(function (z) { setTimeout(z, 6000, null); })]).catch(function () { return null; }) : null; drop.plan = planJobs(G, t00(), 21, tb9); } catch (e) { drop.plan = []; } try { drop.ship = await shipJobs(G, t00(), 21, drop.plan); } catch (e) { drop.ship = []; }
+        drop.sys = drop.sys.concat(notices(G, t00(), M)); drop.cov = covJobs(G, now, M); try { G.SC = await Promise.race([G.SCp || schedNew(G.S), new Promise(function (z) { setTimeout(z, 7000, []); })]); } catch (e) { G.SC = []; } try { var tb9 = window._qaPlanTbl9 ? await Promise.race([G.tb9 || window._qaPlanTbl9(), new Promise(function (z) { setTimeout(z, 6000, null); })]).catch(function () { return null; }) : null; drop.plan = planJobs(G, t00(), 21, tb9); } catch (e) { drop.plan = []; } try { drop.ship = await shipJobs(G, t00(), 21, drop.plan); } catch (e) { drop.ship = []; }
         // ② 내가 부탁하고 답이 없는 줄기 — 마지막 글이 내 것이고 부탁하는 말이 있을 때
         Object.keys(G.T).forEach(function (k) {
             var L = G.T[k], x = L[L.length - 1]; if (!x.mine || now - x.t > P.nudgeMax * DAY) return; var yg = wdays(x.t, now) < P.nudgeMin;   // 답은 82% 가 근무일 3일 안에 온다(실측 97건)
@@ -756,7 +757,7 @@
         if (SCH9 && Date.now() - SCH9.at < 6e5) return SCH9.L; var U = {}, A = []; try { A = window.TaskInbox && window.TaskInbox.load ? window.TaskInbox.load() || [] : []; A = Array.isArray(A) ? A : A.items || []; } catch (e) { A = []; }
         A.map(function (c) { return c && c.mailRaw; }).concat([].concat.apply([], (S || []).map(function (s) { return (s.gd || []).map(function (x) { return x && x._mailRaw; }); }))).forEach(function (m) { var sj = String((m && m.subject) || ''), t = m ? +new Date(String(m.date || '').replace(' ', 'T')) : 0; if (t && Date.now() - t < 45 * DAY && /(생산|양산)\s*일정/.test(sj) && !/^\s*(re|fw|fwd|회신|전달)\s*[:：]/i.test(sj)) U[t + sj] = { t: t, sj: sj, m: m }; });
         var L = Object.keys(U).map(function (k) { return U[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 6);
-        await Promise.all(L.map(async function (x) { var b = String(x.m.body2000 || ''); if (b.length >= 1990 && window._mbFullBody) { try { var f = await Promise.race([window._mbFullBody(x.m), new Promise(function (z) { setTimeout(z, 6000, null); })]); if (f && f.body) b = f.body; } catch (e) { /* 앞부분만 */ } } x.R = schedRows(b); x.nos = b.match(/(?:^|\D)5\d{5}(?!\d)/g) ? 1 : 0; x.w = nmOf(x.m.sender || ''); delete x.m; }));
+        await Promise.all(L.map(async function (x) { var b = String(x.m.body2000 || ''); if (b.length >= 1990 && window._mbFullBody && /Pre-?\s*Assembly|Production\s*:/i.test(b)) { try { var f = await Promise.race([window._mbFullBody(x.m), new Promise(function (z) { setTimeout(z, 6000, null); })]); if (f && f.body) b = f.body; } catch (e) { /* 앞부분만 */ } } x.R = schedRows(b); x.nos = b.match(/(?:^|\D)5\d{5}(?!\d)/g) ? 1 : 0; x.w = nmOf(x.m.sender || ''); delete x.m; }));
         SCH9 = { at: Date.now(), L: L.reverse() }; return SCH9.L;
     }
     /** 이 날짜보다 늦게 온 일정 메일 — 그 메일의 표를 읽었는데 이 제품이 없으면 miss, 못 읽었으면 열어 보라고 */
@@ -930,8 +931,11 @@
         if (gap || eco) { try { K.eco = await ecoBodies(); if (gap) K.map = partMap(G, plan, K.eco); } catch (e) { /* 모르면 모른다고 적는다 */ } } return K;
     }
     function ecoNos(t) { var h = {}; return (String(t || '').split(/-{3,}\s*Original|\nFrom\s*:/)[0].match(/(?:^|[^\d-])\d{6}(?![\d-])/g) || []).map(function (z) { return z.slice(-6); }).filter(function (n) { return !/^50/.test(n) && !h[n] && (h[n] = 1); }); }
-    async function ecoBodies() {
-        if (EBODY.L && Date.now() - EBODY.at < 6e5) return EBODY.L; var D = (await ecoDocs()).filter(function (d) { return /E\.?C\.?O/i.test(d.formName || '') && !/완료|반려|취소|회수|임시/.test(d.status || ''); }).slice(0, 12);
+    async function ecoBodies(vl) {
+        if (EBODY.L && Date.now() - EBODY.at < 6e5) return EBODY.L; if (EBODY.p) return EBODY.p; EBODY.p = ecoRead9(vl); try { return await EBODY.p; } finally { EBODY.p = null; }
+    }
+    async function ecoRead9(vl) {
+        var D = (vl || await ecoDocs()).filter(function (d) { return /E\.?C\.?O/i.test(d.formName || '') && !/완료|반려|취소|회수|임시/.test(d.status || ''); }).slice(0, 12);
         var L = await Promise.all(D.map(async function (d) {
             try { var j = await (await fetch('http://127.0.0.1:5000/gw/approval/body-html?docId=' + d.id)).json(); if (!j || !j.ok) return null; var e = new DOMParser().parseFromString(j.html || '', 'text/html'); e.querySelectorAll('script,style').forEach(function (x) { x.remove(); }); return { id: d.id, eco: (String(d.title).match(/ECO\d{4}[A-Z]{2}\d{2}/i) || [cut(d.title, 40)])[0], title: d.title, who: d.drafterName || '', t: +new Date(d.draftedAt), turn: String(d.currentUsers || '').trim().split(/[\s,]+/).join(', '), body: e.body.textContent || '', rows: cellPairs(e), chg: chgRows(e) }; } catch (z) { return null; }
         })); EBODY = { at: Date.now(), L: L.filter(Boolean) }; return EBODY.L;
