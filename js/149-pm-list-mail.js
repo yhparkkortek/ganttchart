@@ -1251,3 +1251,31 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         return '\n\n[받는 분 — 앱이 주소록에서 정함] "' + w[0] + '" 은 우리 회사 부서다. 사외 주소를 받는 분이나 후보로 쓰지 마라. ' + (R.length ? '최근 30일에 메일을 주고받은 그 부서 분: ' + R.map(function (x) { return x.a.name + ' ' + (x.a.title || '') + '(' + (x.a.dept || '') + ') ' + x.a.email + ' ' + x.n + '통' + (T.length ? ', 이 제품 ' + x.k + '통' : ''); }).join(' / ') + '. 맨 앞 분을 받는 분으로 초안을 만들고, 답에 "다른 분이면 이름을 말씀해 주세요" 를 한 번 적는다.' : '최근 메일에서 그 부서 분을 못 찾았다. 글만 써 주고 받는 분 이름을 묻는다.');
     };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🌐 "Anna 메일 무슨 말이야"(2026-12-31) — 외국 분 메일을 물으면 AI 가 다른 날 글을 풀이하거나, 한글로 적힌 같은 분을 못 찾았고, 이미 답한 것을 모르고 약속을 썼다.
+ *  그분의 가장 새 글과, 그 뒤 같은 제목에 온 답을 앱이 골라 준다. 한글 표기는 베트남 이름에 흔한 것만 데이터로 */
+(function (root) {
+    root.QA_VN_NAMES9 = root.QA_VN_NAMES9 || { nhan: '냔', linh: '링|린', huong: '흐엉|후엉', hang: '항|힝', trang: '짱|장', nga: '응아', thu: '투', thuy: '투이', hoa: '호아', lan: '란', mai: '마이', minh: '민', duc: '득|덕', hung: '흥', tuan: '뚜언|투안', yen: '옌|엔', phuong: '프엉|푸옹', quynh: '꾸인|퀸', thao: '타오', van: '반|번', hien: '히엔', nam: '남', long: '롱', son: '선|썬', cuong: '끄엉', doan: '도안', anh: '아인|안' };
+    /** → {n: 이름, r: 답장 쓰기인가} | null */
+    var mailOfAsk9 = function (q) {
+        var s = String(q || '').split(' — ')[0].trim(); if (!s || s.length > 60 || /#G|\d{6}/.test(s)) return null; var m = /^([A-Z][A-Za-z]{2,}(?:\s+[A-Z][A-Za-z]+){0,2})\s*(?:님|씨)?\s*(?:이|가|의|한테서|에게서|한테|에게|께)?\s*(.*)$/.exec(s); if (!m) return null; var z = m[2];
+        var rd = /무슨\s*(말|뜻|내용|소리|얘기)|뭐라|뭐래|뭔\s*(말|소리|내용)|해석|번역|요약|내용\s*(이\s*)?(뭐|알려)|뭘?\s*해\s*달라|원하는\s*(게|거|것)|요구하는/.test(z) && (/메일|편지|보낸|답/.test(z) || /나한테|우리한테|해\s*달라|원하는/.test(z)), rp = /(답장|답신|회신|reply)/i.test(z) && /써|작성|초안|영어|만들/.test(z); return rd || rp ? { n: m[1], r: rp && !rd } : null;
+    };
+    var isFrom9 = function (f, n) { var W = String(n).toLowerCase().split(/\s+/), x = String(f || '').toLowerCase(); if (W.every(function (w) { return new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(x); })) return true; if (W.length === 1 && root.QA_VN_NAMES9[W[0]]) { var k = String(f || '').replace(/<.*$/, '').replace(/"/g, '').trim().split(/\s+/); return k.length > 2 && new RegExp('^(' + root.QA_VN_NAMES9[W[0]] + ')$').test(k[k.length - 1]); } return false; };
+    var th9 = function (s) { return String(s || '').replace(/^\s*((re|fw|fwd|回复|回覆|转发|답장|전달|trả lời)\s*[:：]\s*)+/i, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 28); };
+    /** 인용 앞까지 — 그분이 이번에 쓴 글만 */
+    var own9 = function (x) { x = String(x || ''); var m = /\n\s*(?:-{3,}\s*original|_{5,}|from\s*:|보낸\s*사람\s*:|발신\s*:|发件人\s*[:：]|on .{5,80} wrote:)/i.exec(x); return (m && m.index > 20 ? x.slice(0, m.index) : x).replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim(); };
+    var mailOf9 = function (L, n) {
+        var S = {}; (L || []).forEach(function (o) { var k = Math.floor(o.t / 6e4) + '|' + th9(o.sj); if (!S[k] || String(o.x || '').length > String(S[k].x || '').length) S[k] = o; }); /* 같은 글이 앱과 편지함에 다 있으면 긴 쪽 */ var A = Object.keys(S).map(function (k) { return S[k]; }).sort(function (a, b) { return b.t - a.t; }), M = A.filter(function (o) { return isFrom9(o.f, n); }).slice(0, 4); if (!M.length) return null;
+        return { M: M, after: A.filter(function (o) { return o.t > M[0].t && th9(o.sj) === th9(M[0].sj) && !isFrom9(o.f, n); }).reverse().slice(0, 3) };
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.mailOfAsk9 = mailOfAsk9; module.exports.mailOf9 = mailOf9; module.exports.mailOwn9 = own9; return; }
+    var hm = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }, nm = function (f) { return String(f || '').replace(/<.*$/, '').replace(/"/g, '').trim() || String(f || ''); };
+    root._qaMailOfEv9 = async function (q) {
+        var a = mailOfAsk9(q); if (!a || !root._qaWorkL9 || root._qaIsProjWord && root._qaIsProjWord(a.n)) return ''; var L = await root._qaWorkL9(new Date().setHours(0, 0, 0, 0) - 45 * 864e5); try { L = L.concat(((await root._qaBoxLater9(new Date().setHours(0, 0, 0, 0) - 45 * 864e5)) || []).filter(function (y) { return isFrom9(y.f, a.n); }).map(function (y) { return { t: y.t, f: y.f, to: y.to, sj: y.sj, x: y.c }; })); } catch (e) { /* 앱 것만 */ } var R = mailOf9(L, a.n); if (!R) return ''; var cut = function (o, k) { var x = own9(o.x); return x.slice(0, k) + (x.length > k ? ' …(뒤 잘림)' : '') + (String(o.x || '').length < 175 ? ' …(편지함은 앞부분만 준다. 뒤에 더 있을 수 있다)' : ''); };
+        return '\n\n[' + a.n + ' 의 메일 — 앱이 골랐다. 새 글부터]\n' + R.M.map(function (o, i) { return (i + 1) + ') ' + hm(o.t) + ' ' + nm(o.f) + ' → ' + String(o.to || '').split(/[,;]/).slice(0, 3).map(nm).join(', ') + ' · 제목 ' + String(o.sj || '').slice(0, 90) + '\n' + cut(o, i ? 700 : 2200); }).join('\n---\n') + (R.after.length ? '\n\n[1) 뒤에 같은 제목으로 온 답]\n' + R.after.map(function (o) { return '- ' + hm(o.t) + ' ' + nm(o.f) + ': ' + cut(o, 600); }).join('\n') : '\n\n[1) 뒤에 같은 제목으로 온 답은 앱에 보이지 않는다]') +
+            '\n\n[지킬 것] 사용자가 날짜나 제목을 말하지 않았으면 **1) 하나**를 두고 답한다. 다른 날 글과 섞지 마라. ' + (a.r ? '뒤에 온 답이 이미 그 물음에 답했으면 초안보다 먼저 "이미 ○○ 님이 (날짜)에 이렇게 답했습니다" 라고 말하고, 그래도 쓸 글이 있으면 짧게 쓴다. 원문이 묻지 않은 것, 모르는 것을 언제까지 해 주겠다고 약속하지 마라. 모르는 답은 [ ] 로 비운다. 원문의 모델 수와 이름을 그대로 세라.' : '첫 줄에 그분이 하려는 말 한 문장. 그다음 부탁한 것과 기한(원문에 있는 것만, 누구에게 한 말인지도), 우리가 할 일. 부정문과 조건은 뒤집지 마라. 뒤에 온 답이 있으면 이미 누가 답했는지 적는다. 이름이 한글로 적혀 있어도 같은 분이다. 앞부분만 보이는 글이면 그렇다고 한 줄 적는다.') + ' 도구로 다른 메일을 더 찾지 않아도 된다.';
+    };
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { var a = mailOfAsk9(q); return a && !(root._qaIsProjWord && root._qaIsProjWord(a.n)) ? true : sy.apply(this, arguments); };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var a = null; try { a = mailOfAsk9(q); if (a && (a.r || root._qaIsProjWord && root._qaIsProjWord(a.n))) a = null; } catch (e) { a = null; } if (a) return { agent: 1, q: String(q).trim() }; return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+})(typeof window !== 'undefined' ? window : globalThis);

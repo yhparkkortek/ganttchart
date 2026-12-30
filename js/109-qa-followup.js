@@ -4438,6 +4438,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     window._qaNamedSrc9 = async function () { var z = window._qaSizeSrc9; return z ? await window._qaNamedMail9(z.w, z.n) : ''; };
     /** 💰 돈 이야기가 든 업무 메일 — 오늘 하루만 보고 없다고 했다(2026-12-30 실측). 카드·급여·성과급 같은 개인 메일과 광고는 처음부터 뺀다 */
     window.QA_MONEY9 = window.QA_MONEY9 || { re: /견적|품의|\bP\.?O\b|발주|비용|단가|금형비|원가|청구|계정\s*대체|invoice|quot(e|ation)|\bprice|결제|정산|\bcost\b/i, priv: /카드|성과급|급여|월급|연봉|상여|명세서\s*(도착|발급|확인)|연말\s*정산|퇴직|대출|보험|경조|할인|\(광고\)|\[ad\]/i };
+    window._qaWorkL9 = function (from) { return workBox9(from); };   // js/149 가 빌린다
     var workBox9 = async function (from) {
         await ident(); var A = await rawMails9(60), bx = (await window._qaBoxLater9(from)) || [], N = {}; A.forEach(function (r) { var n = who9(r.se).toLowerCase(); if (n.length > 1) N[n] = 1; }); roster().forEach(function (r) { if (r.name) N[String(r.name).toLowerCase()] = 1; });
         var ok = function (f, sj) { return !/noreply|no-reply|admin@|IT\s*Service|antispam/i.test(f) && !window.QA_MONEY9.priv.test(sj) && !(window.QA_PRIVATE_SENDER && window.QA_PRIVATE_SENDER.test(f)) && !/인사\s*(평가|고과)|건강\s*검진/.test(sj); }, H = {};
