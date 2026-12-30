@@ -1104,14 +1104,15 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.carry9 = carry9; return; }
     // 앞에서 말한 제품은 짧은 말 몇 마디 뒤에도 남는다(전체나 내 할 일을 물으면 잊는다)
+    var withQ = function (y, n) { return !y ? { q: n } : y.q ? y : Object.assign({}, y, { q: n }); };   // 고친 물음을 안 실으면 원래 말로 다시 물어 제품을 잃는다
     var P9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); }, ctx = function (q) { var p = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (P9 && Date.now() - P9.at < 12e5) p = P9.p; return p && !named(q) ? p : ''; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
         var k = carry9(q), c0 = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (named(q) && String(q).length < 120) { var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: np, at: Date.now() }; } else if (c0) P9 = { p: c0, at: Date.now() }; else if (/전체|모든|다른\s*프로젝트|내가?\s*(할|맡은)|할\s*일|오늘|밤새|보관함/.test(String(q || '')) && !k) P9 = null;
-        var sq = String(q || '').trim(), z9 = null; if (!k && sq.length < 50 && named(sq) && /일정\s*만?\s*(좀\s*)?(표로|표\s*로|따로|뽑아|정리)/.test(sq) && !/회의|생산|시험|메일/.test(sq)) { z9 = sq.replace(/(\d{1,2}(?:\.\d)?)\s*인치/, '$1').replace(/\s*일정\s*만?\s*.*$/, ' 일정 알려줘'); return o.call(this, z9) || { q: z9 }; }
+        var sq = String(q || '').trim(), z9 = null; if (!k && sq.length < 50 && named(sq) && /일정\s*만?\s*(좀\s*)?(표로|표\s*로|따로|뽑아|정리)/.test(sq) && !/회의|생산|시험|메일/.test(sq)) { z9 = sq.replace(/(\d{1,2}(?:\.\d)?)\s*인치/, '$1').replace(/\s*일정\s*만?\s*.*$/, ' 일정 알려줘'); return withQ(o.call(this, z9), z9); }
         if (k === 'min' && (ctx(q) || named(q))) return { agent: 1, q: '바로 앞에서 이야기한 ' + (ctx(q) ? '**' + ctx(q) + '** ' : '') + '내용을 회의록 양식으로 옮긴다(사용자의 말: "' + sq + '"). 새 회의록을 찾는 말이 아니다. 다른 프로젝트는 넣지 마라. 순서: 제목, 일시, 참석, 안건, 논의 내용, 정한 것, 할 일(표: 할 일 / 담당 / 기한). 앞 답에 없는 일시·참석·담당·기한은 지어내지 말고 [ ] 로 비운다. 앞 답에 있는 날짜는 그대로 쓴다. 논의한 적 없는 것을 정했다고 쓰지 마라.' };
         var p = k && ctx(q); if (!p) return o.apply(this, arguments);
-        if (/^(req|agenda|stat|sched)$/.test(k)) { P9 = { p: p, at: Date.now() }; var n2 = k === 'sched' ? p + ' 일정 알려줘' : p + ' ' + sq.replace(/^(그럼|그러면)\s*/, ''), x2 = o.call(this, n2); return x2 && x2.then ? x2.then(function (y) { return y || { q: n2 }; }) : x2 || { q: n2 }; }
-        if (k === 'stuck') { var n = p + ' 막힌 일 뭐야', x = o.call(this, n); return x && x.then ? x.then(function (y) { return y || { q: n }; }) : x || { q: n }; }
+        if (/^(req|agenda|stat|sched)$/.test(k)) { P9 = { p: p, at: Date.now() }; var n2 = k === 'sched' ? p + ' 일정 알려줘' : p + ' ' + sq.replace(/^(그럼|그러면)\s*/, ''), x2 = o.call(this, n2); return x2 && x2.then ? x2.then(function (y) { return withQ(y, n2); }) : withQ(x2, n2); }
+        if (k === 'stuck') { var n = p + ' 막힌 일 뭐야', x = o.call(this, n); return x && x.then ? x.then(function (y) { return withQ(y, n); }) : withQ(x, n); }
         return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고, 앞 답들에 나온 사실로 팀장님께 말로 보고할 글을 쓴다(사용자의 말: "' + String(q).trim() + '"). 다른 프로젝트는 한 글자도 넣지 마라. ' + (/두\s*줄/.test(q) ? '두 문장' : '한 문장(길어도 두 문장)') + '으로, 지금 상태 → 다음 날짜 → 걸리는 것 순서로 적고 굵게 쓴다. 그 아래에는 근거 날짜와 메일을 한 줄만 붙인다. 앞 답에서 확인하지 못했다고 한 것은 확인된 것처럼 쓰지 마라. 앞 답에 사실이 모자랄 때만 이 프로젝트를 찾아라.' };
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return carry9(q) && ctx(q) ? false : sy.apply(this, arguments); };
