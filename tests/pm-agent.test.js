@@ -1107,11 +1107,14 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
   ok('누가 한 말인지 밝히고 고객께 아직 말하지 않을 것', /나견본/.test(I.calHrSay(o, 'sum')) && /3\/11\*\* 590001 사전 조립[\s\S]*3\/12\*\* 고객께 말한 출하일[\s\S]*3\/15\*\* 590001 생산/.test(I.calHrSay(o, 'sum')) && !/일부|3\/15|당기기/.test(I.calHrSay(o, 'cust').split('**아직 말씀하지')[0])); }
 { const A = (q, l) => (I.fldAsk(q, !!l) || {}).k, d = x => +new Date(2027, 2, x);
   ok('현장에서 문제를 들었을 때', ['공장에서 전화 왔는데 화분 조립하다가 커넥터가 안 맞는대', '현장에서 연락 왔는데 화면이 안 나온대', '생산하다가 라벨이 없대', '공장에서 불량 나왔대'].every(q => A(q) === 'start') && !A('공장에서 화분 언제 나가냐고 물어봐') && !A('나견본 님이 화분 생산 못 당긴대') && !A('커넥터가 안 맞아') && !A('전에도 이런 거 있었어?'));
-  ok('이어 묻기', ['전에도 이런 거 있었어?|past', '누구한테 물어봐야 해|who', '공장에는 뭐라고 해|say', '메일 써줘|mail', '팀장님한테 뭐라고 보고해|boss', '계속 만들어도 돼?|stop', '10대 중에 3대래|add', '고객한테는 뭐라고 해|cust'].every(s => A(s.split('|')[0], 1) === s.split('|')[1]));
+  ok('이어 묻기', ['전에도 이런 거 있었어?|past', '누구한테 물어봐야 해|who', '공장에는 뭐라고 해|say', '메일 써줘|mail', '팀장님한테 뭐라고 보고해|boss', '계속 만들어도 돼?|stop', '그럼 어떻게 처리해|fix', '이미 만든 건 몇 대야|cnt', '출하에 영향 있어?|ship', '오늘 있었던 일 정리해줘|sum', '일일 노트에 쓸 말 만들어줘|note', '나견본 님이 J9 커넥터가 거꾸로 달렸대|add', '10대 중에 3대래|add', '고객한테는 뭐라고 해|cust'].every(s => A(s.split('|')[0], 1) === s.split('|')[1]));
   ok('들은 말만', I.fldHeard('공장에서 전화 왔는데 화분 조립하다가 커넥터가 안 맞는대') === '화분 조립하다가 커넥터가 안 맞는다고 함' && I.fldHeard('10대 중에 3대래') === '10대 중에 3대라고 함');
   const K = I.fldKind('커넥터가 안 맞는대'), P = I.fldPast([{ t: d(1), f: 'P', tx: '커넥터 높이가 높아 조립 시 간섭이 있음.', k: 'a' }, { t: d(2), f: 'Q', tx: '커넥터 단가 인상 요청.', k: 'b' }, { t: d(2), f: 'Q', tx: '커넥터가 틀어져 다시 조립함.', k: 'c' }], K, ['P']);
   ok('부품과 증상이 함께 적힌 것만, 같은 프로젝트 먼저', P.length === 2 && P[0].same && !P[1].same);
   const o = { d: { P: [{ no: '590001', name: 'Pot', D: [{ a: d(3), b: d(4) }] }], eco: [], site: [], jobs: [{ r: '회로', n: '나견본', off: '3/1~5 출장' }, { r: '기구', n: '가견본', off: '' }], plan: '', ship: [] }, K, hd: [{ s: '커넥터가 안 맞는다고 함', t: d(3) }] };
   ok('원인을 짐작하지 않고, 자리에 있는 분께', /원인은 아직 모릅니다/.test(I.fldSay(o, 'start')) && /앱이 정하지 않습니다/.test(I.fldSay(o, 'start')) && /가견본\S*께 먼저/.test(I.fldSay(o, 'who')) && /원인은 아직 모르고/.test(I.fldSay(o, 'boss')));
+  const o3 = Object.assign({}, o, { seen: null, hd: o.hd.concat({ s: '나견본 님이 J9 커넥터가 거꾸로 달렸다고 함', t: d(3) }) }), ps = I.fldSay(Object.assign(o3, { past: [] }), 'past');
+  ok('방금 물은 말은 다시 권하지 않는다', !/전에도 이런 거/.test(ps.split('이어서')[1]) && /누구한테/.test(ps.split('이어서')[1]) && !/전에도 이런 거/.test(I.fldSay(o3, 'who').split('이어서')[1]));
+  ok('들은 말을 원인으로 확정하지 않는다', /확정된 것은 아닙니다/.test(I.fldSay(o3, 'add')) && /같은 부품이 전부/.test(I.fldSay(o3, 'add')) && /앱이 방법을 정하지 않습니다/.test(I.fldSay(o3, 'fix')) && /앱에서 알 수 없습니다/.test(I.fldSay(o3, 'cnt')) && /아직 모릅니다/.test(I.fldSay(o3, 'ship')) && /한일: 현장 문제를 전해 들음/.test(I.fldSay(o3, 'note')) && /노트에는 적지 않았습니다/.test(I.fldSay(o3, 'note')));
   ok('고객이 부르는 짧은 이름은 자료에서', JSON.stringify(I.kwMore({ S: [{ file: 'A.json', meta: { '고객모델내역': 'ASY,DISPLAY,4.3",PCAP,ZZQ' } }, { file: 'B.json', meta: { '고객모델내역': 'ASY, MONITOR, 32"' } }] }, {})) === '{"zzq":["A"]}'); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
