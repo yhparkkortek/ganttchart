@@ -1059,4 +1059,12 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
   ok('날짜가 둘이면 뒤가 새 날짜', (z => z.fr === +new Date(2027, 2, 20) && z.d.t === +new Date(2027, 2, 12))(I.mtgCut('3/20 출하는 3/12 로 당겨 달래', t)[0]) && I.mtgCut('납기는 3월 12일 그대로 가재', t)[0].fr === 0);
   ok('회의 물음', I.mtgAsk('방금 견본사 회의 끝났어', '') === 'start' && I.mtgAsk('고객 미팅 막 마쳤어', '') === 'start' && !I.mtgAsk('회의 언제 끝났어?', '') && !I.mtgAsk('회의 끝났나', '') && I.mtgAsk('라벨은 승인됐고', 'open') === 'add' && !I.mtgAsk('라벨은 승인됐고', '') && I.mtgAsk('담당 나눠줘', 'live') === 'who' && I.mtgAsk('누가 맡으면 돼', 'live') === 'who' && I.mtgAsk('회의록 메일 써줘', 'live') === 'mail' && I.mtgAsk('공유 메일 작성해줘', 'live') === 'mail' && I.mtgAsk('2번 빼줘', 'live') === 'del' && !I.mtgAsk('오늘 뭐부터 하면 돼?', 'live'));
   ok('달라고 한 것을 정한 것으로 적지 않음', (s => /\*\*고객이 달라고 한 것\*\*\n2\. /.test(s) && /\*\*정한 것\*\*\n1\. 라벨은 승인됨\n/.test(s) && /간트와 노트에는 적지 않았습니다/.test(s))(I.mtgSay({ nm: '', t0: t, L }, ''))); }
+{ const n = +new Date(2027, 0, 4, 8, 30), W = [{}, {}], F = I.fstAsk;
+  ok('출근 인사를 떼고 오늘 할 일', ['출근했어 오늘 뭐부터 해', '나 방금 출근했어', '좋은 아침, 출근했습니다. 뭐부터 하면 돼?', '복귀했어 오늘 할 일 뭐야'].every(q => (I.dutyQ(q, n) || {}).k === 'day'));
+  ok('오늘 안에 끝낼 것', ['오늘 안에 끝내야 하는 거', '오늘까지 꼭 해야 하는 거 뭐야', '오늘 중으로 처리해야 할 일 알려줘'].every(q => (F(q, null, 0, false) || {}).k === 'tdy') && !F('오늘 안에 메일 써줘', null, 0, false) && !F('오늘 안에 처리해줘', null, 0, false) && !F('화분 도면 오늘까지 해야 하는 거야', null, 0, false));
+  ok('번호부터 하고 다음으로', F('1번부터 하자', W, 0, false).n === 1 && F('2번 먼저 할게', W, 0, false).n === 2 && F('다음', W, 1, false).n === 2 && F('자 다음 거 하자', W, 1, false).n === 2 && !F('다음', W, 0, false) && !F('다음 주', W, 1, false) && !F('1번부터 하자', null, 0, false) && !F('1번', W, 0, false));
+  ok('쉬는 동안 온 것 가운데', F('그중 내가 답해야 할 것만', null, 0, true).k === 'ngt' && !F('그중 내가 답해야 할 것만', null, 0, false));
+  const t = +new Date(2027, 0, 4), X = [{ kind: 'due', due: t, short: 'ㄱ', t: 1 }, { kind: 'reply', bye: { a: t }, short: 'ㄴ', t: 1 }, { kind: 'nudge', at: t + 864e5, short: 'ㄷ', t: 1 }, { kind: 'due', due: t + 3 * 864e5, short: 'ㄹ', t: 1 }, { kind: 'plan', due: t, short: 'ㅁ', t: 1 }], R = I.fstDay(X, n, t + 864e5), Y = I.fstSay(I.fstDay([{ kind: 'sys', due: t, sj: '화분 등록', short: '시스템 입력: 화분 등록', t: 1 }], n, t + 864e5), n);
+  ok('메일이 아닌 줄도 번호로 끝냄', !!Y.W[0].key && Y.W[0].txt === '시스템 입력: 화분 등록');
+  ok('오늘을 넘기면 안 되는 것만', R.O.map(o => o.x.short).join('') === 'ㄱㄴㄷ' && R.L.map(o => o.x.short).join('') === 'ㄹ'); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
