@@ -129,7 +129,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         var rest = s; window.QA_DISTRIBUTORS.forEach(function (d) { rest = rest.replace(new RegExp(d.re.source, 'gi'), ' '); });
         rest = rest.replace(/(에서|에|의|로|으로)(?=\s|$)/g, ' ').replace(/찾아\s*줘|찾아|검색해\s*줘|검색|있어\??|알려\s*줘|보여\s*줘|추천해\s*줘|추천|목록|제품|부품|좀|사이트/g, ' ');
         var toks = rest.split(/\s+/).filter(Boolean).map(function (w) { var k = w.toLowerCase(); return window.QA_PART_WORDS[k] || w; });
-        var kw = toks.join(' ').replace(/\s+/g, ' ').trim();
+        var kw = toks.join(' ').replace(/\s+/g, ' ').trim(); if (window._qaWebSafeQuery && (window._projectIndexCache || {}).data) kw = window._qaWebSafeQuery(kw);   /* 밖으로 나가는 주소라 우리만 아는 이름은 뺀다 */
         if (!kw) return null;
         var L = ['🛒 **' + kw + '** — ' + hits.map(function (d) { return d.name; }).join(' · ') + ' 검색', ''];
         hits.forEach(function (d) { L.push('- [' + d.name + ' 에서 "' + kw + '" 검색 열기](' + d.url(kw) + ')'); });

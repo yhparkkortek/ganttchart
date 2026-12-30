@@ -310,6 +310,14 @@
         if (!idx.length) return '';   // 이름 목록을 못 읽으면 무엇을 빼야 할지 모른다 — 밖으로 내보내지 않는다
         idx.forEach(function (p) { add(p.file_name); add(p.customer); add(p.assignee); (p.members || []).forEach(add); });
         ['kortek', '코텍'].forEach(function (w) { N[w] = 1; });
+        // 🔒 [2026-12-31] 고객 품번·우리 모델 이름·고객사 정식 이름·주소록 사람 이름이 그대로 나가던 것
+        var CM = 'ASY MONITOR TOUCH CABLE DISPLAY BOARD GLASS METAL COVER POWER LABEL CONNECTOR CONVERTER HARNESS SAMPLE PROTO CORPORATION SCALER REALTEK MOLEX SAMSUNG INNOLUX MODULE SENSOR CONTROLLER'.split(' '), CT = {};
+        idx.forEach(function (p) { var one = {}; (p.keywords || []).concat(p.topicKeywords || []).forEach(function (k) { String(k).split(/[\s,>:()\/_\[\]]+/).forEach(function (w) { one[w] = 1; }); }); Object.keys(one).forEach(function (w) { CT[w] = (CT[w] || 0) + 1; }); });
+        Object.keys(CT).forEach(function (w) { if (CT[w] <= 2 && /^[A-Za-z]{4,}$/.test(w) && CM.indexOf(w.toUpperCase()) < 0) add(w); if (/^[A-Z]{1,3}-\d{1,2}$/.test(w)) s = s.split(w).join(' '); });
+        idx.forEach(function (p) { var c = String(p.customer || '').split('>')[0].trim(); if (/^[A-Z]N[A-Z]$/i.test(c)) s = s.replace(new RegExp('\\b' + c[0] + '[a-z]+\\s*(?:and|&|n)\\s*' + c[2] + '[a-z]+', 'gi'), ' '); });   /* 세 글자 약칭의 정식 이름(○ and ○) */
+        var AB = ((window.tabData || {}).addressBook) || []; try { if (!AB.length) AB = JSON.parse(localStorage.getItem('gantt_address_book_shared') || '[]') || []; AB = Array.isArray(AB) ? AB : AB.rows || []; } catch (e) { AB = []; }
+        AB.forEach(function (x) { if (!x || x.name === x.dept) return; [x.name, x.nameEn].forEach(function (n) { n = String(n || '').replace(/\s+/g, ' ').trim(); if (/^[가-힣]{3,4}$/.test(n)) s = s.split(n).join(' '); else n.split(/[^A-Za-z]+/).forEach(function (w) { if (w.length >= 4) N[w.toLowerCase()] = 1; }); }); });
+        s = s.replace(/(^|[^A-Za-z0-9])\d{7}(?:-[A-Za-z0-9]+)?(?:\s*REV\.?\s*[A-Z0-9]{1,3})?(?![A-Za-z0-9])/gi, '$1 ').replace(/(^|[^A-Za-z0-9])KT[A-Z]\d{3}[A-Za-z0-9\-]*/gi, '$1 ').replace(/[가-힣]{2,4}\s*(책임매니저|책임님?|매니저님?|팀장님?|수석님?|선임님?|부장님?|차장님?|과장님?|대리님?)/g, ' ');
         s = s.replace(/[\w.+-]+@[\w.-]+/g, ' ').replace(/#G\d+/g, ' ').replace(/(^|[^A-Za-z0-9.\-])\d{6}(?![A-Za-z0-9.\-])/g, '$1 ').replace(/\b(GAB[A-Z]{2}|ECO\d{4}[A-Z]{2})-?\d*\b/g, ' ');
         if (window._qaAlias9) s = s.replace(/[A-Za-z]{1,3}\d{2,3}(?![A-Za-z0-9])/g, function (w) { return window._qaAlias9(w) !== w ? ' ' : w; });   /* 짧은 제품 이름 */
         s = s.replace(/[A-Za-z]{3,}|[가-힣]{3,}/g, function (w) { return N[w.toLowerCase()] ? ' ' : w; });
