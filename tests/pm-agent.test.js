@@ -613,6 +613,7 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
 { const D = 864e5, t = new Date().setHours(9, 0, 0, 0), dd = n => { const d = new Date(t + n * D); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }, m = (ago, b, o) => Object.assign({ t: t - ago * D, k: 'a', sj: '상자 부품', w: '도견본', se: '도견본 <do@kortek.co.kr>', to: '라견본 <ra@kortek.co.kr>', cc: '', ps: ['P1'], mine: false, b }, o),
     go = (L, due) => I.arrCards({ my: '나견본', id: 'na', AD: {}, T: { a: L } }, [{ f: 'P1', no: ['590011'], due: t + (due || 7) * D }], {}), po = '190001 손잡이, 190002 뚜껑 발주서 전송 드립니다.\n공장 입고, ' + dd(-2) + ' 납품';
   const c = go([m(30, po)]); ok('지난 입고일: 발주면 받은 분께', c.length === 1 && c[0].to === 'ra@kortek.co.kr' && /190001 외 1개/.test(c[0].why) && /찾지 못했습니다/.test(c[0].why) && !/늦/.test(c[0].why) && /- 190002/.test(c[0].body));
+  ok('근거는 쓴 분만(날짜는 앞에 이미 있다)', /^도견본 님이 쓴 메일/.test(I.baseOf(c[0])) && /예정$/.test(c[0].sj));
   ok('알려 준 글이면 쓴 분께', go([m(9, '190001 은 ' + dd(-2) + ' 입고 예정입니다.')])[0].to === 'do@kortek.co.kr');
   ok('받았다는 글이 있으면 안 나옴', !go([m(30, po), m(1, '부품 입고 완료되었습니다.')]).length && /^.*190002\)/.test(go([m(30, po), m(1, '190001 입고 완료되었습니다.')])[0].why));
   ok('새 날짜를 받았으면 안 나옴', !go([m(30, po), m(1, '190001, 190002 는 ' + dd(3) + ' 입고 예정입니다.')]).length);
