@@ -133,6 +133,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (rows.length < 3) return []; var H = rows[0].map(function (c, i) { for (var k = i; k >= 0; k--) if (sp(rows[0][k])) return sp(rows[0][k]); return ''; }), h2 = rows[1], last = '', O = [];
         rows.slice(2).forEach(function (r) { if (sp(r[0])) last = sp(r[0]); if (/^(completed|open|total)$/i.test(last)) return; var c = []; r.forEach(function (v, i) { v = sp(v); if (i > 2 && v && /[A-Za-z]{3}|\d/.test(v) && !/^●$/.test(v)) c.push(H[i] + (h2[i] && sp(h2[i]) !== H[i] ? ' ' + sp(h2[i]) : '') + ' ' + v); }); if (c.length) O.push({ n: sp(r[2] || r[1] || last), c: c }); }); return O;
     };
+    /** 표에서 제출은 ● 인데 바로 옆 승인 칸이 빈 것 → {묶음: [제품]}, 합계 줄 → [글]. 날짜가 없어 아직 안 끝난 칸에서 빠졌다 */
+    var subOnly9 = function (rows) {
+        var o = { g: {}, sum: [] }; if (rows.length < 3) return o; var H = rows[0].map(function (c, i) { for (var k = i; k >= 0; k--) if (sp(rows[0][k])) return sp(rows[0][k]); return ''; }), h2 = rows[1].map(sp), last = '';
+        rows.slice(2).forEach(function (r) { if (sp(r[0])) last = sp(r[0]); if (/^(completed|open|total)$/i.test(last)) { var c = r.slice(1).map(sp).filter(Boolean); if (c.length) o.sum.push(last + ' ' + c.join(' / ')); return; } for (var i = 0; i + 1 < r.length; i++) if (/submit|제출/i.test(h2[i]) && /approv|승인/i.test(h2[i + 1]) && /^●$/.test(sp(r[i])) && !sp(r[i + 1])) (o.g[H[i]] = o.g[H[i]] || []).push(sp(r[2] || r[1] || last)); }); return o;
+    };
     /** 제품 이름 → 우리 프로젝트. L = [{f, k(찾을 글), pm}] — 이름의 낱말이 가장 많이 맞고 하나뿐일 때만 */
     var match = function (n, L) {
         var W = (n.toLowerCase().match(/[a-z]+\d*[a-z]*|\d+(?:\.\d+)?/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }); if (!W.length) return null;
@@ -140,7 +145,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var sc = L.map(function (p) { var k0 = p.k.toLowerCase(), k1 = k0.replace(/(^|[^\d.])0+(\d+\.\d)/g, '$1$2'), k = ' ' + [k0, k1, k1.replace(/(\d+)\.0(?!\d)/g, '$1'), k1.replace(/([a-z])(\d)/g, '$1 $2')].join(' ') + ' ', has = function (w) { return new RegExp('(^|[^a-z0-9.])' + w.replace('.', '\\.') + '($|[^a-z0-9.])').test(k.replace(/_/g, ' ')); }; if (head && !has(head) && !(alt && has(alt))) return 0; return W.reduce(function (s, w) { return s + (has(w) || w === head ? (/^\d/.test(w) ? 1 : 1.2) : 0); }, 0); }), mx = Math.max.apply(null, sc.concat(0));
         var H = L.filter(function (p, i) { return sc[i] === mx; }); return mx >= 2 && H.length === 1 ? H[0] : null;
     };
-    if (typeof module !== 'undefined' && module.exports) module.exports.prep = { find: find, parse: parse, pickSlides: pickSlides, sched: sched, openCells: openCells, match: match };
+    if (typeof module !== 'undefined' && module.exports) module.exports.prep = { find: find, parse: parse, pickSlides: pickSlides, sched: sched, openCells: openCells, subOnly9: subOnly9, match: match };
 
     var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
     var ts = function (s) { return Date.parse(String(s || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d)/, '$1T$2')) || 0; };
@@ -180,8 +185,10 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
                     if (p && p.pm && p.pm !== my.name && (!an || end && end <= +now)) (ask[p.pm] = ask[p.pm] || []).push(r.n); if (!p) (ask['?'] = ask['?'] || []).push(r.n);
                     return '| ' + [r.n, r.ms.map(function (z) { return z.n + ' ' + (z.yr ? "'" + String(z.yr).slice(2) + '.' + (z.mo + 1) : '건너뜀'); }).join(' · '), p ? p.pm || '?' : '모름', c].map(function (v) { return String(v).replace(/\|/g, '/'); }).join(' | ') + ' |';
                 }).join('\n');
-            } else { var oc = [].concat.apply([], sl.map(function (s) { return openCells(s.rows); })); h += '\n\n**' + x.n + '** (' + pg + ')' + (oc.length ? ' — 지난번에 날짜로만 적어 둔 것, 지금 상태로 고쳐야 합니다\n' + oc.map(function (o) { return '- ' + o.n + ': ' + o.c.join(' · '); }).join('\n') : '\n- 지난번 글: ' + sl[0].x.slice(0, 200)); }
+            } else { var oc = [].concat.apply([], sl.map(function (s) { return openCells(s.rows); })); h += '\n\n**' + x.n + '** (' + pg + ')' + (oc.length ? ' — 지난번에 날짜로만 적어 둔 것, 지금 상태로 고쳐야 합니다\n' + oc.map(function (o) { return '- ' + o.n + ': ' + o.c.join(' · '); }).join('\n') : '\n- 지난번 글: ' + sl[0].x.slice(0, 200)); var so = sl.map(function (s) { return subOnly9(s.rows); }), g9 = {}; so.forEach(function (z) { Object.keys(z.g).forEach(function (k) { g9[k] = (g9[k] || []).concat(z.g[k]); }); }); var gk = Object.keys(g9), sm = [].concat.apply([], so.map(function (z) { return z.sum; }));
+                if (gk.length) h += '\n\n지난번에 **제출 표시만 있고 고객 승인 칸이 빈 것** — 그 뒤 승인이 났는지 확인할 것\n' + gk.map(function (k) { return '· ' + k + ': ' + g9[k].join(', '); }).join('\n'); if (sm.length) h += '\n\n표 아래 합계 줄(' + sm.join(' · ') + ')도 같이 고쳐야 합니다.'; }
         });
+        var ex9 = /[^.\n]{0,40}(이슈|안건|논의)[^.\n]{0,30}(있으면|있으시면|있을\s*경우|있는\s*경우)[^.\n]{0,60}/.exec(sp(String((full && full.body) || O.raw.body2000 || '').split(/\n\s*(?:From|보낸\s*사람)\s*:/)[0])); if (ex9) h += '\n\n요청 메일에 이런 말도 있습니다: "' + sp(ex9[0]) + '"';
         var K = Object.keys(ask).filter(function (k) { return k !== '?'; }); if (K.length || ask['?']) h += '\n\n**여쭤볼 것**' + K.map(function (k) { return '\n- ' + k + ' 님: ' + ask[k].join(', ') + ' 날짜 확인'; }).join('') + (ask['?'] ? '\n- 담당을 앱에서 찾지 못한 제품: ' + ask['?'].join(', ') : '');
         return h + '\n\n생산 예정은 메일의 공장 일정입니다. 고객 자료의 양산 시작과 같은 뜻인지는 확인하고 적으세요. 발표자료 파일은 고치지 않았습니다.';
     };

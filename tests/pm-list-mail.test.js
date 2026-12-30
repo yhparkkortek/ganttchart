@@ -137,6 +137,8 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     T(M.callAsk('나래 님한테 뭐 확인해야 돼') === '나래' && M.callAsk('나래 님께 뭐 물어보면 돼') === '나래' && !M.callAsk('나래 님한테 확인해 달라고 메일 써줘'), '뭐 확인해야 돼 도 통화 답으로'); }
   { const f = a => /@garden\.test$/.test(a), a = M.deptMail9('받는 분: seed@garden.test 또는 sun@pot.test', '그럼 영업에 메일 다시 써줘 — 앞 답을 이어 묻는 말', f), b = M.deptMail9('받는 분: sun@pot.test', '협력사에 메일 써줘', f);
     T(/seed@garden/.test(a) && !/sun@pot/.test(a) && /1개 있어 뺐/.test(a) && b === '받는 분: sun@pot.test', '사내 부서 메일에 바깥 주소를 권하지 않는다'); }
+  { const z = M.prep.subOnly9([['Pot', 'Kind', 'Name', 'Soil', '', 'Seed', ''], ['', '', '', 'Submit', 'Approval', 'Submit', 'Approval'], ['A', 'x', 'Dalgu 9', '●', '', 'End Aug', ''], ['', 'y', 'Nara 3', '●', '●', '●', ''], ['Open', '', '', '2 Models', '', '1 Model', '']]);
+    T(JSON.stringify(z.g) === '{"Soil":["Dalgu 9"],"Seed":["Nara 3"]}' && z.sum[0] === 'Open 2 Models / 1 Model', '제출만 하고 승인 칸이 빈 것 ' + JSON.stringify(z)); }
   { const f = M.whoAsk9, B = [{ name: '나 래 봄', email: 'nb@a.kr', dept: '가' }, { name: '달구', email: 'dg@a.kr', dept: '나' }, { name: '달구', email: 'dg@b.vn', dept: '나' }, { name: '구매', email: 'g@a.kr', dept: '구매' }];
     T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');
     { const h = M.headOf9, C = B.concat([{ name: '가람', nameEn: 'Ka Ram', email: 'kr@a.kr', dept: '다' }]); T(h(C, '나 래 봄 답장 왔나').id === 'nb' && f(h(C, '나 래 봄 답장 왔나').rest).k === 'ans' && h(C, 'ka ram 매니저가 뭐 달래').id === 'kr' && h(C, 'Dal Gu 답 왔어').id === '' && !h(C, '달구 답 왔어') && !h(C, 'Ka Ramen 답 왔어').id, '띄어 쓴 이름과 영문 이름'); }
