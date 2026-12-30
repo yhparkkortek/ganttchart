@@ -156,6 +156,8 @@
     window._qaLoneTo9 = function (t) { return String(t || '').replace(/\n+[ \t]*[(〔]받는 분 [^)〕\n]{1,40}[)〕][ \t]*(?=\n|$)/g, ''); };
     // 월간 보고의 '한 일' 에 AI 가 붙인 '답 없음' 은 짐작이다 — 앱이 확인한 목록은 '막힌 일' 에만 있다
     window._qaMonTidy9 = function (t) { t = String(t || ''); var i = t.search(/\n#*\s*\**\s*(?:\d+\.\s*)?막힌 일/); if (i < 0) return t; return t.slice(0, i).replace(/[ \t]*(?:→|—|:)[ \t]*\**(?:아직[ \t]*)?(?:답(?:변|장)?|회신)[ \t]*(?:없음|대기(?:[ \t]*중)?)\**[ \t]*(?:\([^)\n]{0,20}\))?\.?(?=[ \t]*(?:\n|$))/g, '') + t.slice(i); };
+    /** "일정만 표로" 처럼 표만 달라고 했고 답에 표가 있으면 그 위에 설명을 붙이지 않는다 */
+    window._qaTableOnly9 = function (t) { var u = window._qaUserAsked, q = u && Date.now() - u.at < 3e5 ? String(u.q || '') : ''; return /(만\s*(좀\s*)?표\s*로|표\s*만|표로\s*만)/.test(q) && /\|\s*-{3}/.test(String(t || '')); };
     window._qaCardNo9 = function (t) { return String(t || '').replace(/(^|[^\d-])(\d{4})[- ](\d{4})[- ](\d{4})[- ](\d{4})(?![\d-])/g, '$1****-****-****-****'); };
     var ADAPTERS = {};
     ADAPTERS.claude = {
@@ -1098,6 +1100,7 @@
     window._qaPolishText = async function (q, txt) {
         // 🔖 인증·파일 번호처럼 틀리면 안 되는 목록은 AI 가 고르거나 판단하지 않게 그대로(2026-12-27 실측: 옆 줄 회사 이름을 보고 "이 번호를 쓰면 된다" 고 했다)
         if (window._qaFinal9(txt)) return txt;
+        if (window._qaTableOnly9(txt)) return txt;
         if (/^(🔖|📘)|^(📆|🐢) \*\*[^\n]*(계획보다 늦어진 단계|늦어진 까닭)/.test(String(txt || ''))) return txt;   // 📘 = 사용법(이미 짧은 순서라 요약을 붙이면 같은 말이 두 번)
         if (/^📮 \*\*(앞 답의 )?\d+번/.test(String(txt || '')) && !/번역|요약|정리|뭐래|무슨\s*(말|뜻)|해석/.test(q + ' ' + ((window._qaUserAsked || {}).q || ''))) return txt;   // 원문을 보여 달라는 말 — 다시 쓰면 같은 글이 두 번 나온다(2026-12-28)
         if (!txt || typeof txt !== 'string' || /^🧠 /.test(txt) || window._qaIsAsking(txt)) return txt;
@@ -1228,7 +1231,7 @@
                 if (!q || !(window._qaPolishOn() || window._qaDeepFreeOn()) || !window._qaDeepQ(q) || window._ganttQaSending) return ret;
                 H = window._ganttQaHistory || []; var from = last ? H.indexOf(last) + 1 : 0; if (last && !from) return ret;
                 var N = H.slice(from).filter(function (m) { return m && m.role === 'ai' && !m.pending; }), all = N.map(function (m) { return String(m.tgText || m.text || ''); }).join('\n');
-                if (!N.length || window._qaFinal9(all) || /^\s*(🔖|📘)/.test(all) /* 그대로 두기로 한 답 — 안쪽 요약(560줄)과 같은 규칙 */ || all.length < 120 || /🧠|✍️|쓰기확정/.test(all) || N.some(function (m) { return m.buttons || m.confirm; }) || window._qaIsAsking(all) || window._qaPendingWrite) return ret;
+                if (!N.length || window._qaFinal9(all) || window._qaTableOnly9(all) || /^\s*(🔖|📘)/.test(all) /* 그대로 두기로 한 답 — 안쪽 요약(560줄)과 같은 규칙 */ || all.length < 120 || /🧠|✍️|쓰기확정/.test(all) || N.some(function (m) { return m.buttons || m.confirm; }) || window._qaIsAsking(all) || window._qaPendingWrite) return ret;
                 var wait = { role: 'ai', text: '🧠 최근 메일과 일정을 읽고 정리하는 중…', pending: true }; H.splice(H.indexOf(N[0]), 0, wait); window._ganttQaSending = true; window._renderGanttQaMessages();
                 var ans = '';
                 try { var pack = await window._qaDeepPack(q); if (pack || all.length > 600) ans = await window._qaDeepAnswer(q, all, pack || ''); }
