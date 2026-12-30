@@ -759,4 +759,9 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   const b = '안내\n제품코드 │ 내역 │ 팀 │ 담당자\n590001 │ 견본 가 │ 3팀 │ 김견본\n590002 │ 견본 나 │ 3팀 │ 도견본\n- 다 : 590003 => 완료\n-- Original Message --\n590004 │ 견본 라 │ 3팀 │ 도견본';
   const r = I.tblRead(b, '도견본', { 590003: '견본3' }); ok('내 이름 줄과 내 제품 줄만, 인용은 뺀다', r.name.length === 1 && r.name[0].no === '590002' && r.code.length === 1 && r.code[0].p === '견본3' && r.nos === 3);
   const s = I.tblSay({ x: { w: '김견본', t: n, sj: '견본 표' }, R: I.tblRead(b.replace(/도견본/g, '박견본'), '도견본', {}), b, ask: [], mine: null, k: 4 }, n); ok('없으면 없다고, 못 본 것도 적는다', /내 이름도 내 제품 번호도 없습니다/.test(s) && /첨부 파일은 보지 못합니다/.test(s)); }
+{ // 조립하는 날 현장에서 쓰는 말
+  const n = Date.now(), t0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), D9 = 864e5; ok('조립 날 물음 셋', I.asmQ('오늘 조립에서 확인할 거 뭐야', n).asm === 'see' && I.asmQ('오늘 조립에서 확인할 거 뭐야', n).d === t0 && I.asmQ('조립하다 문제 생기면 뭐부터 해', n).asm === 'trb' && I.asmQ('오늘 조립 결과 정리해줘', n).asm === 'res');
+  ok('적은 글이 있거나 다른 물음은 넘긴다', !I.asmQ('오늘 조립 결과 정리해줘: 1호기 이상', n) && !I.asmQ('조립 전에 확인할 거 뭐야', n) && !I.asmQ('조립 언제 해', n) && !I.asmQ('조립 지그 확인할 거', n));
+  const P = [{ no: ['590001'], f: '가', due: t0 + 7 * D9, prep: t0 + 6 * D9, t: n, w: '김견본' }, { no: ['590002'], f: '나', due: t0 + 9 * D9, t: n, w: '김견본' }]; ok('그날 것, 없으면 가까운 것', I.asmNext(P, t0 + 9 * D9, t0).now[0].no[0] === '590002' && I.asmNext(P, t0, t0).hit === 0 && I.asmNext(P, t0, t0).now[0].no[0] === '590001');
+  const s = I.asmSay({ plan: P.slice(0, 1), name: '590001', ask: t0, hit: 0, asm: { a: [], b: [{ s: '**AAA-1 견본 문제**' }] }, rel: [], eco: [], done: [], err: 0 }).t; ok('답이 있는 문제도 이름까지 적는다', /AAA-1 견본 문제/.test(s) && /가장 가까운 것으로/.test(s)); ok('누구에게 알릴지', /기구: 도견본 님 ✈️ 1\/4 출장/.test(I.asmTrb({ name: '590001', who: [{ r: '기구', n: '도견본', off: '1/4 출장' }], keys: ['AAA'] }))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
