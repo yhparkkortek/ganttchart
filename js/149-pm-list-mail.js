@@ -355,6 +355,11 @@
         if (!H.length) return codes.length ? '🔖 🔧 **' + nm + ' 에 걸린 설계변경은 최근 넉 달 결재 문서에서 찾지 못했습니다.** (제품 번호 ' + codes.filter(function (c, i) { return codes.indexOf(c) === i; }).join(', ') + ' 로 찾음)' : null;
         var w3 = H.filter(function (d) { return d.wait; }).length; return '🔖 🔧 **' + nm + ' 설계변경 ' + H.length + '건 — ' + (w3 ? '결재 중 ' + w3 + '건' : '모두 결재 완료') + '** (최근 넉 달)\n\n| 번호 | 올린 날 | 설계변경 | 올린 분 | 상태 | 적용 |\n|---|---|---|---|---|---|\n' + H.sort(function (a, b) { return (b.wait ? 1 : 0) - (a.wait ? 1 : 0) || b.t - a.t; }).slice(0, 15).map(function (d, i) { return '| ' + (i + 1) + ' | ' + md(d.t) + ' | ' + noT(d.title) + ' ' + koT(d.title) + ' | ' + who(d) + ' | ' + ecoSt(d) + ' | ' + ecoAp(d) + (d.bm ? ' · 부품표로 이음' : '') + ' |'; }).join('\n') + (H.length > 15 ? '\n\n그 밖에 ' + (H.length - 15) + '건' : '') + '\n\n적용은 문서에 고른 칸 그대로입니다. "몇 대 소진 뒤 적용" 같은 조건은 메일로 따로 정했을 수 있습니다.' + (R.cut ? ' 그룹웨어 검색이 일부만 주어 빠진 것이 있을 수 있습니다.' : '');
     };
+    /* 메일 초안의 재료에 설계변경 상태를 넣는다 — 결재 검색이 제품 이름만 봐서, 끝난 것을 "진행 중" 이라고 썼다 */
+    var dm9 = root._qaDraftMat9; if (typeof dm9 === 'function') root._qaDraftMat9 = async function (q) {
+        if (!/ECO|설계\s*변경/i.test(String(q))) return await dm9.apply(this, arguments); var keep = LAST, R = await Promise.all([dm9.apply(this, arguments), Promise.race([ecoAns(String(q), 'eco').catch(function () { return null; }), new Promise(function (z) { setTimeout(function () { z(null); }, 12000); })])]); LAST = keep;
+        return R[1] && R[0] ? String(R[0]) + '\n\n[설계변경의 지금 상태 — 메일에 "올리겠다" 고 적혀 있어도 이 표가 맞다. 결재 완료인 것을 진행 중이라고 쓰지 말고, 표에 있는 것을 못 찾았다고 쓰지 마라]\n' + String(R[1]).replace(/^🔖\s*/, '') : R[0];
+    };
     root._qaRelAns9 = async function (q) {
         var fc = FORCE; if (fc && fc.row === 'turn') { FORCE = null; var wq = (LAST && LAST.rows || []).filter(function (d) { return d.wait; }); return '🔖 🔧 ' + (wq.length ? '**결재 중인 것은 ' + wq.length + '건입니다.**\n\n' + wq.map(function (d) { return '- ' + noT(d.title) + ' ' + koT(d.title) + ' — ' + (d.turn ? d.turn + ' 님 차례' : '차례를 읽지 못했습니다'); }).join('\n') : '**위 설계변경은 모두 결재가 끝났습니다.** 기다리는 분이 없습니다.'); } if (fc && fc.row != null) { FORCE = null; if (LAST && LAST.k === 'eco' && LAST.rows[fc.row]) await ecoFill([LAST.rows[fc.row]]); return LAST && LAST.rows && LAST.rows[fc.row] ? rowSay(LAST.rows[fc.row], fc.row) : null; }
         try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 적은 그대로 */ } var k = FORCE && FORCE.k || kindOf(q), D = [], ok = 0, get = async function (u) { return await (await fetch(G + u)).json(); }; FORCE = null; if (!k) return null; if (k === 'fix') return await fixAns(q, myN()); if (k === 'cert') return await certAns(q); if (k === 'plan') return await planAns(q); if (/^eco/.test(k)) return await ecoAns(q, k);
@@ -400,7 +405,7 @@
         t.split(/\n\[이달 일정으로 적힌 것\]/)[0].split('\n').filter(function (l) { return /^- \[/.test(l); }).forEach(function (l) {
             if (/^- \[내 제품 생산 예정\]/.test(l)) {
                 var no = (/\]\s*(\S+)/.exec(l) || [])[1], pr = new RegExp('생산 \\*\\*' + D).exec(l), pp = new RegExp('사전 조립·검토 ' + D).exec(l), first = (/(\d+대) 먼저/.exec(l) || [])[1]; if (!pr) return;
-                if (pp) { put(pp[1], no + ' 사전 조립·검토 (예정)'); if (num(pp[1]) >= a && num(pp[1]) <= b && (!prep || num(pp[1]) < num(prep))) prep = pp[1]; } put(pr[1], no + ' 생산 시작 (예정' + (first ? ', 먼저 ' + first : '') + ')'); if (!pp && !prep && num(pr[1]) >= a && num(pr[1]) <= b) prep = pr[1];
+                if (pp) { put(pp[1], no + ' 사전 조립·검토 (예정)'); if (num(pp[1]) >= num(td) && (!prep || num(pp[1]) < num(prep))) prep = pp[1]; } put(pr[1], no + ' 생산 시작 (예정' + (first ? ', 먼저 ' + first : '') + ')'); if (!pp && num(pr[1]) >= num(td) && (!prep || num(pr[1]) < num(prep))) prep = pr[1];
                 if ((m = new RegExp('(\\d+대) (?:잔량|이어서) ' + D).exec(l))) put(m[2], no + ' 나머지 ' + m[1] + ' 생산 (예정)'); return;
             }
             if (/^- \[고객에게 말한 출하일\]/.test(l) && (m = new RegExp('\\]\\s*(.+?) \\([^)]*\\) (\\S+대) \\*\\*' + D + ' 출하').exec(l))) return put(m[3], '출하 약속: ' + m[1] + ' ' + m[2] + (/⚠️/.test(l) ? ' — ⚠️ 우리 생산일보다 앞섭니다' : ''));
