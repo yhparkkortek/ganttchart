@@ -1733,3 +1733,29 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var s = String(q), F = files(), k = dashAsk9(s, F); if (k === 'stat') return { direct: '_qaProjStatusView', q: s }; if (k === 'dwg') return { direct: '_qaDwgChange', q: s }; if (k === 'who') return { agent: 1, q: s + ' — 여기 적힌 영문과 숫자는 JIRA 번호가 아니라 우리 프로젝트 이름이다. JIRA 를 찾지 말고 그 프로젝트의 담당자(프로젝트 총괄과 역할별)를 답한다. 비어 있는 역할은 비어 있다고 한 줄로.' };
         var t = paren9(tail9(s, F), F); if (t === s) return o.apply(this, arguments); var x = o.call(this, t); return x && x.then ? x : x && x.q ? x : Object.assign({}, x || {}, { q: t }); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔩 단종 목록 뒤에 이어 묻기 · 🚪 "차주 월요일(14일)" 의 진짜 날짜(2026-12-31) — "대체품은 뭐래" 가 목록 끝 글의 품번으로 새었고, 지난 방문을 "언제인지 모른다" 고 했다 */
+(function (root) {
+    /** 달 없이 적힌 "14일" 은 글을 쓴 날 뒤로 처음 오는 14일. 요일이 같이 적혔는데 안 맞으면 모른다고 둔다 */
+    var visitDay9 = function (s, t) {
+        var m = /(?:(?:차주|다음\s*주|이번\s*주|금주|오는)\s*)?(?:([월화수목금토일])요일)?\s*[(]?\s*(?<![\d월\/.\-]\s?)(\d{1,2})일(?!\s*(?:간|동안|이내|전|후|정도|째|안에))\s*[)]?/.exec(String(s || '')); if (!m || !m[1] && !/차주|다음\s*주|이번\s*주|금주|오는/.test(m[0])) return [];
+        var a = new Date(t), d = +m[2], x = null; for (var i = 0; i < 3 && !x; i++) { var c = new Date(a.getFullYear(), a.getMonth() + i, d); if (c.getDate() === d && +c >= +new Date(a.getFullYear(), a.getMonth(), a.getDate())) x = c; } if (!x || +x - +a > 40 * 864e5 || m[1] && '일월화수목금토'.charAt(x.getDay()) !== m[1]) return []; return [+x];
+    };
+    /** 앞 답이 단종 목록일 때 → 'alt'(대체품) | 'which'(그거가 여럿) | '' */
+    var eolNext9 = function (q, last) {
+        var s = String(q || '').trim(); if (!/^\s*🔖\s*\*\*단종\(EOL\)/.test(String(last || '')) || s.length > 30 || /\d\s*번|메일|써\s*줘|#G|(?=[A-Za-z0-9\-.]*\d)[A-Za-z0-9][A-Za-z0-9\-.]{5,}/.test(s)) return '';
+        return /대체\s*(품|재|패널|부품|모델|할|되는)|대신\s*(쓸|쓰는|뭐)|바꿀\s*(거|것|부품|패널)/.test(s) ? 'alt' : /^(그거|그건|그\s*(부품|패널)|이거)/.test(s) && /쓰는|쓰이|들어가|언제|재고|얼마|누가/.test(s) ? 'which' : '';
+    };
+    /** 문장에 대체 이야기가 적힌 것만 */
+    var eolAlt9 = function (L) { return (L || []).map(function (x, i) { return { i: i + 1, x: x }; }).filter(function (o) { return /대체|변경|대신|\bALT\b|alternative|\bEC\b/i.test(o.x.z || ''); }); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.visitDay9 = visitDay9; module.exports.eolNext9 = eolNext9; module.exports.eolAlt9 = eolAlt9; return; }
+    root._qaVisitDay9 = visitDay9;
+    var nm = function (x) { return (x.tk || []).join(', ') || String(x.n || '').slice(0, 40); }, lastA = function () { try { for (var i = _ganttQaHistory.length - 1; i >= 0; i--) if (_ganttQaHistory[i].role === 'ai') return String(_ganttQaHistory[i].text || ''); } catch (e) { /* 없음 */ } return ''; };
+    root._qaEolAlt9 = async function () {
+        var E = root._qaEolLast9; if (!E || !E.L) return null; var A = eolAlt9(E.L), rest = E.L.length - A.length;
+        return '🔖 **대체 이야기가 적힌 것 ' + A.length + '건** (앞 단종 목록의 번호 그대로)\n\n' + (A.length ? A.map(function (o) { return '- **' + o.i + '번 ' + nm(o.x) + '** — ' + o.x.p + '\n  - ' + String(o.x.z).replace(/\s+/g, ' ').slice(0, 260); }).join('\n') : '- 없음') + (rest ? '\n\n나머지 ' + rest + '건은 앞 목록의 글에 대체품이 적혀 있지 않습니다. 다른 글에 있을 수는 있습니다.' : '') + '\n\n메일 문장을 그대로 옮긴 것입니다. 검토 중인 후보와 정해진 대체품을 앱이 가르지는 못합니다.\n이어서 "' + (A.length ? A[0].i : 1) + '번 쓰는 제품 뭐야".';
+    };
+    root._qaEolWhich9 = async function () { var E = root._qaEolLast9; if (!E || !E.L) return null; return '🔖 **몇 번 부품인지 번호로 말씀해 주세요.** 앞 목록에 ' + E.L.length + '가지가 있습니다.\n\n' + E.L.map(function (x, i) { return (i + 1) + '. ' + nm(x) + ' — ' + x.p; }).join('\n') + '\n\n예: "1번 쓰는 제품 뭐야".'; };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = eolNext9(q, lastA()); return k ? { direct: k === 'alt' ? '_qaEolAlt9' : '_qaEolWhich9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return eolNext9(q, lastA()) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
