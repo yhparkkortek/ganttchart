@@ -1434,3 +1434,37 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments), a = null; try { a = whoDoes9(q); } catch (e) { a = null; } if (a && root._qaWorkL9 && !(r && r.then)) { a.old = r; A9 = a; return { direct: '_qaWhoDoes9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return whoDoes9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔬 "밝기 얼마로 나왔어" · "균일도 몇 퍼센트야"(2026-12-31) — 앱에 광학 측정 이력(Sample Report)이 있는데도 측정값이 없다고 했다.
+ *  이력을 코드가 모델·회차마다 줄여 AI 재료(js/142)와 고객 사양 답 뒤에 붙인다. 기준과 잰 값을 섞지 않는다 */
+(function (root) {
+    var optAsk9 = function (q) { return /밝기|휘도|균일도|색\s*재현|색\s*좌표|광학|uniformity|gamut|\bnits?\b/i.test(String(q || '')); };
+    /** 측정 줄 L → {n, 글}. 같은 바코드는 한 번(값이 많은 줄) */
+    var optSum9 = function (L) {
+        var M = {}, full = function (l) { return ['lv', 'x', 'y', 'gamutPct', 'maxPwmLv'].filter(function (k) { return num(l[k]); }).length + pts(l).length; }, num = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) && n > 0 ? n : 0; }, pts = function (l) { return (l.points || []).map(num).filter(Boolean); };
+        (L || []).forEach(function (l, i) { if (!l) return; var k = l.barcode || l.label || '#' + i; if (!M[k] || full(l) > full(M[k])) M[k] = l; }); var A = Object.keys(M).map(function (k) { return M[k]; }).filter(full); if (!A.length) return null;
+        var rg = function (k, d) { var V = A.map(function (l) { return num(l[k]); }).filter(Boolean); if (!V.length) return null; var a = Math.min.apply(null, V).toFixed(d), b = Math.max.apply(null, V).toFixed(d); return { t: a === b ? a : a + '~' + b, n: V.length }; }, of = function (r) { return r.n < A.length ? ' (' + r.n + '대)' : ''; };
+        var U = A.map(pts).filter(function (p) { return p.length === 9; }).map(function (p) { return Math.min.apply(null, p) / Math.max.apply(null, p) * 100; }), lv = rg('lv', 0), gm = rg('gamutPct', 1), mx = rg('maxPwmLv', 0), x = rg('x', 4), y = rg('y', 4), D = A.map(function (l) { return String(l.startTime || '').slice(0, 10).replace(/\./g, '-'); }).filter(Boolean).sort(), o = [];
+        if (lv) o.push('밝기 ' + lv.t + ' nit' + of(lv)); if (mx) o.push('최대로 켰을 때 ' + mx.t + ' nit' + of(mx)); if (U.length) o.push('9점 균일도 ' + U.map(function (v) { return v.toFixed(0) + '%'; }).slice(0, 5).join(', ') + ' (' + U.length + '대)'); if (gm) o.push('색재현율 ' + gm.t + '%' + of(gm)); if (x && y) o.push('색좌표 x ' + x.t + ', y ' + y.t + of(x));
+        return { n: A.length, keys: Object.keys(M), t: A.length + '대' + (D.length ? '(' + (D[0] === D[D.length - 1] ? D[0] : D[0] + '~' + D[D.length - 1]) + ')' : '') + ' — ' + o.join(' · ') };
+    };
+    /** 프로젝트 문서 D → 회차·모델마다 한 줄 */
+    var optRows9 = function (D) {
+        var R = []; Object.keys(D || {}).forEach(function (k) { var m = /^sample-report(?:@([^#]*))?(?:#(.*))?$/.exec(k), s = m && optSum9(D[k] && D[k].opticalLogs); if (s) R.push({ r: m[1] || '', u: m[2] || '', n: s.n, keys: s.keys, t: s.t }); });
+        return R.map(function (x) { return '- ' + [x.r, x.u].filter(Boolean).join(' ') + (x.u ? '' : ' (모델을 나눠 적지 않은 기록' + (R.some(function (y) { return y.u && y.r === x.r && y.keys.some(function (z) { return x.keys.indexOf(z) >= 0; }); }) ? ', 위아래 모델별 기록과 겹침' : '') + ')') + ': ' + x.t; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.optAsk9 = optAsk9; module.exports.optSum9 = optSum9; module.exports.optRows9 = optRows9; return; }
+    /** 물은 프로젝트(없으면 연 것)의 측정 이력 → {f, L} | null */
+    var optOf9 = async function (q) {
+        var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); }, m = null; try { m = await root._qaProjMentioned(q); } catch (e) { m = null; } var E = ((m && m.entries) || []).map(function (e) { return bare(e.file_name); }), F = E.length ? E : [bare(root.currentDriveFileName)], g = await root._qaSourcesFor('모든 프로젝트 업무'), o = [];
+        ((g && g.srcs) || []).forEach(function (s) { if (F.indexOf(bare(s.file)) < 0) return; optRows9(((s.open ? root.tabData : s.td) || {}).documents).forEach(function (l) { o.push((F.length > 1 ? l.replace(/^- /, '- ' + bare(s.file) + ' ') : l)); }); }); return { f: F, L: o };
+    };
+    root._qaOptEv9 = async function (q) {
+        q = String(q || '').split(' — ')[0]; if (!optAsk9(q)) return ''; var r = await optOf9(q); if (!r || !r.L.length) return '';
+        return '\n\n[앱에 저장된 광학 측정 이력 — Sample Report 에 올린 측정 리포트를 앱이 줄인 것. 실제로 잰 값이다. 어느 회차, 어느 모델인지 함께 적고, 메일에 적힌 다른 측정값(온도별 등)과는 나눠 적는다. 여기 있는 모델을 두고 측정값이 없다고 하지 않는다. 모델을 나눠 적지 않은 기록은 어느 모델 것이라고 하지 않는다]\n' + r.f.join(', ') + '\n' + r.L.slice(0, 12).join('\n');
+    };
+    var so = root._qaSpecOne; if (typeof so === 'function') root._qaSpecOne = async function (q) {   /* 잰 값을 물었는데 기준만 답하던 것 */
+        var a = await so.apply(this, arguments); if (typeof a !== 'string' || !optAsk9(q) || !/나왔|나와|실제|측정|쟀|재\s*(봤|보니|니|봐)/.test(String(q))) return a; var r = null; try { r = await optOf9(q); } catch (e) { r = null; }
+        return a + '\n\n' + (r && r.L.length ? '**실제로 잰 값** (Sample Report 광학 측정 이력)\n' + r.L.slice(0, 8).join('\n') : '위 값은 **기준**입니다. 실제로 잰 값은 앱의 Sample Report 에 아직 없습니다.');
+    };
+})(typeof window !== 'undefined' ? window : globalThis);
