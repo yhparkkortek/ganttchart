@@ -415,7 +415,8 @@
     async function srcAll(wait) { var g = null; for (var i = 0; i < 3; i++) { if (i && wait !== 0) await new Promise(function (z) { setTimeout(z, wait || 1500); }); g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!srcBad(g)) break; } return g; }
     async function gather(step) {
         // 편지함·결재 문서함은 앱 메일을 읽는 동안 옆에서 함께 읽는다(서로 기다릴 것이 없다)
-        var inn, lg = new Promise(function (z) { inn = z; }), bp = boxAll(P.nudgeMax, inn).catch(function () { return null; }), tl = turnList(), dl = docList(), vl = ecoDocs(), sd0 = window._qaSaidList, due9 = dueList(); warmBox(lg); [dl, vl, due9].forEach(function (p) { p.catch(function () { }); });   // 답장 목록은 프로젝트 파일을 따로 한 번 더 읽는다 — 뒤에 세우면 처음 물을 때 5초를 놀았다(2026-12-29 실측)
+        var inn, lg = new Promise(function (z) { inn = z; }), bp = boxAll(P.nudgeMax, inn).catch(function () { return null; }), tl = turnList(), dl = docList(), vl = ecoDocs(), sd0 = window._qaSaidList, due9 = dueList(); warmBox(bp);   // 앞엣것이 받아 둔 것을 쓴다 — 로그인 확인 뒤 둘이 동시에 시작해 같은 메일을 두 번씩 받았다(2026-12-30 실측)
+        [dl, vl, due9].forEach(function (p) { p.catch(function () { }); });   // 답장 목록은 프로젝트 파일을 따로 한 번 더 읽는다 — 뒤에 세우면 처음 물을 때 5초를 놀았다(2026-12-29 실측)
         var id = String((window._qaMailId9 && window._qaMailId9(me())) || me()).toLowerCase(), g = await srcAll(), S = (g && g.srcs) || [], now = Date.now(), tb9 = window._qaPlanTbl9 ? Promise.resolve(window._qaPlanTbl9()).catch(function () { return null; }) : null;
         var my = (S.map(function (s) { return s; }), (window.getActiveUserName && window.getActiveUserName()) || ''), T = {}, AD = {}, lm = 0;
         var isMe = function (se) { return !!id && emails(se).some(function (e) { return e.split('@')[0] === id; }); };
