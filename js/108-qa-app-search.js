@@ -311,9 +311,20 @@
         idx.forEach(function (p) { add(p.file_name); add(p.customer); add(p.assignee); (p.members || []).forEach(add); });
         ['kortek', '코텍'].forEach(function (w) { N[w] = 1; });
         s = s.replace(/[\w.+-]+@[\w.-]+/g, ' ').replace(/#G\d+/g, ' ').replace(/(^|[^A-Za-z0-9.\-])\d{6}(?![A-Za-z0-9.\-])/g, '$1 ').replace(/\b(GAB[A-Z]{2}|ECO\d{4}[A-Z]{2})-?\d*\b/g, ' ');
+        if (window._qaAlias9) s = s.replace(/[A-Za-z]{1,3}\d{2,3}(?![A-Za-z0-9])/g, function (w) { return window._qaAlias9(w) !== w ? ' ' : w; });   /* 짧은 제품 이름 */
         s = s.replace(/[A-Za-z]{3,}|[가-힣]{3,}/g, function (w) { return N[w.toLowerCase()] ? ' ' : w; });
         return s.replace(/\s+/g, ' ').trim().slice(0, 200);
     };
+    // 🔒 [2026-12-31] 문답의 '추론' 길은 이 함수를 바로 불러 물은 글이 그대로 나갔다 → 나가는 문 하나에서 늘 이름을 뺀다
+    var tv0 = window._aiTavilySearch;
+    if (typeof tv0 === 'function' && !tv0._safe9) {
+        window._aiTavilySearch = async function (q) {
+            try { if (!window._projectIndexCache || !window._projectIndexCache.data) await window._msLoadProjectIndex(); } catch (e) { /* 못 읽으면 아래에서 막힌다 */ }
+            var s = window._qaWebSafeQuery(q); if (!s) return { ok: false, error: 'no_safe_query' };
+            return tv0.apply(this, [s].concat([].slice.call(arguments, 1)));
+        };
+        window._aiTavilySearch._safe9 = true;
+    }
     window._qaWebSearchTool = async function (args) {
         try { if (window._msLoadProjectIndex) await window._msLoadProjectIndex(); } catch (e) { /* 못 읽으면 아래에서 막힌다 */ }
         var q0 = String((args || {}).q || ''), q = window._qaWebSafeQuery(q0);

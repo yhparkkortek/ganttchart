@@ -5876,6 +5876,8 @@ ${docsJson}`;
         //    '환율' 때문에 여기서 즉답으로 막혀 BOM 이 영영 안 돌았다 — 아래 BOM 대기 처리가 먼저 받아야 한다.
         const _qaOosBomWait = !!(window._ganttQaBomDraft && window._ganttQaBomDraft.stage);
         let oosReply = (window._qaOutOfScopeAnswer && _qaOosForced !== 'general' && !_qaOosBomWait) ? window._qaOutOfScopeAnswer(question) : null;
+        // 📄 [2026-12-31] 제품 이름이나 문서 이름이 든 물음의 '환율' 은 바깥 환율이 아니라 우리 자료다 — 웹으로 보내지 않는다
+        if (oosReply && ((window._qaAlias9 && window._qaAlias9(question) !== String(question)) || (window._qaIsProjWord && window._qaIsProjWord(window._qaNorm ? window._qaNorm(question) : question)) || /발의서|명세서|사양서|기준서|재료비|원가|판가|견적/.test(question))) oosReply = null;
         // 🔍 [2026-12-15 사용자 요청 "tavily api 도 저장했음 일반 외부추론도"] 웹검색(Tavily) 키가 있으면 날씨·환율·뉴스는 막지 않고
         //    이 턴을 '💡 추론' 으로 보내 실시간 검색으로 답한다(키가 없을 때만 예전처럼 즉답 — 그땐 답할 길이 없다)
         if (oosReply && localStorage.getItem('tavily_api_key') && window._aiTavilySearch) { window._qaTurnForced = 'general'; oosReply = null; }
