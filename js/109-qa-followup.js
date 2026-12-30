@@ -2327,6 +2327,8 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             if (pick.length) return pick.map(function (v) { return detail(v, pick.length > 1 ? 2 : P.top); }).join('\n\n---\n\n') + ft + '\n\n💡 같이 보면 좋은 것\n- ' + pick[0].name + ' 리스크 세 가지\n- 막힌 프로젝트 뭐야';
         }
         var lab = '우리 팀 진행 중 프로젝트', L = V, pn = person(q);
+        // 같은 이름이 든 프로젝트가 넷 이상이면 팀 전체를 보여 주고 있었다 → 그 이름이 든 것만
+        if (men && men.entries && men.entries.length > 3 && men.entries.length <= 9) { var nm8 = V.filter(function (v) { return men.entries.some(function (e) { return bare(e.file_name) === v.name; }); }); if (nm8.length > 1) { L = V = nm8; lab = '말씀하신 이름이 든 프로젝트'; } }
         if (!pn.me || /(^|\s)(내|제|나의)\s/.test(q)) {
             var who = nameSet(pn); L = L.filter(function (v) { return Object.keys(v.ow).some(function (o) { return who[o]; }); }); lab = (pn.me ? '내' : pn.name + ' 님') + ' 프로젝트';
         }

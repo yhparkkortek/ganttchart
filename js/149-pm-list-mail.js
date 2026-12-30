@@ -1095,6 +1095,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             if (bl.length) { P._bl9 = 1; i.value = ''; say(q, '🛑 **아직 보내지 않았습니다.** 본문에 채우지 않은 자리가 있습니다: ' + bl.slice(0, 6).join(', ') + '\n\n채우시려면 "본문에서 [ ] 를 … 로 바꿔줘" 처럼 말씀해 주세요. 이대로 보내시려면 한 번 더 `' + ph + '` 를 입력해 주세요.\n\n' + root._qaWriteDraftText(P)); return; }
             var K = !busy && mailP() && (mailFix9(q) || /^(받는|수신|참조|cc|제목|본문|내용|인사말|날짜|기한)/i.test(q)) ? P : null, a0 = K ? Object.assign({}, K.args) : null, n = H.length, r = null; if (K && mailFix9(q)) root._qaMailEdit9 = Date.now();   // 지금 말은 발송을 기다리는 메일을 고치는 말이다 — 업무 카드(js/146)는 이 표시가 있으면 받지 않는다
             try { r = await s.apply(this, arguments); } finally { root._qaMailEdit9 = 0; }
+            if (root._qaTwinNote9 && root._qaTwinAsk9) { try { await Promise.race([root._qaTwinNote9(n), new Promise(function (z) { setTimeout(z, 2500); })]); } catch (e) { /* 알림만 못 함 */ } }
             try {
                 var B = root._qaPendingWrite; if (K && B && B !== K && B.ok && B.tool && B.tool.id === 'gw_mail_send') { var t0 = root._qaWriteDraftText(B), k = keepArgs9(q, a0, B.args); if (JSON.stringify(k) !== JSON.stringify(B.args)) { B.args = k; var t1 = root._qaWriteDraftText(B); (root._ganttQaHistory || []).slice(n).forEach(function (m) { if (m && typeof m.text === 'string' && m.text.indexOf(t0) >= 0) m.text = m.text.split(t0).join(t1); }); if (root._renderGanttQaMessages) root._renderGanttQaMessages(); } }
             } catch (e) { /* 초안은 그대로 */ } return r;
@@ -1135,12 +1136,23 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         while (a > 0 && ok(T[a - 1])) a--; while (z + 1 < T.length && ok(b(T[z])) && T[z] === T[z].replace(/[가-힣]+$/, '') && ok(T[z + 1].replace(/[가-힣]+$/, ''))) z++;
         return T.slice(a, z + 1).map(function (x) { return x.replace(/[가-힣]+$/, ''); }).join(' ') || p;
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.whole9 = whole9; module.exports.carry9 = carry9; module.exports.topic9 = topic9; return; }
+    /** 같은 이름이 든 다른 프로젝트 — p = 말한 이름, F = 프로젝트 파일 이름들. 고객 이름만 말했거나 하나뿐이거나 너무 많으면 [] */
+    var twin9 = function (p, F) {
+        var T = String(p || '').toLowerCase().split(/\s+/).filter(function (x) { return x.length > 1; }); if (!T.length) return []; var cust = {}; (F || []).forEach(function (f) { cust[String(f).toLowerCase().split(/[_\s]/)[0]] = 1; }); if (T.every(function (x) { return cust[x]; })) return [];
+        var L = (F || []).filter(function (f) { var z = ' ' + String(f).toLowerCase().replace(/\.json$/, '').replace(/[_\-(),+>[\]'"]/g, ' ') + ' '; return T.every(function (x) { return /^\d/.test(x) ? new RegExp('(^|[^\\d.])0?' + x.replace(/\.0$/, '').replace('.', '\\.') + '(\\.0)?(?![\\d])').test(z) : z.indexOf(x) >= 0; }); }); return L.length > 1 && L.length <= 8 ? L : [];
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.twin9 = twin9; module.exports.whole9 = whole9; module.exports.carry9 = carry9; module.exports.topic9 = topic9; return; }
     // 앞에서 말한 제품은 짧은 말 몇 마디 뒤에도 남는다(전체나 내 할 일을 물으면 잊는다)
     var withQ = function (y, n) { return !y ? { q: n } : y.q ? y : Object.assign({}, y, { q: n }); };   // 고친 물음을 안 실으면 원래 말로 다시 물어 제품을 잃는다
     var P9 = null, CUT = 0, W9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); };
     /** 사람이 말할 때마다 한 번 — 다른 이야기를 하면 앞 제품을 잊는다(그 답이 다른 길로 가도 여기는 지난다) */
-    root._qaTopic9 = function (q) { root._qaCarry9 = null; try { if (String(q).length > 160) return; if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: whole9(root._qaNorm ? root._qaNorm(String(q)) : q, np), at: Date.now() }; return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
+    root._qaTopic9 = function (q) { root._qaCarry9 = null; try { if (String(q).length > 160) return; q = root._qaNorm ? root._qaNorm(String(q)) : q; root._qaTwinAsk9 = null; if (!named(q) && /^(그럼\s*)?(토퍼|탑퍼|topper)(?![가-힣]*\s*(메일|초안))/i.test(String(q).trim()) && !topic9(q)) { P9 = { p: '토퍼', at: Date.now() }; CUT = 0; W9 = null; return; } if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: whole9(root._qaNorm ? root._qaNorm(String(q)) : q, np), at: Date.now() }; if (np && !/전체|모든|비교/.test(q)) root._qaTwinAsk9 = P9.p; return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
+    /** 같은 이름의 프로젝트가 여럿인데 답이 그중 몇만 다뤘으면 끝에 한 줄로 알린다 */
+    root._qaTwinNote9 = async function (n) {
+        var p = root._qaTwinAsk9; root._qaTwinAsk9 = null; if (!p || root._qaPendingWrite || root._ganttQaPendingAddDraft || !root._listProjectFiles) return; if (!root._twF9 || Date.now() - root._twF9.at > 9e5) { var fl = await root._listProjectFiles(); root._twF9 = { at: Date.now(), L: (fl || []).map(function (f) { return String(f.name || '').replace(/\.json$/i, ''); }) }; }
+        var L = twin9(p, root._twF9.L), A = (root._ganttQaHistory || []).slice(n).filter(function (m) { return m && m.role === 'ai' && !m.rawHtml && !m.viz && !m.pending && typeof m.text === 'string'; }), g = A[A.length - 1]; if (L.length < 2 || !g || /📎 \*\*같은 이름/.test(g.text)) return;
+        var z = A.map(function (m) { return m.text; }).join('\n'), miss = L.filter(function (f) { return z.indexOf(f) < 0; }); if (!miss.length) return; g.text += '\n\n📎 **같은 이름이 든 프로젝트가 ' + L.length + '개입니다.** 위 답에 안 나온 것: ' + miss.slice(0, 6).join(', ') + '. 다른 것을 물으신 것이면 이름을 붙여 다시 물어 주세요.'; if (root._renderGanttQaMessages) root._renderGanttQaMessages();
+    };
     var ctx = function (q) { if (named(q)) return ''; if (P9 && Date.now() - P9.at < 12e5) return P9.p; return CUT ? '' : (root._qaCtxNow9 ? root._qaCtxNow9() : ''); }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
         var k = carry9(q); if (k === 'stuck' && W9 && Date.now() - W9.at < 12e5 && !named(q)) { var nw = W9.n + ' 막힌 일', xw = o.call(this, nw); return xw && xw.then ? xw.then(function (y) { return withQ(y, nw); }) : withQ(xw, nw); }
