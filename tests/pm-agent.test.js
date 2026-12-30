@@ -363,6 +363,8 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
   const L = I.shipCards(G(), S(15), { seen: {} });
   ok('영업 담당에게 두 날짜를 적은 초안', L.length === 1 && L[0].to === 'a@kortek.co.kr' && /3\/12 출하/.test(L[0].body) && /3\/15 생산, 사전 조립·검토 3\/9/.test(L[0].body) && L[0].score > 990);
   ok('물어본 적이 없으니 답 없음이라고 적지 않는다', !/답 없음/.test(I.whenOf(L[0])) && /3\/12/.test(I.whenOf(L[0])) && /출하일/.test(I.kindOf(L[0])) && /회신 요청/.test(I.kindOf({ kind: 'nudge' })));
+  { const bk = W.tabData.addressBook.slice(); W.tabData.addressBook = bk.concat([{ name: '바견본', dept: '영업3팀', email: 'ba@kortek.co.kr' }]); const f0 = S(15)[0].f[0], y = (n, b) => ({ t: t - n * D, k: 'z' + n, sj: '견본 PO', se: '바견본 <ba@kortek.co.kr>', w: '바견본', to: '', cc: '', ps: [f0], mine: false, b: b || '고객 주문서 받았습니다' }), g9 = G(); g9.T.z = [y(3), y(4), y(5), y(6)]; const c = I.shipCards(g9, S(15), { seen: {} })[0];
+    ok('이 제품 메일을 가장 많이 쓴 영업에게, 품번을 마지막에 적은 분은 참조', c.to === 'ba@kortek.co.kr' && c.who === '바견본' && c.cc === L[0].to && L[0].cc === ''); W.tabData.addressBook = bk; }
   ok('생산이 먼저 끝나거나 이미 알렸으면 만들지 않는다', !I.shipCards(G(), S(11), { seen: {} }).length && !I.shipCards(G([x({ t: t + D, mine: true, to: 'a@kortek.co.kr', b: 'Quillon 출하일 조정 부탁드립니다' })]), S(15), { seen: {} }).length && !I.shipCards(G(), S(15), { seen: { [L[0].key]: { how: 'done', at: Date.now() } } }).length); W.tabData = old; }
 {   // 고객 승인을 기다린다고 한 뒤 승인 글이 없는 것 — 글·이름·숫자 모두 지어낸 것
   const I = g._in, old = W.tabData, D = 864e5, now = Date.now(), t = now - 9 * D; W.tabData = { addressBook: [{ name: '도견본', email: 'd@kortek.co.kr', dept: '견본8팀' }, { name: '라견본', email: 'r@kortek.co.kr', dept: '영업8팀' }] };
