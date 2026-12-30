@@ -514,3 +514,15 @@ UI라면 `hasWritten`이 먼저 걸려 열리지 않았을 상태인데, **그 �
 3. 새 조회 기능은 `QA_TOOLS`(js/40)에, 새 쓰기 기능은 `QA_WRITE_TOOLS`(js/41)에
    **한 줄** 추가 → AI 문답이 바로 쓴다(`_qaWriteToolsSpec()` 가 자동으로 프롬프트에 싣는다).
 
+## 🏥 의료비 신청서 칸 채우기 (2026-12-30, 사용자 요청)
+
+문답에 "의료비 신청서 작성해줘" 와 함께 진료 내역 표를 붙이면 신청서를 새 탭에 열어 칸을 채운다. **[등록]과 증빙서류 첨부는 사람이 한다.**
+
+- 표는 코드가 읽는다(`_insaMedParse`, js/111, AI 0회). 못 읽은 줄이 있거나 줄의 합과 표의 합계가 다르면 채우지 않는다. 되묻고 난 뒤 표만 붙여도 받는다.
+- 쓰기 도구 `insa_fill_medical`(js/41) → `POST /insa/fill-medical` → `insa_write.fill_medical`. ⚠️ **백엔드 업데이트와 재시작 뒤**에 듣는다(전에는 그렇다고 알린다).
+- 화면은 `/medicalPay/regForm`(POST 전용). `docno`·`selected_date` 를 같이 보내지 않으면 500(실측). 그리드 `myGrid` 열은 `cure_type_cd`(01 본인·02 배우자·03 자녀)·`cure_name`·`cure_start_dt`·`cure_end_dt`·`cure_place`·`cure_item`·`cure_cost`. 근무 신청서 같은 동기 XHR 함정이 없다.
+- 이미 적힌 줄이 있으면 건드리지 않는다. 채운 뒤 되읽어 한 칸씩 맞춰 본다.
+- 새 탭에는 `window.opener` 가 없어, 등록한 뒤 화면의 `$.reloadData` 가 오류를 내면 창이 안 닫혀 두 번 등록하기 쉽다 → 오류가 안 나게 바꿔 둔다.
+- 회사 규칙(화면에 적힌 것): 비급여를 뺀 본인부담금만, 한 달 합계에서 5만원을 뺀 금액을 지원, 가족 합쳐 1년 한도가 있다.
+
+검증 `node tests/insa-medical.test.js` 6/6 · `python tests/test_insa_medical.py` 11/11 · 실제 화면에 채우고 되읽기 확인(등록은 안 누름).

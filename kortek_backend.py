@@ -7498,6 +7498,23 @@ def insa_fill_overtime():
         return jsonify({'ok': False, 'message': str(e)})
 
 
+@app.route('/insa/fill-medical', methods=['POST'])
+def insa_fill_medical():
+    """✍️ 의료비 신청서의 **칸만 채운다. [등록]은 누르지 않는다**(증빙 파일도 사람이 붙인다)."""
+    d = request.get_json(silent=True) or {}
+    try:
+        import insa_write
+        rows, bad = insa_write.check_medical_rows(d.get('rows') if isinstance(d.get('rows'), list) else [])
+        if not rows or bad:
+            return jsonify({'ok': False, 'message': '채우지 않았습니다 — ' + (' / '.join(bad) or '줄이 없습니다')})
+        opened = insa_write.open_medical_form()
+        if not opened.get('ok'):
+            return jsonify(opened)
+        return jsonify(insa_write.fill_medical(rows, d.get('subject'), d.get('note')))
+    except Exception as e:
+        return jsonify({'ok': False, 'message': str(e)})
+
+
 @app.route('/gw/login', methods=['POST'])
 def gw_login():
     """저장된 계정으로 **한 번만** 로그인 시도. 실패하면 재시도하지 않고 사람에게 넘긴다."""

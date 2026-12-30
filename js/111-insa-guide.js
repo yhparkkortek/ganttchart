@@ -346,10 +346,46 @@
     }
 
     /** 이 질문을 가이드가 맡는가 — 맡으면 true(답을 이미 그렸다) */
+    // ── 🏥 의료비 신청서 (2026-12-30 사용자 요청 "직접 작성 못하는거?") ─────────────
+    /** 붙여 넣은 표 → {rows, bad: 못 읽은 줄, sum: 적힌 합계}. 금액과 이름은 AI 를 거치지 않는다 */
+    window._insaMedParse = function (text) {
+        var out = { rows: [], bad: [], sum: 0 }, D = '(20\\d\\d)\\s*[-./]\\s*(\\d{1,2})\\s*[-./]\\s*(\\d{1,2})', p2 = function (n) { return ('0' + n).slice(-2); };
+        var re = new RegExp('(본인|배우자|자녀)[\\s|·]+([가-힣A-Za-z]{2,20})[\\s|·]+' + D + '(?:[\\s|~]+' + D + ')?[\\s|]+(.+?)[\\s|]+([\\d,]+)\\s*원?[\\s|]*$');
+        String(text || '').split(/\n/).forEach(function (l) {
+            var s = l.replace(/\s+$/, ''), t = /^[\s|]*(합계|총계|계)\D*([\d,]+)/.exec(s), m = re.exec(s);
+            if (t) { out.sum = +t[2].replace(/,/g, ''); return; }
+            if (!m) { if (/(본인|배우자|자녀)[\s|·]/.test(s) && /\d{1,3}(,\d{3})+|20\d\d/.test(s)) out.bad.push(s.trim().slice(0, 60)); return; }
+            var c = m[9].split(/\s*[\t|]\s*/).filter(Boolean); if (c.length < 2) { var k = /^(.+?)\s+(\S+)$/.exec(m[9].trim()); c = k ? [k[1], k[2]] : c; }
+            if (c.length !== 2) { out.bad.push(s.trim().slice(0, 60)); return; }
+            var a = m[3] + '-' + p2(m[4]) + '-' + p2(m[5]); out.rows.push({ who: m[1], name: m[2], start: a, end: m[6] ? m[6] + '-' + p2(m[7]) + '-' + p2(m[8]) : a, place: c[0].trim(), item: c[1].trim(), cost: +m[10].replace(/,/g, '') });
+        });
+        return out;
+    };
+    var MED9 = 0;
+    async function medical(q) {
+        var R = window._insaMedParse(q), won = function (n) { return n.toLocaleString('en-US') + '원'; };
+        if (!R.rows.length && !R.bad.length) {
+            MED9 = Date.now(); say(q, '🏥 **의료비 신청서의 칸을 채워 드릴게요.** 진료 내역 표를 복사해 붙여 넣어 주세요. 한 줄에 한 건, 이런 차례입니다.\n\n구분(본인·배우자·자녀) · 치료대상자 · 시작일 · 종료일 · 치료장소 · 진료과목 · 본인부담금\n\n영수증의 비급여 금액은 신청할 수 없으니 빼고 적어 주세요.', [cancelChip()]); return true;
+        }
+        if (R.bad.length) { MED9 = Date.now(); say(q, '⚠️ 읽지 못한 줄이 ' + R.bad.length + '개 있어 채우지 않았습니다. 빠진 칸을 적어 표를 다시 붙여 넣어 주세요.\n\n' + R.bad.slice(0, 8).map(function (x) { return '- ' + x; }).join('\n')); return true; }
+        MED9 = 0; var tot = R.rows.reduce(function (a, x) { return a + x.cost; }, 0), by = {}, mon = {}; R.rows.forEach(function (x) { var k = x.who + ' ' + x.name; by[k] = by[k] || { n: 0, c: 0 }; by[k].n++; by[k].c += x.cost; mon[x.start.slice(0, 7)] = 1; });
+        if (R.sum && R.sum !== tot) { say(q, '⚠️ 줄을 더하면 ' + won(tot) + '인데 표의 합계는 ' + won(R.sum) + '이라 채우지 않았습니다. 표를 확인해 주세요.'); return true; }
+        var up = await fetch('http://127.0.0.1:5000/insa/fill-medical', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rows":[]}' }).then(function (x) { return x.status; }).catch(function () { return 0; });
+        if (up !== 200) { say(q, up ? '⚠️ 의료비 신청서를 채우는 기능은 이 PC 의 백엔드를 업데이트하고 다시 시작한 뒤에 됩니다.' : '⚠️ 이 PC 의 백엔드에 연결하지 못했습니다.'); return true; }
+        var ms = Object.keys(mon).sort(), sj = ms.length === 1 ? ms[0].slice(0, 4) + '년 ' + (+ms[0].slice(5)) + '월 의료비 신청' : '의료비 신청', dr = window._qaMakeWriteDraft('insa_fill_medical', { rows: R.rows, subject: sj }, { question: q });
+        if (!dr || !dr.ok) { say(q, '⚠️ ' + ((dr && dr.message) || '초안을 만들지 못했습니다.')); return true; }
+        say(q, '🏥 **의료비 신청서에 ' + R.rows.length + '건, ' + won(tot) + '을 채울까요?**\n\n' + Object.keys(by).map(function (k) { return '- ' + k + ': ' + by[k].n + '건 ' + won(by[k].c); }).join('\n') + '\n- 제목: ' + sj + (ms.length > 1 ? '\n\n⚠️ 여러 달(' + ms.join(', ') + ')의 진료가 섞여 있습니다. 한 달씩 신청하는지 확인해 주세요.' : '') + '\n\n[실행]을 누르면 인사관리 신청서를 새 탭에 열어 **칸만 채웁니다.** 증빙서류 첨부와 [등록]은 직접 하셔야 합니다. 비급여 금액이 들어 있으면 빼 주세요.\n\n_(표에 적힌 그대로 — AI 호출 0회)_',
+            [{ label: '✅ 실행', value: '쓰기확정 ' + dr.nonce, style: 'confirm' }, { label: '취소', value: '쓰기취소', style: 'cancel' }]);
+        return true;
+    }
+
     window._insaGuideHandle = async function (q) {
         if (localStorage.getItem('gantt_insa_guide_off') === '1') return false;
         q = String(q || '').trim();
         if (!q) return false;
+        if (q === '⏱ 취소') MED9 = 0;
+        if (/의료비/.test(q.slice(0, 200)) && /작성|신청|입력|채워|올려|등록/.test(q.slice(0, 200)) && !/내역\s*(보|조회|알)|얼마|언제|어떻게|방법|한도|규정/.test(q.split('\n')[0]) && q.split('\n')[0].length < 60
+            || MED9 && Date.now() - MED9 < P.ttlMin * 6e4 && window._insaMedParse(q).rows.length) return await medical(q);
         var m = CHIP.exec(q);
         if (m) {
             if (m[1] === '취소') { drop(); say(q, T('인사관리 안내를 그만둡니다.', 'Cancelled.')); return true; }

@@ -48,6 +48,7 @@ import time
 import gw_bridge as gb
 
 REGFORM_PATH = '/workPlanEdit/regForm'        # 근무계획 수정 신청서
+MED_REGFORM_PATH = '/medicalPay/regForm'     # 의료비 신청서 — 2026-12-30
 OW_REGFORM_PATH = '/overWorkReq/regForm'      # 연장근무 신청서 — 2026-10-27, 아래 그 둘의 차이 참고
 
 #: 동기 XHR 이 끝나기를 기다려 주는 한계. 넘으면 실패로 보고한다(무한 대기 금지).
@@ -559,7 +560,7 @@ def fill_overtime_request(date=None, start=None, end=None, remark=None,
 #   만들어 POST 한다. 자기 탭을 이동시키는 폼 전송이라 팝업 차단과 무관하고,
 #   같은 출처라 세션 쿠키(SameSite=Lax)도 그대로 간다.
 
-def _open_regform_at(path, timeout=25):
+def _open_regform_at(path, timeout=25, marker='addMeBtn', fields=None):
     """`path` 의 신청서를 **새 탭**에 연다. 이미 열려 있으면 그걸 쓴다.
 
     근무계획 수정/연장근무 신청 둘 다 같은 방식(`#addMeBtn` 마커)이라 공용으로 뺐다(2026-10-27)."""
@@ -567,7 +568,7 @@ def _open_regform_at(path, timeout=25):
 
     import requests
     try:
-        if _ev("(!!document.getElementById('addMeBtn'))", timeout=4, path=path):
+        if _ev("(!!document.getElementById(%s))" % json.dumps(marker), timeout=4, path=path):
             return {'ok': True, 'opened': False, 'message': '이미 열려 있는 신청서 창을 씁니다.'}
     except Exception:
         pass
@@ -591,15 +592,17 @@ def _open_regform_at(path, timeout=25):
 
     asyncio.new_event_loop().run_until_complete(_eval_with_dialogs(ws, (
         "(function(){ var f = document.createElement('form');"
-        " f.method = 'POST'; f.action = %s;"
+        " f.method = 'POST'; f.action = %s; var d = %s;"
+        " Object.keys(d).forEach(function(k){ var i = document.createElement('input');"
+        " i.type = 'hidden'; i.name = k; i.value = d[k]; f.appendChild(i); });"
         " document.body.appendChild(f); f.submit(); return true; })()"
-        % json.dumps(path)), 10))
+        % (json.dumps(path), json.dumps(fields or {}))), 10))
 
     end = time.time() + timeout
     while time.time() < end:                      # 폼이 뜨기를 기다린다
         time.sleep(1)
         try:
-            if _ev("(!!document.getElementById('addMeBtn'))", timeout=3, path=path):
+            if _ev("(!!document.getElementById(%s))" % json.dumps(marker), timeout=3, path=path):
                 return {'ok': True, 'opened': True, 'message': '신청서 창을 새로 열었습니다.'}
         except Exception:
             pass
@@ -614,3 +617,93 @@ def open_regform(timeout=25):
 def open_ow_regform(timeout=25):
     """연장근무 신청서를 **새 탭**에 연다. 이미 열려 있으면 그걸 쓴다."""
     return _open_regform_at(OW_REGFORM_PATH, timeout)
+
+
+# ── 의료비 신청서 (2026-12-30) ────────────────────────────────────────────────
+# 근무 신청서와 달리 일괄입력 단추도 동기 XHR 도 없다 — 그리드(`myGrid`)에 줄을 더하고 칸 값을
+# 넣으면 끝이다. 화면의 자기 함수(`$.addGridNewRow`·`$.setFooterCureCostTotal`)를 그대로 부른다.
+# `docno`·`selected_date` 를 안 보내면 서버가 500 을 준다(실측).
+MED_WHO = {'본인': '01', '배우자': '02', '자녀': '03'}
+
+
+def open_medical_form(timeout=25):
+    """의료비 신청서를 **새 탭**에 연다. 이미 열려 있으면 그걸 쓴다."""
+    return _open_regform_at(MED_REGFORM_PATH, timeout, marker='addGridNewRow',
+                            fields={'docno': '', 'selected_date': time.strftime('%Y-%m-%d')})
+
+
+def check_medical_rows(rows):
+    """→ (정리한 줄, 틀린 까닭 목록). 하나라도 틀리면 채우지 않는다."""
+    import datetime
+    out, bad = [], []
+    for n, x in enumerate(rows or [], 1):
+        g = {k: str((x or {}).get(k) or '').strip() for k in ('who', 'name', 'start', 'end', 'place', 'item')}
+        g['end'] = g['end'] or g['start']
+        cost = str((x or {}).get('cost') or '').replace(',', '').replace('원', '').strip()
+        why = []
+        if g['who'] not in MED_WHO:
+            why.append('구분은 본인·배우자·자녀 중 하나')
+        for k in ('start', 'end'):
+            try:
+                datetime.date.fromisoformat(g[k])
+            except ValueError:
+                why.append('날짜 "%s"' % g[k])
+        if not why and g['end'] < g['start']:
+            why.append('종료일이 시작일보다 빠름')
+        if not (cost.isdigit() and int(cost) > 0):
+            why.append('금액 "%s"' % cost)
+        for k, nm in (('name', '치료대상자'), ('place', '치료장소'), ('item', '진료과목')):
+            if not g[k]:
+                why.append(nm + ' 빈 칸')
+        if why:
+            bad.append('%d번 줄: %s' % (n, ', '.join(why)))
+        g['cost'] = cost
+        g['code'] = MED_WHO.get(g['who'], '')
+        out.append(g)
+    return out, bad
+
+
+_MED_READ = """(function(){ var c = ['cure_type_cd','cure_name','cure_start_dt','cure_end_dt','cure_place','cure_item','cure_cost'], o = [];
+ for (var i = 0; i < myGrid.getRowsNum(); i++) o.push(c.map(function(k){ return String(myGrid.cells2(i, myGrid.getColIndexById(k)).getValue()); }));
+ return JSON.stringify({rows: o, subject: $('#req_subject').val(), date: $('#date_from').val(), cnt: $('#reqCntDesc').text(),
+  total: $('#cureTotal').text(), support: $('#expectSupportCost').text(), used: $('#usedMedicalAmount').text(), files: $('#upload-list-area').text().trim()}); })()"""
+
+
+def medical_state():
+    return json.loads(_ev(_MED_READ, path=MED_REGFORM_PATH))
+
+
+def fill_medical(rows, subject=None, note=None):
+    """의료비 신청서의 칸을 채운다. **등록은 누르지 않는다.** 증빙 파일도 사람이 붙인다.
+
+    사람이 이미 적어 둔 줄이 있으면 덮지 않고 멈춘다. 채운 뒤 다시 읽어 한 칸씩 맞춰 본다."""
+    global _LAST_DIALOGS
+    _LAST_DIALOGS = []
+    plan, bad = check_medical_rows(rows)
+    if not plan or bad:
+        return {'ok': False, 'message': '채우지 않았습니다 — ' + (' / '.join(bad) or '줄이 없습니다')}
+    try:
+        st = medical_state()
+        if any(any(v for v in x[1:]) for x in st['rows']):
+            return {'ok': False, 'before': st, 'message':
+                    '열려 있는 의료비 신청서에 이미 적힌 줄이 있어 건드리지 않았습니다. 그 창을 닫고 다시 해 주세요.'}
+        data = [[g['code'], g['name'], g['start'], g['end'], g['place'], g['item'], g['cost']] for g in plan]
+        _ev("""(function(D, sj, nt){ var c = ['cure_type_cd','cure_name','cure_start_dt','cure_end_dt','cure_place','cure_item','cure_cost'];
+ myGrid.editStop(); while (myGrid.getRowsNum() < D.length) $.addGridNewRow();
+ D.forEach(function(r, i){ c.forEach(function(k, j){ myGrid.cells2(i, myGrid.getColIndexById(k)).setValue(r[j]); }); });
+ $.setFooterCureCostTotal(); if (sj) $('#req_subject').val(sj); if (nt) $('#req_desc').val(nt);
+ /* 새 탭이라 window.opener 가 없다 — 그대로 두면 등록은 됐는데 창이 안 닫혀 한 번 더 누르게 된다 */
+ $.reloadData = function(){ try { if (window.opener) window.opener.reloadData(); } catch (e) {} }; return true; })(%s, %s, %s)"""
+            % (json.dumps(data), json.dumps(subject or ''), json.dumps(note or '')), path=MED_REGFORM_PATH)
+        after = medical_state()
+    except Exception as e:
+        return {'ok': False, 'message': '의료비 신청서를 채우지 못했습니다: %s' % e, 'dialogs': list(_LAST_DIALOGS)}
+    same = [[str(v) for v in x[:6]] + [x[6].replace(',', '')] for x in after['rows']]
+    diff = [i + 1 for i in range(max(len(same), len(data))) if i >= len(same) or i >= len(data) or same[i] != data[i]]
+    total = sum(int(g['cost']) for g in plan)
+    if diff or after['total'].replace(',', '') != str(total):
+        return {'ok': False, 'after': after, 'message': '채운 값이 다릅니다 — %s번 줄. 등록하지 말고 확인해 주세요.'
+                % ', '.join(map(str, diff)), 'dialogs': list(_LAST_DIALOGS)}
+    return {'ok': True, 'after': after, 'count': len(plan), 'total': total, 'dialogs': list(_LAST_DIALOGS), 'message':
+            '의료비 신청서에 %d줄, 합계 %s원을 채웠습니다. 증빙서류를 붙이고 확인한 뒤 **직접 [등록]을 눌러 주세요.**'
+            % (len(plan), format(total, ','))}

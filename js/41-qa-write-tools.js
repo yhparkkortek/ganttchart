@@ -319,6 +319,20 @@
                 { name: 'remark', type: 'text', max: 200, desc: '연장근무 신청사유(행마다)' }
             ],
             undoNote: '등록을 누르기 전이라 아무에게도 안 간다 — 창을 닫거나 칸을 고치면 끝이다.'
+        },
+        {
+            // 의료비 신청서 — 붙여 넣은 표는 js/111 이 코드로 읽어 초안을 만든다(AI 0회, 2026-12-30)
+            id: 'insa_fill_medical', mode: 'write', verified: 'live', danger: 'low', requires: 'insa',
+            title: '의료비 신청서 칸 채우기',
+            desc: '인사관리 의료비 신청서를 열어 **칸만 채운다. [등록]은 누르지 않고 증빙서류도 붙이지 않는다.** '
+                + '사용자가 적어 준 진료 내역만 넣는다 — 이름, 날짜, 병원, 금액을 지어내거나 합치지 마라. 빠진 칸이 있으면 되물어라.',
+            method: 'POST', path: '/insa/fill-medical',
+            params: [
+                { name: 'rows', type: 'rows', max: 60, req: true,
+                  desc: '[{who:"본인|배우자|자녀", name:"치료대상자", start:"YYYY-MM-DD", end:"YYYY-MM-DD", place:"치료장소", item:"진료과목", cost:숫자}, ...]' },
+                { name: 'subject', type: 'text', max: 100, desc: '제목' }
+            ],
+            undoNote: '등록을 누르기 전이라 아무에게도 안 간다 — 창을 닫으면 끝이다.'
         }
     ];
 
