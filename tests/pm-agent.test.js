@@ -733,4 +733,10 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
 { const c = (n, s, d, x) => Object.assign({ n, score: s, done9: d }, x || {}), f = (L) => I.frontOf(L).map((z) => z.n).join('');
     ok('앞에서부터 다 된 것까지만 먼저 보인다', f([c('나', 5, 1), c('가', 9, 1), c('다', 3, 0), c('라', 1, 1)]) === '가나');
     ok('늦는 팀 자료 줄은 뒤를 막지 않는다', f([c('가', 9, 1), c('자', 7, 0, { kind: 'due', deleg: {} }), c('나', 5, 1)]) === '가나' && f([c('가', 9, 1), c('자', 7, 1, { kind: 'due', deleg: {} }), c('나', 5, 1)]) === '가자나'); }
+{ const F = (W.PM_AGENT || A).form, D = 864e5, t = new Date(2030, 0, 10).getTime(), s = [{ sj: '반납 안내 AB000001', t: t - 2 * D, due: t + D, past: [{ at: '2029-01-05', title: '상자 대여 연장-3차', form: '견본' }] }, { sj: '이미 다시 올림', t: t - 2 * D, due: t + D, past: [{ at: '2030-01-05', title: '4차' }] }, { sj: '지난 문서 없음', t }];
+    ok('올려야 할 것을 다른 말로 물어도', ['상신해야 할 거 초안 써줘', '올려야 할 기안 초안 써줘', '상신할 거 뭐 있어', '내가 올려야 할 기안 뭐 있어', '이번 주 상신해야 할 문서 정리해줘'].every((q) => F.test(q)) && !['상신할 거 메일 써줘', '설계변경 기안 써줘', '김하나 님이 상신할 거 알려줘', '상신한 거 어디까지 갔어'].some((q) => F.test(q)));
+    ok('기한이 있는 연장 기안만 앞에', I.formRen(s, t).length === 1 && I.formRen(s, t)[0].sj === '반납 안내 AB000001' && !I.formRen([Object.assign({}, s[0], { due: t - 30 * D })], t).length);
+    const x = { me: 1, x: { sj: '선반 제작', w: '도견본', t: t - 9 * D }, s: '전용 상자 기안하시고' }, y = I.formSay([x], [], [], t, I.formRen(s, t)); ok('연장 기안이 1번, 부탁받은 것이 2번', /1\. \*\*반납 안내/.test(y) && /4차 연장 기안/.test(y) && /2\. \*\*선반 제작/.test(y) && I.formRows([x], I.formRen(s, t), t)[1] === x && !!I.formRows([x], I.formRen(s, t), t)[0].ren);
+    ok('기안 초안을 써 달라는 말', I.renewQ('노트북 연장 기안 초안 만들어줘') && I.prepQ('전용 상자 기안 써줘') && !I.prepQ('상자 기안 메일 써줘') && !I.prepQ('설계변경 ECO 기안 써줘') && !I.prepQ('원자재 승인원 기안 써줘'));
+    ok('품목은 내 글에 적은 종류일 때만', /^데스크탑 \(\d+\/\d+ 내 글의 "Desktop PC"\)$/.test(I.kindSay('데스크탑', [{ t, b: '구성: Desktop PC, 상자' }])) && I.kindSay('데스크탑', [{ t, b: '상자' }]) === '' && I.kindSay('데스크탑', [{ t, b: 'Desktop PC 나 노트북' }]) === '' && I.kindSay('상자', [{ t, b: 'Desktop' }]) === ''); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
