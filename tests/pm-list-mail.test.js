@@ -104,6 +104,8 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');
     T(!f('달구 님께 답장 써줘') && !f('결재 언제 나와') && !f('이번 주 회의 뭐 있어'), '다른 물음은 받지 않는다');
     T(M.bookOf9(B, '나래봄').id === 'nb' && !M.bookOf9(B, '나래'), '두 글자 앞부분으로는 찾지 않는다'); T(M.bookOf9(B, '달구').id === 'dg' && !M.bookOf9(B, '구매'), '주소가 둘이어도 아이디가 같으면 한 분, 그룹 주소는 아니다'); }
+  { const L = [{ f: 'AB_FLOWER_1', u: ['TPR', 'MVD'], me: true }, { f: 'AB_SEEDS_2', u: ['MVD'], me: true }, { f: 'AB_STONE_3', u: ['TPR'], me: false }];
+    T(M.topAsk9('토퍼 인증 뭐 남았어', L) === 'FLOWER 토퍼 인증 뭐 남았어' && !M.topAsk9('MVD 인증 뭐 남았어', L) && !M.topAsk9('flower 토퍼 인증 뭐 남았어', L) && !M.topAsk9('토퍼 언제 생산해', L), '모델만 말한 인증 물음에 내 제품 이름 붙이기'); }
   const o = M.sides([{ kind: 'reply', line: '화분 · 부탁한 분 나래이 · 12/1' }, { kind: 'nudge', line: '흙 · 답을 기다리는 분 가람이, 나래이' }, { kind: 'apv', line: '씨앗 · 여쭤볼 분(올린 분) 나래이' }, { kind: 'mate', line: '가람 님 → 나래이 님' }, { kind: 'reply', line: '흙 · 부탁한 분 달구' }], '나래이');
   T(M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '나래이').give.length === 1 && M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '가람이').give.length === 0, '맡기신 일은 드릴 것');
   T(o.give.length === 1 && o.get.length === 2 && o.etc.length === 1, '드릴 것과 받을 것 가르기'); }
