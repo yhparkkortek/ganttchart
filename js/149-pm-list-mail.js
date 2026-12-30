@@ -673,6 +673,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 물음, 앞 물음, 앞 답 → {f: 함수} | {q: 이어 붙인 물음} | null */
     var nextAsk9 = function (q, q0, a0) {
         var s = String(q || '').trim().replace(/[?？!.]+$/, '');
+        /* 제품을 안 적은 설계변경 상황은 결재 문서함으로 — 메일 요약만 보고 끝난 것을 아직이라고 했다 */
+        if (s.length <= 26 && /^((지금|요즘|우리|내가\s*올린)\s*)?(ECO|이씨오|설계\s*변경)\S*\s*(승인|결재|상신|진행|상황|현황|건|들)*\S{0,2}\s*(다\s*)?(어디까지|어디쯤|어떻게\s*됐|어떻게\s*돼|끝났|됐)/i.test(s)) return { f: '_qaEcoNow' };
         if (s.length <= 40 && /결재|기안/.test(s) && /올린|올렸|상신/.test(s) && /안\s*(끝|된|났)|남은|진행\s*중|덜\s*된/.test(s) && !/써\s*(줘|주)|초안|팀|님/.test(s)) return { f: '_qaMyOpenDraft' };
         if (s.length <= 18 && /^(그럼\s*|그거\s*|그건\s*)?(지금\s*)?(누구\s*차례|누가\s*(잡고|갖고|들고|결재))/.test(s) && /올린 결재|결재를? 올|현재 결재자|지금 차례/.test(String(a0 || '').slice(0, 900))) return { f: '_qaMyOpenDraft' };
         /* 물음표 없이 "부품 다 들어왔어" 라고 하면 들어왔다는 보고로 읽고 업무를 닫겠다고 했다 */
