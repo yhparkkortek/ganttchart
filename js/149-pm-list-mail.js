@@ -1119,10 +1119,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     'use strict';
     /** 제품 이야기에만 쓰는 말(데이터) */
-    var root9 = root; root.QA_CARRY_WORDS = root.QA_CARRY_WORDS || /^(혹시|그럼|그러면|근데|그래서|다음|이번|지난|이번에|처음)?\s*(에\s*)?(샘플|시료|불량|양품|발주|수량|재고|출하|출고|선적|생산|양산|조립|패널|판넬|터치|보드|컨버터|도면|금형|라벨|포장|하네스|커넥터|인증|시험|신뢰성|고객|재료비|단가|원가|이슈|납기|몇\s*(대|개|장))/;
+    var root9 = root; root.QA_CARRY_WORDS = root.QA_CARRY_WORDS || /^(혹시|그럼|그러면|근데|그래서|다음|이번|지난|이번에|처음)?\s*(에\s*)?(샘플|시료|불량|양품|발주|수량|재고|출하|출고|선적|생산|양산|조립|패널|판넬|터치|보드|컨버터|도면|금형|라벨|포장|하네스|커넥터|인증|시험|신뢰성|고객|재료비|단가|원가|이슈|납기|담당(자)?(은|는|이|가)?\s*누구|몇\s*(대|개|장))/;
     /** 말 → 'stuck' | 'line' | … | 'scope' | '' */
     var carry9 = function (q) {
-        var s = String(q || '').trim(); if (!s || s.length > 34 || /전체|모든|다른|팀에|우리\s*팀|프로젝트들|#G|메일/.test(s)) return '';
+        var s = String(q || '').trim(); if (s.length <= 40 && /^(그럼\s*|그러면\s*)?(진행\s*상황|진행|현황|일정|언제|어디까지|어떻게)[^#]{0,14}(묻는|물어보는|물어볼|확인하는|문의하는|확인)\s*메일\s*(을\s*)?(하나\s*|좀\s*)?(써|작성)/.test(s) && !/전체|모든|다른|님|에게|한테|\d{6}/.test(s)) return 'scope';   /* 이야기하던 제품을 묻는 메일인데 남의 제품 건으로 갔다(2026-12-31) */
+        if (!s || s.length > 34 || /전체|모든|다른|팀에|우리\s*팀|프로젝트들|#G|메일/.test(s)) return '';
         if (/^(혹시|그럼|그러면|근데|거기|그거)?\s*(지금\s*)?(막힌|걸린|문제\s*되는)\s*(거|것|건|일|데|부분)?\s*(은|는|이|도)?\s*(없|있|뭐)/.test(s)) return 'stuck';
         if (/(한\s*줄|한\s*문장|두\s*줄)(로|만|으로)?/.test(s) && /보고|팀장|정리|요약/.test(s)) return 'line';
         if (/^(그럼|그러면|그래서)?\s*(지금|처음|그때|원래|초기|전)\s*(이랑|랑|하고|과|와|보다|에\s*비해|계획(이랑|하고|과))\s*(지금\S*\s*)?(뭐가|무엇이|어디가|어떻게)?\s*(달라|바뀌|바뀐|변했|다른)/.test(s)) return 'diff';
@@ -1692,10 +1693,10 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     root._qaProdApv9 = async function (q) {
         var A = prodApv9(q, Date.now()); if (!A) return null; var X = await Promise.all([root._qaPlanTbl9 ? root._qaPlanTbl9() : null, root._qaWaitDocs9()]), T = X[0], D = X[1]; if (!T || !T.R) return null;
-        var P = Object.keys(T.R).map(function (k) { return T.R[k]; }).filter(function (p) { return !p.old && (inDays9(p.prod, A.a, A.b) || inDays9(p.note, A.a, A.b)); }), src = '\n\n생산은 ' + md(T.t) + ' ' + T.w + ' 님 일정 메일, 결재는 지금 결재함에서 봤습니다. 나에게 보이는 문서만입니다.'; if (!P.length) return '🔖 ✅ **' + A.say + '에 생산이 잡힌 제품이 일정표에 없습니다.**' + src;
+        var pick = function () { return Object.keys(T.R).map(function (k) { return T.R[k]; }).filter(function (p) { return !p.old && (inDays9(p.prod, A.a, A.b) || inDays9(p.note, A.a, A.b)); }); }, P = pick(), none9 = ''; if (!P.length && /주|오늘|내일/.test(A.say)) { var s9 = A.say; for (var w9 = 1; w9 < 3 && !P.length; w9++) { A = { a: A.a + 7 * DAY, b: A.b + 7 * DAY, say: s9 === '이번 주' && w9 === 1 ? '다음 주' : '그 뒤 ' + (w9 + 0) + '주' }; if (!/주/.test(s9)) A.b = A.a + 6 * DAY, A.a -= 6 * DAY; P = pick(); } if (P.length) none9 = s9 + '에는 생산이 없어 **' + A.say + '** 것을 봤습니다.\n\n'; } var src = '\n\n생산은 ' + md(T.t) + ' ' + T.w + ' 님 일정 메일, 결재는 지금 결재함에서 봤습니다. 나에게 보이는 문서만입니다.'; if (!P.length) return '🔖 ✅ **' + A.say + '에 생산이 잡힌 제품이 일정표에 없습니다.**' + src;
         var pl = '\n\n**' + A.say + '에 만드는 것**\n' + P.map(function (p) { return '- ' + p.no + ' ' + p.name + ' · 생산 ' + p.prod; }).join('\n'); if (!D) return '🔖 ⚠️ **결재함을 읽지 못해 결재가 끝났는지 말씀드리지 못합니다.** 그룹웨어 로그인을 확인해 주세요.' + pl + src;
         var L = D.filter(function (d) { return docOf9(d.full, P); }), E = L.filter(function (d) { return /E\.?C\.?O|설계\s*변경|승인/i.test(d.form + ' ' + d.title); }), O = L.filter(function (d) { return E.indexOf(d) < 0; }), row = function (d) { return '| ' + md(d.t) + ' | ' + d.title.replace(/\|/g, '/') + ' | ' + d.who + ' | **' + (d.turn || '읽지 못함') + '** |'; }, hd = '| 올린 날 | 문서 | 올린 분 | 지금 차례 |\n|---|---|---|---|\n';
-        return '🔖 ' + (L.length ? '⏳ **아직 안 끝난 결재가 ' + L.length + '건 있습니다.**' + (E.length ? '\n\n' + hd + E.map(row).join('\n') : '') + (O.length ? '\n\n**그 밖의 결재**\n\n' + hd + O.map(row).join('\n') : '') : '✅ **안 끝난 결재는 찾지 못했습니다.**') + pl + src;
+        return '🔖 ' + (none9 ? '🗓 ' + none9 : '') + (L.length ? '⏳ **아직 안 끝난 결재가 ' + L.length + '건 있습니다.**' + (E.length ? '\n\n' + hd + E.map(row).join('\n') : '') + (O.length ? '\n\n**그 밖의 결재**\n\n' + hd + O.map(row).join('\n') : '') : '✅ **안 끝난 결재는 찾지 못했습니다.**') + pl + src;
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { return prodApv9(q, Date.now()) ? { direct: '_qaProdApv9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return prodApv9(q, Date.now()) ? false : sy.apply(this, arguments); };
