@@ -675,6 +675,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var s = String(q || '').trim().replace(/[?？!.]+$/, '');
         if (s.length <= 40 && /결재|기안/.test(s) && /올린|올렸|상신/.test(s) && /안\s*(끝|된|났)|남은|진행\s*중|덜\s*된/.test(s) && !/써\s*(줘|주)|초안|팀|님/.test(s)) return { f: '_qaMyOpenDraft' };
         if (s.length <= 18 && /^(그럼\s*|그거\s*|그건\s*)?(지금\s*)?(누구\s*차례|누가\s*(잡고|갖고|들고|결재))/.test(s) && /올린 결재|결재를? 올|현재 결재자|지금 차례/.test(String(a0 || '').slice(0, 900))) return { f: '_qaMyOpenDraft' };
+        /* 물음표 없이 "부품 다 들어왔어" 라고 하면 들어왔다는 보고로 읽고 업무를 닫겠다고 했다 */
+        if (s.length <= 40 && /(부품|자재|재료)\S*\s*(은|는|이|가)?\s*(다|모두|전부)\s*(들어왔|왔|입고\s*됐|도착\s*했|갖춰졌|준비\s*됐)(어|나|니|나요|어요|습니까)$/.test(s)) return { q: s.replace(/(다|모두|전부)\s*(들어왔|왔|입고\s*됐|도착\s*했|갖춰졌|준비\s*됐)(어|나|니|나요|어요|습니까)$/, '다 들어왔는지 확인해줘') };
         if (s.length <= 14 && /^(그래서\s*|그럼\s*|근데\s*)?(뭐라고|뭐라|뭐래|무슨\s*내용)/.test(s) && /(답|답장|회신)\S*\s*(왔|온|있|했)/.test(String(q0 || '')) && String(q0).length <= 40) return { q: String(q0).trim().replace(/[?？!.]+$/, '') + ' 왔으면 뭐라고 왔는지 그 메일 내용을 알려줘' };
         return null;
     };
