@@ -2177,7 +2177,7 @@
     }
     /* 🗃 "DMS 등록 빠진 거 있어" (2026-12-30) — 등록하겠다·등록해 달라고 한 글을 그 뒤에 올라온 등록 신청서(본문의 품번)와 맞댄다. AI 없음, 읽기만.
        신청서가 없으면 "안 했다" 가 아니라 "못 찾았다" 다. 남이 대신 올렸거나 메일로 끝났다고 한 것은 뺀다 */
-    var DMS9 = { days: 92, back: 365, what: /DMS|F\s*\/?\s*W(?![A-Za-z])|펌웨어|(^|[^A-Za-z0-9])P(0[1-9]|1[0-3])(?![0-9A-Za-z])|SAP\s*(상에\s*)?(자료|업로드)/i, act: /등록|업로드|상신/, plan: /예정|하겠|진행하도록|할\s*계획/, ask: /요청|바랍니다|바라며|부탁|되어야|해야|필요/, not: /멀티\s*등록|오더\s*등록|JIRA|코드\s*등록|E\.?C\.?O|승인원|멤버|견적/i, done: /(DMS|자료|F\s*\/?\s*W|펌웨어|P(0[1-9]|1[0-3]))[^\n]{0,90}?(등록\s*완료|상신\s*(했|하였|완료|드렸)|등록\s*(했|하였|드렸)|올렸)|DMS\s*상신/i };
+    var DMS9 = { days: 75, back: 365, what: /DMS|F\s*\/?\s*W(?![A-Za-z])|펌웨어|(^|[^A-Za-z0-9])P(0[1-9]|1[0-3])(?![0-9A-Za-z])|SAP\s*(상에\s*)?(자료|업로드)/i, act: /등록|업로드|상신/, plan: /예정|하겠|진행하도록|할\s*계획/, ask: /요청|바랍니다|바라며|부탁|되어야|해야|필요/, not: /멀티\s*등록|오더\s*등록|JIRA|코드\s*등록|E\.?C\.?O|승인원|멤버|견적/i, done: /(DMS|자료|F\s*\/?\s*W|펌웨어|P(0[1-9]|1[0-3]))[^\n]{0,90}?(등록\s*완료|상신\s*(했|하였|완료|드렸)|등록\s*(했|하였|드렸)|올렸)|DMS\s*상신/i };
     function dmsQ(q) { q = String(q || ''); return q.length < 60 && /DMS/i.test(q) && /빠진|남은|남았|남아|안\s*(한|된|올린|올라간)|못\s*(한|올린)|아직|할\s*(거|것|게|일)|해야/.test(q) && !/메일\s*(써|보내)|초안|원문|써\s*줘|#G|\d{6}/.test(q); }
     function no9(s) { var A = String(s || '').match(/(^|[^\d])[135]\d{5}(?!\d)/g) || []; return A.map(function (z) { return z.slice(-6); }).filter(function (z, i, a) { return a.indexOf(z) === i; }); }
     function pt9(s) { var A = String(s || '').match(/(^|[^A-Za-z0-9])P(0[1-9]|1[0-3])(?=[^0-9]|\d{6,}|$)/g) || []; return A.map(function (z) { return z.slice(-3); }).filter(function (z, i, a) { return a.indexOf(z) === i; }).sort(); }
@@ -2216,7 +2216,7 @@
             return h + (a.length ? '\n  - 그 전에 올라간 신청서(' + r.old.map(function (f) { return md(f.t); }).filter(function (q, i, y) { return y.indexOf(q) === i; }).slice(0, 3).join(', ') + ')에는 ' + a.join('·') + ' 만 있습니다' + (z.length ? '. 같은 신청서의 다른 제품에는 ' + z.join('·') + ' 도 있습니다' : '') : '')
                 + (r.eco ? '\n  - 등록 신청서는 아니지만 같은 번호가 든 결재 문서가 있습니다: ' + md(r.eco.t) + ' ' + r.eco.w + ' 님 "' + cut(r.eco.title, 60) + '"' : ''); };
         var me = T.open.filter(function (r) { return r.me; }), ot = T.open.filter(function (r) { return !r.me && r.N.length; }), nn = T.open.filter(function (r) { return !r.me && !r.N.length; }).length;
-        return '🗃 **' + (me.length ? '등록 신청서를 못 찾은 것이 ' + me.length + '건 있습니다' : '내 제품에서는 빠진 DMS 등록을 찾지 못했습니다') + '** (최근 3개월)' + (me.length ? '\n\n' + me.map(one).join('\n') : '')
+        return '🗃 **' + (me.length ? '등록 신청서를 못 찾은 것이 ' + me.length + '건 있습니다' : '내 제품에서는 빠진 DMS 등록을 찾지 못했습니다') + '** (최근 75일 메일)' + (me.length ? '\n\n' + me.map(one).join('\n') : '')
             + (ot.length ? '\n\n**내 제품이 아닌 것 ' + ot.length + '건** — 담당하신 분이 따로 있습니다\n' + ot.slice(0, 4).map(one).join('\n') : '')
             + (T.done.length ? '\n\n**이미 된 것 ' + T.done.length + '건**: ' + T.done.slice(0, 6).map(function (r) { return ((r.doc && r.doc.O && r.N.filter(function (n) { return r.doc.O[n]; })[0]) || r.N[0] || cut(r.S[0].x.sj, 30)) + ' (' + (r.doc ? md(r.doc.t) + ' ' + r.doc.w + ' 님 신청서' : md(r.said.t) + ' ' + (r.said.mine ? '직접 쓰신' : r.said.w + ' 님') + ' 메일에 끝났다고 적힘') + ')'; }).join(', ') : '')
             + '\n\n' + (nF ? '등록 신청서 ' + nF + '건의 본문과 견주었습니다. ' : '⚠️ 등록 신청서를 읽지 못해 메일만 보았습니다. ') + (bad ? bad + '건은 본문을 못 읽었습니다. ' : '') + (nn ? '다른 분 글 가운데 품번이 없어 맞대지 못한 것이 ' + nn + '건 있습니다. ' : '') + '내가 볼 수 없는 문서로 올렸거나 SAP 에 직접 올린 것은 여기서 알 수 없습니다.';
@@ -2261,9 +2261,10 @@
             + '\n\n' + (nF ? ymd9(from) + ' 뒤에 올라온 신청서 ' + nF + '건의 본문을 읽었습니다. 그 전 것과 내가 볼 수 없는 문서는 빠져 있습니다.' : '⚠️ 등록 신청서를 읽지 못했습니다. 위 답은 믿지 마세요.') + (bad ? ' ' + bad + '건은 본문을 못 읽었습니다.' : '');
     }
     async function reg(q) {
-        var W = (normQ9(q).match(/[A-Za-z]{3,}/g) || []).filter(function (w) { return !/^(DMS|SAP|P\d+)$/i.test(w); }), G = await gather(function () { }), M = myNos(G); if (W.length && !regTbl(M, [], W).n) return false; // 내 제품이 아니면 다른 길로
-        push('user', q); var b = push('ai', '📚 등록 신청서 본문을 읽는 중…', { pending: true }), now = Date.now(), C = null, er = ''; try { C = await dmsDocs(now); } catch (e) { er = String(e && e.message || e).slice(0, 80); }
-        var i = window._ganttQaHistory.indexOf(b); if (i >= 0) window._ganttQaHistory.splice(i, 1); say(er ? '⚠️ 읽지 못했습니다 — ' + er : regSay(regTbl(M, C.F, W), pt9(q), C.F.length, C.bad, now - DMS9.back * DAY)); return true;
+        var W = (normQ9(q).match(/[A-Za-z]{3,}/g) || []).filter(function (w) { return !/^(DMS|SAP|P\d+)$/i.test(w); }), bubble = !W.length, b = null, now = Date.now(), dp = dmsDocs(now).catch(function () { return { F: [], bad: 1 }; }); if (bubble) { push('user', q); b = push('ai', '📚 등록 신청서 본문을 읽는 중…', { pending: true }); }
+        var g = await srcAll(), M = myNos({ S: (g && g.srcs) || [], my: (window.getActiveUserName && window.getActiveUserName()) || '' }); if (W.length && !regTbl(M, [], W).n) return false; // 메일은 필요 없다(전부 모으면 새 탭에서 20초 넘게 걸렸다). 내 제품이 아니면 다른 길로
+        if (!bubble) { push('user', q); b = push('ai', '📚 등록 신청서 본문을 읽는 중…', { pending: true }); } var C = await dp;
+        var i = window._ganttQaHistory.indexOf(b); if (i >= 0) window._ganttQaHistory.splice(i, 1); say(regSay(regTbl(M, C.F, W), pt9(q), C.F.length, C.bad, now - DMS9.back * DAY)); return true;
     }
     /* 📑 "○○ 명단에서 내 거 뭐야" — 여러 사람 것이 섞인 메일을 AI 가 앞부분만 보고 "못 찾았다"·다른 일을 댔다(2026-12-30, 네 물음 가운데 네 번).
        제목으로 메일을 고르고 전문에서 내 이름·내 제품 번호가 적힌 줄만 옮긴다. 내가 이미 답했으면 그것부터 말한다 */
