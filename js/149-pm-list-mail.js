@@ -201,7 +201,7 @@
     };
     /** 제품을 가르는 낱말 — 영문 이름과 크기 */
     var toks = function (t) { t = String(t || '').toLowerCase().replace(/[_>()\[\]\/,]/g, ' '); var A = (t.match(/[a-z][a-z0-9]{2,}/g) || []).map(function (w) { return w.replace(/(\d+)$/, function (m) { return ' ' + m; }).split(' ')[0]; }).filter(function (w) { return w.length > 2 && !P.stop.test(w); }), N = (t.replace(/\d{5,}/g, ' ').match(/(?<![\d.a-z-])\d{1,2}(?:\.\d)?(?=\s*(?:"|”|''|인치|inch|flat|c-|j-|\s|$))/g) || []).concat((/[a-z]{3,}(\d{2})(?!\d)/.exec(t) || []).slice(1)); return { a: A.filter(function (w, i) { return A.indexOf(w) === i; }), n: N.map(function (x) { return x.replace(/\.0$/, ''); }) }; };
-    var prod = function (q) { return toks(q).a; };
+    var prod = function (q) { return toks(String(q).replace(/토퍼/g, ' topper ')).a; };
     /** 이 의뢰의 결과 보고서 — 뒤에 올라왔고 크기가 같고 이름이 겹친 것 */
     var repOf = function (r, R) { var x = toks(r.title), one = function (p) { var y = toks(p.title); if (!(p.t > r.t)) return false; if (x.n.length && y.n.length && !x.n.some(function (n) { return y.n.indexOf(n) >= 0; })) return false; return x.a.filter(function (w) { return y.a.indexOf(w) >= 0; }).length >= 2; }; return R.filter(one).sort(function (a, b) { return a.t - b.t; })[0] || null; };
     var build = function (D, now) {
@@ -224,7 +224,7 @@
     /** 이어 묻기 — "2번은?"(표의 그 줄) · "그럼 토퍼는?"(같은 물음을 다른 제품으로). 바로 앞 답이 이 파일의 답일 때만 */
     var LAST = null, FORCE = null, followOf = function (q, last) {
         var s = String(q || '').trim(), m; if (!last || s.length > 26) return null; if ((m = /^(?:그럼|그러면|그)?\s*(\d{1,2})\s*번\s*(?:은|건|째|거)?\s*(?:자세히|뭐야|뭔데|내용|알려\s*줘|보여\s*줘|설명(?:해\s*줘)?|어떻게\s*됐어)*\s*[?？]*$/.exec(s))) return last.rows && last.rows[m[1] - 1] ? { row: +m[1] - 1 } : null;
-        if ((m = /^(?:그럼|그러면)\s*(.{2,16}?)(?:은|는)\s*[?？]*$/.exec(s)) || (m = /^(5\d{5}|[A-Za-z][\w .]{2,14}|[가-힣]{2,6}(?:\s*\d+(?:\.\d)?)?)(?:은|는)\s*[?？]*$/.exec(s))) return /^(그건|그거|이건|저건|나|내일|오늘|다음|언제|누구|메일|결재)/.test(m[1]) ? null : { w: m[1].trim(), k: last.k };
+        if ((m = /^(?:그럼|그러면)\s*(.{2,16}?)(?:은|는)\s*[?？]*$/.exec(s)) || (m = /^(5\d{5}|[A-Za-z][\w .]{2,14}|[가-힣]{2,6}(?:\s*\d+(?:\.\d)?)?)(?:은|는)\s*[?？]*$/.exec(s))) return /^(그건|그거|이건|저건|나|내일|오늘|다음|언제|누구|메일|결재)/.test(m[1]) ? null : { w: m[1].trim(), k: last.k, q: m[1].trim() + { plan: ' 언제 생산해', cert: ' 인증 어디까지 됐어', fix: ' 시험에서 대책 안 나온 거 있어', one: ' 신뢰성 시험 어디까지 됐어', run: ' 신뢰성 시험 어디까지 됐어', apv: ' 신뢰성 시험 어디까지 됐어' }[last.k] };
         return null;
     };
     if (typeof module !== 'undefined' && module.exports) module.exports.rel.followOf = followOf;
@@ -272,7 +272,7 @@
     var CW = /^(emc|safety|cert|draft|sabs|nofa|rohs|fcc|ccc|noa)$/, cprod = function (q) { return prod(q).filter(function (w) { return !CW.test(w); }); };
     var certAns = async function (q) {
         var g = null; try { g = await Promise.race([root._qaAllSourcesFor('모든 프로젝트'), new Promise(function (r) { setTimeout(function () { r(null); }, 15000); })]); } catch (e) { g = null; } if (!g || !g.srcs) return null;
-        var W = cprod(q), N = toks(q).n, S = {}, M = [], now = Date.now(); if (/토퍼/.test(q)) W = W.concat(['topper']); if (!W.length) return null; var al = function (h, w) { return h.indexOf(w) >= 0 || (P.alias[w] && h.indexOf(P.alias[w]) >= 0); };
+        var W = cprod(q), N = toks(q).n, S = {}, M = [], now = Date.now(); if (!W.length) return null; var al = function (h, w) { return h.indexOf(w) >= 0 || (P.alias[w] && h.indexOf(P.alias[w]) >= 0); };
         g.srcs.forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw, sj = String(m && m.subject || ''); if (!m || S[sj + m.date] || !/인증|성적서|\bUL\b|\bCB\b|\bCE\b|\bEMC\b|\bFCC\b|\bCCC\b|SABS|NofA/i.test(sj) || /JIRA/i.test(sj)) return; var h = (sj + ' ' + (s.label || '')).toLowerCase(), t = Date.parse(String(m.date).replace(' ', 'T')) || 0; if (now - t > 75 * DAY || !W.every(function (w) { return al(h, w); }) || (N.length && !N.some(function (n) { return h.indexOf(n) >= 0; }))) return; S[sj + m.date] = 1; M.push({ t: t, sj: sj, x: m.body2000 || m.body || '' }); }); });
         var C = certOf(M); if (!C.length) return null; var had = {}, one = function (s) { return s.length > 170 ? s.slice(0, 170) + '…' : s; }, uq = function (s) { var k = s.replace(/\W|\s/g, '').slice(0, 40) || s.replace(/\s/g, '').slice(0, 40); return had[k] ? false : (had[k] = 1, true); };
         var wh = C.filter(function (c) { return c.when && now - c.t < 45 * DAY && uq(c.when); }).slice(0, 5), re = C.filter(function (c) { return uq(c.s); }).slice(0, 9);
@@ -282,7 +282,7 @@
     /** 생산 일정표에서 물은 제품의 줄 고르기 — P: {품번: {no, name, prod…}}, F: [{f: 프로젝트 이름, k: 품번이 적힌 글}] */
     var planOf = function (q, P, F) {
         var W = prod(q), N = toks(q).n, rows = Object.keys(P || {}).map(function (n) { return P[n]; }), al = function (w) { return Object.keys(P0.alias).filter(function (a) { return a === w || P0.alias[a] === w; }).concat([w]); }, has = function (s, w) { return al(w).some(function (a) { return s.indexOf(a) >= 0; }); };
-        var cd = CODE.exec(q); if (cd) return P && P[cd[0]] ? [{ r: P[cd[0]], f: '' }] : []; if (/토퍼/.test(q)) W = W.concat(['topper']); if (!W.length) return [];
+        var cd = CODE.exec(q); if (cd) return P && P[cd[0]] ? [{ r: P[cd[0]], f: '' }] : []; if (!W.length) return [];
         var R = rows.map(function (r) { var f = (F || []).filter(function (x) { return x.k.indexOf(r.no) >= 0; }).map(function (x) { return x.f; }).join(' '), nm = String(r.name).toLowerCase(), all = (nm + ' ' + f).toLowerCase(); return { r: r, f: f, nm: nm, n: W.filter(function (w) { return has(all, w); }).length, ok: !N.length || N.some(function (n) { return new RegExp('(^|[^\\d.])0?' + n.replace('.', '\\.') + '(\\.0)?(?![\\d.])').test(all); }) }; }).filter(function (x) { return x.n && x.ok; });
         var mx = Math.max.apply(null, R.map(function (x) { return x.n; }).concat([0])); return R.filter(function (x) { return x.n === mx && mx === W.length; });
     }, P0 = P;
@@ -327,5 +327,5 @@
         out.push('시험 기간은 제품보증팀이 의뢰서에 적은 것입니다. 기간이 지난 것은 시험이 길어졌는지, 보고서만 남았는지 문서로는 알 수 없습니다.' + (M ? '' : ' 저장된 메일을 다 읽지 못해 완료 보고서가 빠졌을 수 있습니다.')); return out.join('\n\n');
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = '', f = null; FORCE = null; try { var H = typeof _ganttQaHistory !== 'undefined' ? _ganttQaHistory : [], la = H.filter(function (m) { return m.role === 'ai'; }).slice(-1)[0]; if (LAST && Date.now() - LAST.at < 18e5 && la && /^\s*🔖 (🏭 \*\*(생산 예정|양산품)|🧪 |🧯 \*\*시험에서|📜 |🔎 \*\*\d)/.test(String(la.text || ''))) f = followOf(q, LAST); } catch (e) { f = null; }
-        if (f) { FORCE = f; return { direct: '_qaRelAns9', q: f.w || String(q) }; } try { k = kindOf(q); if (!k && /시험|신뢰성|인증|성적서|언제/.test(q) && root._qaNorm) { k = kindOf(root._qaNorm(q)); if (!/^(one|fix|cert|plan)$/.test(k)) k = ''; } } catch (e) { k = ''; } if (k === 'plan') { PREV = o.apply(this, arguments); if (!PREV || !PREV.direct || PREV.direct === '_qaRelAns9') PREV = null; } if (k) return { direct: '_qaRelAns9', q: String(q) }; var r = o.apply(this, arguments); /* 한글 제품 이름은 앞 길이 영문으로 바꿔 준다 */ if (r && r.q && r.q !== q && !r.agent && /^(one|fix)$/.test(kindOf(r.q))) return { direct: '_qaRelAns9', q: r.q }; return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+        if (f) { if (f.row != null) FORCE = f; return { direct: '_qaRelAns9', q: f.q || String(q) }; } try { k = kindOf(q); if (!k && /시험|신뢰성|인증|성적서|언제/.test(q) && root._qaNorm) { k = kindOf(root._qaNorm(q)); if (!/^(one|fix|cert|plan)$/.test(k)) k = ''; } } catch (e) { k = ''; } if (k === 'plan') { PREV = o.apply(this, arguments); if (!PREV || !PREV.direct || PREV.direct === '_qaRelAns9') PREV = null; } if (k) return { direct: '_qaRelAns9', q: String(q) }; var r = o.apply(this, arguments); /* 한글 제품 이름은 앞 길이 영문으로 바꿔 준다 */ if (r && r.q && r.q !== q && !r.agent && /^(one|fix)$/.test(kindOf(r.q))) return { direct: '_qaRelAns9', q: r.q }; return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
