@@ -304,6 +304,13 @@
 // 🌐 웹 검색 도구(js/40 web_search) — Tavily 는 js/14a _aiTavilySearch 그대로. 밖으로 나가는 검색어에서 우리만 아는 이름을 뺀다
 (function () {
     'use strict';
+    var extNames9 = function (R, CM) {
+        var o = {}; try { (R || []).forEach(function (r) { var m = r && r._mailRaw, x = m && /^\s*"?([^"<]{4,40})"?\s*<[^@>]+@([^>]+)>/.exec(String(m.sender || '')); if (x && !/kortek/i.test(x[2])) x[1].split(/[^A-Za-z]+/).forEach(function (w) { if (w.length >= 4 && (CM || []).indexOf(w.toUpperCase()) < 0) o[w.toLowerCase()] = 1; }); }); } catch (e) { /* 없으면 주소록만 */ } return Object.keys(o);
+    };
+    /** 다른 프로젝트 메일의 고객 쪽 사람까지 — 밖으로 내보내기 직전에 한 번 모아 둔다 */
+    window._qaExtLoad9 = async function () {
+        if (window._qaExtNames9 || !window._qaSourcesFor) return; try { var g = await Promise.race([window._qaSourcesFor('모든 프로젝트 업무'), new Promise(function (z) { setTimeout(function () { z(null); }, 6000); })]), o = {}; if (!g || !g.srcs) return; g.srcs.forEach(function (s) { extNames9(s.gd, ['MOLEX', 'SAMSUNG', 'INNOLUX', 'KOREA', 'SALES', 'DISPLAY']).forEach(function (w) { o[w] = 1; }); }); window._qaExtNames9 = Object.keys(o); } catch (e) { /* 연 프로젝트 것만 */ }
+    };
     window._qaWebSafeQuery = function (q) {
         var s = String(q || ''), ID8 = (window._projectIndexCache || {}).data, idx = Array.isArray(ID8) ? ID8 : (ID8 && ID8.projects) || [], N = {};
         var add = function (v) { String(v || '').replace(/\.json$/i, '').split(/[^A-Za-z가-힣]+/).forEach(function (w) { if (w.length >= 3 && !/^(MVD|TVD|TPR|BTN|UHD|FHD|QHD|LCD|LED|OLED|POLED|PANEL|DISPLAY|TOUCH|WHEEL|DUAL|UPRIGHT|PROFILE|BUTTON|SCALER|CONTENT|DEVELOPERS|DIGITAL|MEDIATEK|CONSOLE|PRIME|단종|대체|검토|변경)$/i.test(w)) N[w.toLowerCase()] = 1; }); };
@@ -318,7 +325,7 @@
         var AB = ((window.tabData || {}).addressBook) || []; try { if (!AB.length) AB = JSON.parse(localStorage.getItem('gantt_address_book_shared') || '[]') || []; AB = Array.isArray(AB) ? AB : AB.rows || []; } catch (e) { AB = []; }
         AB.forEach(function (x) { if (!x || x.name === x.dept) return; [x.name, x.nameEn].forEach(function (n) { n = String(n || '').replace(/\s+/g, ' ').trim(); if (/^[가-힣]{3,4}$/.test(n)) s = s.split(n).join(' '); else n.split(/[^A-Za-z]+/).forEach(function (w) { if (w.length >= 4) N[w.toLowerCase()] = 1; }); }); });
         /* 주소록에 없는 고객 쪽 사람 — 열린 프로젝트 메일의 보낸 사람 이름 */
-        try { (typeof globalData !== 'undefined' ? globalData : []).forEach(function (r) { var m = r && r._mailRaw, x = m && /^\s*"?([^"<]{4,40})"?\s*<[^@>]+@([^>]+)>/.exec(String(m.sender || '')); if (x && !/kortek/i.test(x[2])) x[1].split(/[^A-Za-z]+/).forEach(function (w) { if (w.length >= 4 && CM.indexOf(w.toUpperCase()) < 0) N[w.toLowerCase()] = 1; }); }); } catch (e) { /* 없으면 주소록만 */ }
+extNames9(typeof globalData !== 'undefined' ? globalData : [], CM).concat(window._qaExtNames9 || []).forEach(function (w) { N[w] = 1; });
         s = s.replace(/(^|[^A-Za-z0-9])\d{7}(?:-[A-Za-z0-9]+)?(?:\s*REV\.?\s*[A-Z0-9]{1,3})?(?![A-Za-z0-9])/gi, '$1 ').replace(/(^|[^A-Za-z0-9])KT[A-Z]\d{3}[A-Za-z0-9\-]*/gi, '$1 ').replace(/[가-힣]{2,4}\s*(책임매니저|책임님?|매니저님?|팀장님?|수석님?|선임님?|부장님?|차장님?|과장님?|대리님?)/g, ' ');
         s = s.replace(/[\w.+-]+@[\w.-]+/g, ' ').replace(/#G\d+/g, ' ').replace(/(^|[^A-Za-z0-9.\-])\d{6}(?![A-Za-z0-9.\-])/g, '$1 ').replace(/\b(GAB[A-Z]{2}|ECO\d{4}[A-Z]{2})-?\d*\b/g, ' ');
         if (window._qaAlias9) s = s.replace(/[A-Za-z]{1,3}\d{2,3}(?![A-Za-z0-9])/g, function (w) { return window._qaAlias9(w) !== w ? ' ' : w; });   /* 짧은 제품 이름 */
@@ -330,7 +337,7 @@
     if (typeof tv0 === 'function' && !tv0._safe9) {
         window._aiTavilySearch = async function (q) {
             try { if (!window._projectIndexCache || !window._projectIndexCache.data) await window._msLoadProjectIndex(); } catch (e) { /* 못 읽으면 아래에서 막힌다 */ }
-            var s = window._qaWebSafeQuery(q); if (!s) return { ok: false, error: 'no_safe_query' };
+            await window._qaExtLoad9(); var s = window._qaWebSafeQuery(q); if (!s) return { ok: false, error: 'no_safe_query' };
             return tv0.apply(this, [s].concat([].slice.call(arguments, 1)));
         };
         window._aiTavilySearch._safe9 = true;
