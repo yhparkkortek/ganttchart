@@ -244,12 +244,12 @@
         }); return Object.keys(K).map(function (k) { return K[k]; }).filter(function (j) { return !j.done; });
     };
     if (typeof module !== 'undefined' && module.exports) module.exports.rel.issOf = issOf;
-    /** 안 닫힌 시험 문제 — W: 제품 낱말(영문 소문자, 없으면 전부). {iss: [{k, title, own, pj, t, c}], mail: [{t, sj}]} 또는 null(못 읽음) */
-    var openOf = root._relOpen9 = async function (W) {
+    /** 안 닫힌 시험 문제 — W: 제품 낱말(영문 소문자, 없으면 전부). {iss: [{k, title, own, pj, t, c}], mail: [{t, sj}]} 또는 null(못 읽음). opt.all 이면 시험이 아닌 이슈도 주고 tst(시험이면 1)로 가른다 */
+    var openOf = root._relOpen9 = async function (W, opt) {
         var g = null; try { g = await Promise.race([root._qaAllSourcesFor('모든 프로젝트'), new Promise(function (r) { setTimeout(function () { r(null); }, 15000); })]); } catch (e) { g = null; } if (!g || !g.srcs) return null;
         var M = [], S = {}; g.srcs.forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m) return; var sj = String(m.subject || ''), id = sj + m.date; if (S[id]) { S[id].lb += ' ' + s.label; return; } M.push(S[id] = { t: Date.parse(String(m.date).replace(' ', 'T')) || 0, sj: sj, f: String(m.from || ''), x: m.body2000 || m.body || '', lb: s.label || '' }); }); });
         var qa = {}; try { (JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []).forEach(function (p) { if (P.qa.test(p.dept || '')) qa[p.name] = 1; }); } catch (e) { qa = {}; } var now = Date.now(), on = function (s) { s = String(s).toLowerCase(); return W.every(function (w) { return s.indexOf(w) >= 0; }); };
-        var J = issOf(M).filter(function (j) { return now - j.t < 90 * DAY && (P.test.test(j.title) || qa[j.by]) && on(j.title + ' ' + j.pj + ' ' + j.lb); });
+        var J = issOf(M).filter(function (j) { return now - j.t < 90 * DAY && ((j.tst = P.test.test(j.title) || qa[j.by] ? 1 : 0) || (opt && opt.all)) && on(j.title + ' ' + j.pj + ' ' + j.lb); });
         /* 이슈로 안 올라간 것 — 시험 이야기에 현상 이름이 적힌 메일 */
         var T = {}; M.forEach(function (m) { if (now - m.t > 45 * DAY || /JIRA|의뢰서|결과\]?\s*보고/i.test(m.sj) || !P.test.test(m.sj) || !P.sym.test(m.sj) || /[A-Z]{3,7}-\d/.test(m.sj) || !on(m.sj + ' ' + m.lb)) return; var k = m.sj.replace(/^(\s*(re|fw|fwd|회신|전달)\s*:|\s*\[[^\]]*\])+/gi, '').replace(/\s/g, '').toLowerCase(); if (!T[k] || T[k].t < m.t) T[k] = m; });
         return { iss: J, mail: Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 8) };
