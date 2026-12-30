@@ -1186,7 +1186,7 @@
     }
     // 🤝 "○○ 님이랑 걸린 일" · "○○ 님께 한 번에 여쭤볼 것" — AI 에 맡기니 남들이 그분께 부탁한 것을 내 것으로 적고, 내가 여쭐 것은 빠뜨렸다(2026-12-30 실측). 할 일 목록에서 그분 것만 코드가 고른다
     function withName(q) {
-        q = String(q || ''); if (q.length > 45 || /출장|휴가|연차|부재|메일|써\s*줘|작성|초안|보내|문자|[:：]|#G|\d{3,}|[A-Za-z]{3,}|에서|관련/.test(q)) return '';
+        q = String(q || ''); if (talkQ(q)) return ''; if (q.length > 45 || /출장|휴가|연차|부재|메일|써\s*줘|작성|초안|보내|문자|[:：]|#G|\d{3,}|[A-Za-z]{3,}|에서|관련/.test(q)) return '';
         var m = /(이?랑|하고|와|과)\s*(지금\s*|나\S{0,2}\s*|내가\s*)?(걸린|걸려|얽힌|남은|풀어야|풀\s|정리할|얘기할|이야기할|논의할|상의할|상의해)/.exec(q) || /(한테|에게|께)\s*(내가\s*|지금\s*|오늘\s*|한\s*번에\s*|한꺼번에\s*|모아서\s*)*(여쭤|여쭐|물어|확인할|얘기할|말할|말씀드릴)\S{0,3}\s*(볼\s*|봐야\s*할\s*|할\s*)?(거|것|게|건|일)/.exec(q); if (!m) return '';
         var H = bookOf().filter(function (b) { return b.name !== b.dept && b.name.length > 1; }).filter(function (b) { var k = q.indexOf(b.name); return k >= 0 && k < m.index + 1 && (k === 0 || /\s/.test(q[k - 1])) && /^\s*(책임매니저|책임|선임|매니저|수석|팀장|차장|부장|이사)?\s*(님|씨)?\s*$/.test(q.slice(k + b.name.length, m.index)); }); return H.length && H.every(function (b) { return b.name === H[0].name; }) ? H[0].name : '';
     }
@@ -2406,6 +2406,9 @@
         var s = W.join(' '), obj = /(^|\s)(할일|일|업무|거|것|건)(들)?(을|를|은|는|이|도|좀|부터)?(\s|$)/.test(s), mod = /(^|\s)(할|해야|처리할|처리해야|밀린|급한|쌓인|남아있는|할일\S?)(\s|$)/.test(s);
         return obj && /(해|줘|주세요|줄래|부탁|둬|놔)\S*$/.test(s) && (/(^|\s)(대신|처리|준비)/.test(s.replace(/처리(할|해야)/g, '')) || mod) && (mod || /(^|\s)(업무|할일)|(내|제)\s+일|대신/.test(s));
     }
+    /* ☎️ "○○ 님한테 물어볼 거" · "○○ 님이랑 통화하는데 걸린 거" 는 js/149 가 줄 것까지 모아 답한다 — 여기서 재촉 메일로 받아 가로채고 있었다(2026-12-30 실측) */
+    function talkQ(q) { try { return !!(window._qaCallAsk9 && window._qaCallAsk9(String(q || ''))); } catch (e) { return false; } }
+    P.poke = { re: P.poke, test: function (q) { return this.re.test(q) && !talkQ(q); }, exec: function (q) { return this.re.exec(q); } };
     P.ask = { re: P.ask, test: function (q) { return this.re.test(q) || askWide(q); } };
     function owns(q0) {
         if (on() && (meetQ(q0) || absMailQ(q0) || oweQ(q0) || dutyQ(q0, Date.now()) || monthQ(q0, Date.now()) || waitQ(q0) || recentQ(q0) || listAct(q0).length || upAsk(q0) || planAsk(q0) || shipAsk(q0) || prepQ(q0) || withName(q0) || toldQ(q0) || deckMailQ(q0) || formNum(q0) || provQ(q0) || befNum(q0) || befQ(q0) || helpQ(q0) || restOn(q0))) return true;
