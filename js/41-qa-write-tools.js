@@ -141,8 +141,8 @@
                 + '쉼표로 구분(이름 없이도 된다).',
             method: 'POST', path: '/gw/mail/send',
             params: [
-                { name: 'to', type: 'text', max: 300, req: true, desc: '수신자(쉼표 구분)' },
-                { name: 'cc', type: 'text', max: 300, desc: '참조' },
+                { name: 'to', type: 'text', max: 1500, req: true, desc: '수신자(쉼표 구분)' },
+                { name: 'cc', type: 'text', max: 1500, desc: '참조' }   /* 300자면 열다섯 분에서 넘쳐 마지막 주소가 잘렸다. 백엔드는 길이를 자르지 않는다 */,
                 { name: 'subject', type: 'text', max: 150, req: true, desc: '제목' },
                 { name: 'body', type: 'text', max: 8000, req: true, desc: '본문(일반 텍스트)' }
             ],
