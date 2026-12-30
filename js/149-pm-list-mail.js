@@ -223,7 +223,7 @@
     var issOf = function (M) {
         var K = {}; M.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (m) {
             var h = /\(([A-Z]{3,7}-\d{1,5})\)\s*(.*)$/.exec(m.sj); if (!h || !/JIRA/i.test(m.sj + m.f)) return; var j = K[h[1]] = K[h[1]] || { k: h[1], title: h[2].trim(), t0: m.t, c: null, done: false, own: '', pj: '', lb: '' }, x = pl(String(m.x)).replace(/\s+/g, ' ').replace(/This message is automatically.*$/, ''), z;
-            j.t = m.t; j.lb += ' ' + (m.lb || ''); if ((z = /담당자:\s*│?\s*([가-힣]{2,4})/.exec(x))) j.own = z[1]; if ((z = /프로젝트:\s*│?\s*(.{2,60}?)\s+우선순위/.exec(x))) j.pj = z[1];
+            j.t = m.t; j.lb += ' ' + (m.lb || ''); if ((z = /담당자:\s*│?\s*([가-힣]{2,3})/.exec(x))) j.own = z[1]; if ((z = /프로젝트:\s*│?\s*(.{2,60}?)\s+우선순위/.exec(x))) j.pj = z[1];
             if (/님이\s*\S+\s*.{2,20}?(으)?로\s*닫았습니다/.test(x)) j.done = true; if (/다시\s*열었습니다/.test(x)) j.done = false;
             if ((z = /^(.{2,20}?)\s*님이\s*\S+에\s*댓글을\s*달았습니다\.?\s*(.*)$/.exec(x))) j.c = { t: m.t, who: z[1], x: z[2].replace(j.title, '').trim() };
         }); return Object.keys(K).map(function (k) { return K[k]; }).filter(function (j) { return !j.done; });
@@ -235,13 +235,13 @@
         var now = Date.now(), W = prod(q), on = function (s) { s = String(s).toLowerCase(); return W.every(function (w) { return s.indexOf(w) >= 0; }); }, one = function (s, n) { s = String(s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
         var J = issOf(M).filter(function (j) { return now - j.t < 90 * DAY && P.test.test(j.title) && on(j.title + ' ' + j.pj + ' ' + j.lb); }), mf = function (a, b) { return (b.own === my) - (a.own === my) || b.t - a.t; }, no = J.filter(function (j) { return !j.c; }).sort(mf), yes = J.filter(function (j) { return j.c; }).sort(mf);
         /* 이슈로 안 올라간 것 — 시험 이야기에 현상 이름이 적힌 메일 */
-        var T = {}; M.forEach(function (m) { if (now - m.t > 45 * DAY || /JIRA|의뢰서|결과\]?\s*보고/i.test(m.sj) || !P.test.test(m.sj) || !P.sym.test(m.sj) || !on(m.sj + ' ' + m.lb)) return; var k = m.sj.replace(/^(\s*(re|fw|fwd|회신|전달)\s*:|\s*\[[^\]]*\])+/gi, '').replace(/\s/g, '').toLowerCase(); if (!T[k] || T[k].t < m.t) T[k] = m; });
+        var T = {}; M.forEach(function (m) { if (now - m.t > 45 * DAY || /JIRA|의뢰서|결과\]?\s*보고/i.test(m.sj) || !P.test.test(m.sj) || !P.sym.test(m.sj) || /[A-Z]{3,7}-\d/.test(m.sj) || !on(m.sj + ' ' + m.lb)) return; var k = m.sj.replace(/^(\s*(re|fw|fwd|회신|전달)\s*:|\s*\[[^\]]*\])+/gi, '').replace(/\s/g, '').toLowerCase(); if (!T[k] || T[k].t < m.t) T[k] = m; });
         var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 8), who = function (j) { return j.own === my ? '**나**' : j.own || '안 적힘'; }, pn = function (j) { return j.pj ? one(j.pj, 40) + ' · ' : ''; };
         if (!J.length && !L.length) return null;
         return '🔖 🧯 **시험에서 나온 문제 가운데 아직 안 닫힌 것 ' + J.length + '건** (최근 90일)' + (no.length ? '\n\n**답이 안 보이는 것 ' + no.length + '건**\n| 이슈 | 문제 | 담당 | 마지막 알림 |\n|---|---|---|---|\n' + no.slice(0, 15).map(function (j) { return '| ' + j.k + ' | ' + pn(j) + one(j.title, 60) + ' | ' + who(j) + ' | ' + md(j.t) + ' |'; }).join('\n') : '') + (yes.length ? '\n\n**답은 있지만 안 닫힌 것 ' + yes.length + '건**\n| 이슈 | 문제 | 담당 | 마지막 글 |\n|---|---|---|---|\n' + yes.slice(0, 15).map(function (j) { return '| ' + j.k + ' | ' + pn(j) + one(j.title, 60) + ' | ' + who(j) + ' | ' + md(j.c.t) + ' ' + j.c.who + ': ' + one(j.c.x, 130) + ' |'; }).join('\n') : '') + (L.length ? '\n\n**이슈 번호 없이 메일로 오간 것**\n' + L.map(function (m) { return '- ' + md(m.t) + ' ' + one(m.sj, 90); }).join('\n') : '') + '\n\nJIRA 에서 온 알림 메일로 봤습니다. 알림이 오지 않은 댓글이나 닫힘은 빠질 수 있습니다. 대책이 충분한지는 마지막 글을 보고 판단해 주세요.';
     };
     root._qaRelAns9 = async function (q) {
-        var k = kindOf(q), D = [], ok = 0, get = async function (u) { return await (await fetch(G + u)).json(); }; if (!k) return null; if (k === 'fix') return await fixAns(q, myN());
+        try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 적은 그대로 */ } var k = kindOf(q), D = [], ok = 0, get = async function (u) { return await (await fetch(G + u)).json(); }; if (!k) return null; if (k === 'fix') return await fixAns(q, myN());
         var mail = Promise.race([Promise.resolve().then(function () { return root._qaAllSourcesFor('모든 프로젝트'); }), new Promise(function (r) { setTimeout(function () { r(null); }, 12000); })]).catch(function () { return null; });
         await Promise.all(['신뢰성', '완료 결과'].map(async function (w) { try { var j = await get('doclist?box=all&duration=6&limit=100&keyword=' + encodeURIComponent(w)); if (j && j.docs) { D = D.concat(j.docs); ok++; } } catch (e) { /* 아래에서 알린다 */ } }));
         /* 내 문서함에 없는 남의 의뢰서는 검색에만 나온다 */
