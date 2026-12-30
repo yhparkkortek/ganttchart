@@ -730,4 +730,7 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
     c9 = 0; W._qaSourcesFor = async () => { c9++; return bad9; }; ok('세 번까지만, 그래도 안 되면 못 읽었다고', /열린 프로젝트만/.test(I.srcBad(await I.srcAll(0))) && c9 === 3);
     c9 = 0; W._qaSourcesFor = async () => { c9++; return good9; }; ok('다 읽었으면 한 번에, 말 없이', I.srcBad(await I.srcAll(0)) === '' && c9 === 1);
     ok('일부만 못 읽어도 이름을 적는다', /상자\.json/.test(I.srcBad({ srcs: [{}], note: 'ℹ️ 3개 중 2개를 읽어 찾았습니다 · 읽지 못함: 상자.json' }))); W._qaSourcesFor = k9; }
+{ const c = (n, s, d, x) => Object.assign({ n, score: s, done9: d }, x || {}), f = (L) => I.frontOf(L).map((z) => z.n).join('');
+    ok('앞에서부터 다 된 것까지만 먼저 보인다', f([c('나', 5, 1), c('가', 9, 1), c('다', 3, 0), c('라', 1, 1)]) === '가나');
+    ok('늦는 팀 자료 줄은 뒤를 막지 않는다', f([c('가', 9, 1), c('자', 7, 0, { kind: 'due', deleg: {} }), c('나', 5, 1)]) === '가나' && f([c('가', 9, 1), c('자', 7, 1, { kind: 'due', deleg: {} }), c('나', 5, 1)]) === '가자나'); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
