@@ -610,6 +610,15 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   let go; const p = new Promise(r => { go = r; }), w = I.warmBox(p); await 0; ok('로그인이 확인되기 전에는 안 부름', n === 0); go({ L: [] }); ok('확인된 뒤에 한 번', (await w).length === 1 && n === 1 && Date.now() - from > 19 * 864e5);
   ok('첨부 기한을 못 읽으면 못 읽었다고', /읽지 못했습니다/.test(await I.dlOf({ z: 0 }, Promise.resolve(null))) && (await I.dlOf({ z: 0 }, Promise.resolve([]))) === '');
   ok('로그인이 안 되면 안 부름', (await I.warmBox(Promise.resolve(null))) === null && n === 1); W._qaBoxLater9 = async () => { throw new Error('x'); }; ok('실패해도 조용히', (await I.warmBox(Promise.resolve({}))) === null); W._qaBoxLater9 = k;
+{ const D = 864e5, t = new Date().setHours(9, 0, 0, 0), dd = n => { const d = new Date(t + n * D); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }, m = (ago, b, o) => Object.assign({ t: t - ago * D, k: 'a', sj: '상자 부품', w: '도견본', se: '도견본 <do@kortek.co.kr>', to: '라견본 <ra@kortek.co.kr>', cc: '', ps: ['P1'], mine: false, b }, o),
+    go = (L, due) => I.arrCards({ my: '나견본', id: 'na', AD: {}, T: { a: L } }, [{ f: 'P1', no: ['590011'], due: t + (due || 7) * D }], {}), po = '190001 손잡이, 190002 뚜껑 발주서 전송 드립니다.\n공장 입고, ' + dd(-2) + ' 납품';
+  const c = go([m(30, po)]); ok('지난 입고일: 발주면 받은 분께', c.length === 1 && c[0].to === 'ra@kortek.co.kr' && /190001 외 1개/.test(c[0].why) && /찾지 못했습니다/.test(c[0].why) && !/늦/.test(c[0].why) && /- 190002/.test(c[0].body));
+  ok('알려 준 글이면 쓴 분께', go([m(9, '190001 은 ' + dd(-2) + ' 입고 예정입니다.')])[0].to === 'do@kortek.co.kr');
+  ok('받았다는 글이 있으면 안 나옴', !go([m(30, po), m(1, '부품 입고 완료되었습니다.')]).length && /^.*190002\)/.test(go([m(30, po), m(1, '190001 입고 완료되었습니다.')])[0].why));
+  ok('새 날짜를 받았으면 안 나옴', !go([m(30, po), m(1, '190001, 190002 는 ' + dd(3) + ' 입고 예정입니다.')]).length);
+  ok('안 나오는 것: 멀리 있는 생산·앞날·오래된 날·품번 없음·다른 프로젝트', !go([m(30, po)], 40).length && !go([m(9, '190001 ' + dd(2) + ' 입고 예정')]).length && !go([m(50, '190001 ' + dd(-20) + ' 입고 예정')]).length && !go([m(9, dd(-2) + ' 입고 예정')]).length && !go([m(30, po, { ps: ['P2'] })]).length);
+  const z = go([m(9, '190001 일정: ' + dd(-6) + ' 입고 → ' + dd(-2) + ' 입고 예상. 확인 부탁드립니다.', { to: 'a@kortek.co.kr,b@kortek.co.kr,c@kortek.co.kr,e@kortek.co.kr' })]); ok('날짜가 여럿이면 마지막 날, 여러 분께 돌린 글이면 쓴 분께', z.length === 1 && z[0].arr9.d === new Date(t - 2 * D).setHours(0, 0, 0, 0) && z[0].to === 'do@kortek.co.kr');
+  ok('기간이면 끝나는 날로', !go([m(30, '190001 은 ' + dd(-1) + '~' + dd(5) + ' 입고 예정')]).length && I.whatOf(c[0]).indexOf('부품이 들어왔는지') > 0); }
 { const k9 = W._qaSourcesFor, bad9 = { srcs: [{ file: '견본' }], note: '⚠️ 프로젝트 목록(색인)을 읽지 못해 열린 프로젝트만 봤습니다.' }, good9 = { srcs: [{ file: '견본' }, { file: '상자' }], note: 'ℹ️ 2개 중 2개를 읽어 찾았습니다' }; let c9 = 0;
     W._qaSourcesFor = async () => (++c9 < 2 ? bad9 : good9); ok('목록을 못 받으면 다시 읽는다', (await I.srcAll(0)).srcs.length === 2 && c9 === 2);
     c9 = 0; W._qaSourcesFor = async () => { c9++; return bad9; }; ok('세 번까지만, 그래도 안 되면 못 읽었다고', /열린 프로젝트만/.test(I.srcBad(await I.srcAll(0))) && c9 === 3);
