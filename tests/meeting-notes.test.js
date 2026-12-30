@@ -8,7 +8,7 @@ T(r.ours.map(x => x.x.slice(0, 22)).join('|') === 'Kortek to provide pain|Lena t
 T(new Date(r.ours[0].due).getDate() === 21 && !r.ours[2].due, '기한은 by 뒤의 날짜만(지난 도착일은 아님)'); T(r.ours[0].h === 'Bravo Main (B27)', '제품 머리글');
 T(r.theirs.some(x => /waiting confirmation/.test(x.x)) && r.theirs.some(x => /approve the label/.test(x.x) && !x.isNew), '기다리는 것은 고객 차례, 앞 노트에도 있으면 새 것 아님');
 T(!r.news.some(x => /Frame PO|on track/.test(x.x)) && r.news.some(x => /paint/.test(x.x)), '새로 적힌 말만');
-const h = { sender: '"Omar Reyes" <omar@cust.example>', to: '"Lena Park" <lena@kortek.co.kr>, "Reyes, Omar" <omar@cust.example>', cc: '홍길동 <hong@kortek.co.kr>' }, pe = M.people(h);
+const h = { sender: '"Omar Vane" <omar@cust.example>', to: '"Lena Park" <lena@kortek.co.kr>, "Vane, Omar" <omar@cust.example>', cc: '홍길동 <gildong@kortek.co.kr>' }, pe = M.people(h);
 T(pe.us.indexOf('lena') >= 0 && pe.them.join() === 'omar', '주소로 우리 쪽·저쪽 이름: ' + JSON.stringify(pe));
 T(M.people(Object.assign({}, h, { cc: '"Omar Kim" <okim@kortek.co.kr>' })).us.indexOf('omar') < 0, '두 쪽에 다 있는 이름은 고객 쪽');
 const mk = (d, b, from) => ({ t: t(d), sj: (from ? 'FW: ' : '') + 'Weekly Cust Meet', body: (from || '') + b, sender: 'a@cust.example' }), n3 = n2.replace('12/10/2026', '12/17/2026') + '\nOmar to visit';
@@ -68,13 +68,13 @@ const B2 = M.byOwner({ ours: [], theirs: [{ h: 'Fern', x: 'Omar and Lena to revi
 T(B2.people.length === 2 && B2.people.find(p => p.who === 'Lena').items.length === 1 && B2.people.find(p => p.who === 'Omar').items.length === 2, '둘이 같이 맡은 줄은 둘 다, 상대로만 나온 이름은 아님');
 const sent = (d, to, body, from) => ({ t: t(d), sj: 'Cust Meet follow-up', sender: from || '"Lena Park" <lena@kortek.co.kr>', to, cc: '', body });
 const out = 'Hi Omar,\n1. Red pot,\nWe glazed it.\n: Please let us know when we start planting.\n2. Green pot\nPlease confirm the size.\n--- Original Message ---\nPlease advise on the old matter.';
-const q = M.asked([sent('2026-12-12', 'omar@cust.example', out), sent('2026-12-13', 'hong@kortek.co.kr', 'Please confirm the soil.'), sent('2026-12-13', 'lena@kortek.co.kr', 'Please confirm the date.', 'omar@cust.example'), sent('2026-12-08', 'omar@cust.example', 'Please confirm the lid.')], t('2026-12-10'));
+const q = M.asked([sent('2026-12-12', 'omar@cust.example', out), sent('2026-12-13', 'gildong@kortek.co.kr', 'Please confirm the soil.'), sent('2026-12-13', 'lena@kortek.co.kr', 'Please confirm the date.', 'omar@cust.example'), sent('2026-12-08', 'omar@cust.example', 'Please confirm the lid.')], t('2026-12-10'));
 T(q.map(x => x.h + '|' + x.x.slice(0, 18)).join('/') === 'Red pot|Please let us know/Green pot|Please confirm the', '노트 뒤 우리가 바깥에 청한 줄만(사내·고객 발신·노트 앞·인용은 뺌): ' + JSON.stringify(q.map(x => x.h + '|' + x.x)));
 const ship = { h: 'Delta Pot (D12)', ctx: 'Pot: x20 units to Omar + x1 units to Lab', x: 'Kortek to ship and confirm the date', tail: '' }, sm = [{ body: 'Hi,\nAll 21 pots shipped yesterday.\n', t: 1 }];
 T(M.shippedEv(ship, sm).x.indexOf('All 21 pots shipped') === 0 && !M.shippedEv(ship, [{ body: 'All 20 pots shipped.' }]) && !M.shippedEv(ship, [{ body: 'All 21 lamps shipped.' }]), '뒤 글의 전량 출하는 수량과 물건이 맞을 때만');
 T(M.shippedEv({ h: 'X', ctx: '', x: 'Kortek plans to ship 10/20 to Omar', tail: 'ATA KTK KR 10/22 · ATA Omar UK 10/23' }, []).x.indexOf('ATA Omar UK 10/23') > 0 && !M.shippedEv({ h: 'X', ctx: '', x: 'Kortek plans to ship 10/20', tail: 'ATA KTK KR 10/22' }, []), '같은 줄의 받은 쪽 도착은 끝남, 우리 창고 도착만이면 아님');
 // 괄호 없는 제목 줄 — 제품 낱말은 파일 이름에서(지어낸 이름)
-T(M.headWords(['LNW_GARDENIA_04.3.json', 'ACME_FLAT_55.0', 'ACME>Tulip Console_2.0']).join() === 'gardenia,tulip', '고객사 조각·흔한 말은 뺌: ' + M.headWords(['LNW_GARDENIA_04.3.json', 'ACME_FLAT_55.0', 'ACME>Tulip Console_2.0']).join());
+T(M.headWords(['ZED_GARDENIA_04.3.json', 'ACME_FLAT_55.0', 'ACME>Tulip Console_2.0']).join() === 'gardenia,tulip', '고객사 조각·흔한 말은 뺌: ' + M.headWords(['ZED_GARDENIA_04.3.json', 'ACME_FLAT_55.0', 'ACME>Tulip Console_2.0']).join());
 M.P.heads = ['gardenia'];
 const It = M.items('Alpha Stand (A32)\nKortek to send drawings\nGardenia Displays\nPots on track\nGardenia pot ETD 12/20\nKortek to repaint the Gardenia fence\nGardenia is fine.\n');
 T(It.map(x => x.h + ':' + x.parts[0].slice(0, 12).trim()).join('|') === 'Alpha Stand (A32):Kortek to se|Gardenia Displays:Pots on trac|Gardenia Displays:Gardenia pot|Gardenia Displays:Kortek to re|Gardenia Displays:Gardenia is', '괄호 없는 제목 줄 아래는 그 제품으로: ' + JSON.stringify(It.map(x => [x.h, x.parts[0]])));
