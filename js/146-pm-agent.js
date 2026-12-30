@@ -2364,6 +2364,10 @@
     }
     /* 📝 붙여 넣은 회의 메모 (2026-12-30) — AI 가 "금요일까지" 를 쉬는 날과 어긋난 날짜로 적고, 이어 물으면 실제 다른 회의의 메일을 붙였다.
        AI 는 줄마다 갈래와 담당만 고르고, 날짜는 코드가 달력으로 센다. 글은 그 줄에 있는 말만 쓴다. 저장·발송 없음 */
+    // 대화는 이 PC 브라우저에 남았다가 다시 열린다 — 메모와 그 답은 글을 남기지 않고 표시만 남긴다(JSON 으로 적을 때만 바뀐다)
+    var NOKEEP9 = { toJSON: function () { return { role: this.role, text: '📝 회의 메모와 정리한 글은 저장하지 않았습니다.' }; } };
+    var HOLN9 = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절' };
+    var MEMOP9 = /급여|연봉|월급|상여|성과급|인센티브|고과|인사\s*(평가|이동)|(개인|업무|내|제|님|씨)\s*평가|징계|퇴사|퇴직|이직|건강|병원|진단서|수술|입원|병가|아프|아파|몸이|임신|출산|이혼|장례/;
     var MEMO9 = null, MEMOC9 = [['mail', /메일|보낼\s*글|공유할\s*글/], ['me', /(내가|제가|내|나의)\s*(할|해야|맡은|챙길)\S{0,3}\s*(일|거|것|게|꺼)?/], ['min', /회의록|회의\s*(내용|결과|메모)?\s*\S{0,4}\s*정리|정리\s*(해|좀)|할\s*일\S{0,2}\s*(뽑|정리|만)/]];
     function memoQ(q) {
         q = String(q || ''); var cmd = function (s) { if (s.length > 60) return ''; for (var i = 0; i < MEMOC9.length; i++) if (MEMOC9[i][1].test(s) && /줘|주세요|줄래|뽑|정리|써|만들|뭐|알려/.test(s)) return MEMOC9[i][0]; return ''; };
@@ -2372,24 +2376,25 @@
     }
     function off9(t) { var d = new Date(t).getDay(); return d === 0 || d === 6 || !!(window.isHoliday && window.isHoliday(ymd9(t))); }
     function wd9(t) { return md(t) + '(' + '일월화수목금토'.charAt(new Date(t).getDay()) + ')'; }
+    function hol9(t) { var d = new Date(t).getDay(); return d === 0 || d === 6 ? '' : HOLN9[ymd9(t).slice(5)] || '공휴일'; }
     /** 순수 함수 — 메모 한 줄의 날짜 말. base 는 회의한 날. { t, s: '1/1(금)', rel: 상대 말, off, bad } */
     function memoDate(s, base) {
         s = String(s || ''); var b = new Date(base); b.setHours(0, 0, 0, 0); var D = function (n) { return +new Date(b.getFullYear(), b.getMonth(), b.getDate() + n); }, W = '일월화수목금토', dw = b.getDay(), mon = -((dw + 6) % 7), t = 0, rel = 1, bad = '', m;
         if ((m = /(?:^|[^\d.])(\d{1,2})\s*(?:\/|월\s*)(\d{1,2})(?!\d|\s*[%개장봉])(?:일)?\s*\(?([월화수목금토일](?![가-힣]))?/.exec(s)) && +m[1] >= 1 && +m[1] <= 12 && +m[2] <= 31 && +m[2]) { var y = b.getFullYear(), x = new Date(y, m[1] - 1, +m[2]); if (x - b < -120 * DAY) x = new Date(y + 1, m[1] - 1, +m[2]); t = +x; rel = 0; if (m[3] && W.charAt(x.getDay()) !== m[3]) bad = md(t) + ' 은 ' + W.charAt(x.getDay()) + '요일입니다(메모에는 ' + m[3] + ')'; }
         else if ((m = /(다다음|다음|담|이번|차)\s*주\s*(?:의\s*)?([월화수목금토일])요일/.exec(s)) || (m = /()([월화수목금토일])요일/.exec(s))) { var i = (W.indexOf(m[2]) + 6) % 7, k = m[1] === '다다음' ? 14 : /다음|담|차/.test(m[1]) ? 7 : 0; t = D(mon + i + k); if (!m[1] && t <= +b) t = D(mon + i + 7); }
-        else if ((m = /(다다음|다음|담|이번|차)\s*주|금주/.exec(s))) { var f0 = m[1] === '다다음' ? 18 : /다음|담|차/.test(m[1] || '') ? 11 : 4; for (var f1 = f0; f1 > f0 - 4 && off9(D(f1 + mon)); ) f1--; t = D(mon + f1); }   // 주 단위 기한은 그 주의 마지막 근무일
+        else if ((m = /(다다음|다음|담|이번|차)\s*주|금주/.exec(s))) { var wk = 1, f0 = m[1] === '다다음' ? 18 : /다음|담|차/.test(m[1] || '') ? 11 : 4; for (var f1 = f0; f1 > f0 - 4 && off9(D(f1 + mon)); ) f1--; t = D(mon + f1); if (f1 < f0) wk = 2; }   // 주 단위 기한은 그 주의 마지막 근무일
         else if (/모레/.test(s)) t = D(2); else if (/내일|명일/.test(s)) t = D(1); else if (/오늘|금일/.test(s)) t = D(0);
         else if (/(이번\s*달|월)\s*말/.test(s)) t = +new Date(b.getFullYear(), b.getMonth() + 1, 0); else if (/다음\s*달\s*말/.test(s)) t = +new Date(b.getFullYear(), b.getMonth() + 2, 0); if (!t) return null;
-        var o = { t: t, s: wd9(t), rel: rel, bad: bad, off: off9(t) }; if (o.off) { var p = t; for (var j = 0; j < 15 && off9(p); j++) p = +new Date(new Date(p).getFullYear(), new Date(p).getMonth(), new Date(p).getDate() - 1); o.prev = wd9(p); o.past = p < +b; } return o;
+        var o = { t: t, s: wd9(t), rel: rel, bad: bad, off: off9(t) }; if (wk === 2) o.last = 1; if (o.off) o.s = o.s.replace(')', (hol9(t) ? ', ' + hol9(t) : ', 쉬는 날') + ')'); if (o.off) { var p = t; for (var j = 0; j < 15 && off9(p); j++) p = +new Date(new Date(p).getFullYear(), new Date(p).getMonth(), new Date(p).getDate() - 1); o.prev = wd9(p); o.past = p < +b; } return o;
     }
     /** AI 없이 낱말로 가르기 — AI 를 못 부를 때 */
     function memoGuess(L) { return L.map(function (s, i) { var k = i === 0 && s.length < 30 && !/까지|하기/.test(s) ? 'X' : /^참석/.test(s) ? 'P' : /보류|아직|안\s*정|미정|확정은?\s*아|둘\s*중|중\s*하나|누가\s*(하지|해)?\s*\?/.test(s) ? 'O' : /다음\s*회의|휴가|출장/.test(s) ? 'S' : /까지|하기$|기로$|보내|나는|내가|제가/.test(s) && !/기로\s*함|확인했/.test(s) ? 'T' : /기로\s*(함|했)|으로\s*(함|감)|확인했/.test(s) ? 'D' : 'R'; return { n: i + 1, k: k, who: [] }; }); }
-    var MEMOSYS9 = '회의 메모의 줄을 가른다. 줄마다 번호가 있다. JSON 배열만 답한다: [{"n":줄번호,"k":"갈래","who":["이름"],"t":"할 일"}]\n갈래: X 회의 이름·날짜, P 참석자, D 정한 것, T 누가 할 일, O 정하지 못했거나 보류한 것, S 다음 회의·점검·휴가 같은 일정, R 그 밖의 이야기.\n모든 줄을 한 번씩 넣는다. 아무도 맡지 않은 일은 O.\nwho 는 T 에만: 그 일을 할 사람. 메모를 쓴 사람(나는, 내가)은 "나". 넘겨받을 사람이나 부탁한 사람은 넣지 않는다.\nt 도 T 에만: 그 줄에 있는 낱말만 써서 끊긴 말을 잇는다. 사람 이름과 날짜 말은 뺀다. 줄에 없는 까닭, 결과, 사물을 더하지 않는다.';
+    var MEMOSYS9 = '회의 메모의 줄을 가른다. 줄마다 번호가 있다. JSON 배열만 답한다: [{"n":줄번호,"k":"갈래","who":["이름"],"t":"할 일"}]\n갈래: X 회의 이름·날짜, P 참석자, D 정한 것, T 누가 할 일, O 정하지 못했거나 보류한 것, S 다음 회의·점검·휴가 같은 일정, R 그 밖의 이야기.\n모든 줄을 한 번씩 넣는다. 맡은 사람이 안 적힌 일도 T 로 하고 who 는 빈 배열. 누가 할지 묻고 끝났거나 보류한 것은 O.\nwho 는 T 에만: 그 일을 할 사람. 메모를 쓴 사람(나는, 내가)은 "나". 넘겨받을 사람이나 부탁한 사람은 넣지 않는다.\nt 도 T 에만: 그 줄에 있는 낱말만 써서 끊긴 말을 잇는다. 사람 이름과 날짜 말은 뺀다. 줄에 없는 까닭, 결과, 사물을 더하지 않는다.';
     /** 순수 함수 — AI 의 답을 메모와 맞댄다. 줄에 없는 말이 있으면 메모 줄을 그대로 쓴다 */
     function memoFix(L, A, my) {
         var by = {}, gv = String(my || '').slice(1), ME = new RegExp('(^|\\s)(나는|내가|제가|저는|나|저)(?=\\s|$|[:,.-])' + (gv.length > 1 ? '|' + gv : '')); (Array.isArray(A) ? A : []).forEach(function (o) { if (o && L[o.n - 1] !== undefined && !by[o.n]) by[o.n] = o; }); var G9 = memoGuess(L);
         return L.map(function (s, i) {
-            var o = by[i + 1] || G9[i], k = /^[XPDTOSR]$/.test(o.k) ? o.k : 'R', who = (o.who || []).map(String).filter(function (w) { return w === '나' ? ME.test(s) : w.length > 1 && s.indexOf(w) >= 0; }).map(function (w) { return gv.length > 1 && w.indexOf(gv) >= 0 ? '나' : w; }).filter(function (w, j, a) { return a.indexOf(w) === j; });
+            var o = by[i + 1] || (Array.isArray(A) && A.length ? { k: 'R' } : G9[i]), k = /^[XPDTOSR]$/.test(o.k) ? o.k : 'R', who = (o.who || []).map(String).filter(function (w) { return w === '나' ? ME.test(s) : w.length > 1 && s.indexOf(w) >= 0; }).map(function (w) { return gv.length > 1 && w.indexOf(gv) >= 0 ? '나' : w; }).filter(function (w, j, a) { return a.indexOf(w) === j; });
             if (k === 'T' && !who.length && ME.test(s)) who = ['나']; if (k === 'T' && !who.length) { var h = /^([가-힣]{2,4})\s*(?:[-:]|[은는이가]\s)/.exec(s); if (h) who = [h[1].replace(/[은는이가]$/, '')]; }
             var raw = s.replace(/^[-*•·\s]+/, ''), t = String(o.t || '').trim(), low = raw.replace(/\s+/g, ''), okT = t && t.length <= raw.length + 12 && (t.match(/[가-힣A-Za-z]{2,}|\d+/g) || []).every(function (w) { return low.indexOf(/^\d/.test(w) ? w : w.slice(0, 2)) >= 0 || /^(하기|하기로|한다|함|진행|결정|미정|보류|필요|있음|없음|것|건)/.test(w); }) && (raw.match(/\d+/g) || []).every(function (w) { return t.indexOf(w) >= 0 || /\d\s*[\/월일:시]|[\/]\s*\d/.test(raw); }) && !/안\s|못|아니|아님/.test(raw.replace(t, '')) && (raw.match(/[가-힣]{2,4}(?=한테|에게|께)/g) || []).every(function (w) { return t.indexOf(w) >= 0; });
             return { n: i + 1, k: k, who: who, s: raw, t: k === 'T' ? memoTrim(okT ? t : raw, who, my) : raw };   // 할 일만 다듬는다 — 다른 갈래는 날짜와 이름이 빠지면 뜻이 달라진다
@@ -2400,26 +2405,27 @@
         var t = s.replace(/^(나는|내가|제가|저는|나|저)(?=\s|[:,-])\s*[-:,]?\s*/, ''); who.forEach(function (w) { if (w !== '나') t = t.replace(new RegExp('^' + w + '\\s*([-:,]|[은는이가](?=\\s))?\\s*'), ''); });
         t = t.replace(/\(?\s*(((이번|다음|다다음|담|차)\s*주|금주|이번\s*달|다음\s*달)\s*)?([월화수목금토일]요일|말|오늘|내일|모레|\d{1,2}\s*[\/월]\s*\d{1,2}일?)?\s*(까지|안에|안으로|전까지)\s*\)?/g, function (z) { return /주|달|요일|말|오늘|내일|모레|\d/.test(z) ? ' ' : z; }).replace(/\s+/g, ' ').replace(/^[\s,.-]+|[\s,-]+$/g, ''); return t.length >= 4 ? t : s;
     }
-    function memoWhen(o, base) { var d = memoDate(o.s, base); if (!d) return ''; return d.s + (d.off ? (o.k === 'T' ? ' — 쉬는 날' + (d.past ? '' : ', 앞 근무일은 ' + d.prev) : ' 쉬는 날') : '') + (d.bad ? ' ⚠️ ' + d.bad : ''); }
+    function memoWhen(o, base) { var d = memoDate(o.s, base); if (!d) return ''; return d.s + (d.last ? ' 그 주 마지막 근무일' : '') + (d.off && o.k === 'T' ? ' 쉬는 날' + (d.past ? '' : ' (앞 근무일 ' + d.prev + ')') : '') + (d.bad ? ' ⚠️ ' + d.bad : ''); }
     function memoSay(M, cmd, my, now) {
         var I = M.I, by = function (k) { return I.filter(function (o) { return o.k === k; }); }, D = by('D'), T = by('T'), O = by('O'), S = by('S'), R = by('R'), X = by('X'), P = by('P'), c = function (s) { return String(s).replace(/\|/g, '/'); }, ap = function (o) { var w = memoWhen(o, M.base), d = memoDate(o.s, M.base); return o.t + (w && d && (d.rel || d.bad || d.off) ? ' [' + w + ']' : ''); }, bl = function (h, L) { return L.length ? '\n\n**' + h + '**\n' + L.map(function (o) { return '- ' + ap(o); }).join('\n') : ''; };
         var hol = I.filter(function (o) { if (cmd === 'me' && o.who.indexOf('나') < 0) return false; var d = o.k === 'T' && memoDate(o.s, M.base); return d && d.off; }), ti = X.length ? cut(X[0].s, 50) : '회의', nob = T.filter(function (o) { return !o.who.length; }), foot = '\n\n날짜는 ' + wd9(M.base) + (M.based ? '(메모에 적힌 회의 날)' : '(오늘)') + ' 을 기준으로 셌습니다.' + (hol.length ? ' ⚠️ 쉬는 날로 잡힌 기한이 ' + hol.length + '건 있으니 날짜를 다시 정하세요.' : '');
         if (cmd === 'me') { var L = T.filter(function (o) { return o.who.indexOf('나') >= 0; }); return '📝 **내가 할 일 ' + L.length + '건** — ' + ti + (L.length ? '\n\n' + L.map(function (o, i) { return (i + 1) + '. ' + o.t + ' — **' + (memoWhen(o, M.base) || '기한 없음') + '**' + (o.who.length > 1 ? ' (' + o.who.filter(function (w) { return w !== '나'; }).join(', ') + ' 님과 같이)' : '') + (o.t !== o.s ? '\n   - 메모: "' + o.s + '"' : ''); }).join('\n') : '\n\n메모에서 "나", "내가" 나 내 이름이 적힌 할 일을 찾지 못했습니다.') + (nob.length ? '\n\n맡은 사람이 안 적힌 일: ' + nob.map(function (o) { return '"' + o.s + '"'; }).join(', ') : '') + foot; }
         if (cmd === 'mail') {
+            var pv = I.filter(function (o) { return MEMOP9.test(o.s) || !!(window._isPrivMail && window._isPrivMail(o.s, o.s)); }), np = function (o) { return pv.indexOf(o) < 0; }; D = D.filter(np); T = T.filter(np); O = O.filter(np); S = S.filter(np); R = R.filter(np); hol = hol.filter(np);
             var nm = function (w) { return w === '나' ? my || '나' : w; }, to = []; P.forEach(function (o) { (/안\s*(옴|왔|오)|불참|못\s*(옴|왔|오)/.test(o.s) ? '' : o.s).replace(/^[^:：]{0,12}[:：]|^참석\S*/, '').split(/[,、·\/\s]+/).forEach(function (w) { w = w.replace(/(님|책임|매니저|선임|팀장)$/, ''); if (/^[가-힣]{2,4}$/.test(w) && w !== my && (my || '').slice(1) !== w && to.indexOf(w) < 0) to.push(w); }); }); T.forEach(function (o) { o.who.forEach(function (w) { if (w !== '나' && to.indexOf(w) < 0) to.push(w); }); });
             var bm = function (h, L9) { return L9.length ? '\n\n[' + h + ']\n' + L9.join('\n') : ''; }, pl = function (o) { return '- ' + ap(o).replace(/ ⚠️[^\]]*/g, ''); };
-            return '✉️ **참석자에게 보낼 글** — 보내지 않았습니다. 복사해서 쓰세요\n\n받는 분: ' + (to.join(', ') || '(메모에 이름이 없습니다)') + '\n제목: [공유] ' + ti + ' 내용 정리\n\n안녕하십니까 ' + (my || '') + ' 입니다.\n' + ti + '에서 나온 내용을 정리해 공유드립니다. 빠지거나 다른 것이 있으면 회신 부탁드립니다.' + bm('정한 것', D.map(pl)) + bm('할 일', T.map(function (o) { return '- ' + (o.who.map(nm).join(', ') || '담당 정해야 함') + ': ' + o.t + ' (' + (memoWhen(o, M.base).replace(/ ⚠️.*$/, '').replace(/ — 쉬는 날.*$/, ', 쉬는 날이라 다시 정해야 함') || '기한 없음') + ')'; })) + bm('정하지 못한 것', O.map(pl)) + bm('일정', S.map(pl)) + '\n\n감사합니다.'
-                + '\n\n---\n보내시기 전에: ' + (R.length ? '이야기만 나온 것 ' + R.length + '줄은 뺐습니다(' + R.slice(0, 3).map(function (o) { return '"' + cut(o.s, 30) + '"'; }).join(', ') + '). ' : '') + (hol.length ? '쉬는 날로 잡힌 기한 ' + hol.length + '건을 먼저 정하세요. ' : '') + '받는 분 주소는 찾지 않았습니다.';
+            return '✉️ **참석자에게 보낼 글** — 보내지 않았습니다. 복사해서 쓰세요\n\n받는 분: ' + (to.join(', ') || '(메모에 이름이 없습니다)') + '\n제목: [공유] ' + ti + ' 내용 정리\n\n안녕하십니까 ' + (my || '') + ' 입니다.\n' + ti + '에서 나온 내용을 정리해 공유드립니다. 빠지거나 다른 것이 있으면 회신 부탁드립니다.' + bm('정한 것', D.map(pl)) + bm('할 일', T.map(function (o) { return '- ' + (o.who.map(nm).join(', ') || '담당 미정') + ': ' + o.t + ' (' + (memoWhen(o, M.base).replace(/ ⚠️.*$/, '') || '기한 없음') + ')'; })) + bm('정하지 못한 것', O.map(pl)) + bm('일정', S.map(pl)) + '\n\n감사합니다.'
+                + '\n\n---\n보내시기 전에: ' + (pv.length ? '개인 이야기로 보이는 ' + pv.length + '줄은 뺐습니다. ' : '') + (R.length ? '이야기만 나온 것 ' + R.length + '줄은 뺐습니다(' + R.slice(0, 3).map(function (o) { return '"' + cut(o.s, 30) + '"'; }).join(', ') + '). ' : '') + (hol.length ? '쉬는 날로 잡힌 기한 ' + hol.length + '건을 먼저 정하세요. ' : '') + D.concat(T, O, S).map(function (o) { return (memoDate(o.s, M.base) || {}).bad; }).filter(Boolean).map(function (z) { return z + '. '; }).join('') + '받는 분 주소는 찾지 않았습니다.';
         }
-        return '📝 **' + ti + '** — 정한 것 ' + D.length + ', 할 일 ' + T.length + ', 정하지 못한 것 ' + O.length + (P.length ? '\n\n' + P.map(function (o) { return o.s; }).join(' ') : '') + bl('정한 것', D) + (T.length ? '\n\n**할 일**\n| 누가 | 할 일 | 언제까지 |\n|---|---|---|\n' + T.map(function (o) { return '| ' + c(o.who.join(', ') || '안 정함') + ' | ' + c(o.t) + ' | ' + c(memoWhen(o, M.base) || '안 적힘') + ' |'; }).join('\n') : '') + bl('정하지 못한 것', O) + bl('일정', S) + bl('그 밖에 나온 이야기', R) + (M.raw ? '\n\nAI 를 부르지 못해 낱말로만 갈랐습니다. 갈래를 확인해 주세요.' : '') + foot + '\n\n이어서 "내가 할 일만 뽑아줘", "참석자에게 보낼 메일로 써줘" 라고 하시면 됩니다. 저장하거나 보내지는 않았습니다.';
+        return '📝 **' + ti + '** — 정한 것 ' + D.length + ', 할 일 ' + T.length + ', 정하지 못한 것 ' + O.length + (P.length ? '\n\n' + P.map(function (o) { return o.s; }).join(' ') : '') + bl('정한 것', D) + (T.length ? '\n\n**할 일**\n| 누가 | 할 일 | 언제까지 |\n|---|---|---|\n' + T.map(function (o) { return '| ' + c(o.who.join(', ') || '담당 미정') + ' | ' + c(o.t) + ' | ' + c(memoWhen(o, M.base) || '안 적힘') + ' |'; }).join('\n') : '') + bl('정하지 못한 것', O) + bl('일정', S) + bl('참고', R) + (M.raw ? '\n\nAI 를 부르지 못해 낱말로만 갈랐습니다. 갈래를 확인해 주세요.' : '') + foot + '\n\n이어서 "내가 할 일만 뽑아줘", "참석자에게 보낼 메일로 써줘" 라고 하시면 됩니다. 보내거나 저장하지 않으며, 화면을 새로 고치면 메모도 사라집니다.';
     }
     async function memo(q, m) {
-        var now = Date.now(), my = (window.getActiveUserName && window.getActiveUserName()) || ''; push('user', q);
+        var now = Date.now(), my = (window.getActiveUserName && window.getActiveUserName()) || ''; push('user', q, NOKEEP9);
         if (m.L) {
             var b = push('ai', '📝 메모를 가르는 중…', { pending: true }), A = null, L = m.L.slice(0, 80), hd = null; try { var r = await window._qaPlainAi9(MEMOSYS9, L.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\n'), 5000), j = /\[[\s\S]*\]/.exec(String(r || '')); A = j ? JSON.parse(j[0]) : null; } catch (e) { A = null; }
             var i = window._ganttQaHistory.indexOf(b); if (i >= 0) window._ganttQaHistory.splice(i, 1); var I = memoFix(L, A, my); I.some(function (o) { if (o.k !== 'X' && !(o.n === 1)) return false; hd = memoDate(o.s, now); return !!(hd && !hd.rel); }); MEMO9 = { I: I, base: hd && !hd.rel ? hd.t : now, based: !!(hd && !hd.rel), raw: !A, cutN: m.L.length - L.length };
         }
-        say(memoSay(MEMO9, m.cmd, my, now) + (m.L && MEMO9.cutN > 0 ? '\n⚠️ 메모가 길어 뒤쪽 ' + MEMO9.cutN + '줄은 못 봤습니다.' : '')); MEMO9.at = now; MEMO9.msg = SAID;
+        say(memoSay(MEMO9, m.cmd, my, now) + (m.L && MEMO9.cutN > 0 ? '\n⚠️ 메모가 길어 뒤쪽 ' + MEMO9.cutN + '줄은 못 봤습니다.' : ''), NOKEEP9); MEMO9.at = now; MEMO9.msg = SAID;
     }
     /* 📑 "○○ 명단에서 내 거 뭐야" — 여러 사람 것이 섞인 메일을 AI 가 앞부분만 보고 "못 찾았다"·다른 일을 댔다(2026-12-30, 네 물음 가운데 네 번).
        제목으로 메일을 고르고 전문에서 내 이름·내 제품 번호가 적힌 줄만 옮긴다. 내가 이미 답했으면 그것부터 말한다 */
@@ -2913,7 +2919,7 @@
     function keepDrafts(L) { try { var D = kept(); L.forEach(function (c) { if (!c.h9 || c.fail || c.state === 'sent') return; var r = {}; ['body', 'body0', 'opts', 'why', 'impact', 'quote', 'asked', 'no', 'to', 'cc', 'who', 'subject', 'fwd'].forEach(function (k) { if (c[k] !== undefined) r[k] = c[k]; }); D[c.key] = { h: c.h9, r: r, sj: cut(c.sj, 80), kind: c.kind }; }); localStorage.setItem(LD, JSON.stringify({ day: t00(), me: me(), D: D })); } catch (e) { /* 저장 공간이 없으면 다시 쓴다 */ } }
     function paint() { if (!RUN || !RUN.msg || (RUN.how === 'day' && !RUN.L.length)) return; keepDrafts(RUN.L); RUN.msg.text = html(); RUN.msg.tgText = text(); if (window._renderGanttQaMessages) window._renderGanttQaMessages(); }
     var SAID = null, OURS = [];
-    function say(t) { SAID = push('ai', t); OURS = OURS.concat([SAID]).slice(-40); }
+    function say(t, ex) { SAID = push('ai', t, ex); OURS = OURS.concat([SAID]).slice(-40); }
 
     var LC9 = null;   // 명단 찾기 결과 — 새 메일이 없으면 30분은 그대로(원문 80통을 다시 읽지 않는다)
     /** 순서대로 앞에서부터 다 된 것까지. 지난 첨부를 읽어 늦는 팀 자료 줄은 뒤를 막지 않게 건너뛰고, 다 되면 끝에 붙인다 */
