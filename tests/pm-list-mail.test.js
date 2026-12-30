@@ -102,10 +102,12 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     T(R.docHand('달구', '화분 AutoCal. 모델파일 전달건', '첨부합니다') && R.docHand('달구', 'Re: 화분', '바뀐 것 없습니다. 이전 전달한 a.GWB 로 진행 바랍니다') && !R.docHand('나래 (JIRA)', '도면 공유', '') && !R.docHand('나래', '점심', '도면은 다음에'), '제품 번호 없이 건넨 생산 자료도 찾는다');
     T(R.makeAsk('VINA 에 챙겨 보낼 서류 뭐야') === 'make', '생산이라는 말이 없는 서류 물음'); }
   { const L = [{ barcode: 'A1', lv: '300', gamutPct: '90.12', points: ['100', '90', '95', '99', '98', '80', '97', '96', '92'], startTime: '2030.01.02 10:00' }, { barcode: 'A1', gamutPct: '90.12' }, { barcode: 'A2', lv: '310', gamutPct: '91', points: ['', ''], startTime: '2030.01.03 10:00' }], r = M.optSum9(L);
-    T(r.n === 2 && /밝기 300~310 nit/.test(r.t) && /균일도 80% \(1대\)/.test(r.t) && /2030-01-02~2030-01-03/.test(r.t), '광학: 같은 바코드는 한 번, 범위와 균일도');
+    T(r.n === 2 && /맞춘 뒤 밝기 300~310 nit/.test(r.t) && /균일도 80% \(1대\)/.test(r.t) && /2030-01-02~2030-01-03/.test(r.t), '광학: 같은 바코드는 한 번, 범위와 균일도');
     T(M.optSum9([{ barcode: 'B' }]) === null && M.optRows9({ 'sample-report@P1#가': { fields: {} } }).length === 0, '광학: 값이 하나도 없으면 안 낸다');
     const R = M.optRows9({ 'sample-report@P1#가': { opticalLogs: L }, 'sample-report@P1': { opticalLogs: L }, 'model-spec#가': { opticalLogs: L } });
     T(R.length === 2 && /^- P1 가: /.test(R[0]) && /모델을 나눠 적지 않은/.test(R[1]) && /겹침/.test(R[1]), '광학: 모델을 안 나눈 기록은 그렇게 적는다');
+    const X = [{ model: 'SEED32', keywords: ['나래>P32>아래', 'SEED32'] }, { model: 'GREEN', keywords: ['가람>Q27>위'] }, { model: 'POT', keywords: ['가람>Q27>옆'] }];
+    T(M.alias9('P32 휘도 얼마', X) === 'SEED32 휘도 얼마' && M.alias9('Q27 휘도', X) === 'Q27 휘도' && M.alias9('AP32 와 P32-1', X) === 'AP32 와 P32-1' && M.alias9('SEED32 휘도', X) === 'SEED32 휘도', '짧은 이름은 한 제품일 때만 바꾼다');
     T(M.optAsk9('달구 밝기 얼마로 나왔어') && M.optAsk9('균일도 몇 퍼센트야') && !M.optAsk9('달구 언제 나와'), '광학: 묻는 말'); }
   { const f = M.whoAsk9, B = [{ name: '나 래 봄', email: 'nb@a.kr', dept: '가' }, { name: '달구', email: 'dg@a.kr', dept: '나' }, { name: '달구', email: 'dg@b.vn', dept: '나' }, { name: '구매', email: 'g@a.kr', dept: '구매' }];
     T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');

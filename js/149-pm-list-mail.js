@@ -1445,7 +1445,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         (L || []).forEach(function (l, i) { if (!l) return; var k = l.barcode || l.label || '#' + i; if (!M[k] || full(l) > full(M[k])) M[k] = l; }); var A = Object.keys(M).map(function (k) { return M[k]; }).filter(full); if (!A.length) return null;
         var rg = function (k, d) { var V = A.map(function (l) { return num(l[k]); }).filter(Boolean); if (!V.length) return null; var a = Math.min.apply(null, V).toFixed(d), b = Math.max.apply(null, V).toFixed(d); return { t: a === b ? a : a + '~' + b, n: V.length }; }, of = function (r) { return r.n < A.length ? ' (' + r.n + '대)' : ''; };
         var U = A.map(pts).filter(function (p) { return p.length === 9; }).map(function (p) { return Math.min.apply(null, p) / Math.max.apply(null, p) * 100; }), lv = rg('lv', 0), gm = rg('gamutPct', 1), mx = rg('maxPwmLv', 0), x = rg('x', 4), y = rg('y', 4), D = A.map(function (l) { return String(l.startTime || '').slice(0, 10).replace(/\./g, '-'); }).filter(Boolean).sort(), o = [];
-        if (lv) o.push('밝기 ' + lv.t + ' nit' + of(lv)); if (mx) o.push('최대로 켰을 때 ' + mx.t + ' nit' + of(mx)); if (U.length) o.push('9점 균일도 ' + U.map(function (v) { return v.toFixed(0) + '%'; }).slice(0, 5).join(', ') + ' (' + U.length + '대)'); if (gm) o.push('색재현율 ' + gm.t + '%' + of(gm)); if (x && y) o.push('색좌표 x ' + x.t + ', y ' + y.t + of(x));
+        if (lv) o.push('색을 맞춘 뒤 밝기 ' + lv.t + ' nit' + of(lv)); if (mx) o.push('최대로 켰을 때 ' + mx.t + ' nit' + of(mx)); if (U.length) o.push('9점 균일도 ' + U.map(function (v) { return v.toFixed(0) + '%'; }).slice(0, 5).join(', ') + ' (' + U.length + '대)'); if (gm) o.push('색재현율 ' + gm.t + '%' + of(gm)); if (x && y) o.push('색좌표 x ' + x.t + ', y ' + y.t + of(x));
         return { n: A.length, keys: Object.keys(M), t: A.length + '대' + (D.length ? '(' + (D[0] === D[D.length - 1] ? D[0] : D[0] + '~' + D[D.length - 1]) + ')' : '') + ' — ' + o.join(' · ') };
     };
     /** 프로젝트 문서 D → 회차·모델마다 한 줄 */
@@ -1453,7 +1453,13 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var R = []; Object.keys(D || {}).forEach(function (k) { var m = /^sample-report(?:@([^#]*))?(?:#(.*))?$/.exec(k), s = m && optSum9(D[k] && D[k].opticalLogs); if (s) R.push({ r: m[1] || '', u: m[2] || '', n: s.n, keys: s.keys, t: s.t }); });
         return R.map(function (x) { return '- ' + [x.r, x.u].filter(Boolean).join(' ') + (x.u ? '' : ' (모델을 나눠 적지 않은 기록' + (R.some(function (y) { return y.u && y.r === x.r && y.keys.some(function (z) { return x.keys.indexOf(z) >= 0; }); }) ? ', 위아래 모델별 기록과 겹침' : '') + ')') + ': ' + x.t; });
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.optAsk9 = optAsk9; module.exports.optSum9 = optSum9; module.exports.optRows9 = optRows9; return; }
+    /** 화면 이름의 짧은 조각(예: 고객>P32>아래 의 P32)을 파일 이름의 제품 이름으로. L = 색인 줄. 두 프로젝트에 나오면 안 바꾼다 */
+    var alias9 = function (q, L) {
+        var M = {}; (L || []).forEach(function (e) { var md = String((e && e.model) || '').trim(); if (!md || /\s/.test(md)) return; ((e.keywords || []).filter(function (k) { return /^[^>]{1,20}(>[^>]{1,20}){1,3}$/.test(String(k)); })).forEach(function (k) { String(k).split('>').forEach(function (z) { z = z.trim().toUpperCase(); if (!/^[A-Z]{1,3}\d{2,3}$/.test(z) || z === md.toUpperCase()) return; M[z] = M[z] && M[z] !== md ? '-' : md; }); }); });
+        return String(q || '').replace(/(^|[^A-Za-z0-9])([A-Za-z]{1,3}\d{2,3})(?![A-Za-z0-9\-])/g, function (a, b, c) { var t = M[c.toUpperCase()]; return t && t !== '-' ? b + t : a; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.alias9 = alias9; module.exports.optAsk9 = optAsk9; module.exports.optSum9 = optSum9; module.exports.optRows9 = optRows9; return; }
+    root._qaAlias9 = function (q) { var D = (root._projectIndexCache || {}).data; return alias9(q, Array.isArray(D) ? D : (D && D.projects) || []); };
     /** 물은 프로젝트(없으면 연 것)의 측정 이력 → {f, L} | null */
     var optOf9 = async function (q) {
         var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); }, m = null; try { m = await root._qaProjMentioned(q); } catch (e) { m = null; } var E = ((m && m.entries) || []).map(function (e) { return bare(e.file_name); }), F = E.length ? E : [bare(root.currentDriveFileName)], g = await root._qaSourcesFor('모든 프로젝트 업무'), o = [];
@@ -1461,7 +1467,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     root._qaOptEv9 = async function (q) {
         q = String(q || '').split(' — ')[0]; if (!optAsk9(q)) return ''; var r = await optOf9(q); if (!r || !r.L.length) return '';
-        return '\n\n[앱에 저장된 광학 측정 이력 — Sample Report 에 올린 측정 리포트를 앱이 줄인 것. 실제로 잰 값이다. 어느 회차, 어느 모델인지 함께 적고, 메일에 적힌 다른 측정값(온도별 등)과는 나눠 적는다. 여기 있는 모델을 두고 측정값이 없다고 하지 않는다. 모델을 나눠 적지 않은 기록은 어느 모델 것이라고 하지 않는다]\n' + r.f.join(', ') + '\n' + r.L.slice(0, 12).join('\n');
+        return '\n\n[앱에 저장된 광학 측정 이력 — Sample Report 에 올린 측정 리포트를 앱이 줄인 것. 실제로 잰 값이다. 어느 회차, 어느 모델인지 함께 적고, 메일에 적힌 다른 측정값(온도별 등)과는 나눠 적는다. 여기 있는 모델을 두고 측정값이 없다고 하지 않는다. 모델을 나눠 적지 않은 기록은 어느 모델 것이라고 하지 않는다. "색을 맞춘 뒤 밝기" 는 색을 맞추느라 밝기를 줄인 상태라, 고객 사양보다 낮다고 해서 미달이라고 하지 않는다. 밝기를 물었으면 메일에 뒤에 잰 값(온도별, 다른 모델)이 더 있는지 "휘도 측정" 으로도 찾아 함께 적는다]\n' + r.f.join(', ') + '\n' + r.L.slice(0, 12).join('\n');
     };
     var so = root._qaSpecOne; if (typeof so === 'function') root._qaSpecOne = async function (q) {   /* 잰 값을 물었는데 기준만 답하던 것 */
         var a = await so.apply(this, arguments); if (typeof a !== 'string' || !optAsk9(q) || !/나왔|나와|실제|측정|쟀|재\s*(봤|보니|니|봐)/.test(String(q))) return a; var r = null; try { r = await optOf9(q); } catch (e) { r = null; }
