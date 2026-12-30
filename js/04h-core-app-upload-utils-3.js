@@ -1461,6 +1461,8 @@
             var seenR = {}; c.rows = c.rows.filter(function (r) { var k; try { k = cfg.kind === 'gwmail' ? [r.at, r.from, r.subject].join('|') : JSON.stringify(r); } catch (eK) { return true; } if (seenR[k]) return false; seenR[k] = 1; return true; });
             var html = window._qaBuildRowChipTable(cfg.kind, c.rows);
             if (!html) return;
+            // [2026-12-30] 답은 여섯 줄인데 아래 표가 마흔 줄이라 답을 찾아 올라가야 했다 — 긴 표는 접어 둔다(번호로 가리키기는 그대로)
+            if (c.rows.length > 8) html = '<details style="margin-top:4px;"><summary style="cursor:pointer; color:var(--ui-accent, #00707d); font-size:12px;">📋 ' + window._t('찾아본 ' + c.rows.length + '건 표 펼치기', 'Show the ' + c.rows.length + ' rows I looked at') + '</summary>' + html + '</details>';
             window._ganttQaHistory.push({ role: 'ai', rawHtml: true, text: html });
             out++;
         });
