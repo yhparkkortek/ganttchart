@@ -798,3 +798,27 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var vd = vinaAsk9(q); if (vd) { VD9 = vd; return { direct: '_qaVinaWho9', q: String(q) }; } var r = o.apply(this, arguments); if (r && r.direct) return r; var x = topicAsk9(q); if (x && !(root._qaIsProjWord && root._qaIsProjWord(x))) { X9 = x; return { direct: '_qaTopicWho9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { if (topicAsk9(q) || vinaAsk9(q)) return false; return sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔢 "○○ 몇 대 만들어" · "생산까지 근무일 며칠"(2026-12-30) — '언제 생산해' 는 일정표로 맞게 답하면서 대수를 물으면 AI 가 견적 수량을 늘어놓거나 없다고 했다.
+ *  대수와 날짜는 생산 일정표 한 곳에서, 남은 날은 달력과 휴일로 코드가 센다. */
+(function (root) {
+    /** 물음 → {k: 'n'|'d', w: 제품이나 품번} 또는 null */
+    var planNum9 = function (q) {
+        var s = String(q || '').trim(); if (s.length > 34 || /샘플|시료|단가|가격|재고|출하|나간|보낸|발주|\bPO\b|견적|불량|부품|자재|메일|회의|써\s*(줘|주)|지난|이력/i.test(s)) return null;
+        var c = (/(?<!\d)50\d{4}(?!\d)/.exec(s) || [])[0], nq = /몇\s*(대|개|세트|set)|대수|수량/i.test(s), dq = /(근무일|며칠|몇\s*일|디데이|D\s*-\s*day)/i.test(s) && /생산|조립|양산/.test(s) && !/걸려|걸리|동안/.test(s);
+        if (nq && (c || /생산|만들|양산|조립/.test(s))) { var w = c || s.replace(/(은|는|이|가)?\s*(이번에\s*|1월에\s*|총\s*)?(몇\s*(대|개|세트|set)|생산|만들|양산|조립|대수|수량)[\s\S]*$/i, '').trim(); return w && w.length >= 2 ? { k: 'n', w: w } : null; }
+        if (dq) { var w2 = c || s.replace(/\s*(생산|조립|양산)[\s\S]*$/, '').replace(/^(우리|내|다음)\s*/, '').trim(); return w2.length >= 2 ? { k: 'd', w: w2 } : null; } return null;
+    };
+    /** 오늘(0시)부터 그날 전날까지의 근무일 — 오늘 포함 */
+    var daysTo9 = function (t, to, off) { var n = 0, D = 864e5; for (var x = t; x < to - 36e5; x += D) if (!off(x)) n++; return n; };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.planNum9 = planNum9; module.exports.daysTo9 = daysTo9; return; }
+    var X9 = null; root._qaPlanNum9 = async function () {
+        var x = X9; if (!x || !root._qaRelAns9) return null; var t = await root._qaRelAns9(x.w + ' 언제 생산해'); if (typeof t !== 'string' || !/생산 예정은|생산 \*\*\d/.test(t)) return x.d ? await x.d() : null;
+        if (x.k === 'n') return t.replace(/^🔖 🏭 \*\*[^\n]*/, '🔖 🏭 **생산 대수는 일정표에 이렇게 적혀 있습니다**').replace(/\s*그 뒤 바뀌었을 수 있습니다\.\s*$/, ' 그 뒤 바뀌었을 수 있습니다. 샘플, 견적, 발주 수량은 여기 넣지 않았습니다.');
+        var d = new Date(), t0 = +new Date(d.getFullYear(), d.getMonth(), d.getDate()), p2 = function (n) { return ('0' + n).slice(-2); }, off = function (v) { var z = new Date(v + 36e5); return z.getDay() % 6 === 0 || !!(root.isHoliday && root.isHoliday(z.getFullYear() + '-' + p2(z.getMonth() + 1) + '-' + p2(z.getDate()))); }, dn = function (v) { var z = new Date(v + 36e5); return (z.getMonth() + 1) + '/' + z.getDate() + '(' + '일월화수목금토'.charAt(z.getDay()) + ')'; }, at = function (m, dd) { var v = +new Date(d.getFullYear(), m - 1, +dd); return v < t0 - 60 * 864e5 ? +new Date(d.getFullYear() + 1, m - 1, +dd) : v; }, O = [];
+        t.split('\n').forEach(function (l) { var m = /^\d+\.\s*\*\*([^*]+)\*\*[^\n]*?생산 \*\*(\d{1,2})\/(\d{1,2})/.exec(l), pr = /사전 조립 (\d{1,2})\/(\d{1,2})/.exec(l); if (!m) return; var one = function (v) { if (v < t0) return dn(v) + ' (지난 날입니다)'; var n = daysTo9(t0, v, off); return dn(v) + ' 전날까지 근무일 **' + n + '일**' + (off(t0) ? '' : ' (오늘 포함, 내일부터면 ' + Math.max(0, n - 1) + '일)'); }; O.push('- **' + m[1] + '**: 생산 ' + one(at(m[2], m[3])) + (pr ? '\n  - 사전 조립 ' + one(at(pr[1], pr[2])) : '')); });
+        return O.length ? '🔖 📅 **생산까지 남은 근무일**\n\n' + O.join('\n') + '\n\n주말과 앱에 등록된 휴일을 뺐습니다. 본인 연차와 회사 공동연차는 뺀 것이 아닙니다. ' + ((/\d{1,2}\/\d{1,2} [^\n]*일정 메일 기준입니다\./.exec(t) || [''])[0]) : t;
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var r = o.apply(this, arguments), x = planNum9(q); if (!x) return r; X9 = { k: x.k, w: root._qaNorm ? root._qaNorm(x.w) : x.w, d: r && r.direct && typeof root[r.direct] === 'function' ? function () { return root[r.direct](r.q || String(q)); } : null }; return { direct: '_qaPlanNum9', q: String(q) }; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { if (planNum9(q)) return false; return sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
