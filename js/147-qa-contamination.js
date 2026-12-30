@@ -31,6 +31,12 @@
         threadMin: 2,                       // 같은 제목이 다른 곳에 이만큼 있고 여기엔 이것뿐
         // 팀 공통 일(월간 정리·마감자료·달력·실적 갱신 …) — 의심이면 한 제품으로 보내라고 하지 않는다(보관함으로만). 제품 여러 곳에 퍼져 있다는 것은 단서가 아니다(한 제품 메일도 그렇다)
         teamWords: /월간|주간\s*(업무|보고|회의)|마감\s*자료|과제\s*(실적|현황)|경영\s*계획|정리\s*대상|업데이트\s*요청|calendar|달력|회의록|weekly|roadmap|list\s*(요청|정리)|리스트\s*(요청|정리)/i,
+        // 2026-12-31: 넓은 메일 키워드(Slim·Narrow·1500R…)로 들어온 옛 배치 — 지금 판정기는 안 쓰지만 이미 들어온 것이 남는다.
+        // 제목에 이 프로젝트의 넓은 키워드가 있고, 제목·본문 어디에도 이 프로젝트 이름·번호가 없을 때(같은 제목 줄기에도 없을 때)
+        // ① 그 말이 모양을 말하는 낱말이거나 ② 제목이 다른 고객을 부르면 '확실'. 제품 번호·장소·고객 이름만으로는 안 넣는다.
+        shapeWords: /^(c\s*)?(slim|narrow|curved|flat|\d{3,4}r)$/i,
+        notName: /^(mvd|tvd|tpr|lcm|main|topper|btn|button|display|monitor)$/,
+        minutes: /meeting\s*(note|minutes)|minutes|회의록/i,
         keepKey: 'gantt_qa_contam_keep_v1', // [여기 맞음] 기억
         logKey: 'gantt_qa_contam_log_v1',   // 옮김·뺌 기록(되돌리기)
         keepMax: 800, logMax: 100, cacheMs: 300000
@@ -124,7 +130,9 @@
         });
         var dead = deadRoots(cands);
         var keep = {}; load(C.keepKey).forEach(function (x) { keep[x] = 1; });
-        return { cands: cands, dead: dead, addrs: addrs, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
+        var gdByFid = {};
+        (srcs || []).forEach(function (s) { var c = candOf(s); if (c) gdByFid[c.drive_file_id] = s.gd || []; });
+        return { gdByFid: gdByFid, broad: {}, cands: cands, dead: dead, addrs: addrs, shares: shares, tokens: Object.keys(tokens), candOf: candOf, threads: threads, keys: keys, humanHere: humanHere, keep: keep, catchAll: catchAll, byFid: byFid, memo: {} };
     }
 
     var external = function (m) { return ([m.sender, m.to, m.cc].join(' ').toLowerCase().match(/[\w.+-]+@[\w.-]+/g) || []).filter(function (a, i, L) { return a.indexOf('kortek') < 0 && L.indexOf(a) === i; }); };
@@ -176,6 +184,41 @@
 
     function judge(mail, cands) { try { return window.mailRouteJudge(mail, cands, null); } catch (e) { return null; } }
     var baseOf = function (j) { return String((j && j.basis) || '').replace(/^subject_/, ''); };
+
+    /** 프로젝트의 넓은 키워드(그 낱말만으론 판정기가 안 고르는 것)와, 그 프로젝트를 부르는 말 — 처음 한 번 */
+    function broadOf(ctx, me) {
+        var b = ctx.broad[me.drive_file_id];
+        if (b) return b;
+        var loose = [], own = [];
+        (me.keywords || []).forEach(function (k) {
+            var t = String(k || '').trim(); if (t.length < 2) return;
+            var j = judge({ subject: t, sender: '', body: '', refs: [], noThread: true }, [me]);
+            if (j && j.decision === 'auto' && C.strongBases.indexOf(baseOf(j)) >= 0) own.push(t); else loose.push(t);
+        });
+        bare(me.file_name).replace(/_[\d.]+$/, '').split(/[_\s>()\[\]'"-]+/).concat(String(me.customer || '').split('>'), [me.model]).forEach(function (w) { own.push(w); });
+        own = own.map(norm).filter(function (w) { return w.length >= 3 && !/^(\d{1,3}|x+)$/.test(w) && !C.notName.test(w); });
+        b = ctx.broad[me.drive_file_id] = { loose: loose, own: own, threads: null };
+        // 짧은 영문 이름(kgp 등)은 낱말 첫머리에서만 — 붙여 놓고 찾으면 낱말 사이가 우연히 이어진다
+        b.claims = function (m) {
+            var raw = String(m.subject || '') + ' ' + String(m.body2000 || ''), t = norm(raw);
+            return b.own.some(function (w) { return /^[a-z]{1,4}$/.test(w) ? new RegExp('(^|[^a-z])' + w, 'i').test(raw) : t.indexOf(w) >= 0; });
+        };
+        return b;
+    }
+    /** 넓은 키워드로 들어온 것 — 걸린 낱말, 아니면 '' */
+    function broadHit(ctx, me, mr, otherNamed) {
+        var b = broadOf(ctx, me), subject = String(mr.subject || '');
+        var hit = b.loose.filter(function (k) {
+            var head = /^\d{3,4}r$/i.test(k) ? '(^|[^a-z0-9]|(^|[^a-z0-9])c)' : '(^|[^a-z0-9])';   // C1500R = 곡률 1500R
+            return (otherNamed || C.shapeWords.test(k)) && new RegExp(head + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])', 'i').test(subject);
+        })[0];
+        if (!hit || C.teamWords.test(subject) || C.minutes.test(subject) || b.claims(mr)) return '';   // 회의록은 여러 제품을 같이 적는다
+        if (!b.threads) {
+            b.threads = {};
+            (ctx.gdByFid[me.drive_file_id] || []).forEach(function (r) { var m = r && r._mailRaw; if (m && b.claims(m)) b.threads[subjKey(m.subject)] = 1; });
+        }
+        return b.threads[subjKey(subject)] ? '' : hit;
+    }
 
     /** 행 하나의 판정 — null = 문제 없음, {level:'sure'|'doubt', to, why[]} */
     function verdict(ctx, me, mr) {
@@ -236,13 +279,20 @@
             level = 'doubt';
             why.unshift(dead === 'stale' ? T('들어올 때 근거가 흔한 낱말이었고 지금 규칙으로는 이 프로젝트 것이 아님', 'placed on a generic word') : T('흔한 낱말로 잘못 들어간 같은 제목을 따라 들어옴', 'followed a wrongly placed thread'));
         } else dead = '';
+        var wide = '';
+        if (level !== 'sure' && !mm.meAny) {
+            var mine0 = alpha(rootOf(me)), named = !ad.own && ctx.tokens.some(function (t) { return norm(mr.subject).indexOf(t) >= 0 && !(mine0 && (t.indexOf(mine0) === 0 || mine0.indexOf(t) === 0)) && broadOf(ctx, me).own.join(' ').indexOf(t) < 0; });
+            wide = broadHit(ctx, me, mr, named);
+            if (wide) { level = 'sure'; why.unshift(T('제목의 ‘' + wide + '’ 은 넓은 말이고 이 프로젝트 이름·번호는 어디에도 없음', 'came in on the broad word "' + wide + '"; no name or number of this project anywhere')); }
+        }
         if (!level) return null;
-        var target = to0 || (elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
+        // 넓은 말로 걸린 것은 제목이 한 프로젝트를 가리킬 때만 옮길 곳을 권한다
+        var target = to0 || (!wide && elseN >= C.threadMin && !hereN ? ctx.byFid[elseFid] : null);
         if (target && ctx.catchAll(target)) target = null;
         var bySubject = !!to0, byThread = elseN >= C.threadMin && !hereN;
         var team = level === 'doubt' && C.teamWords.test(String(mr.subject || '')) && !inSubject(mr.subject, target || {}, me);
         if (team) { target = null; why.push(T('팀 공통 일로 보여 옮길 곳은 정하지 않음', 'team-wide mail — no destination suggested')); }
-        var kind = dead ? 'R' : alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
+        var kind = wide ? 'W' : dead ? 'R' :alsoBody && level === 'doubt' && bySubject ? 'B' : bySubject ? (byThread ? 'ST' : 'S') : (ad.other.length && !ad.own) ? 'A' : 'T';
         if (level === 'doubt' && C.hide.indexOf(kind) >= 0) return null;
         if (level === 'doubt' && !team && C.promote.indexOf(kind) >= 0) level = 'sure';
         return { level: level, kind: kind, to: target, cands: !team && !target && !ad.own && ad.other.length ? nearby(ctx, mr, me, ad.other) : [], why: why, alsoThere: !!(target && (ctx.keys[mk] || {})[target.drive_file_id]) };
@@ -331,7 +381,7 @@
     })(40);
 
     // ── 카드 ────────────────────────────────────────────────────────────────
-    var BRIEF = { R: ['흔한 낱말로 들어옴', 'placed on a generic word'], A: ['다른 고객 주소', 'other customer address'], S: ['제목이 다른 제품', 'subject names another'], ST: ['제목·같은 제목', 'subject + thread'], B: ['본문엔 여기 것도', 'body mentions this'], T: ['같은 제목이 다른 곳', 'same subject elsewhere'] };
+    var BRIEF = { W: ['넓은 키워드로 들어옴', 'came in on a broad keyword'], R:['흔한 낱말로 들어옴', 'placed on a generic word'], A: ['다른 고객 주소', 'other customer address'], S: ['제목이 다른 제품', 'subject names another'], ST: ['제목·같은 제목', 'subject + thread'], B: ['본문엔 여기 것도', 'body mentions this'], T: ['같은 제목이 다른 곳', 'same subject elsewhere'] };
     var _items = {};   // id → found
     var _seq = 0;
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
