@@ -1111,7 +1111,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (/^(그럼|그러면)?\s*(진행\s*상황|현황)\S?\s*(만\s*)?(표|정리|한눈)/.test(s)) return 'stat';
         if (/^(그럼|그러면)?\s*일정\s*만?\s*(표|정리|따로|뽑|보여)/.test(s)) return 'sched';
         // 낱말마다 더하지 않고 한 규칙으로: 제품 이야기에만 쓰는 말로 된 짧은 물음은 앞 제품 것이다
-        if (s.length <= 26 && !/^(그거|이거|그건|이건|그\s|이\s|위|앞|첫|두\s|세\s|\d+\s*번)|#G|\d{6}|써\s*(줘|주)|회의|알람|등록|예약|추가|연차|출장|누가\s*없|환율|게시판|공지|결재/.test(s) && root9.QA_CARRY_WORDS.test(s) && /(몇|얼마|언제|어디|뭐|누구|어|아|야|지|니|나|냐|까|요|돼|대|은|는)\s*[?？]*$/.test(s)) return /양품/.test(s) ? 'good' : 'scope';
+        if (s.length <= 26 && !/^(그거|이거|그건|이건|그\s|이\s|위|앞|첫|두\s|세\s|\d+\s*번)|#G|\d{6}|써\s*(줘|주)|회의|알람|등록|예약|추가|연차|출장|누가\s*없|환율|게시판|공지|결재/.test(s) && root9.QA_CARRY_WORDS.test(s) && /(몇|얼마|언제|어디|뭐|누구|어|아|야|지|니|나|냐|까|요|돼|대|써|해|은|는)\s*[?？]*$/.test(s)) return /양품/.test(s) ? 'good' : 'scope';
         return '';
     };
     /** 이 말이 앞 제품 이야기를 끊는가 — 'all'(전체·내 할 일) | {who} | '' (이어 가는 말) */
@@ -1120,12 +1120,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (/전체|모든|다른\s*(프로젝트|제품)|내\s*(프로젝트|업무|일정)|내가\s*(할|맡은)|할\s*일|뭐부터|밤새|간밤|보관함|편지함|연차|휴가|근태|이번\s*주\s*(일정|계획)|퇴근|출근|결재함/.test(s)) return 'all';
         if ((m = /^([가-힣]{2,4}?)\s*(책임|선임|매니저|수석|팀장|이사|대리|과장|차장|부장|연구원)\S{0,3}\s/.exec(s + ' ')) && !/그거|이거|그건|에게|한테|메일\s*써/.test(s) && /요즘|뭐\s*(해|하)|하는\s*일|업무|맡|바빠|상황/.test(s)) return { who: m[1] }; return '';
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.carry9 = carry9; module.exports.topic9 = topic9; return; }
+    /** 이름 앞뒤에 붙은 영문·숫자까지 — 앞의 숫자가 빠지고 뒤의 영문만 남으면 규격 이름으로 읽히는 제품이 있다. q = 물음, p = 찾은 이름 */
+    var whole9 = function (q, p) {
+        var T = String(q || '').replace(/(\d)\s*인치/g, '$1').replace(/["'”]/g, ' ').split(/\s+/).filter(Boolean), P = String(p || '').toLowerCase().split(/\s+/).filter(Boolean), b = function (x) { return x.replace(/[가-힣]+$/, '').toLowerCase(); }; if (!P.length) return '';
+        var i = -1; for (var k = 0; k < T.length && i < 0; k++) if (b(T[k]) === P[0]) i = k; if (i < 0) return p; var ok = function (x) { return /^[A-Za-z0-9.()+-]+$/.test(x || '') && !/^(JIRA|BOM|SAP|PM|MP|PP|PO|FW|HW|ECO|UL|CE|CB)$/i.test(x); }, a = i, z = i;
+        while (a > 0 && ok(T[a - 1])) a--; while (z + 1 < T.length && ok(b(T[z])) && T[z] === T[z].replace(/[가-힣]+$/, '') && ok(T[z + 1].replace(/[가-힣]+$/, ''))) z++;
+        return T.slice(a, z + 1).map(function (x) { return x.replace(/[가-힣]+$/, ''); }).join(' ') || p;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.whole9 = whole9; module.exports.carry9 = carry9; module.exports.topic9 = topic9; return; }
     // 앞에서 말한 제품은 짧은 말 몇 마디 뒤에도 남는다(전체나 내 할 일을 물으면 잊는다)
     var withQ = function (y, n) { return !y ? { q: n } : y.q ? y : Object.assign({}, y, { q: n }); };   // 고친 물음을 안 실으면 원래 말로 다시 물어 제품을 잃는다
     var P9 = null, CUT = 0, W9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); };
     /** 사람이 말할 때마다 한 번 — 다른 이야기를 하면 앞 제품을 잊는다(그 답이 다른 길로 가도 여기는 지난다) */
-    root._qaTopic9 = function (q) { try { if (String(q).length > 160) return; if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: np, at: Date.now() }; return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
+    root._qaTopic9 = function (q) { try { if (String(q).length > 160) return; if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: whole9(root._qaNorm ? root._qaNorm(String(q)) : q, np), at: Date.now() }; return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
     var ctx = function (q) { if (named(q)) return ''; if (P9 && Date.now() - P9.at < 12e5) return P9.p; return CUT ? '' : (root._qaCtxNow9 ? root._qaCtxNow9() : ''); }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
         var k = carry9(q); if (k === 'stuck' && W9 && Date.now() - W9.at < 12e5 && !named(q)) { var nw = W9.n + ' 막힌 일', xw = o.call(this, nw); return xw && xw.then ? xw.then(function (y) { return withQ(y, nw); }) : withQ(xw, nw); }
