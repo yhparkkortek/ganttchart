@@ -635,10 +635,29 @@
         var n = (t.match(/■ 프로젝트 (.+?) — 고객/g) || []).map(function (x) { return x.replace(/^■ 프로젝트 | — 고객$/g, ''); }); if (!n.length || n.length > 3) return t;
         try { t += await Promise.race([window._qaSideNews9(String(q).split(' — ')[0], n), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]); } catch (e) { /* 원래 재료만 */ } return t;
     };
+    /** 🧹 다른 고객 일로 보이는 메일 줄기 — 제목만으로는 못 거르고 줄기 전체를 봐야 걸린다. 우리 말이 한 번도 없고 다른 고객 이름이 든 메일이 60% 이상일 때만. 답에서만 빼고 자리는 안 옮긴다. 고객·제품 이름은 여기 적지 않고 프로젝트 목록에서 읽는다 */
+    window.QA_FOREIGN9 = window.QA_FOREIGN9 || { min: 0.6, common: /^(led|lcd|oled|display|monitor|content|developers?|curved|flat|upright|dual|main|upper|button|touch|panel|new|the|and|for)$/i };
+    window._qaForeign9 = function (rows, own, others) {
+        var F = window.QA_FOREIGN9, T = {}, out = [], rx = function (w) { return new RegExp('(^|[^a-z0-9])' + w.replace(/[^a-z0-9]/g, '\\$&') + '([^a-z0-9]|$)', 'i'); }, cl = function (L) { var o = []; L.forEach(function (w) { w = String(w || '').toLowerCase(); if ((/^[a-z][a-z0-9.-]{2,}$/.test(w) || /^\d{6,7}$/.test(w)) && !F.common.test(w) && o.indexOf(w) < 0) o.push(w); }); return o; };
+        var O0 = cl(own), O = O0.map(rx), X = cl(others).filter(function (w) { return O0.indexOf(w) < 0; }).map(rx); if (!O.length || !X.length) return out;
+        rows.forEach(function (r) { var m = Array.isArray(r) && r._mailRaw; if (!m || m.approval || !m.subject) return; var k = String(m.subject).replace(/^(\s*(re|fw|fwd|回复|답장|전달)\s*\d*\s*[:：])+/i, '').replace(/\s+/g, '').toLowerCase(); (T[k] = T[k] || []).push({ r: r, x: [m.subject, m.sender, m.to, m.cc, m.body2000].join(' ') }); });
+        Object.keys(T).forEach(function (k) { var L = T[k]; if (L.some(function (z) { return O.some(function (w) { return w.test(z.x); }); })) return; if (L.filter(function (z) { return X.some(function (w) { return w.test(z.x); }); }).length >= F.min * L.length) L.forEach(function (z) { out.push(z.r); }); });
+        return out;
+    };
+    window._qaForeignOf9 = async function (S) {
+        try {
+            if (/개발업무/.test(String(S.file || S.label || ''))) return []; var a = await window._qaSourcesFor('모든 프로젝트 업무'), A = (a && a.srcs) || [], W = function (x) { var m = x.meta || {}; return [x.file, x.label, m.고객사, m.고객모델명, m.모델명, m.프로젝트코드, m.KTKPN, m.KTK모델명].concat((m.models || []).map(function (y) { return y ? [y.고객모델명, y.KTKPN, y.KTK모델명, y.프로젝트코드].join(' ') : ''; })).join(' ').split(/[^A-Za-z0-9.-]+/); };
+            var cu = function (x) { var f = String(x.file || x.label || '').split(/[_\s]/)[0].toLowerCase(); return /^[a-z]{3,}$/.test(f) ? f : ''; }, own = W(S), C = A.map(cu).filter(function (c, i, z) { return c && z.indexOf(c) === i; });
+            C.filter(function (c) { return own.some(function (w) { return w.toLowerCase() === c; }); }).forEach(function (c) { A.forEach(function (x) { if (cu(x) === c) own = own.concat(W(x)); }); });   // 같은 고객의 다른 제품 이름도 우리 말
+            var mine = own.map(function (w) { return w.toLowerCase(); }), H = {}; A.forEach(function (x) { var c = cu(x); if (c && mine.indexOf(c) < 0) W(x).forEach(function (w) { H[w.toLowerCase()] = 1; }); }); own = own.filter(function (w) { return !H[w.toLowerCase()]; });   // 다른 고객 제품 이름에도 나오는 말(해상도, 크기)은 흔한 말이다
+            return window._qaForeign9(S.gd || [], own, C);
+        } catch (e) { return []; }
+    };
     window._qaDeepPack0 = async function (q) {
         var D = window.QA_DEEP; if (!window._qaProjMentioned || !window._qaSourcesFor || !window._mailContentParse) return '';
         var men = await window._qaProjMentioned(q); if (!men || !men.entries || !men.entries.length || men.entries.length > D.maxFamily) return '';
         var g = await window._qaSourcesFor(q), SS = (g && g.srcs || []).filter(function (x) { return x && x.gd && x.ci; }); if (!SS.length) return '';
+        SS = await Promise.all(SS.map(async function (x) { var fx = await window._qaForeignOf9(x); return fx.length ? Object.assign({}, x, { gd: x.gd.map(function (r) { return fx.indexOf(r) >= 0 ? null : r; }) }) : x; }));   // 줄 번호(#G)가 밀리지 않게 자리는 남긴다
         var day = 864e5, p2 = function (n) { return (n < 10 ? '0' : '') + n; }, d0 = new Date(), today = d0.getFullYear() + '-' + p2(d0.getMonth() + 1) + '-' + p2(d0.getDate()), now = Date.now();
         var one = function (v, n) { v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return v.length > n ? v.slice(0, n) + '…' : v; };
         var stemAll = SS.map(function (x) { return String((x.file || '') + ' ' + (x.label || '')); }).join(' ').toLowerCase(), wordsOf = function (stem) {
