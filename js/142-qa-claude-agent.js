@@ -278,7 +278,7 @@
             if (r.kind !== 'tool') {
                 if (!r.text) throw new Error(A.label + ' 빈 답');
                 r.text = r.text.replace(/\n*_🧠 [^\n]*에이전트\([^\n]*/g, '').trim() || r.text;   // 앞 대화의 꼬리말을 흉내 내 두 번 붙던 것
-                var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question + '\n' + (opts.evidence || '')) : r.text; if (window._qaFalseDone9) g = window._qaFalseDone9(g, question);
+                var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question + '\n' + (opts.evidence || '')) : r.text; if (window._qaFalseDone9 && !window._qaPendingWrite && !window._ganttQaPendingAddDraft) g = window._qaFalseDone9(g, question);
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
                 if (window._qaProseRisk9 && !calls.some(function (c) { return /gw_mail_send/.test(JSON.stringify(c)); })) { try { var pr9 = window._qaProseRisk9(question, g, window._qaDirRows9(), window._qaOutCust9()); if (pr9.length) g = '🚧 **보내기 전에 꼭 고칠 것**\n' + pr9.map(function (x) { return '- ' + x; }).join('\n') + '\n\n' + g; } catch (e) { /* 알림만 못 함 */ } }
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }

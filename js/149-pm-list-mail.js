@@ -1237,10 +1237,20 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         (L || []).forEach(function (y) { var f = (String(y.f || '') + ' ' + String(y.to || '')).toLowerCase(), hit = (T || []).some(function (w) { return String(y.sj || '').toLowerCase().indexOf(String(w).toLowerCase()) >= 0; }); P.forEach(function (p) { if (f.indexOf(p.id + '@') >= 0 || f.indexOf(String(p.a.name).toLowerCase()) >= 0) { p.n++; if (hit) p.k++; } }); });
         return P.filter(function (p) { return p.n; }).sort(function (x, y) { return y.k * 3 + y.n - x.k * 3 - x.n; });
     };
+    /* 부탁이 앱의 것을 바꿔 달라는 말이고, 답의 앞 두 문장이 조건 없이 '했다/하겠다' 일 때만(지어낸 답 43개로 맞췄다) */
     var falseDone9 = function (t, q) {
-        t = String(t || ''); var s = String(q || '').split(' — ')[0]; if (!t || /실제로 적거나 바꾼 것은 없습니다/.test(t) || /안녕하|^\s*\**(제목|받는\s*분|To|Subject)\**\s*[:：]/mi.test(t) || !/(줘|주세요|둬|놔|놓아|되돌|기억|잊지|등록|저장|지워|취소|바꿔|적어)/.test(s) || /[?？]|했어|됐어|있어|뭐|언제|누가/.test(s)) return t;
-        var hd = t.slice(0, 260).split(/\n/).filter(function (l) { return !/^\s*([-|>]|\d+[.)])/.test(l); }).join(' '), fu = /(기록|저장|등록|메모|기억|반영|추가|삭제|예약)(?:해|하)?\s*(?:두|놓)?겠습니다|(?:적어|지워)\s*(?:두|놓)겠습니다|(?:지우|되돌리|바꾸)겠습니다/, pa = /(?:기록|저장|등록|메모|기억|반영|추가|삭제|예약)(?:했|하였|해\s*두었|해\s*뒀|해\s*놓았)습니다|되돌렸습니다|지웠습니다|바꿨습니다|적어\s*(?:두었|뒀)습니다/;
-        var hit = fu.test(hd) || hd.split(/(?<=[.!])\s+/).some(function (x) { return pa.test(x) && !/님|팀|\d+\/\d+|메일|고객|업체|않|못/.test(x); }); return hit ? t + '\n\nℹ️ **앱에 실제로 적거나 바꾼 것은 없습니다.** 위 말은 AI 의 말투일 뿐입니다. 남겨 두려면 "기억해줘: …" 라고 하시거나 그 화면에서 직접 바꿔 주세요.' : t;
+        t = String(t || ''); var s = String(q || '').split(' — ')[0].trim(), LINE = '앱에 실제로 적거나 바꾼 것은 없습니다';
+        if (!t || t.indexOf(LINE) >= 0 || /안녕하|^\s*\**(제목|받는\s*분|To|Subject)\**\s*[:：]/mi.test(t) || /[?？]\s*$/.test(s)) return t;
+        var ever = /앞으로|항상|매번|다음부터|이제부터/.test(s) && /(해|말해|답해|써|보여|빼|넣어)\s*(줘|주세요)|하지\s*마/.test(s);
+        if (!ever && (/알려\s*(줘|주세요)[.!]*$/.test(s) && !/내일|모레|아침|나중|이따|요일|\d+\s*시/.test(s) || /정리해|찾아|보여\s*(줘|주)|요약|비교해|초안|문장|글에서|표에서|칸|줄여|짧게|길게/.test(s))) return t;
+        var ask = /(저장|기록|등록|메모|기억|잊지|삭제|취소|되돌|돌려|변경|반영|표시|체크|고정|추가|처리|완료|예약)|(적어|지워|바꿔|고쳐|빼|미뤄|넣어|옮겨|보내|전달해|챙겨|해)\s*(줘|주세요|둬|놔|놓아)|(내일|모레|아침|나중|이따|요일|\d+\s*시)\S*\s.*알려\s*(줘|주)|(정해졌|확정됐|바뀌었|맡기로)/.test(s);
+        if (!ask && !ever) return t;
+        var L = t.split(/\n/).filter(function (l) { return !/^\s*([-|>_]|\d+[.)]|🛠|💡)/.test(l); }).join(' ').split(/(?<=[.!?])\s+/).slice(0, 2);
+        var done = /(기록|저장|등록|메모|기억|반영|추가|삭제|예약|표시|체크|변경|처리|취소|고정|전달|발송|완료)(했|하였|해\s*(두었|뒀|놓았|드렸))습니다|(적어|지워|빼|바꿔|고쳐|넣어|옮겨|미뤄|보내)\s*(두었|뒀|놓았|드렸)습니다|(적었|되돌렸|돌려놓았|지웠|바꿨|고쳤|뺐|넣었|옮겼|미뤘|보냈)습니다/;
+        var will = /(기록|저장|등록|메모|기억|반영|추가|삭제|예약|표시|변경|처리|취소)\S{0,2}\s*(하|두|놓|해\s*두|해\s*놓)겠습니다|(적|지우|되돌리|바꾸|빼|미루|고치|넣|보내)(어\s*두|어\s*놓)?겠습니다|(알려|챙겨|말씀)\s*(드리|드릴게)\S*/;
+        var hit = L.some(function (x) { if (/않|못|없|수는|아직|시면|하면|주시|누르|초안|확인\s*(화면|후|을)/.test(x)) return false; if (/^(\*\*)?[가-힣]{2,4}\s*(님|팀)(이|에서|은|는)\s|\d+\/\d+\S*\s*(메일|에\s)/.test(x)) return false; return done.test(x) || will.test(x) || ever && /겠습니다/.test(x); });
+        if (!hit) return t;
+        return t + '\n\nℹ️ ' + (ever ? '**이 대화에서만 지켜집니다.** ' + LINE + '.' : '**' + LINE + '.** 남겨 두려면 "기억해줘: …" 라고 하시거나 그 화면에서 직접 바꿔 주세요.');
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.deptWord9 = deptWord9; module.exports.deptRank9 = deptRank9; module.exports.falseDone9 = falseDone9; return; }
     root._qaDeptWord9 = deptWord9; root._qaFalseDone9 = falseDone9;
