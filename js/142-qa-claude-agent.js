@@ -258,6 +258,7 @@
         system += '\n\n[담당 읽기] 〔부탁받은 분 …〕 은 메일 원문에서 앱이 읽은 것이다. 담당은 이것을 먼저 쓴다. 보낸 분을 담당으로 적지 마라. HW·ME·PM·ETC·SAL 같은 글자는 업무 구분이지 사람이 아니니 담당으로 적지 마라. 〔 〕 기호는 답에 쓰지 마라. 메일이나 앞 답의 인용문에 나오는 "제가·저는·I" 는 그 메일을 보낸 사람이다. 묻는 사람의 일정이나 약속으로 옮기지 마라. 한 현상의 원인을 다른 현상에 붙이지 마라.';
         // "언제" 를 물으면 앱이 찾은 날짜 문장을 먼저 읽힌다 — 안 주면 메일 앞부분만 보고 '날짜 없음' 이라 했다(2026-12-30 실측, js/149)
         var cr9 = window._qaCarry9; if (cr9 && Date.now() - cr9.at < 90000 && String(question || '').split(' — ')[0].indexOf(cr9.p) < 0) um9 += '\n\n[무엇을 두고 묻는 말인가] 사용자는 앞에서 **' + cr9.p + '** 이야기를 하다가 이어서 물었다. 이 제품만 두고 답한다. 지금 열린 프로젝트나 다른 제품의 수나 이름을 답으로 쓰지 마라. 찾을 때 낱말에 이 제품 이름을 넣어라. 이 제품에서 찾지 못했으면 그렇게만 말하고, 다른 제품 것을 늘어놓지 마라.';
+        if (window._qaDeptTo9) { try { var dt9 = await Promise.race([window._qaDeptTo9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 6000); })]); if (dt9) um9 += dt9; } catch (e) { /* 재료만 못 더함 */ } }
         var we9 = window._qaWhenEv9; if (we9 && Date.now() - we9.at < 60000) { try { var wt9 = await Promise.race([we9.p, new Promise(function (z) { setTimeout(function () { z(''); }, 4000); })]); if (wt9) um9 += '\n\n[메일 본문에 적힌 날짜 문장 — 앱이 원문에서 그대로 옮겼다. 물은 일과 같은 일이면 이 날짜로 첫 줄에 답한다. "적힌 날이 지났다" 는 표시가 있으면 예정이었다고 적고 실제로 됐는지는 확인이 필요하다고 한다. 다른 일이면 쓰지 않는다]\n' + window._qaCardNo9(wt9); } catch (e) { /* 재료만 못 더함 */ } }
         var st = await A.init(system, tools, who9(question) + who9(um9), model);
         var np8 = '', steps = [], calls = [], gate = {}, nCalls = 0, t0 = Date.now(), usage = { in: 0, out: 0, cache: 0 };
@@ -275,7 +276,7 @@
             if (r.kind !== 'tool') {
                 if (!r.text) throw new Error(A.label + ' 빈 답');
                 r.text = r.text.replace(/\n*_🧠 [^\n]*에이전트\([^\n]*/g, '').trim() || r.text;   // 앞 대화의 꼬리말을 흉내 내 두 번 붙던 것
-                var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question + '\n' + (opts.evidence || '')) : r.text;
+                var g = window._qaGroundEmailsInText ? window._qaGroundEmailsInText(r.text, steps, question + '\n' + (opts.evidence || '')) : r.text; if (window._qaFalseDone9) g = window._qaFalseDone9(g, question);
                 if (window._qaStripToolIds) g = window._qaStripToolIds(g);
                 if (window._qaProseRisk9 && !calls.some(function (c) { return /gw_mail_send/.test(JSON.stringify(c)); })) { try { var pr9 = window._qaProseRisk9(question, g, window._qaDirRows9(), window._qaOutCust9()); if (pr9.length) g = '🚧 **보내기 전에 꼭 고칠 것**\n' + pr9.map(function (x) { return '- ' + x; }).join('\n') + '\n\n' + g; } catch (e) { /* 알림만 못 함 */ } }
                 if (window._qaJiraAskNote) { try { g = await window._qaJiraAskNote(question, g); } catch (eJ) { /* 안내는 덧붙임 */ } }

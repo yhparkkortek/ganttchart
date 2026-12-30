@@ -1211,7 +1211,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         // 부품 사양서는 메일이 아니라 NAS 부품 폴더에 있다 — 부품 이름을 적었으면 그 이름으로, 제품과 '패널' 처럼 적었으면 그 제품의 부품으로
         if (J.A.k === '명세서·규격서') { var pn9 = J.A.T.filter(function (x) { return x.length > 6 && /[A-Za-z]/.test(x) && /\d{2}/.test(x); })[0], sp9 = ''; try { if (pn9 && root._qaRunTool) { var rt = await root._qaRunTool('qa_part_spec_files', { q: q, names: pn9 }); sp9 = rt && rt.ok && rt.data && rt.data.count ? rt.data.summary : ''; } else if (/패널|판넬|터치|컨버터|보드|커넥터|유리|글라스|하네스/.test(J.A.s) && root._qaPartSpecAns) sp9 = await root._qaPartSpecAns(q); } catch (e) { sp9 = ''; } if (sp9 && /`[^`]+`/.test(sp9)) return '🔖 ' + sp9; }
         var M = []; try { M = filePick9(J.A, await root._qaDlList9(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 75).getTime()), Date.now()); } catch (e) { M = []; } if (!M.length) return old();
-        var now = Date.now(), dl = function (g) { var e = md(g.end) + (g.est ? '쯤' : ''); return g.end + 864e5 > now ? '받는 기한 **' + e + '까지**' : '받는 기한 지남(' + e + ')'; }, row = function (g) { return '- **' + md(g.t) + ' ' + wh(g.f) + '** · ' + dl(g) + '\n' + g.n.slice(0, 5).map(function (n) { return '  - ' + n; }).join('\n') + (g.n.length > 5 ? '\n  - 외 ' + (g.n.length - 5) + '개' : '') + '\n  - 메일 제목: ' + String(g.sj || '').replace(/\s+/g, ' ').slice(0, 70); }, dead = M[0].end + 864e5 <= now, more = '', LT = []; try { LT = fileLater9(J.A, await root._qaBoxLater9(M[0].t), M[0].t, now); } catch (e) { LT = []; }
+        var now = Date.now(), dl = function (g) { var e = md(g.end) + (g.est ? '쯤' : ''); return g.end + 864e5 > now ? '받는 기한 **' + e + '까지**' : '받는 기한 지남(' + e + ')'; }, row = function (g) { return '- **' + md(g.t) + ' ' + wh(g.f) + '** · ' + dl(g) + '\n' + g.n.slice(0, 5).map(function (n) { return '  - ' + n.replace(/^\d+(\.\d+)?\s*[KMG]B\s+/, ''); }).join('\n') + (g.n.length > 5 ? '\n  - 외 ' + (g.n.length - 5) + '개' : '') + '\n  - 메일 제목: ' + String(g.sj || '').replace(/\s+/g, ' ').slice(0, 70); }, dead = M[0].end + 864e5 <= now, more = '', LT = []; try { LT = fileLater9(J.A, await root._qaBoxLater9(M[0].t), M[0].t, now); } catch (e) { LT = []; }
         var ltx = LT.length ? '\n\n**그보다 늦게 온 글 ' + LT.length + '통** — 작은 파일은 이름이 목록에 안 보여, 이 가운데 더 새것이 있을 수 있습니다\n' + LT.slice(0, 5).map(function (y) { return '- ' + md(y.t) + ' ' + wh(y.f) + ' — ' + String(y.sj || '').replace(/\s+/g, ' ').slice(0, 70); }).join('\n') + (LT.length > 5 ? '\n- 외 ' + (LT.length - 5) + '통' : '') : '';
         if (J.old && /^_qa(MailFiles|PartSpecAns)$/.test(J.old.direct)) { try { more = String(await Promise.race([old(), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]) || ''); } catch (e) { more = ''; } }
         return '🔖 📎 **' + J.A.k + ' — ' + (LT.length ? '큰 첨부 가운데 가장 늦은 것은 ' : M.length > 1 ? '가장 늦게 온 것은 ' : '') + md(M[0].t) + ' ' + wh(M[0].f) + ' 님이 보낸 ' + M[0].n[0] + (M[0].n.length > 1 ? ' 외 ' + (M[0].n.length - 1) + '개' : '') + '입니다**\n\n' + row(M[0]) + (dead ? '\n\n안 받아 두셨으면 보낸 분께 다시 부탁하셔야 합니다.' : '') + ltx + (M.length > 1 ? '\n\n**그 앞에 온 것**\n' + M.slice(1, 5).map(row).join('\n') + (M.length > 5 ? '\n- 외 ' + (M.length - 5) + '통' : '') : '') + '\n\n메일에 링크로 온 큰 첨부만 이름으로 찾은 것입니다. 메일에 바로 붙은 작은 파일은 ' + (more ? '아래에서 보세요.\n\n---\n' + more : '여기 안 나올 수 있습니다. 내려받아 두셨는지는 앱이 알 수 없습니다.');
@@ -1219,4 +1219,35 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var r = o.apply(this, arguments), n = q, A = null; try { n = root._qaNorm ? root._qaNorm(String(q)) : q; A = fileAsk9(r && !r.then && r.q || n); } catch (e) { A = null; } if (!A || !root._qaDlList9 || r && (r.then || r.agent)) return r; J9 = { A: A, old: r && r.direct ? r : null }; return { direct: '_qaFile9', q: r && r.q || n }; };
     Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return fileAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🏢 "영업에 메일 써줘"(2026-12-31) — 부서로 말한 받는 분을 AI 가 메일에서 골라 사외 업체 주소를 냈다. 사내 사정이 든 글이라 밖으로 나가면 안 된다.
+ *  주소록의 그 부서 사람 가운데 최근 메일을 많이 주고받은 분을 앱이 정해 준다. 부서 낱말은 데이터.
+ *  🙅 "적어 두겠습니다" — 도구를 부르지 않은 답이 한 일처럼 말하면 실제로 바뀐 것이 없다고 붙인다 */
+(function (root) {
+    root.QA_DEPT_WORDS9 = root.QA_DEPT_WORDS9 || [['영업', /영업/], ['구매', /구매/], ['품질', /품질|보증/], ['생산', /생산/], ['출하', /출하|수입수출/], ['물류', /출하|수입수출/], ['자재', /자재/], ['시제품', /시제품/], ['기술', /기술/], ['재경', /재경|재무/], ['총무', /총무/]];
+    /** '○○(팀)에 … 메일 써줘' 의 부서 낱말, 아니면 null */
+    var deptWord9 = function (q) {
+        var s = String(q || '').split(' — ')[0]; if (!/메일|글|초안/.test(s) || !/써|작성|보내|초안/.test(s) || /고객|협력사|업체|공급사|벤더/.test(s)) return null; var m = /(?:^|\s|우리\s*)(영업|구매|품질|생산|출하|물류|자재|시제품|기술|재경|총무)\s*\d?\s*(?:팀|부서|부|쪽|담당자?)?\s*(?:분)?\s*(?:에게|에|한테|께)\s/.exec(s); if (!m) return null;
+        return root.QA_DEPT_WORDS9.filter(function (x) { return x[0] === m[1]; })[0] || null;
+    };
+    /** 그 부서 사람을 메일 수로 — T = 물은 제품 낱말들 */
+    var deptRank9 = function (B, L, re, T) {
+        var P = (B || []).filter(function (a) { return a && a.name && re.test(a.dept || '') && /@/.test(a.email || ''); }).map(function (a) { return { a: a, n: 0, k: 0, id: String(a.email).split('@')[0].toLowerCase() }; });
+        (L || []).forEach(function (y) { var f = (String(y.f || '') + ' ' + String(y.to || '')).toLowerCase(), hit = (T || []).some(function (w) { return String(y.sj || '').toLowerCase().indexOf(String(w).toLowerCase()) >= 0; }); P.forEach(function (p) { if (f.indexOf(p.id + '@') >= 0 || f.indexOf(String(p.a.name).toLowerCase()) >= 0) { p.n++; if (hit) p.k++; } }); });
+        return P.filter(function (p) { return p.n; }).sort(function (x, y) { return y.k * 3 + y.n - x.k * 3 - x.n; });
+    };
+    var falseDone9 = function (t, q) {
+        t = String(t || ''); var s = String(q || '').split(' — ')[0]; if (!t || /실제로 적거나 바꾼 것은 없습니다/.test(t) || /안녕하|^\s*\**(제목|받는\s*분|To|Subject)\**\s*[:：]/mi.test(t) || !/(줘|주세요|둬|놔|놓아|되돌|기억|잊지|등록|저장|지워|취소|바꿔|적어)/.test(s) || /[?？]|했어|됐어|있어|뭐|언제|누가/.test(s)) return t;
+        var hd = t.slice(0, 260).split(/\n/).filter(function (l) { return !/^\s*([-|>]|\d+[.)])/.test(l); }).join(' '), fu = /(기록|저장|등록|메모|기억|반영|추가|삭제|예약)(?:해|하)?\s*(?:두|놓)?겠습니다|(?:적어|지워)\s*(?:두|놓)겠습니다|(?:지우|되돌리|바꾸)겠습니다/, pa = /(?:기록|저장|등록|메모|기억|반영|추가|삭제|예약)(?:했|하였|해\s*두었|해\s*뒀|해\s*놓았)습니다|되돌렸습니다|지웠습니다|바꿨습니다|적어\s*(?:두었|뒀)습니다/;
+        var hit = fu.test(hd) || hd.split(/(?<=[.!])\s+/).some(function (x) { return pa.test(x) && !/님|팀|\d+\/\d+|메일|고객|업체|않|못/.test(x); }); return hit ? t + '\n\nℹ️ **앱에 실제로 적거나 바꾼 것은 없습니다.** 위 말은 AI 의 말투일 뿐입니다. 남겨 두려면 "기억해줘: …" 라고 하시거나 그 화면에서 직접 바꿔 주세요.' : t;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.deptWord9 = deptWord9; module.exports.deptRank9 = deptRank9; module.exports.falseDone9 = falseDone9; return; }
+    root._qaDeptWord9 = deptWord9; root._qaFalseDone9 = falseDone9;
+    root._qaDeptTo9 = async function (q) {
+        var w = deptWord9(q); if (!w) return ''; var B = ((root.tabData || {}).addressBook) || []; try { if (!B.length) B = JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []; B = Array.isArray(B) ? B : B.rows || []; } catch (e) { B = []; }
+        B = B.filter(function (a) { return a && /@([\w-]+\.)*kortek\.(co\.kr|vn|com)$/i.test(String(a.email || '').trim()); }); if (B.some(function (a) { return /^[가-힣]{2,4}$/.test(a.name || '') && String(q).indexOf(a.name) >= 0; })) return '';
+        var T = [], p = root._qaProjStr9 ? root._qaProjStr9(root._qaNorm ? root._qaNorm(String(q)) : q) : ''; if (!p && root._qaCarry9) p = root._qaCarry9.p; if (p) T = String(p).split(/\s+/).filter(function (x) { return x.length > 2; }); var L = []; try { L = (await root._qaBoxLater9(new Date().setHours(0, 0, 0, 0) - 30 * 864e5)) || []; } catch (e) { L = []; } var R = deptRank9(B, L, w[1], T).slice(0, 4);
+        return '\n\n[받는 분 — 앱이 주소록에서 정함] "' + w[0] + '" 은 우리 회사 부서다. 사외 주소를 받는 분이나 후보로 쓰지 마라. ' + (R.length ? '최근 30일에 메일을 주고받은 그 부서 분: ' + R.map(function (x) { return x.a.name + ' ' + (x.a.title || '') + '(' + (x.a.dept || '') + ') ' + x.a.email + ' ' + x.n + '통' + (T.length ? ', 이 제품 ' + x.k + '통' : ''); }).join(' / ') + '. 맨 앞 분을 받는 분으로 초안을 만들고, 답에 "다른 분이면 이름을 말씀해 주세요" 를 한 번 적는다.' : '최근 메일에서 그 부서 분을 못 찾았다. 글만 써 주고 받는 분 이름을 묻는다.');
+    };
 })(typeof window !== 'undefined' ? window : globalThis);
