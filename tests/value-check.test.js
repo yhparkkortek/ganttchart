@@ -48,4 +48,6 @@ T(!V.check({ td: { summary: { milestones: { PPStart: { date: '2030-05-02', actua
 const sm = V.summary([{ label: 'Low', r: r3 }, { label: 'High', r: r }]);
 T(sm.indexOf('1. **High**') >= 0 && sm.indexOf('Low') < 0 && /나머지 1개/.test(sm), '많은 순서 한 줄씩: ' + sm);
 T(V.many('내 프로젝트 전부 값 점검해줘') && V.asks('내 프로젝트 전부 값 점검해줘') && !V.many('S32 값 점검'), '전체 모드 가름');
+const r4 = V.check({ td: { bomByUnit: { AAA: { rows: bomA } }, briefSpecByUnit: { AAA: spec({ Panel: 'ZZ315QAM-N41' }), BBB: spec({ Panel: 'ZZ315QAM-N41' }), CCC: spec({ Panel: '' }) } } });
+T(r4.seen.units === 2 && r4.seen.compared === 1 && /2개 중 1개만/.test(V.text('x', r4)), '견준 모델 수(빈 모델은 안 셈): ' + V.text('x', r4));
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

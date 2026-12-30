@@ -45,7 +45,7 @@
     function check(d) {
         var td = d.td || {}, bad = [], ask = [], boms = td.bomByUnit || {}, specs = td.briefSpecByUnit || {};
         var rowsOf = function (u) { var b = boms[u] || (Object.keys(boms).length === 1 && Object.keys(specs).length <= 1 ? boms[Object.keys(boms)[0]] : null); return (b && b.rows) || []; };
-        var units = Object.keys(specs), lightUnits = Object.keys(boms).filter(function (u) { return rowsOfKind(boms[u].rows, 'light').length; });
+        var units = Object.keys(specs).filter(function (u) { return (specs[u] || []).some(function (r) { return !empty(r.modelA); }); }), lightUnits = Object.keys(boms).filter(function (u) { return rowsOfKind(boms[u].rows, 'light').length; });
         var add = function (L, unit, item, where, what) { L.push({ unit: unit, item: item, where: where, what: what }); };
         var compared = 0;
         units.forEach(function (u) {
@@ -114,6 +114,7 @@
     function text(label, r) {
         var line = function (x, i) { return (i + 1) + '. **' + x.item + '**' + (x.units.length ? ' (' + x.units.join(' · ') + ')' : '') + ' — ' + x.where + '\n   - ' + x.what; };
         var L = ['### ' + label];
+        if (r.seen.units > r.seen.compared) L.push('_고객 사양 모델 ' + r.seen.units + '개 중 ' + r.seen.compared + '개만 부품표와 견줬습니다. 걸린 것이 없어도 모두 맞다는 뜻은 아닙니다._');
         if (r.seen.bomAt) { var t = new Date(r.seen.bomAt), days = Math.floor((Date.now() - t) / 864e5); if (!isNaN(days)) L.push('_부품표 받은 날 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' (' + days + '일 전) — 그 뒤 설계변경은 빠져 있을 수 있습니다._'); }
         if (r.bad.length) L.push('**어긋난 것 ' + r.bad.length + '건**', r.bad.map(line).join('\n'));
         if (r.ask.length) L.push('**사람이 확인할 것 ' + r.ask.length + '건**', r.ask.map(line).join('\n'));
@@ -125,8 +126,8 @@
     function summary(list) {
         var L = list.slice().sort(function (a, b) { return b.r.bad.length - a.r.bad.length || b.r.ask.length - a.r.ask.length; });
         var hit = L.filter(function (x) { return x.r.bad.length || x.r.ask.length; }), none = L.length - hit.length;
-        var rows = hit.map(function (x, i) { var at = x.r.seen.bomAt ? new Date(x.r.seen.bomAt) : null; return (i + 1) + '. **' + x.label + '** — 어긋남 ' + x.r.bad.length + ' · 확인 ' + x.r.ask.length + (x.r.bad.length || x.r.ask.length ? ' (' + x.r.bad.concat(x.r.ask).map(function (y) { return y.item; }).filter(function (v, k, a) { return a.indexOf(v) === k; }).join(', ') + ')' : '') + (at && !isNaN(at) ? ' · 부품표 ' + (at.getMonth() + 1) + '/' + at.getDate() : x.r.seen.compared ? '' : ' · 부품표 없음'); });
-        return (rows.length ? rows.join('\n') : '어긋나거나 확인할 것이 있는 프로젝트가 없습니다.') + (none ? '\n\n나머지 ' + none + '개 프로젝트는 걸린 것이 없습니다(부품표가 없으면 부품 비교는 못 합니다).' : '') + '\n\n이름을 넣어 "○○ 값 점검" 이라고 하면 자세히 보여 드립니다.';
+        var rows = hit.map(function (x, i) { var at = x.r.seen.bomAt ? new Date(x.r.seen.bomAt) : null; return (i + 1) + '. **' + x.label + '** — 어긋남 ' + x.r.bad.length + ' · 확인 ' + x.r.ask.length + (x.r.bad.length || x.r.ask.length ? ' (' + x.r.bad.concat(x.r.ask).map(function (y) { return y.item; }).filter(function (v, k, a) { return a.indexOf(v) === k; }).join(', ') + ')' : '') + (x.r.seen.units > x.r.seen.compared ? ' · 모델 ' + x.r.seen.compared + '/' + x.r.seen.units + ' 견줌' : '') + (at && !isNaN(at) ? ' · 부품표 ' + (at.getMonth() + 1) + '/' + at.getDate() : x.r.seen.compared ? '' : ' · 부품표 없음'); });
+        return (rows.length ? rows.join('\n') : '어긋나거나 확인할 것이 있는 프로젝트가 없습니다.') + (none ? '\n\n나머지 ' + none + '개 프로젝트는 걸린 것이 없습니다(부품표가 없거나 이름이 맞지 않는 모델은 견주지 못해, 모두 맞다는 뜻은 아닙니다).' : '') + '\n\n이름을 넣어 "○○ 값 점검" 이라고 하면 자세히 보여 드립니다.';
     }
     var MANY = /(내|우리|모든|전체)\s*(가\s*)?(맡은\s*)?(프로젝트|플젝)|(프로젝트|플젝)\s*(전부|전체|모두|다\s)/;
     var ASK = /(값|사양|스펙|데이터).{0,10}(어긋|안\s*맞|서로\s*다른|불일치|틀린\s*(데|곳|것|거))|(고객\s*사양|사양서?|스펙).{0,8}(부품표|BOM).{0,10}(맞|같|다르|비교|대조)|(사양|스펙|값)\s*(점검|대조)/i;
