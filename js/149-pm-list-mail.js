@@ -1554,3 +1554,24 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { return viewAsk9(q) ? { direct: '_qaViewFiles9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return viewAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔤 한글로 소리 나는 대로 말한 프로젝트 이름(2026-12-31) — 이름표에 없는 이름은 못 알아듣고 열린 프로젝트로 답했다.
+ *  색인의 파일 이름과 자음 뼈대를 맞춘다. 두 낱말 이상인 이름이 모두 맞을 때만 바꾼다(한 낱말은 우연히 맞는다) */
+(function (root) {
+    var IN = ['K', 'K', 'N', 'T', 'T', 'R', 'M', 'B', 'B', 'S', 'S', '', 'J', 'J', 'J', 'K', 'T', 'P', ''], FI = { 1: 'K', 4: 'N', 7: 'T', 8: 'R', 16: 'M', 17: 'P', 19: 'S', 21: 'N' };
+    var koBone = function (w) { return String(w).replace(/[가-힣]/g, function (c) { var n = c.charCodeAt(0) - 0xAC00; return IN[Math.floor(n / 588)] + (FI[n % 28] || ''); }); };
+    var enBone = function (w) { return String(w).toUpperCase().replace(/([A-Z])\1/g, '$1').replace(/C(?=[EIY])/g, 'S').replace(/PH|F/g, 'P').replace(/[CQG]/g, 'K').replace(/X/g, 'KS').replace(/V/g, 'B').replace(/L/g, 'R').replace(/D/g, 'T').replace(/Z/g, 'J').replace(/[AEIOUYWH]/g, ''); };
+    /** q 의 낱말들이 어느 프로젝트 이름과 소리로 맞으면 그 영문 이름으로. L = 색인 줄 */
+    var phon9 = function (q, L) {
+        var W = String(q || '').split(/(\s+)/), wi = []; W.forEach(function (w, i) { if (i % 2 === 0 && w) wi.push(i); }); if (wi.length < 2) return String(q || '');
+        for (var k = 0; k < (L || []).length; k++) {
+            var T = String((L[k] && L[k].file_name) || '').replace(/\.json$/i, '').split('_').slice(1).join(' ').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/[\s,+]+/).filter(function (w) { return /^[A-Za-z]+$/.test(w); }); if (T.length < 2 || T.length > 3 || T.map(enBone).join('').length < 3) continue;
+            for (var i = 0; i + T.length <= wi.length; i++) {
+                var ko = 0, ok = T.every(function (t, j) { var w = W[wi[i + j]], last = j === T.length - 1, C = last ? [w, w.replace(/(은|는|이|가|의|을|를|도|에서|에)$/, '')] : [w]; return C.some(function (x) { if (!x) return false; if (x.toUpperCase() === t.toUpperCase()) return true; if (!/^[가-힣]{2,}$/.test(x) || t.length < 3 || !enBone(t) || koBone(x) !== enBone(t)) return false; ko++; return true; }); }); if (!ok || !ko) continue;
+                T.forEach(function (t, j) { W[wi[i + j]] = t; }); return W.join('');
+            }
+        } return String(q || '');
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.phon9 = phon9; return; }
+    var n0 = root._qaNorm; if (typeof n0 !== 'function') return; var n1 = function (q) { var r = n0.apply(this, arguments); if (typeof r !== 'string' || !/[가-힣]/.test(r) || (root._qaIsProjWord && root._qaIsProjWord(r))) return r; var D = (root._projectIndexCache || {}).data; return phon9(r, Array.isArray(D) ? D : (D && D.projects) || []); }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1;
+})(typeof window !== 'undefined' ? window : globalThis);

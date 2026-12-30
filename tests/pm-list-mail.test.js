@@ -119,6 +119,9 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     const P = M.viewList9(td, 'place', {}), B = M.viewList9(td, 'block', { 'design-input': '기준서' });
     T(P.length === 1 && /3D: 조립/.test(P[0]) && /사진: 캡처 \(2장\)/.test(P[0]), '올린 자료: 모델과 종류로 묶는다'); T(B.length === 1 && /기준서 가: 앱에서 그린/.test(B[0]), '블록 다이어그램: 리비전 사본은 한 번만');
     T(M.viewAsk9('달구 부품배치에 올린 도면 뭐 있어') === 'place' && M.viewAsk9('블록 다이어그램 그려 놨어') === 'block' && !M.viewAsk9('블록 다이어그램 그려줘') && !M.viewAsk9('부품배치 누락된 거 뭐 있어') && !M.viewAsk9('도면 뭐 있어'), '올린 자료: 묻는 말만'); }
+  { const X = [{ file_name: 'GNP_MARROW B.json' }, { file_name: 'GNP_SILVER POT_06.2.json' }, { file_name: 'GNP_SEEDY_32.0.json' }];
+    T(M.phon9('마로우 B 지금 어때', X) === 'MARROW B 지금 어때' && M.phon9('실버 팟은 다음에 뭐 해', X) === '실버 팟은 다음에 뭐 해' && M.phon9('시바 포트', [{ file_name: 'GNP_SIVA POTT.json' }]) === 'SIVA POTT', '소리로 이름 맞추기 ' + [M.phon9('마로우 B 지금 어때', X), M.phon9('실버 팟은 다음에 뭐 해', X), M.phon9('시바 포트', [{ file_name: 'GNP_SIVA POTT.json' }])].join('|'));
+    T(M.phon9('시드 지금 어때', X) === '시드 지금 어때' && M.phon9('오늘 할 일 뭐야', X) === '오늘 할 일 뭐야', '한 낱말 이름이나 보통 말은 안 바꾼다'); }
   { const f = M.whoAsk9, B = [{ name: '나 래 봄', email: 'nb@a.kr', dept: '가' }, { name: '달구', email: 'dg@a.kr', dept: '나' }, { name: '달구', email: 'dg@b.vn', dept: '나' }, { name: '구매', email: 'g@a.kr', dept: '구매' }];
     T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');
     { const h = M.headOf9, C = B.concat([{ name: '가람', nameEn: 'Ka Ram', email: 'kr@a.kr', dept: '다' }]); T(h(C, '나 래 봄 답장 왔나').id === 'nb' && f(h(C, '나 래 봄 답장 왔나').rest).k === 'ans' && h(C, 'ka ram 매니저가 뭐 달래').id === 'kr' && h(C, 'Dal Gu 답 왔어').id === '' && !h(C, '달구 답 왔어') && !h(C, 'Ka Ramen 답 왔어').id, '띄어 쓴 이름과 영문 이름'); }
