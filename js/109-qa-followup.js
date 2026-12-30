@@ -9889,6 +9889,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         for (var i = 0; i < sl.length; i++) { var b = sl[i].filter(function (r) { var h = r.exec(x); return h && x.replace(h[0], '').trim().length <= 2; })[0], a = b && sl[i].filter(function (r) { return r.test(LASTQ.q); })[0]; if (!a || !b) continue; var o = a.exec(LASTQ.q)[0]; if (o.toLowerCase() === x.toLowerCase()) return null; return LASTQ.q.replace(o.trim(), x); } return null;
     }
     function onlyRef(s) { var m = /^(?:그\s*(?:[가-힣A-Za-z]{1,6}\s*(?:들\s*)?)?중(?:에서|에)?|거기(?:서|에서)?|이\s*중(?:에서|에)?|위에서)\s*(.{1,16}?)\s*(?:거|것|건|꺼)(?:는|은|만)\s*(?:보여줘|알려줘|줘)?\s*[?？]*$/.exec(s); return m && !/(제일|가장|급한|중요|먼저|왜|누구|언제|할\s*일|많은|적은|큰|작은|오래|최근|늦은|빠른|끝난|열린|닫힌|안\s)/.test(m[1]) ? '그 중에 ' + m[1] + ' 것만' : null; }
+    /** 글에 적힌 프로젝트 이름만 */
+    window._qaProjStr9 = function (q) { try { return projStr(window._qaNorm ? window._qaNorm(String(q || '')) : String(q || '')).p; } catch (e) { return ''; } };
     /** 방금 이야기하던 프로젝트(20분) */
     window._qaCtxNow9 = function () { return CTX && Date.now() - CTX.at < 12e5 ? CTX.p : ''; };
     window._qaCtxFill = function (q) {

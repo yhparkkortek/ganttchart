@@ -1104,9 +1104,9 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.carry9 = carry9; return; }
     // 앞에서 말한 제품은 짧은 말 몇 마디 뒤에도 남는다(전체나 내 할 일을 물으면 잊는다)
-    var P9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); }, ctx = function (q) { var p = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (!p && P9 && Date.now() - P9.at < 12e5) p = P9.p; return p && !named(q) ? p : ''; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
+    var P9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); }, ctx = function (q) { var p = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (P9 && Date.now() - P9.at < 12e5) p = P9.p; return p && !named(q) ? p : ''; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
-        var k = carry9(q), c0 = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (c0 && !named(q)) P9 = { p: c0, at: Date.now() }; else if (/전체|모든|다른\s*프로젝트|내가?\s*(할|맡은)|할\s*일|오늘|밤새|보관함/.test(String(q || '')) && !k) P9 = null;
+        var k = carry9(q), c0 = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (named(q) && String(q).length < 120) { var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: np, at: Date.now() }; } else if (c0) P9 = { p: c0, at: Date.now() }; else if (/전체|모든|다른\s*프로젝트|내가?\s*(할|맡은)|할\s*일|오늘|밤새|보관함/.test(String(q || '')) && !k) P9 = null;
         var sq = String(q || '').trim(), z9 = null; if (!k && sq.length < 50 && named(sq) && /일정\s*만?\s*(좀\s*)?(표로|표\s*로|따로|뽑아|정리)/.test(sq) && !/회의|생산|시험|메일/.test(sq)) { z9 = sq.replace(/(\d{1,2}(?:\.\d)?)\s*인치/, '$1').replace(/\s*일정\s*만?\s*.*$/, ' 일정 알려줘'); return o.call(this, z9) || { q: z9 }; }
         if (k === 'min' && (ctx(q) || named(q))) return { agent: 1, q: '바로 앞에서 이야기한 ' + (ctx(q) ? '**' + ctx(q) + '** ' : '') + '내용을 회의록 양식으로 옮긴다(사용자의 말: "' + sq + '"). 새 회의록을 찾는 말이 아니다. 다른 프로젝트는 넣지 마라. 순서: 제목, 일시, 참석, 안건, 논의 내용, 정한 것, 할 일(표: 할 일 / 담당 / 기한). 앞 답에 없는 일시·참석·담당·기한은 지어내지 말고 [ ] 로 비운다. 앞 답에 있는 날짜는 그대로 쓴다. 논의한 적 없는 것을 정했다고 쓰지 마라.' };
         var p = k && ctx(q); if (!p) return o.apply(this, arguments);
