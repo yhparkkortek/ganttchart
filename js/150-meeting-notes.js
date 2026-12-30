@@ -285,7 +285,7 @@
             M.push({ t: t, sj: m.subject, sender: m.sender || '', to: m.to || '', cc: m.cc || '', body: m.body2000 || '', raw: m, f: f });
         };
         ((g && g.srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { put(r && r._mailRaw, s.file); }); });
-        try { root.TaskInbox.load().forEach(function (x) { put(x.mailRaw, ''); }); } catch (e) { /* 보관함 없이 */ }
+        try { (root._qaCards ? root._qaCards() : root.TaskInbox.load()).forEach(function (x) { put(x.mailRaw, ''); }); } catch (e) { /* 보관함 없이 */ } // 🔒 읽기만 — 개인 메일 카드는 빠진다
         return M;
     }
     /** 되풀이될 만한 제목(바깥에서 온 것 3통 이상)만 전문을 읽는다 */
