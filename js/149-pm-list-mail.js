@@ -1026,7 +1026,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             var i = document.getElementById('gantt-qa-input'), q = i ? i.value.trim() : '', n = (root._ganttQaHistory || []).length, at = Date.now(), T = / \(\d+초째\)$/, draw = function () { if (root._renderGanttQaMessages) try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } };
             var tm = setInterval(function () { var c = Math.round((Date.now() - at) / 1000), m = (root._ganttQaHistory || []).slice(n).filter(function (x) { return x && x.pending && x.role !== 'user' && !x.rawHtml; }).pop(); if (c < 5 || c > 240 || !m || typeof m.text !== 'string') return; m.text = m.text.replace(T, '') + ' (' + c + '초째)'; draw(); }, 2000), r;
             asking++; try { r = await s.apply(this, arguments); } finally {
-                asking--; clearInterval(tm); var ch = 0, ask = /비밀\s*번호|비번|암호|password|passcode/i.test(q); (root._ganttQaHistory || []).slice(n).forEach(function (m) { if (!m || m.role === 'user' || typeof m.text !== 'string') return; var x = m.pending ? m.text : m.text.replace(T, ''); if (!ask) x = hidePw9(x); if (x !== m.text) { m.text = x; ch = 1; } }); if (ch) draw();
+                asking--; clearInterval(tm); var ch = 0, ask = /비밀\s*번호|비번|암호|password|passcode/i.test(q); (root._ganttQaHistory || []).slice(n).forEach(function (m) { if (!m || m.role === 'user' || typeof m.text !== 'string') return; var x = m.pending ? m.text : m.text.replace(T, ''); if (!ask) x = hidePw9(x); if (/에이전트\([^\n]*초_/.test(x)) x = x.replace(/\n+---\s*\n📅 \*\*[^\n]*든 업무가 없습니다\.[\s\S]*$/, '');   // AI 가 답을 찾았으면 '업무 이름에 없다' 는 앞 답은 군더더기다
+                    if (x !== m.text) { m.text = x; ch = 1; } }); if (ch) draw();
             } return r;
         }; Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._wait9 = true; root.sendGanttQaMessage = f;
     }; setTimeout(hook, 1500);
