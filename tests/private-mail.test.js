@@ -10,5 +10,6 @@ window.TaskInbox = { load: () => [{ mailRaw: { subject: '상반기 성과급 명
 T(window._qaCards().length === 2 && window.TaskInbox.load().length === 3, '문답이 읽는 보관함 카드에서만 빠지고 보관함 자체는 그대로');
 // 문답 파일은 보관함을 바로 읽지 않는다 — 새 답을 더할 때 빠뜨리지 않게
 for (const f of ['99-qa-gantt-dates', '109-qa-followup', '41-qa-write-tools', '149-pm-list-mail']) { const x = fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8').replace(/_qaCards \? \w+\._qaCards\(\) : \w+\.TaskInbox\.load\(\)/g, ''); T(!/TaskInbox\.load\(\)/.test(x), f + ' 는 보관함을 _qaCards 로 읽는다'); }
+T(P('화분 건', '나래님만 알고 계세요') && !P('화분 건', '이 부품만 알루미늄입니다'), '본문에 혼자만 알라고 적은 글');
 localStorage.v = '1'; T(!P('급여 명세서'), '끄기');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

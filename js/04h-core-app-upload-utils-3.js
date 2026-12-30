@@ -6468,8 +6468,11 @@ ${docsJson}`;
         //       충돌하지 않지만, 어휘가 늘면 샐 수 있다. 판정은 양쪽 다 카탈로그 데이터로만.
         if (window._gwCapKwHit && window._gwCapKwHit(question, 'gw_mail_recent')) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
-            const _mPer = window._gwPeriodRange ? window._gwPeriodRange(question, 1)
+            let _mPer = window._gwPeriodRange ? window._gwPeriodRange(question, 1)
                                                 : { from: '', to: '', label: window._t('오늘', 'today') };
+            // 👤 [2026-12-30 실측] "○○ 메일 목록 보여줘" 가 이름을 무시하고 오늘 메일 전부를 냈다 → 그 분이 보낸 것만, 기간을 안 적었으면 최근 2주
+            const _mWho = window._gwMailFrom9 ? window._gwMailFrom9(question) : '';
+            if (_mWho && window._gwPeriodRange && !/오늘|금일|today/i.test(question) && _mPer.from === window._gwPeriodRange('오늘', 1).from) _mPer = window._gwPeriodRange('최근 14일', 14);
             // 폴더·안읽음 여부도 **데이터**로 판정(GW_MAIL_SCOPES, js/32)
             const _scopes = window.GW_MAIL_SCOPES || [];
             let _folder = 'Inbox', _unread = false, _scopeLabel = '';
@@ -6482,6 +6485,7 @@ ${docsJson}`;
                 _scopeLabel = _scopes[i].label || '';
                 break;
             }
+            if (_mWho) { _folder = 'Inbox'; _scopeLabel = _mWho + window._t(' 님이 보낸', ' (sender)'); }
             window._ganttQaHistory.push({ role: 'ai', pending: true,
                 text: '⏳ ' + window._t('그룹웨어 메일함에서 ' + _mPer.label + ' 메일을 가져오는 중...',
                                         'Fetching mail (' + _mPer.label + ')...') });
@@ -6498,7 +6502,7 @@ ${docsJson}`;
                 const _gwM = window._gwEnsureLogin ? await window._gwEnsureLogin(_gwStepM) : { ok: true };
                 if (!_gwM.ok) throw new Error(_gwM.message);
                 // 📏 [2026-12-18] 한 달처럼 긴 기간은 80통 상한에 걸려 '80건' 이라고 잘못 셌다 — 7일 넘으면 200통, 상한에 닿으면 그렇다고 적는다
-                const _mLim = (_mPer.from && (Date.parse(_mPer.to || new Date().toISOString().slice(0, 10)) - Date.parse(_mPer.from)) > 7 * 864e5) ? 200 : 80;
+                const _mLim = _mWho ? 1200 : (_mPer.from && (Date.parse(_mPer.to || new Date().toISOString().slice(0, 10)) - Date.parse(_mPer.from)) > 7 * 864e5) ? 200 : 80;
                 const res = await window._withTimeout(
                     fetch('http://127.0.0.1:5000/gw/mail/recent?limit=' + _mLim + '&folder=' + _folder
                           + (_unread ? '&unread=1' : '')
@@ -6514,6 +6518,7 @@ ${docsJson}`;
                 const _mKw = (Array.from(question.matchAll(/([A-Za-z0-9가-힣._\-]{2,})\s*(?:관련|에\s*대한|건만|메일만|들어간|포함)/g))
                     .map(function (m) { return m[1]; }).filter(function (w) { return _mStop.indexOf(w) < 0; })[0]) || '';
                 let _mAll = mails.length;
+                if (_mWho) mails = mails.filter(function (m) { return String(m.from || '').replace(/\s/g, '').indexOf(_mWho) >= 0; });
                 if (_mKw) {
                     const _kl = _mKw.toLowerCase();
                     mails = mails.filter(function (m) { return [m.subject, m.from, m.preview].join(' ').toLowerCase().indexOf(_kl) >= 0; });

@@ -224,10 +224,20 @@
         return key(name).indexOf(key(file)) >= 0 ? name : name + ' · ' + file;
     }
     window._qaSrcLabel = srcLabel;
+    /** 🔒 간트에 들어온 개인 메일 줄은 문답 자료에서 빈 줄로(자리 번호 #G 는 그대로, 간트 자체는 안 건드린다) */
+    function privRows9(gd) {
+        var P = window._isPrivMail; if (!P || !Array.isArray(gd)) return gd; var hit = function (r) { var m = r && r._mailRaw; return m && P(m.subject, m.body2000); };
+        return gd.some(hit) ? gd.map(function (r) { if (!hit(r)) return r; var z = []; z._level = r._level; z._rowUid = r._rowUid; return z; }) : gd;
+    }
+    /** "○○ 메일 보여줘" 의 ○○ — 주소록에 있는 이름일 때만 */
+    window._gwMailFrom9 = function (q) {
+        var m = /(?:^|\s)([가-힣]{2,4}?)\s*(?:책임|매니저|팀장|파트장|선임|수석|부장|과장|사원)?\s*(?:님)?\s*(?:이|가|께서)?\s*(?:한테서?|에게서?|께)?\s*(?:보낸|보내온|온|받은)?\s*메일/.exec(String(q || '')), n = m && m[1]; if (!n) return '';
+        if ((window.GW_MAIL_FILTER_STOP || []).indexOf(n) >= 0 || /오늘|어제|그제|이번|지난|최근|새로|고객|업체|중요/.test(n)) return ''; try { return window._addrFindByName && window._addrFindByName(n) ? n : ''; } catch (e) { return ''; }
+    };
     function openSrc() {
         var pm = window.projectMeta || {};
         return { open: true, label: srcLabel(pm.프로젝트명 || pm.모델명, window.currentDriveFileName) || T('열린 프로젝트', 'the open project'), file: String(window.currentDriveFileName || '').replace(/\.json$/i, ''),
-                 gd: window.globalData || [], ci: window.colIdx || {}, ms: null,
+                 gd: privRows9(window.globalData || []), ci: window.colIdx || {}, ms: null,
                  meta: pm, members3: (window.tabData && window.tabData.projectMembers3) || [] };
     }
     function msFromTabData(td) {
@@ -250,7 +260,7 @@
         if (!d || !Array.isArray(d.globalData) || !window._deserializeGlobalDataForMerge) return null;
         var pm = d.projectMeta || {};
         return { open: false, label: srcLabel(pm.프로젝트명 || pm.모델명, entry.file_name),
-                 gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
+                 gd: privRows9(window._deserializeGlobalDataForMerge(d.globalData) || []), ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
                  meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {}, fid: entry.drive_file_id || '', file: String(entry.file_name || '').replace(/\.json$/i, '') };
     }
 
