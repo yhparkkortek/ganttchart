@@ -1575,3 +1575,25 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     if (typeof module !== 'undefined' && module.exports) { module.exports.phon9 = phon9; return; }
     var n0 = root._qaNorm; if (typeof n0 !== 'function') return; var n1 = function (q) { var r = n0.apply(this, arguments); if (typeof r !== 'string' || !/[가-힣]/.test(r) || (root._qaIsProjWord && root._qaIsProjWord(r))) return r; var D = (root._projectIndexCache || {}).data; return phon9(r, Array.isArray(D) ? D : (D && D.projects) || []); }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 💤 멈췄거나 간트를 손보지 않는 프로젝트를 "119일 지남" 이라고 하던 것(2026-12-31) — 완료 처리가 없는 간트의 지난 날짜는 늦었다는 뜻이 아니다.
+ *  끝낸 업무 수와 그 프로젝트만의 메일(세 곳 넘게 함께 담긴 회의록은 뺀다)을 세어 AI 재료(js/142)에 붙인다. 문턱은 데이터 */
+(function (root) {
+    root.QA_STALE9 = root.QA_STALE9 || { days: 60, quiet: 30, minLeaf: 15, doneLow: 0.05 };
+    /** o = {leaf, done, last(마지막 고유 메일 때), n(60일 고유 메일)} → '' | 재료 글 */
+    var staleSay9 = function (o, now) {
+        var P = root.QA_STALE9, md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }; if (!o || o.leaf < P.minLeaf) return ''; var low = o.done / o.leaf < P.doneLow, quiet = !o.last || now - o.last > P.quiet * 864e5; if (!low) return '';
+        return '업무 ' + o.leaf + '건 가운데 한 일로 닫은 것은 ' + o.done + '건뿐이다. 이 프로젝트만의 메일은 최근 ' + P.days + '일에 ' + o.n + '통' + (o.last ? ', 마지막은 ' + md(o.last) : '') + '. ' + (quiet ? '최근 한 달 이 프로젝트만의 메일이 없어 지금은 움직이지 않는 프로젝트로 보인다. 첫 줄에 그렇게 적고, 지난 마감을 늦었다거나 지연이라고 하지 말고, 다시 시작할지 담당과 확인하라고 한다.' : '간트를 완료로 닫지 않고 쓰는 프로젝트라, 지난 마감이 있어도 늦었다고 단정하지 말고 "간트에 안 닫힌 업무" 라고 한다. 실제 진행은 최근 메일로 말한다.');
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.staleSay9 = staleSay9; return; }
+    root._qaStaleEv9 = async function (q) {
+        q = String(q || '').split(' — ')[0]; if (!q || q.length > 80 || !/어떻게|상황|현황|진행|다음|늦|지연|할\s*일|뭐\s*(해|하)|요약|정리|위험|리스크/.test(q) || /써\s*줘|초안/.test(q)) return '';
+        var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); }, m = null, q1 = root._qaNorm ? root._qaNorm(q) : q; try { m = await root._qaProjMentioned(root._qaAlias9 ? root._qaAlias9(q1) : q1); } catch (e) { m = null; } var E = ((m && m.entries) || []).map(function (e) { return bare(e.file_name); }); if (!E.length || E.length > 3) return '';
+        var g = await root._qaSourcesFor('모든 프로젝트 업무'), now = Date.now(), CN = {}, key = function (x) { return String(x.subject || '').replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, '').slice(0, 80) + '|' + String(x.date || '').slice(0, 16); }, o = []; ((g && g.srcs) || []).forEach(function (s) { var H = {}; (s.gd || []).forEach(function (r) { if (r && r._mailRaw) H[key(r._mailRaw)] = 1; }); Object.keys(H).forEach(function (k) { CN[k] = (CN[k] || 0) + 1; }); });
+        ((g && g.srcs) || []).forEach(function (s) {
+            if (E.indexOf(bare(s.file)) < 0) return; var G = s.gd || [], ci = s.ci || {}, leaf = 0, done = 0, L = {}, last = 0; G.forEach(function (r, i) { if (!i || !Array.isArray(r)) return; var nx = G[i + 1]; if (!(nx && (nx._level || 0) > (r._level || 0))) { leaf++; if (/완료/.test(String(ci.status >= 0 ? r[ci.status] : ''))) done++; } var x = r._mailRaw, t = x ? Date.parse(String(x.date || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d).*/, '$1T$2')) : 0; if (!x || !t || CN[key(x)] >= 3) return; if (t > last) last = t; if (now - t < root.QA_STALE9.days * 864e5) L[key(x)] = 1; });
+            var t = staleSay9({ leaf: leaf, done: done, last: last, n: Object.keys(L).length }, now); if (t) o.push(bare(s.file) + ': ' + t);
+        });
+        return o.length ? '\n\n[간트를 얼마나 손보고 있는지 — 앱이 센 것. 지난 마감을 말하기 전에 이것부터 본다]\n' + o.join('\n') : '';
+    };
+})(typeof window !== 'undefined' ? window : globalThis);
