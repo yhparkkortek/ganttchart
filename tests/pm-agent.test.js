@@ -587,5 +587,6 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   ok('어긋난 출하가 맨 앞', /^📣 \*\*견본 회의\(3\/9 11:00\)에서/.test(t) && /1\. 상자 20대/.test(t) && /2\. 3\/20 생산 전 확인/.test(t) && /3\. 590011 생산/.test(t) && /4\. 뚜껑/.test(t) && !/회식/.test(t) && (t.match(/새 일정 메일/g) || []).length === 1); ok('없으면 없다고', /못 찾았습니다/.test(I.meetSay([], ''))); if (process.env.SHOW) console.log(t); }
 (async () => { const k = W._qaBoxLater9; let n = 0, from = 0; W._qaBoxLater9 = async f => { n++; from = f; return [1]; };
   let go; const p = new Promise(r => { go = r; }), w = I.warmBox(p); await 0; ok('로그인이 확인되기 전에는 안 부름', n === 0); go({ L: [] }); ok('확인된 뒤에 한 번', (await w).length === 1 && n === 1 && Date.now() - from > 19 * 864e5);
+  ok('첨부 기한을 못 읽으면 못 읽었다고', /읽지 못했습니다/.test(await I.dlOf({ z: 0 }, Promise.resolve(null))) && (await I.dlOf({ z: 0 }, Promise.resolve([]))) === '');
   ok('로그인이 안 되면 안 부름', (await I.warmBox(Promise.resolve(null))) === null && n === 1); W._qaBoxLater9 = async () => { throw new Error('x'); }; ok('실패해도 조용히', (await I.warmBox(Promise.resolve({}))) === null); W._qaBoxLater9 = k;
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
