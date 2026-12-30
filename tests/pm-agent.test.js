@@ -994,7 +994,7 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
   ok('하신 것과 정한 것', E.did.length === 2 && /여쭤 봄: 김견본 님께 씨앗 묻기/.test(E.did.map(z => z.s).join()) && E.dec.length === 1 && E.me.length === 1);
   ok('행정 일은 노트에서 빠지고 이름은 남음', P.did.length === 1 && P.adm.length === 1 && /^김견본 님께 말하기 — 3\/7/.test(P.next[0].s) && P.dec.length === 1);
   { const w = I.didDay([{ t: t0 + 1, sj: '화분 마감', b: '김견본님께 아래 업무의 완료 예정일이 D-1일 (2030-03-07) 입니다.', to: '김견본 <a@b.c>', mine: true, m: 1 }], [], '나견본', 'me', () => '', {}); ok('앱이 보낸 마감 알림은 한 일이 아님', w.n === 0 && w.auto === 1); }
-  ok('한 줄은 부탁한 일부터', /^3\/6 한 일: 김견본 님에게 요청 상자 도면/.test(I.eodOne({ did: [{ p: '', name: '씨앗', s: '', by: '나견본 님에게 회신' }, { p: 'AB', name: '상자 도면', s: '', by: '김견본 님에게 요청' }], dec: [], next: [] }, t0)) && I.eodSaid(M, t0 - 864e5, [], t0).did.length === 0);
+  ok('한 줄은 부탁한 일부터', /^3\/6 한 일: 김견본 님에게 요청: 상자 도면/.test(I.eodOne({ did: [{ p: '', name: '씨앗', s: '', by: '나견본 님에게 회신' }, { p: 'AB', name: '상자 도면', s: '', by: '김견본 님에게 요청' }], dec: [], next: [] }, t0)) && I.eodSaid(M, t0 - 864e5, [], t0).did.length === 0);
   ok('한 줄 보고', !/\n/.test(I.eodOne(P, t0)) && /정한 것: 화분 출하/.test(I.eodOne(P, t0)) && /만들지 못/.test(I.eodOne({ did: [], dec: [], next: [] }, t0))); }
 { const t = '🔧 ECO3003AB01 가견본 ECO3003CD02 나견본', now = +new Date(2030, 2, 4), R = [{ no: 'ECO3003AB01', who: '다견본', turn: ['가견본'], chg: '라벨 교체' }, { no: 'ECO3003CD02', who: '라견본', turn: ['나견본'], chg: '' }], o = { due: now + 2 * 864e5, asm: now + 864e5, no: ['590001'], claim: [], now };
   ok('설계변경 뒤 말', I.ecfAsk('지금 차례인 분께 확인 메일 써줘', t) === 'mail' && I.ecfAsk('전화로 할 말만 짧게', t) === 'call' && I.ecfAsk('가견본 님은 끝났대', t) === 'said' && I.ecfAsk('둘 다 결재 났어', t) === 'said' && I.ecfAsk('그럼 뭐 남았어', t) === 'left' && I.ecfAsk('그럼 생산해도 돼', t) === 'go' && ['마견본 님은 끝났대', '1번 왜 바꾸는 건데', '재고는 어떻게 처리한대', '마견본 님께 메일 써줘', '생산 언제야'].every(q => !I.ecfAsk(q, t)));
@@ -1135,4 +1135,6 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
   ok('회의에서 할 말 다음 물음', I.sopAsk('내 제품 중에 일정 안 맞는 거 있어', 1) === 'bad' && I.sopAsk('생산에 물어볼 거 정리해줘', 1) === 'ask' && I.sopAsk('메일 써줘', 1) === 'mail' && I.sopAsk('하나만 말하면 뭐야', 1) === 'one' && !I.sopAsk('생산에 물어볼 거 정리해줘', 0) && !I.sopAsk('영업에 메일 써줘', 1) && !I.sopAsk('자재랑 BOM 안 맞는 거', 1));
   ok('어긋난 출하와 생산에 물을 것', /안 맞는 것은 1건/.test(I.sopSay(J, 'bad')) && /3\/15\*\* 출하, 생산은 \*\*3\/18/.test(I.sopSay(J, 'bad')) && I.sopQs(J).length === 3 && !/590001/.test(I.sopSay(J, 'one')));
   ok('정한 출하일을 알릴 분', /나견본\S* ?\S*께 먼저/.test(I.decTell({ d: d(20), old: d(15), plan: d(18) }, '나견본', '김견본')) && /영업을 거치세요/.test(I.decTell({ d: d(20) }, '', ''))); }
+{ const n = +new Date(2030, 2, 5, 18), d = x => +new Date(2030, 2, x), s = I.didTmr([{ kind: 'due', short: '회신: 견본', due: d(6) }, { kind: 'plan', short: '3/6 생산 대응: 590001', at: d(6) }, { kind: 'due', short: '먼 일', due: d(12) }], n);
+  ok('다음 근무일까지 걸린 것', /걸려 있는 것 2건/.test(s) && /끝내셨는지는 앱이 모릅니다/.test(s) && !/먼 일/.test(s) && !/걸려/.test(I.didTmr([], n))); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
