@@ -2230,7 +2230,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     // ⚠️ [2026-12-16 실측] 앱 파일 하나가 안 내려와 다른 프로젝트를 하나도 못 읽었는데 "0건" 이라고 자신 있게 답했다 → 못 읽은 수를 남겨 답에 붙이고, 많이 못 읽었으면 기억해 두지 않는다
     if (typeof window._qaSourcesFor === 'function' && !window._qaSourcesFor._noted) { var _sf0 = window._qaSourcesFor; window._qaSourcesFor = async function (q) { var g = await _sf0(q); if (g && /^⚠️/.test(String(g.note || ''))) window._qaScanNote = String(g.note); return g; }; window._qaSourcesFor._noted = 1; }
     function missed(errs, got) { if (errs && errs.length) window._qaScanMiss = { n: errs.length, got: got, e: String(errs[0] || '').slice(0, 90) }; }
-    window.QA_SCAN_SRC9 = window.QA_SCAN_SRC9 || /^qa:(reply5|topicall):/;
+    window.QA_SCAN_SRC9 = window.QA_SCAN_SRC9 || /^qa:(?:(reply5|topicall):|rawmail\d+$)/;
     /** 읽어 둔 자료로 훑기 — 하나뿐이거나 못 읽은 것이 있으면 null(예전 길로) */
     window._qaScanSrc9 = function (g, on, fn) { var L = g && g.srcs || []; if (L.length < 5 || window._qaScanMiss || (g.errs && g.errs.length) || (g.miss && (g.miss.length || g.miss > 0))) return null; try { return L.filter(function (s) { return !s.open && bare(s.file) !== on; }).map(function (s) { return fn({ project: bare(s.file), rows: s.gd || [], ci: s.ci || {}, meta: s.meta || {}, members3: s.members3 || [], open: false, jiraKeys: [] }); }); } catch (e) { return null; } };
     async function scan(tag, fn, mineOnly) {
