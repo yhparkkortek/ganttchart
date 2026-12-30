@@ -1285,10 +1285,12 @@
         if (noBom) L.push('', 'ℹ️ BOM 을 받지 않은 모델 ' + noBom + '개는 대조하지 못했습니다(BOM 탭에서 SAP 조회 후 저장해야).');
         return { count: bad.length, summary: L.join('\n') };
     };
+    // 앱을 막 열었을 때 목록을 한 번 못 읽으면 열린 프로젝트 하나로 답했다(할 일이 통째로 빠졌다, 2026-12-30) → 잠깐씩 쉬며 다시 읽는다
+    window._qaIdxRead9 = async function (read, waits) { for (var i = 0; ; i++) { var L = []; try { L = (await read()) || []; } catch (e) { L = []; } if (L.length || i >= waits.length) return L; await new Promise(function (z) { setTimeout(z, waits[i]); }); } };
     async function allSourcesFor(q) {
         var P = window.QA_ALL_PROJECTS;
-        var idx = [];
-        try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        var idx = window._msLoadProjectIndex ? await window._qaIdxRead9(window._msLoadProjectIndex, [500, 1000, 1500, 2500]) : [];
+        if (!idx.length) window._qaScanNote = T('⚠️ 프로젝트 목록을 읽지 못해 열린 프로젝트만 봤습니다. 잠시 뒤 다시 물어봐 주세요.', '⚠️ Could not read the project index — open project only.');
         if (!idx.length) return { srcs: [openSrc()], note: T('⚠️ 프로젝트 목록(색인)을 읽지 못해 열린 프로젝트만 봤습니다.', '⚠️ Could not read the project index — open project only.') };
         var withDone = P.doneRe && P.doneRe.test(q);
         var myTeam = '';
