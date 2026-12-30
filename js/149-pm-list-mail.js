@@ -1968,3 +1968,25 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return preHol9(q) && !(r && r.direct) ? { direct: '_qaPreHol9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return preHol9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** ☎ "이번 주에 누구랑 통화해야 돼" (2026-12-31) — '통화' 라는 낱말이 든 지난 메일을 찾아 두 달 전 일을 꼭 통화하라고 했다. 하실 일 목록(js/146)을 사람별로 모은다, AI 0회 */
+(function (root) {
+    var callAsk9 = function (q) { var s = String(q || '').replace(/[?？!.~]+$/, '').trim(); return s.length < 34 && /^((오늘|내일|지금|이번\s*주(에)?)\s*)?((내가|나)\s*)?(누구(누구)?\s*(랑|하고|와|한테|에게)?\s*(통화|전화|연락)\s*(를\s*)?(해야|하면|할)\S*(\s*(해|돼|되|되나|하나|할까|지|돼요))?|(통화|전화|연락)\s*(해야\s*)?(할|하는|되는)\s*(사람|분|데|곳)\S*(\s*(누구|있어|있나|알려\s*줘|정리해?\s*줘)\S*)?)$/.test(s); };
+    /** 할 일 줄 → 사람별 [{n, d:가장 이른 날, L:[까닭]}]. 날짜 있는 분 먼저 */
+    var callRows9 = function (I) {
+        var P = {}; (I || []).forEach(function (x) {
+            if (!/^(nudge|reply|apv)$/.test(x.kind)) return; var N = String(x.who || '').split(/\s*,\s*/).filter(Boolean), d = +x.at || +x.due || 0; if (!N.length || N.length > 3) return; var why = String(x.short || '').replace(/^\S+ 님( 외 \d+명)?\s*(께|이|의)?\s*/, '').replace(/^\d+\/\d+\s*(?=생산 전 확인)/, '').replace(/^께\s*/, ''); if (x.ecos && x.ecos.length) return x.ecos.forEach(function (e) { var p = P[e.who] = P[e.who] || { n: e.who, d: 0, L: [] }; if (d && (!p.d || d < p.d)) p.d = d; p.L.push('설계변경 ' + e.no + ' 결재를 생산 전에 끝낼 수 있는지' + (e.turn && e.turn.length ? ' (지금 ' + e.turn.join(', ') + ' 님 차례)' : '')); });
+            N.forEach(function (n) { var p = P[n] = P[n] || { n: n, d: 0, L: [] }; if (d && (!p.d || d < p.d)) p.d = d; p.L.push(why); });
+        }); return Object.keys(P).map(function (k) { return P[k]; }).sort(function (a, b) { return (a.d || 9e15) - (b.d || 9e15); });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.callAsk9 = callAsk9; module.exports.callRows9 = callRows9; return; }
+    root._qaCall9 = async function () {
+        var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, X = await Promise.all([root._pmAgent.todo({ max: 80, ms: 40000 }).catch(function () { return null; }), root._qaAwayBook9 ? root._qaAwayBook9(true).catch(function () { return []; }) : []]), I = (X[0] && X[0].items) || []; if (!X[0] || X[0].ok === false) return '🔖 ☎ 하실 일 목록을 만들지 못했습니다. 한 번 더 물어 주세요.';
+        var R = callRows9(I), now = Date.now(), aw = {}; (X[1] || []).forEach(function (o) { if (o.a <= now && o.b + 864e5 > now) aw[o.n] = md(o.b) + ' 까지 ' + o.w; }); var A = R.filter(function (p) { return p.d; }), B = R.filter(function (p) { return !p.d; }), S = I.filter(function (x) { return x.kind === 'ship' && /안 맞음/.test(x.short || ''); });
+        var bk = []; try { bk = root.AddressBook.load() || []; } catch (e) { bk = []; } var tel = function (n) { var L = bk.filter(function (x) { return x && x.name === n && x.name !== x.dept; }); return L.length === 1 ? L[0].mobile || L[0].phone || '' : ''; };   /* 같은 이름이 둘이면 번호를 적지 않는다 */
+        var li = function (p) { return '- **' + p.n + ' 님**' + (tel(p.n) ? ' ' + tel(p.n) : '') + (p.d ? ' (' + md(p.d) + ' 생산·조립 전에)' : '') + (aw[p.n] ? ' ✈️ ' + aw[p.n] + ', 메일이 낫습니다' : '') + '\n' + p.L.slice(0, 3).map(function (z) { return '  - ' + z; }).join('\n'); };
+        return '🔖 ☎ **' + (S.length ? '가장 먼저 영업 담당께 출하일을 맞춰 보세요**\n' + S.slice(0, 2).map(function (x) { return '- ' + String(x.short).replace(/ \(생산 일정과 안 맞음, 확인\)/, '') + ' — 생산 일정과 안 맞습니다'; }).join('\n') : R.length ? '연락하실 분은 ' + R.length + '명입니다**' : '꼭 연락하실 분은 찾지 못했습니다**') + (A.length ? '\n\n**생산·조립 전에 연락하실 분**\n' + A.slice(0, 6).map(li).join('\n') : '') + (B.length ? '\n\n**급하지 않지만 남아 있는 분**\n' + B.slice(0, 6).map(li).join('\n') + (B.length > 6 ? '\n- 그 밖에 ' + (B.length - 6) + '명' : '') : '') + '\n\n메일과 결재에서 답을 기다리거나 답하실 것을 사람별로 모은 것입니다. 이미 전화로 끝난 일은 앱이 모릅니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return callAsk9(q) && (!(r && r.direct) || r.direct === '_qaTopicWho9') ? { direct: '_qaCall9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return callAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
