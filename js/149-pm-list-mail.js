@@ -1142,10 +1142,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var L = (F || []).filter(function (f) { var z = ' ' + String(f).toLowerCase().replace(/\.json$/, '').replace(/[_\-(),+>[\]'"]/g, ' ') + ' '; return T.every(function (x) { return /^\d/.test(x) ? new RegExp('(^|[^\\d.])0?' + x.replace(/\.0$/, '').replace('.', '\\.') + '(\\.0)?(?![\\d])').test(z) : z.indexOf(x) >= 0; }); }); return L.length > 1 && L.length <= 8 ? L : [];
     };
     /** L 가운데 답 z 에 안 나온 것 — 파일 이름 그대로가 아니라 그 프로젝트만의 낱말로 본다. 가를 낱말이 없으면 이름 전체로. 애매하면 나온 것으로 친다 */
-    var unseen9 = function (L, z) {
-        var tk = function (x) { return String(x).toLowerCase().replace(/[^a-z0-9가-힣.]+/g, ' ').split(' ').filter(Boolean); }, flat = function (x) { return String(x).toLowerCase().replace(/[^a-z0-9가-힣]+/g, ''); }, A = {}, Z = flat(z), T = (L || []).map(tk); tk(z).forEach(function (x) { A[x.replace(/\.+$/, '')] = 1; });
+    var COMMON = /^(button|main|upper|lower|monitor)$/;   // 일반 영어 낱말. 여러 프로젝트에 두루 붙는 말은 전체 목록 ALL 에서 센다
+    var unseen9 = function (L, z, ALL) {
+        var tk = function (x) { return String(x).toLowerCase().replace(/[^a-z0-9가-힣.]+/g, ' ').split(' ').filter(Boolean); }, flat = function (x) { return String(x).toLowerCase().replace(/[^a-z0-9가-힣]+/g, ''); }, A = {}, Z = flat(z), T = (L || []).map(tk), cnt = {}; (ALL || []).forEach(function (f) { tk(f).filter(function (x, i, a) { return a.indexOf(x) === i; }).forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; }); }); tk(z).forEach(function (x) { A[x.replace(/\.+$/, '')] = 1; });
         return (L || []).filter(function (f, i) {
-            if (Z.indexOf(flat(f)) >= 0) return false; var own = T[i].filter(function (x) { return x.length > 2 && /[a-z가-힣]/.test(x) && T.every(function (o, j) { return j === i || o.indexOf(x) < 0; }); });
+            if (Z.indexOf(flat(f)) >= 0) return false; var own = T[i].filter(function (x) { return x.length > 2 && /[a-z가-힣]/.test(x) && !COMMON.test(x) && !(cnt[x] > 1) && T.every(function (o, j) { return j === i || o.indexOf(x) < 0; }); });
             return own.length ? !own.some(function (x) { return A[x]; }) : Z.indexOf(flat(f.replace(/_0?\d+(\.\d+)?$/, ''))) < 0;
         });
     };
@@ -1160,7 +1161,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root._qaTwinNote9 = async function (n) {
         var p = root._qaTwinAsk9; root._qaTwinAsk9 = null; if (!p || root._qaPendingWrite || root._ganttQaPendingAddDraft || !root._listProjectFiles) return; var tw = await root._twLoad9();
         var L = twin9(p, tw), A = (root._ganttQaHistory || []).slice(n).filter(function (m) { return m && m.role === 'ai' && !m.rawHtml && !m.viz && !m.pending && typeof m.text === 'string'; }), g = A[A.length - 1]; if (L.length < 2 || !g || /📎 \*\*같은 이름/.test(g.text)) return;
-        var z = A.map(function (m) { return m.text; }).join('\n'), miss = unseen9(L, z); if (!miss.length) return; g.text += '\n\n📎 **같은 이름이 든 프로젝트가 ' + L.length + '개입니다.** 위 답에 안 나온 것: ' + miss.slice(0, 6).join(', ') + '. 다른 것을 물으신 것이면 이름을 붙여 다시 물어 주세요.'; if (root._renderGanttQaMessages) root._renderGanttQaMessages();
+        var z = A.map(function (m) { return m.text; }).join('\n'), miss = unseen9(L, z, tw); if (!miss.length) return; g.text += '\n\n📎 **같은 이름이 든 프로젝트가 ' + L.length + '개입니다.** 위 답에 안 나온 것: ' + miss.slice(0, 6).join(', ') + '. 다른 것을 물으신 것이면 이름을 붙여 다시 물어 주세요.'; if (root._renderGanttQaMessages) root._renderGanttQaMessages();
     };
     var ctx = function (q) { if (named(q)) return ''; if (P9 && Date.now() - P9.at < 12e5) return P9.p; return CUT ? '' : (root._qaCtxNow9 ? root._qaCtxNow9() : ''); }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
