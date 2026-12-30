@@ -160,15 +160,17 @@ window._qaSourcesFor = async function () { return window.__g ? window.__g() : { 
         await press(card(/일정 확인/), /되돌리기/); ok(snap() === was && !IB.length, '되돌리면 표 제자리 · 대기 카드 삭제');
         await ask(); await press(card(/일정 확인/), /보관함으로/); IB[0].status = '배치됨'; await press(card(/일정 확인/), /되돌리기/); ok(IB.length === 1, '보관함에서 이미 정한 카드는 둠');
         window._ganttQaHistory = []; reset(); await ask(); ok(!/보관함으로/.test(card(/케이블/).textContent), '확실하고 옮길 곳이 있으면 보관함 단추 없음');
-        // 넓은 키워드로 들어온 것 — 모양 낱말이거나 다른 고객을 부를 때만 확실, 이 프로젝트 이름·번호가 어디에 있으면 아님
+        // 넓은 키워드로 들어온 것 — 다른 고객을 부를 때만 확실, 모양 낱말뿐이면 의심, 이 프로젝트 이름·번호가 어디에 있으면 아님
         reset(); A.keywords = ['500111', 'Slim', '1500R', '27'];
         var wide = async function (subj, body, extra) { var m = M(subj, 'wd'); m.sender = 'z@kortek.co.kr'; m.body2000 = body || subj; var r = await window._qaContamScan([{ file: 'ACME_ALPHAONE_32', fid: 'fA', gd: [row('건', m)].concat(extra || []), ci: colIdx }], null); return r.found.filter(function (f) { return f.key === 'wd'; })[0]; };
-        var w1 = await wide('Slim 패널 도면 요청'); ok(w1 && w1.level === 'sure' && w1.kind === 'W' && !w1.toFid, '모양 낱말만 맞은 메일은 확실, 옮길 곳은 안 정함: ' + (w1 && w1.level + w1.kind));
+        var w1 = await wide('Slim 패널 도면 요청'); ok(w1 && w1.level === 'doubt' && w1.kind === 'W' && !w1.toFid, '모양 낱말만 맞은 메일은 의심까지만, 옮길 곳은 안 정함: ' + (w1 && w1.level + w1.kind));
         var w2 = await wide('Quote for Landscape C1500R 75'); ok(w2 && w2.kind === 'W', 'C1500R 처럼 붙여 쓴 곡률도');
         ok(!(await wide('Slim 패널 도면 요청', 'ALPHAONE 용 도면입니다')), '본문에 이 프로젝트 이름이 있으면 안 잡음');
         ok(!(await wide('27 샘플 일정')), '숫자 낱말만으로는 안 잡음');
         var w3 = await wide('ZETACO 27 견적 문의'); ok(w3 && w3.kind === 'W', '다른 고객을 부르면 숫자 낱말이어도 확실');
         ok(!(await wide('Meeting Note ZETACO Slim 공유')), '회의록은 안 잡음');
+        var pt = M('입고 일정', 'pt'); pt.sender = 'z@kortek.co.kr'; pt.body2000 = 'ALPHAONE 후보 패널 P550QAR01.0';
+        var ws = await wide('Slim 패널 도면 요청', 'P550QAR01.0 도면 부탁드립니다', [row('후보', pt)]); ok(ws && ws.level === 'doubt' && /여러 곳에 걸친/.test(ws.why.join()), '같은 패널 번호가 이 프로젝트에도 있으면 여러 곳에 걸친 것 같음: ' + (ws && ws.why[0]));
         var sib = M('Slim 패널 도면 요청', 'sib'); sib.sender = 'z@kortek.co.kr'; sib.body2000 = '500111 관련';
         ok(!(await wide('RE: Slim 패널 도면 요청', '확인했습니다', [row('앞', sib)])), '같은 제목 줄기에 이 프로젝트 번호가 있으면 안 잡음');
         A.keywords = ['500111'];

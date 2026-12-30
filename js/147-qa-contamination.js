@@ -14,7 +14,7 @@
         allAsk: /전체|모든|다\s*찾|프로젝트\s*별/,
         listMax: 8,                         // 카드에 보이는 줄
         // '의심' 순서 — 2026-12-28 원문 40건: 주소 5/5 · 제목+같은 제목 8/9 · 제목 11/14 · 같은 제목이 다른 곳에 있다는 것뿐 1~2/12
-        doubtRank: { R: -0.5, A: 0, ST: 1, S: 2, B: 3, T: 4 },   // R = 배치 근거가 흔한 낱말(40건 가운데 확실 36·애매 3·틀림 1)
+        doubtRank: { R: -0.5, A: 0, W: 0.5, ST: 1, S: 2, B: 3, T: 4 },   // R = 배치 근거가 흔한 낱말(40건 가운데 확실 36·애매 3·틀림 1)
         fold: [],                           // 접어 두는 의심
         // 2026-12-28 원문 대조(C-124·130·151): 다른 고객 주소 8/8 → 확실 · 같은 제목이 다른 곳에 있다는 것뿐 1~2/14 → 보이지 않음
         promote: ['A'], hide: ['T'],
@@ -33,10 +33,11 @@
         teamWords: /월간|주간\s*(업무|보고|회의)|마감\s*자료|과제\s*(실적|현황)|경영\s*계획|정리\s*대상|업데이트\s*요청|calendar|달력|회의록|weekly|roadmap|list\s*(요청|정리)|리스트\s*(요청|정리)/i,
         // 2026-12-31: 넓은 메일 키워드(Slim·Narrow·1500R…)로 들어온 옛 배치 — 지금 판정기는 안 쓰지만 이미 들어온 것이 남는다.
         // 제목에 이 프로젝트의 넓은 키워드가 있고, 제목·본문 어디에도 이 프로젝트 이름·번호가 없을 때(같은 제목 줄기에도 없을 때)
-        // ① 그 말이 모양을 말하는 낱말이거나 ② 제목이 다른 고객을 부르면 '확실'. 제품 번호·장소·고객 이름만으로는 안 넣는다.
+        // 제목이 다른 고객을 부르면 '확실', 모양을 말하는 낱말뿐이면 '의심'까지만(2026-12-31 원문 대조: 같은 패널을 두 프로젝트가 같이 본다).
         shapeWords: /^(c\s*)?(slim|narrow|curved|flat|\d{3,4}r)$/i,
         notName: /^(mvd|tvd|tpr|lcm|main|topper|btn|button|display|monitor)$/,
         minutes: /meeting\s*(note|minutes)|minutes|회의록/i,
+        panelNo: /\b[A-Z]{1,3}\d{3}[A-Z]{3}\d{0,2}/g,   // 패널·부품 번호(P550QAR01, DV550QUB …)
         keepKey: 'gantt_qa_contam_keep_v1', // [여기 맞음] 기억
         logKey: 'gantt_qa_contam_log_v1',   // 옮김·뺌 기록(되돌리기)
         keepMax: 800, logMax: 100, cacheMs: 300000
@@ -220,6 +221,16 @@
         return b.threads[subjKey(subject)] ? '' : hit;
     }
 
+    /** 이 메일의 패널·부품 번호 가운데 이 프로젝트 이름이 분명한 다른 메일에도 있는 것 — 두 곳이 같이 보는 부품 */
+    function sharedPart(ctx, me, mr) {
+        var b = broadOf(ctx, me), up = function (m) { return (String(m.subject || '') + ' ' + String(m.body2000 || '')).toUpperCase().match(C.panelNo) || []; };
+        if (!b.parts) {
+            b.parts = {};
+            (ctx.gdByFid[me.drive_file_id] || []).forEach(function (r) { var m = r && r._mailRaw; if (m && b.claims(m)) up(m).forEach(function (p) { b.parts[p] = 1; }); });
+        }
+        return up(mr).filter(function (p) { return b.parts[p]; })[0] || '';
+    }
+
     /** 행 하나의 판정 — null = 문제 없음, {level:'sure'|'doubt', to, why[]} */
     function verdict(ctx, me, mr) {
         var fid = me.drive_file_id, mk = mkey(mr), sk = subjKey(mr.subject);
@@ -283,7 +294,13 @@
         if (level !== 'sure' && !mm.meAny) {
             var mine0 = alpha(rootOf(me)), named = !ad.own && ctx.tokens.some(function (t) { return norm(mr.subject).indexOf(t) >= 0 && !(mine0 && (t.indexOf(mine0) === 0 || mine0.indexOf(t) === 0)) && broadOf(ctx, me).own.join(' ').indexOf(t) < 0; });
             wide = broadHit(ctx, me, mr, named);
-            if (wide) { level = 'sure'; why.unshift(T('제목의 ‘' + wide + '’ 은 넓은 말이고 이 프로젝트 이름·번호는 어디에도 없음', 'came in on the broad word "' + wide + '"; no name or number of this project anywhere')); }
+            if (wide && named) { level = 'sure'; why.unshift(T('제목이 다른 고객을 부르고 ‘' + wide + '’ 은 넓은 말 — 이 프로젝트 이름·번호는 어디에도 없음', 'subject names another customer; came in on the broad word "' + wide + '"')); }
+            else if (wide) {
+                var part = sharedPart(ctx, me, mr);
+                level = 'doubt';
+                why.unshift(part ? T('패널 번호 ' + part + ' 가 이 프로젝트 메일에도 있음 — 여러 곳에 걸친 것 같음', 'part ' + part + ' also appears in this project — likely shared')
+                    : T('‘' + wide + '’ 은 모양을 말하는 넓은 말이고 이 프로젝트 이름·번호는 없음 — 다른 근거는 없음', 'only the broad shape word "' + wide + '"'));
+            }
         }
         if (!level) return null;
         // 넓은 말로 걸린 것은 제목이 한 프로젝트를 가리킬 때만 옮길 곳을 권한다
