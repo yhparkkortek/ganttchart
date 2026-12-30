@@ -1622,3 +1622,18 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         A.sort(function (a, b) { return a.t < b.t ? 1 : -1; }); return A.length ? '\n\n[' + E.join(', ') + ' 메일에서 바뀐다고 적힌 문장 — 앱이 모든 프로젝트 파일을 읽어 새것부터 옮겼다(파일이 안 열려 있어도 읽힌다). 첫 문장에 무엇이 무엇으로 바뀌는지 한 줄로 답하고, 되풀이해서 나오는 부품을 앞에 둔다. 어디까지 왔는지 물었으면 가장 새 문장의 상태와 남은 것을 답한다. 여기 있는데 글이 없다거나 확정할 수 없다거나 파일이 안 열려 있다고 하지 않는다. 바뀐다는 문장만 고른 것이니, 누가 답을 안 했다고 여기서 단정하지 않는다]\n' + A.slice(0, 14).map(function (a) { return '- ' + a.t + ' ' + a.z.slice(0, 220); }).join('\n') : '';
     };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 📦 생산 일정표에 없는 제품을 "언제 나가" 로 물으면(2026-12-31) — 이미 나간 샘플이 메일에 있는데 일정이 없다고만 했다. 그 프로젝트 메일의 출하 문장을 새것부터 붙인다 */
+(function (root) {
+    /** 글 → 몇 대를 내보낸다·보냈다는 문장 */
+    var sentPick9 = function (t) { return String(t || '').split(/\n|(?<=[다요음함임됨])[.]\s+/).map(function (z) { return z.replace(/\[[^\]]{1,12}\]/g, '').replace(/\s+/g, ' ').trim(); }).filter(function (z) { return z.length >= 10 && /출하|출고|발송|납품/.test(z) && /\d+\s*(대|개|세트|sets?|ea|units?|pcs)(?![A-Za-z])/i.test(z) && !/성적서|라벨|펌웨어|메일\s*발송|부품\s*출고/.test(z); }); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.sentPick9 = sentPick9; return; }
+    var o = root._qaRelAns9; if (typeof o !== 'function') return; var w = async function (q) {
+        var a = await o.apply(this, arguments), m = /^🔖 🏭 \*\*(\S+) 은\(는\) 생산 일정표에 없습니다/.exec(String(a || '')); if (!m) return a;
+        try {
+            var g = await root._qaSourcesFor('모든 프로젝트 업무'), L = [], H = {}; ((g && g.srcs) || []).forEach(function (s) { if (String(s.file || '').replace(/\.json$/i, '') !== m[1]) return; (s.gd || []).forEach(function (r) { var x = r && r._mailRaw, t = x && +new Date(String(x.date || '').replace(' ', 'T')); if (!x || !(Date.now() - t < 150 * 864e5)) return; var y = root._mailContentParse ? root._mailContentParse(String((s.ci && r[s.ci.content]) || '')) || {} : {}; sentPick9([].concat(y.core || []).join('\n')).slice(0, 1).forEach(function (z) { var k = z.replace(/[^가-힣A-Za-z0-9]/g, '').slice(0, 40); if (H[k]) return; H[k] = 1; L.push({ t: t, z: z }); }); }); });
+            if (!L.length) return a; L.sort(function (x, y) { return y.t - x.t; }); var i = String(a).indexOf('\n\n'), md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, add = '\n\n**메일에 적힌 이 제품의 출하** (새것부터)\n' + L.slice(0, 5).map(function (x) { return '- ' + md(x.t) + ' 메일: ' + (x.z.length > 170 ? x.z.slice(0, 170) + '…' : x.z); }).join('\n');
+            return i < 0 ? a + add : a.slice(0, i) + add + a.slice(i);
+        } catch (e) { return a; }
+    }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaRelAns9 = w;
+})(typeof window !== 'undefined' ? window : globalThis);
