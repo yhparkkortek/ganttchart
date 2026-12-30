@@ -1534,7 +1534,7 @@
         var L = []; (R.iss || []).forEach(function (j) {
             var W = o.keys[String(j.k).split('-')[0]] || [], me = W.some(function (x) { return x.f === o.f && (!x.no || o.nos.indexOf(x.no) >= 0); }), sib = W.filter(function (x) { return x.f === o.f; })[0], z = W.length ? (me ? 1 : sib ? 2 : -1) : o.fit(j.title + ' ' + j.pj); if (z < 0) return;
             var jc = o.cards.filter(function (x) { return String(x.sj).indexOf(j.k) >= 0 && !/\d/.test(String(x.sj).charAt(String(x.sj).indexOf(j.k) + j.k.length)); })[0] || null;
-            L.push({ k: j.k, t: j.t, c: jc, ans: !!j.c && !(j.by && j.c.who === j.by), s: '**' + j.k + ' ' + cut(j.title, 70) + '**' + (j.own ? ' · 담당 ' + j.own : '') + ' · ' + (j.c ? md(j.c.t) + ' ' + j.c.who + ': "' + cut(j.c.x, 100) + '"' : md(j.t) + ' 뒤로 답이 안 보임') + (z === 2 ? ' · ' + sib.no + ' 에서 나온 문제, 이 제품도 해당하는지 확인' : z ? '' : ' · 이 제품 것인지 확인') });
+            L.push({ k: j.k, t: j.t, c: jc, ans: !(jc && jc.kind === 'reply') && !!j.c && !(j.by && j.c.who === j.by), s: '**' + j.k + ' ' + cut(j.title, 70) + '**' + (j.own ? ' · 담당 ' + j.own : '') + ' · ' + (jc && jc.kind === 'reply' ? md(jc.t) + ' ' + jc.who + ' 님이 보낸 메일에 내가 답해야 함' : jc && jc.kind === 'nudge' ? md(jc.t) + ' 에 여쭙고 ' + jc.who + ' 님 답 기다림' : j.c ? md(j.c.t) + ' ' + j.c.who + ': "' + cut(j.c.x, 100) + '"' : md(j.t) + ' 뒤로 답이 안 보임') + (z === 2 ? ' · ' + sib.no + ' 에서 나온 문제, 이 제품도 해당하는지 확인' : z ? '' : ' · 이 제품 것인지 확인') });
         });
         (R.mail || []).forEach(function (m) {
             var z = o.fit(m.sj), pn = (String(m.sj).match(/\(([A-Z0-9][A-Z0-9-]{6,})\)/) || [])[1] || '', has = pn && o.bom.indexOf(pn) >= 0; if (z < 0) return; var c = o.cards.filter(function (x) { return key(x.sj) === key(m.sj); })[0] || null;
