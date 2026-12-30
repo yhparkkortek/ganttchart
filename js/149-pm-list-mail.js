@@ -617,18 +617,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     /** 물음 → {n: 이름, k: 'ans'|'ask'} 또는 null */
     var whoAsk9 = function (q) {
-        var s = String(q || '').trim(); if (s.length > 28 || /써\s*(줘|주)|보내\s*줘|초안|회의|결재|언제/.test(s)) return null;
+        var s = String(q || '').trim(), l9 = s.length <= 28 && !/써\s*(줘|주)|초안|답장|고객/.test(s) && /^([가-힣]{2,5}?)\s*(?:책임|매니저|팀장|파트장|선임|수석|부장|과장|사원|이사|차장|대리)?\s*(?:님)?\s*(?:이|가|한테|한테서|께서)?\s*(?:(?:제일\s*|가장\s*)?(?:마지막|최근)(?:에|으로)?\s*(?:보낸\s*)?(?:메일|뭐\s*보냈)|메일\s*(?:언제|마지막)|(?:요즘|최근에)?\s*뭐\s*보냈)/.exec(s); if (l9) return { n: l9[1], k: 'ans', last: 1 };
+        if (s.length > 28 || /써\s*(줘|주)|보내\s*줘|초안|회의|결재|언제/.test(s)) return null;
         var m = /^([가-힣]{2,5}?)\s*(?:책임|매니저|팀장|파트장|선임|수석|부장|과장|사원|이사|차장|대리)?\s*(?:님)?\s*(?:한테|에게|께)?(?:서)?\s*(?:은|는|이|가)?\s*(?:답장|답|회신)\s*(?:이|은|을)?\s*(?:왔|온|있|했|줬|안\s*왔)/.exec(s); if (m) return { n: m[1], k: 'ans' };
         m = /^([가-힣]{2,5}?)\s*(?:책임|매니저|팀장|파트장|선임|수석|부장|과장|사원|이사|차장|대리)?\s*(?:님)?\s*(?:이|가|께서)\s*(?:나한테\s*|저한테\s*)?(?:뭐|무엇|뭘)\s*(?:를\s*)?(?:달래|달라|해\s*달|하래|부탁|요청|시켰|물어)/.exec(s); return m ? { n: m[1], k: 'ask' } : null;
     };
     /** 주소록에서 그 이름 — 띄어쓰기 없이, 앞부분만 맞아도(베트남 이름) 한 분일 때만 */
     var bookOf9 = function (B, n) {
-        var k = String(n).replace(/\s/g, ''), E = (B || []).filter(function (a) { return a && a.name && a.email && String(a.name).replace(/\s/g, '') !== String(a.dept || '').replace(/\s/g, ''); }), nm = function (a) { return String(a.name).replace(/\s/g, ''); }, H = E.filter(function (a) { return nm(a) === k; }); if (!H.length && k.length >= 3) H = E.filter(function (a) { return nm(a).indexOf(k) === 0; });
+        var k = String(n).replace(/\s/g, ''), E = (B || []).filter(function (a) { return a && a.name && a.email && String(a.name).replace(/\s/g, '') !== String(a.dept || '').replace(/\s/g, ''); }), nm = function (a) { return String(a.name).replace(/\s/g, ''); }, H = E.filter(function (a) { return nm(a) === k; }); if (!H.length && k.length >= 3) H = E.filter(function (a) { return nm(a).indexOf(k) === 0; }); if (!H.length && k.length === 2) H = E.filter(function (a) { return nm(a).length === 3 && nm(a).slice(1) === k; });   /* 성을 빼고 부른 이름 — 한 분일 때만 */
         var ids = {}; H.forEach(function (a) { ids[String(a.email).split('@')[0].toLowerCase()] = a; }); var K = Object.keys(ids); return K.length === 1 ? { id: K[0], name: ids[K[0]].name, dept: ids[K[0]].dept || '', en: H.map(function (a) { return String(a.nameEn || '').trim(); }).filter(Boolean) } : null;
     };
     /** 띄어 쓴 이름·영문 이름으로 시작하는 물음 → {n: 이름, id, name, en, rest: '가나다' 로 바꾼 물음}. 주소록에 없는 두 낱말 영문 이름은 id 없이 */
     var headOf9 = function (B, q) {
-        var s = String(q || '').trim(), H = null; (B || []).forEach(function (a) { [a && a.name, a && a.nameEn].forEach(function (v) { v = String(v || '').trim().replace(/\s+/g, ' '); if (!/\s/.test(v) || v.length < 4 || s.toLowerCase().indexOf(v.toLowerCase()) !== 0 || /[A-Za-z]/.test(s.charAt(v.length)) || (H && H.n.length >= v.length)) return; H = { n: v, a: a }; }); });
+        var s = String(q || '').trim(), H = null; (B || []).forEach(function (a) { [a && a.name, a && a.nameEn].forEach(function (v) { v = String(v || '').trim().replace(/\s+/g, ' '); if ((!/\s/.test(v) && !/^[A-Z][a-z]{3,}$/.test(v)) || v.length < 4 || s.toLowerCase().indexOf(v.toLowerCase()) !== 0 || /[A-Za-z]/.test(s.charAt(v.length)) || (H && H.n.length >= v.length)) return; H = { n: v, a: a }; }); });
         if (H) { var b = H.a.email ? bookOf9(B, H.a.name) : null; return { n: H.n, id: b ? b.id : '', name: H.a.name, en: b ? b.en : [H.n], rest: '가나다' + s.slice(H.n.length) }; }
         var m = /^([A-Z][a-z]+\s[A-Z][a-z]+)(?![A-Za-z])/.exec(s); return m ? { n: m[1], id: '', name: m[1], en: [m[1]], rest: '가나다' + s.slice(m[1].length) } : null;
     };
@@ -647,9 +648,9 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (a.k === 'ask') { var Q = A.filter(function (r) { return /요청|부탁|바랍|주세요|주십|확인|회신|검토|가능할지|\?/.test(r.y.c); }); return '🔖 📨 **' + a.name + ' 님이 ' + (Q.length ? '나에게 부탁한 것으로 보이는 글 ' + Q.length + '건' : '나를 받는 분으로 적은 부탁은 최근 3주에 보이지 않습니다') + '**\n\n' + (Q.length ? Q.slice(0, 5).map(row).join('\n') : '') + ((B.length || A.length > Q.length) ? (Q.length ? '\n\n' : '') + '**그 밖에 보낸 글**(다른 분께 보냈거나 참조)\n' + R.filter(function (r) { return Q.indexOf(r) < 0; }).slice(0, 4).map(row).join('\n') : '') + gen + '\n\n앞부분만 보입니다. 이미 답하신 것도 섞여 있을 수 있습니다.'; }
         return '🔖 📨 **' + a.name + (top.me ? ' 님이 나에게 보낸 ' : ' 님의 ') + '마지막 메일은 ' + hm(top.y.t) + ' 입니다**' + (top.me ? (R[0] !== top ? ' (다른 분께 보낸 것까지 하면 ' + hm(R[0].y.t) + ')' : '') : ' (목록에 보이는 받는 분은 다른 분입니다. 참조였을 수 있습니다)') + '\n\n' + R.slice(0, 5).map(row).join('\n') + (R.length > 5 ? '\n- 그 밖에 ' + (R.length - 5) + '건' : '') + gen + '\n\n최근 3주 편지함에서 봤고 앞부분만 보입니다. 어떤 일의 답을 기다리시는지 말씀하시면 그것만 찾습니다.';
     };
-    var find = function (q) { var a = whoAsk9(q); if (!a && !/답|회신|뭐|뭘|무엇/.test(String(q))) return null; var B = ((root.tabData || {}).addressBook) || []; try { if (!B.length) B = JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []; B = Array.isArray(B) ? B : B.rows || []; } catch (e) { B = []; } var h = headOf9(B, q), ha = h && whoAsk9(h.rest); if (ha) return { k: ha.k, id: h.id, name: h.name, en: h.en }; if (!a) return null; var w1 = String(q).trim().split(/\s/)[0], b = (/^[가-힣]{2,5}$/.test(w1) && bookOf9(B, w1)) || bookOf9(B, a.n);   /* '도투이' 의 '이' 는 조사가 아니라 이름이다 — 적은 그대로 먼저 */ return b && { k: a.k, id: b.id, name: b.name, en: b.en }; };
+    var find = function (q) { var a = whoAsk9(q); if (!a && !/답|회신|뭐|뭘|무엇/.test(String(q))) return null; var B = ((root.tabData || {}).addressBook) || []; try { if (!B.length) B = JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []; B = Array.isArray(B) ? B : B.rows || []; } catch (e) { B = []; } var h = headOf9(B, q), ha = h && whoAsk9(h.rest); if (ha) return { k: ha.k, last: ha.last, id: h.id, name: h.name, en: h.en }; if (!a) return null; var w1 = String(q).trim().split(/\s/)[0], b = (/^[가-힣]{2,5}$/.test(w1) && bookOf9(B, w1)) || bookOf9(B, a.n);   /* '도투이' 의 '이' 는 조사가 아니라 이름이다 — 적은 그대로 먼저 */ return b && { k: a.k, last: a.last, id: b.id, name: b.name, en: b.en }; };
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { try { if (find(q)) return false; } catch (e) { /* 그대로 */ } return sy.apply(this, arguments); };
-    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments), a = null; if (r && r.direct) return r; try { a = find(q); } catch (e) { a = null; } if (a) { W0 = a; return { direct: '_qaWhoMail9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments), a = null; try { a = find(q); } catch (e) { a = null; } if (r && r.direct && !(a && a.last)) return r; if (a) { W0 = a; return { direct: '_qaWhoMail9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /** 📜 "TOPPER 인증 뭐 남았어"(2026-12-30) — 제품 이름 없이 모델만 말하면 인증 답으로 가지 않고 AI 가 자료에 없다고 했다.
@@ -674,7 +675,12 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var nextAsk9 = function (q, q0, a0) {
         var s = String(q || '').trim().replace(/[?？!.]+$/, '');
         /* 제품을 안 적은 설계변경 상황은 결재 문서함으로 — 메일 요약만 보고 끝난 것을 아직이라고 했다 */
-        if (s.length <= 26 && /^((지금|요즘|우리|내가\s*올린)\s*)?(ECO|이씨오|설계\s*변경)\S*\s*(승인|결재|상신|진행|상황|현황|건|들)*\S{0,2}\s*(다\s*)?(어디까지|어디쯤|어떻게\s*됐|어떻게\s*돼|끝났|됐)/i.test(s)) return { f: '_qaEcoNow' };
+        if (s.length <= 26 && /^((지금|요즘|우리|내가\s*올린)\s*)?(ECO|이씨오|설계\s*변경)\S*\s*(승인|결재|상신|진행|상황|현황|건|들)*\S{0,2}\s*(다\s*)?(어디까지|어디쯤|어떻게\s*됐|어떻게\s*돼|끝났|됐|상황|현황)/i.test(s) && !/^내가/.test(s)) return { f: '_qaEcoNow' };
+        if (s.length <= 24 && /^(ECO|이씨오|설계\s*변경)\s*(결재|승인|진행)?\s*(상황|현황)(\s*(알려|보여)\s*줘)?$/i.test(s)) return { f: '_qaEcoNow' };
+        if (s.length <= 24 && /^(내|내가\s*올린|나의)\s*(ECO|이씨오|설계\s*변경)\S*\s*(결재\s*|승인\s*|다\s*)*(끝났|됐|어디까지|어떻게)/i.test(s)) return { q: '이번 달에 내가 올린 ECO 몇 개야' };
+        if (s.length <= 26 && /^(내\s*|내가\s*)?((올린|상신한)\s*)?(거|것|결재|기안)\S?\s*(지금\s*)?(어디서\s*(멈|막|걸)|어디에\s*(있|걸)|누구한테\s*(있|가\s*있)|누가\s*(보고|갖고|들고|잡고))/.test(s) && /결재|기안|올린|상신/.test(s)) return { f: '_qaMyOpenDraft' };
+        if (s.length <= 22 && /^(담\s*주|다음\s*주)\S{0,2}\s*(뭐|무엇|뭘)\s*(를\s*)?(해야|하면|할\s*거|하지)/.test(s)) return { q: '다음 주에 챙길 거' };
+        if (s.length <= 20 && /^인증\S{0,2}\s*(뭐|뭘|무엇)\s*(를\s*)?(더\s*)?(해야|하면|남았)/.test(s)) return { q: '인증 남은 거 뭐야' };
         if (s.length <= 40 && /결재|기안/.test(s) && /올린|올렸|상신/.test(s) && /안\s*(끝|된|났)|남은|진행\s*중|덜\s*된/.test(s) && !/써\s*(줘|주)|초안|팀|님/.test(s)) return { f: '_qaMyOpenDraft' };
         if (s.length <= 18 && /^(그럼\s*|그거\s*|그건\s*)?(지금\s*)?(누구\s*차례|누가\s*(잡고|갖고|들고|결재))/.test(s) && /올린 결재|결재를? 올|현재 결재자|지금 차례/.test(String(a0 || '').slice(0, 900))) return { f: '_qaMyOpenDraft' };
         /* 물음표 없이 "부품 다 들어왔어" 라고 하면 들어왔다는 보고로 읽고 업무를 닫겠다고 했다 */
