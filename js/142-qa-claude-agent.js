@@ -384,6 +384,7 @@
         // 남이 부탁한 일을 재촉하면서 내가 부탁한 것처럼 쓰면 알린다 — 그 날 그 사람에게 간 메일의 보낸 사람을 본다
         if (lq9 && Date.now() - lq9.at < 18e4 && /재촉|독촉/.test(lq9.q)) { var ph9 = /[^\n.]{0,20}(요청|부탁|말씀)\s*드(린|렸)/.exec(t), nq9 = /([가-힣]{2,4}?)\s*(책임|선임|매니저|수석|팀장|차장|과장|부장|대리)?(님)?\s*(한테|에게|께)/.exec(lq9.q), dq9 = window._qaWorkDays9(t), se9 = ph9 && nq9 && dq9 ? window._qaAskedBy9(dq9.d, nq9[1]) : ''; if (se9) o += '\n\n⚠️ 이 일을 부탁한 사람은 ' + se9 + ' 님입니다. "' + ph9[0].trim() + '" 은 내가 부탁한 것처럼 읽히니 고쳐 주세요.'; }
         if (M && M.notTo && /초안\S{0,3}\s*(은|을)?\s*(만들지|안\s*만들)|메일은\s*(필요\s*없|만들지)/.test(o)) { M = null; window._qaReplyMeta9 = null; }   // 초안을 안 만든 답에는 받는 사람 안내가 뜬금없다
+        if (M && M.notTo && lq9 && Date.now() - lq9.at < 18e4 && !/답장|회신|답변|답\s*(메일|글)|#G/.test(String(lq9.q).split(' — ')[0]) && /(한테|에게|께)\s/.test(String(lq9.q).split(' — ')[0])) { M = null; window._qaReplyMeta9 = null; }   // 새로 쓰는 메일이면 재료로 읽은 글의 받는 사람은 상관없다
         if (M && M.notTo && Date.now() - M.at < 18e4) { o += '\n\nℹ️ 이 메일의 받는 사람은 ' + (M.to || '다른 분') + ' 입니다. ' + (M.cc ? '참조로 받으신 메일이라' : '받는 사람·참조에 이름이 없어') + ' 직접 답할 메일이 아닐 수 있습니다.'; window._qaReplyMeta9 = null; }
         return o;
     };
