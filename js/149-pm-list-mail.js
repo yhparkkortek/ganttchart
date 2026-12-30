@@ -185,3 +185,43 @@
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = null; try { r = root._deckPrep(q); } catch (e) { r = null; } return r ? { direct: '_qaPrepAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🧪 신뢰성 시험 현황(2026-12-30) — "지금 시험 들어가 있는 제품"·"의뢰서 올리고 결재 안 된 거"·"○○ 신뢰성 시험 언제 끝나".
+ *  결재 문서의 의뢰서와 종합 결과 보고서를 제품 이름과 크기로 잇는다. AI 0회·읽기만. 챔버에 실제로 들어갔는지는 문서로 알 수 없어 그렇게 적는다. */
+(function (root) {
+    var DAY = 864e5, P = root.REL_TEST = root.REL_TEST || { days: 70, req: /의뢰서/, rep: /결과\s*보고/, rel: /신뢰성/, review: /검토\s*의뢰서/, stop: /^(eco|the|and|for|new|bom|panel|main|issue|flicker|conv|multi|diode|pba|vina|lcm|ass|anemone|lavender|touch|controller|mvd|tvd|btn)$/ };
+    var kindOf = function (q) {
+        var s = String(q || '').trim(); if (s.length > 45 || /메일|써\s*줘|초안|방법|어떻게\s*해|규격|기준|#G|\d{6}|왜|원인|불합격|떨어진|실패/.test(s)) return '';
+        if (/의뢰서/.test(s) && /신뢰성|시험/.test(s) && /결재|승인/.test(s) && /안\s*(된|끝|났)|못|아직|중인|대기|어디/.test(s)) return 'apv';
+        if (/시험\s*(실|중|하고|돌|진행)|시험에\s*(들어|걸)|챔버/.test(s) && /제품|모델|뭐|어떤|무엇|있|목록/.test(s) && /지금|현재|요즘|들어가|돌고|돌아가|진행\s*중|시험\s*중/.test(s) && !/결과|일정/.test(s)) return 'run';
+        if (/신뢰성/.test(s) && /언제\s*(끝|나와|나오)|끝났|결과\s*나왔|어디까지/.test(s) && prod(s).length) return 'one';
+        return '';
+    };
+    /** 제품을 가르는 낱말 — 영문 이름과 크기 */
+    var toks = function (t) { t = String(t || '').toLowerCase().replace(/[_>()\[\]\/,]/g, ' '); var A = (t.match(/[a-z][a-z0-9]{2,}/g) || []).map(function (w) { return w.replace(/(\d+)$/, function (m) { return ' ' + m; }).split(' ')[0]; }).filter(function (w) { return w.length > 2 && !P.stop.test(w); }), N = (t.replace(/\d{5,}/g, ' ').match(/(?<![\d.a-z-])\d{1,2}(?:\.\d)?(?=\s*(?:"|”|''|인치|inch|flat|c-|j-|\s|$))/g) || []).concat((/[a-z]{3,}(\d{2})(?!\d)/.exec(t) || []).slice(1)); return { a: A.filter(function (w, i) { return A.indexOf(w) === i; }), n: N.map(function (x) { return x.replace(/\.0$/, ''); }) }; };
+    var prod = function (q) { return toks(q).a; };
+    /** 이 의뢰의 결과 보고서 — 뒤에 올라왔고 크기가 같고 이름이 겹친 것 */
+    var repOf = function (r, R) { var x = toks(r.title), one = function (p) { var y = toks(p.title); if (!(p.t > r.t)) return false; if (x.n.length && y.n.length && !x.n.some(function (n) { return y.n.indexOf(n) >= 0; })) return false; return x.a.filter(function (w) { return y.a.indexOf(w) >= 0; }).length >= 2; }; return R.filter(one).sort(function (a, b) { return a.t - b.t; })[0] || null; };
+    var build = function (D, now) {
+        var S = {}, L = D.filter(function (d) { return d && P.rel.test(d.title + d.formName) && !S[d.id] && (S[d.id] = 1); }).map(function (d) { return Object.assign({ t: Date.parse(d.draftedAt) || 0 }, d); }), R = L.filter(function (d) { return P.rep.test(d.formName) || /결과\]?\s*보고/.test(d.title); });
+        return { rep: R, req: L.filter(function (d) { return P.req.test(d.formName + d.title) && R.indexOf(d) < 0 && now - d.t < 200 * DAY; }).map(function (d) { d.review = P.review.test(d.title); d.done = repOf(d, R); d.wait = /진행|대기/.test(d.status); return d; }).sort(function (a, b) { return b.t - a.t; }) };
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports.rel = { kindOf: kindOf, build: build, toks: toks };
+    root._relAsk9 = kindOf;
+    var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, cl = function (s) { return String(s || '').replace(/\[?신뢰성\s*시험\s*의뢰서\]?|신뢰성\s*검토\s*의뢰서|^ECO\s/g, ' ').replace(/^[\s_>:\-]+|\\/g, '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 90); };
+    root._qaRelAns9 = async function (q) {
+        var k = kindOf(q), D = [], ok = 0; if (!k) return null; await Promise.all(['신뢰성', '완료 결과'].map(async function (w) { try { var j = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=6&limit=100&keyword=' + encodeURIComponent(w))).json(); if (j && j.docs) { D = D.concat(j.docs); ok++; } } catch (e) { /* 아래에서 알린다 */ } })); if (!ok) return null;
+        var now = Date.now(), B = build(D, now), me = String(root._appUserKey || root._nasAccount || '').toLowerCase(), my = ''; try { my = ((JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []).filter(function (p) { return me && String(p.email || '').toLowerCase().indexOf(me + '@') === 0; })[0] || {}).name || ''; } catch (e) { my = ''; }
+        var cur = function (d) { return [].concat(d.currentUsers || []).map(function (u) { return u && u.name || u; }).join(', ').trim(); }, st = function (d) { return d.wait ? '결재 중' + (cur(d) ? ' (' + cur(d) + ' 님 차례)' : '') : '결재 ' + d.status; }, row = function (d) { return '| ' + md(d.t) + ' | ' + cl(d.title) + ' | ' + (d.drafterName === my ? '**나**' : d.drafterName) + ' | ' + st(d) + ' |'; }, HD = '| 의뢰한 날 | 제품과 까닭 | 의뢰한 분 | 결재 |\n|---|---|---|---|\n';
+        var note = '\n\n나에게 보이는 결재 문서만 봤습니다. 챔버에 실제로 들어갔는지, 지금 어느 항목인지는 문서에 없으니 제품보증팀에 여쭤보세요.', mineF = function (a, b) { return (b.drafterName === my) - (a.drafterName === my) || b.t - a.t; };
+        if (k === 'apv') { var W = B.req.filter(function (d) { return d.wait; }).sort(mineF); return '🔖 🧪 **결재가 안 끝난 신뢰성 의뢰서 — ' + (W.length ? W.length + '건**\n\n' + HD + W.map(row).join('\n') : '없습니다**') + '\n\n최근 6개월, 나에게 보이는 결재 문서에서 봤습니다.'; }
+        var O = B.req.filter(function (d) { return !d.review && !d.done && now - d.t < P.days * DAY; });
+        if (k === 'one') {
+            var W1 = prod(q), N1 = toks(q).n, hit = function (d) { var x = toks(d.title); return W1.every(function (w) { return x.a.indexOf(w) >= 0 || d.title.toLowerCase().indexOf(w) >= 0; }) && (!N1.length || N1.some(function (n) { return x.n.indexOf(n) >= 0; })); }, A = B.req.filter(function (d) { return !d.review && hit(d); }); if (!A.length) return null;
+            var dn = A.filter(function (d) { return d.done; }), op = A.filter(function (d) { return !d.done; }); return '🔖 🧪 ' + (op.length ? '**끝나는 날이 적힌 문서는 없습니다.** 완료 보고서가 아직 안 보이는 의뢰가 ' + op.length + '건입니다.\n\n' + HD + op.map(row).join('\n') : '**완료 보고서가 올라왔습니다.**') + (dn.length ? '\n\n**완료 보고서가 올라온 것**\n' + dn.map(function (d) { return '- ' + md(d.t) + ' ' + cl(d.title) + ' → ' + md(d.done.t) + ' ' + d.done.drafterName + ' 님 결과 보고'; }).join('\n') : '') + note;
+        }
+        var go = O.filter(function (d) { return !d.wait; }).sort(mineF), wt = O.filter(function (d) { return d.wait; }), rv = B.req.filter(function (d) { return d.review && now - d.t < P.days * DAY; }).length, fin = B.rep.filter(function (d) { return now - d.t < P.days * DAY; });
+        return '🔖 🧪 **시험 의뢰가 승인됐고 완료 보고서가 아직 안 보이는 것 ' + go.length + '건** (최근 ' + P.days + '일)\n\n' + (go.length ? HD + go.map(row).join('\n') : '') + (wt.length ? '\n\n**아직 결재 중이라 시작 전으로 보이는 것**\n' + wt.map(function (d) { return '- ' + md(d.t) + ' ' + cl(d.title) + ' · ' + (d.drafterName === my ? '나' : d.drafterName + ' 님') + ' · ' + st(d); }).join('\n') : '') + (fin.length ? '\n\n**그동안 끝난 것**\n' + fin.map(function (d) { return '- ' + md(d.t) + ' ' + String(d.title).replace(/[\[\]]/g, '').replace(/\s*(신뢰성 및 제품 인정 시험 )?완료 결과\s*보고의 건\s*/, '').slice(0, 90) + ' · ' + d.drafterName + ' 님 보고'; }).join('\n') : '') + (rv ? '\n\n설계변경 검토 의뢰 ' + rv + '건은 시험이 아닐 수 있어 뺐습니다.' : '') + note;
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = ''; try { k = kindOf(q); } catch (e) { k = ''; } return k ? { direct: '_qaRelAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+})(typeof window !== 'undefined' ? window : globalThis);
