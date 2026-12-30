@@ -800,4 +800,9 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   const dl = I.docLine9([rw('590001', '작업시방서', 0, '', [{ by: '김견본', at: T9 + 9e6, sj: '확인 요청' }]), rw('590001', '포장 도면', T9, '최견본')], X, '나견본'); ok('생산 전 답의 서류 줄', /590001 \*\*작업 시방서\*\* — 그 이름으로/.test(dl) && /SOP — 이것으로 되는지 김견본 님께 확인/.test(dl) && /보낸 메일이 있는 것: 포장 도면/.test(dl) && I.docLine9([], X, '') === '');
   ok('날짜가 붙은 생산 전 물음', I.befDate('1월 5일 사전 조립 전에 뭐 확인해야 해').q === '조립 전에 뭐 확인해야 해' && I.befDate('다음 주 조립 전에 챙길 거').d === 0 && !I.befDate('생산 전에 뭐'));
   const s = I.misSay({ my: '나견본', by: { '김견본': R.M.slice(0, 2) }, day: {}, off: {} }); ok('같은 것일 수 있으면 되는지부터', /요청하신 VINA/.test(s) && /590001 작업 시방서 → \S+ 보내 주신 SOP/.test(s) && /박견본 님이 보내신 조립 설명서/.test(s) && !/보내 주실 수 있는지/.test(s)); }
+{ // 출하가 생산보다 앞설 때 — 원문과 여쭐 글
+  ok('출하 원문 한 문장', I.shipQuote9('300 units ETD KTK 3/5, ETA XX 3/12 via Air -On track \r\n40 units ETD KTK 4/2') === '300 units ETD KTK 3/5, ETA XX 3/12 via Air -On track' && I.shipQuote9('70 sets: ETD KTK 3/5/2027    80 sets: ETD KTK 4/2') === '70 sets: ETD KTK 3/5/2027');
+  const T9 = +new Date(2027, 2, 1), o = { name: '견본', n: 300, due: T9 + 4 * 864e5, t: T9, q: '300 units ETD', plan: { no: ['590001'], w: '가견본', t: T9, prep: T9 + 5 * 864e5, due: T9 + 8 * 864e5, note: '300대' } }, g = I.shipAskSay9(o, '가견본', '나견본', '');
+  ok('출하라고 말하면 받는다', !!I.shipAsk9('출하 이거 가견본 책임님께 여쭤볼 글 써줘') && !!I.shipAsk9('590001 출하 일정 가견본 님께 물어볼 메일 써줘') && !I.shipAsk9('출하 박스 가견본 님께 물어볼 메일 써줘') && !I.shipAsk9('고객에게 출하일 물어볼 글 써줘'));
+  ok('출하를 여쭐 글', /3\/5 출하, 300대/.test(g) && /사전 조립 3\/6, 생산 3\/9/.test(g) && /3\/5 출하에 맞출 수 있는지/.test(g) && /보내 주신 메일/.test(g)); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
