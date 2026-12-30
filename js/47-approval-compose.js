@@ -217,6 +217,21 @@
         }
     };
 
+    // 🧹 [2026-12-30] 규칙이 없는 칸은 지난 문서의 값이 그대로 남았다 — 지난 설계변경 번호·시행일·제품 번호가
+    //    경고 없이 새 기안에 실렸다. 지난 요청에만 맞는 값(번호·날짜·다른 제품)은 비우고 까닭을 적는다. 어휘는 여기서만 고친다.
+    window.APV_STALE = window.APV_STALE || {
+        no:    { label: /(ECO|ECR|ECN|DMS|품의|문서|접수|발행|관리)\s*(NO\.?|번호)/i, value: /^\s*(ECO|ECR|ECN)[\s\-]?\d{4}[A-Z0-9\-]*\s*$|^\s*[A-Z]{2}\d?-\d{4}-\d+\s*$/i, why: '지난 문서의 번호라 비웠습니다' },
+        date:  { value: /^\s*(20)?\d{2}\s*[-.\/년]\s*\d{1,2}\s*[-.\/월]\s*\d{1,2}\s*일?\s*(\([월화수목금토일]\))?\s*(~.*)?$/, why: '지난 문서의 날짜라 비웠습니다' },
+        prod:  { label: /품번|제품|자재|모델|품목|PN\b|P\/N|Item\s*Code/i, value: /(?<!\d)\d{6}(?!\d)/, why: '지난 문서의 제품·자재 번호라 비웠습니다' }
+    };
+    /** 규칙 없는 칸의 지난 값을 그대로 두면 안 되는 까닭 — 두어도 되면 ''. codes = 지금 프로젝트의 제품 번호와 이번에 준 자재 번호 */
+    window._apvStale = function (label, value, codes) {
+        var v = String(value == null ? '' : value).trim(), R = window.APV_STALE, L = String(label || ''); if (!v) return '';
+        if (R.no.value.test(v) || (R.no.label.test(L) && /\d/.test(v))) return R.no.why; if (R.date.value.test(v)) return R.date.why;
+        if (R.prod.label.test(L) && R.prod.value.test(v)) { var N = v.match(/(?<!\d)\d{6}(?!\d)/g) || []; if (!N.every(function (n) { return (codes || []).indexOf(n) >= 0; })) return R.prod.why; } return '';
+    };
+    var _apvCodes = function (ctx) { var pm = window.projectMeta || {}, z = ''; try { z = JSON.stringify([pm.KTKPN, pm.models]) || ''; } catch (e) { z = ''; } return (z.match(/(?<!\d)\d{6}(?!\d)/g) || []).concat(ctx && ctx.material ? [String(ctx.material)] : []); };
+
     // 사람이 미리보기에서 고친 값을 양식·칸 단위로 적립 → 다음엔 그 값이 먼저 제안된다.
     var LEARN_KEY = 'gantt_approval_field_learn_v1';
     var _learnAll = function () {
@@ -348,7 +363,11 @@
             }
         }
         var rule = ruleOverride || (window.APPROVAL_FIELD_SOURCES[form] || {})[label];
-        if (!rule) return { value: srcValue || '', from: _t('원본 기안', 'source doc'), kind: 'source' };
+        if (!rule) {
+            var stale = window._apvStale(label, srcValue, _apvCodes(ctx));
+            if (stale) return { value: '', from: _t('비움', 'blank'), kind: 'blank', note: stale };
+            return { value: srcValue || '', from: _t('원본 기안', 'source doc'), kind: 'source' };
+        }
 
         // ── 폴백 사다리 ────────────────────────────────────────────────
         //  ⚠️ 폴백이 **없으면** 비운다(원본을 조용히 물려받지 않는다) — 이 규칙이 있는 칸은
@@ -660,6 +679,8 @@
         var form = (window._apvFormKey
             ? window._apvFormKey(formName, (src.meta || {}).title || src.subject || '')
             : formName) || formName;
+        // 그룹웨어에서 이름만 바뀐 양식은 옛 이름의 규칙을 쓴다(js/52 formAlt)
+        if (!window.APPROVAL_FIELD_SOURCES[form] && window._apvDocTypeByForm) { var _ty = window._apvDocTypeByForm(formName, (src.meta || {}).title || src.subject || ''); if (_ty && window.APPROVAL_FIELD_SOURCES[_ty.form] && (_ty.formAlt || []).some(function (n) { return _norm(n) === _norm(formName); })) form = _ty.form; }
         var srcFields = src.fields || {};
 
         // 🏭 자재번호를 줬고 이 양식에 SAP 출처 칸이 있으면 **한 번만** 조회한다.
@@ -714,7 +735,7 @@
         var subjRow = { label: _t('제목', 'Subject'), srcValue: src.subject || '', value: _sub.value,
                         from: _sub.changed ? (_t('자재번호 교체 ', 'material swapped ') + _sub.oldMat + '→' + ctx.material)
                                            : _t('원본 기안', 'source doc'),
-                        kind: _sub.changed ? 'app' : 'source', note: '', isSubject: true };
+                        kind: _sub.changed ? 'app' : opts.asIs ? 'source' : 'miss', note: _sub.changed || opts.asIs ? '' : _t('지난 문서 제목 그대로입니다 — 이번 건에 맞게 고쳐 주세요', 'title of the old document — please edit'), isSubject: true };
 
         // 📜 선행 문서 참조 — 칸을 풀기 **전에** 미리 읽어 둔다(칸마다 읽으면 몇 분씩 걸린다).
         if (!opts.asIs) {
@@ -853,11 +874,14 @@
             + _esc(_t('개 / 전체 ', ' of ')) + p.rows.length + _esc(_t('개', ''))
             + '</div>' + html;
 
-        var miss = p.rows.filter(function (r) { return r.kind === 'miss'; }).length;
+        var miss = p.rows.filter(function (r) { return r.kind === 'miss' && !r.isSubject; }).length;
         var blank = p.rows.filter(function (r) { return r.kind === 'blank'; }).length;
         var chk = (p.src.checks || []);
         // 📄 [2026-12-14] 아래 안내들은 #apv-notes 로 묶는다 — 문서 모양 창(js/105)이 그대로 옮겨 보여 준다.
         html += '<div id="apv-notes">';
+        var stl = p.asIs ? [] : p.rows.filter(function (r) { return !r.isSubject && r.kind === 'blank' && String(r.srcValue || '').trim() && /^지난 문서의/.test(r.note || ''); }), sbj = p.rows.filter(function (r) { return r.isSubject && r.kind === 'miss'; }).length;
+        if (stl.length || sbj) html += '<div style="margin-top:8px; padding:6px 9px; background:#fff3cd; border-left:3px solid #e6a817; border-radius:0 4px 4px 0; font-size:11.5px; color:#7a5210;">'
+            + _esc((sbj ? _t('제목이 지난 문서 그대로입니다. 이번 건에 맞게 고쳐 주세요. ', 'The title is still the old one. ') : '') + (stl.length ? _t('지난 문서에만 맞는 값이라 비운 칸 ', 'Cleared old values: ') + stl.length + _t('곳: ', ' — ') + stl.map(function (r) { return r.label; }).slice(0, 12).join(', ') : '')) + '</div>';
         html += '<div style="margin-top:8px; font-size:11px; color:#666;">'
             + _esc(_t('체크 항목은 원본 그대로 들어갑니다: ', 'Checkboxes copied as-is: ')) + (chk.length ? _esc(chk.join(', ')) : '-')
             + '</div>';
