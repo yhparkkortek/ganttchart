@@ -1022,7 +1022,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var hidePw9 = function (t) {
         return String(t == null ? '' : t).replace(new RegExp('((?:아이디|ID)\\s*[/·,&]\\s*(?:비밀\\s*번호|비번|PW|password)\\s*[:：=]\\s*)' + V + '\\s*[/,]\\s*' + V, 'gi'), '$1' + HID + ' / ' + HID)
             .replace(new RegExp('((?:비밀\\s*번호|비번|암호)(?:는|은|가)?\\s*(?:대문자|소문자)?\\s*[:：=(\\[]?\\s*["\'“]?)' + V + '(?!\\s*(?:자리|글자|자\\s|번째|회|개월|일마다))', 'g'), function (a, h, v) { return /^\d{1,3}$/.test(v) || v === HID ? a : h + HID; })
-            .replace(new RegExp('(\\b(?:password|passwd|passcode|PW)\\b\\s*(?:is\\s+)?[:：=]\\s*["\'“]?)' + V, 'gi'), '$1' + HID);
+            .replace(new RegExp('(\\b(?:password|passwd|passcode|PW)\\b\\s*(?:is\\s+)?[:：=]\\s*["\'“]?)' + V, 'gi'), '$1' + HID).replace(/[^\s"\\]*javax\.mail\.[A-Za-z.…]*/g, '메일 서버 오류');
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.hidePw9 = hidePw9; return; }
     root._qaHidePw9 = hidePw9;
@@ -1177,4 +1177,39 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고, 앞 답들에 나온 사실로 팀장님께 말로 보고할 글을 쓴다(사용자의 말: "' + String(q).trim() + '"). 다른 프로젝트는 한 글자도 넣지 마라. ' + (/두\s*줄/.test(q) ? '두 문장' : '한 문장(길어도 두 문장)') + '으로, 지금 상태 → 다음 날짜 → 걸리는 것 순서로 적고 굵게 쓴다. 그 아래에는 근거 날짜와 메일을 한 줄만 붙인다. 앞 답에서 확인하지 못했다고 한 것은 확인된 것처럼 쓰지 마라. 앞 답에 사실이 모자랄 때만 이 프로젝트를 찾아라.' };
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return carry9(q) && ctx(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/** 📎 "○○ 조립 설명서 받았어" · "최신 도면 어디 있어" · "지난주 받은 STEP"(2026-12-31) — 큰 첨부는 메일 글에 파일 이름과 받는 기한이 적혀 온다.
+ *  그 이름으로 바로 찾고 가장 늦은 것과 기한을 먼저 말한다. 이름이 안 맞으면 원래 답 그대로. 낱말은 데이터 */
+(function (root) {
+    root.QA_FILE_WORDS9 = root.QA_FILE_WORDS9 || [
+        ['조립 설명서', /(조립|설치)\s*(설명서|매뉴얼|가이드)|설명서/, /설명서|manual|instruction/i], ['포장 자료', /포장|패킹|packing/i, /packing|포장/i], ['STEP', /\bstep\b|\bstp\b|스텝|3\s*d\s*파일/i, /\.(stp|step|x_t|x_b|igs)$/i],
+        ['명세서·규격서', /명세서|규격서|사양서/, /명세서|규격서|사양서|spec/i], ['성적서', /성적서|시험\s*(결과서|리포트)/, /성적서|report/i, 1], ['승인원', /승인원/, /승인원|approval/i], ['작업시방서', /시방서|\bSOP\b/i, /시방서|\bSOP\b/i], ['거버', /거버|gerber/i, /gerber|gbr|거버|_po_/i], ['도면', /도면|레이아웃|layout|drawing/i, /layout|도면|drawing|\.(stp|step|x_t|x_b|igs|dwg|dxf)$/i]];
+    /** 파일을 찾는 말 → {k: 종류, T: 함께 적은 이름들, w: 때, s: 말} | null */
+    var fileAsk9 = function (q) {
+        var s = String(q || '').trim(); if (!s || s.length > 45 || /#G|써\s*(줘|주)|초안|올려|등록|작성|만들|양식|몇\s*(개|장|통)|왜|누가|누구|확인할|바뀐|바뀌|바꾼|변경|비교|달라|차이|요청|부탁|보내\s*(야|줘|주)|언제까지|승인\s*(났|됐|받)|검토|기한/.test(s)) return null;
+        if (!/어디|찾아|받았|받은|있어|있나|있지|왔어|온\s*거|최신|최근|마지막|열어/.test(s)) return null; var K = root.QA_FILE_WORDS9.filter(function (x) { return x[1].test(s); })[0]; if (!K) return null;
+        var z = s.replace(K[1], ' ').replace(/최신\s*본?|draft|드래프트|파일|자료|버전|시험|메일|어디|찾아|있어|받았|받은/gi, ' '), T = (z.match(/[A-Za-z0-9][A-Za-z0-9.\-]*/g) || []).filter(function (x) { return x.length > 1 && !/^\d{1,2}(\/\d+)?$/.test(x); });
+        return { k: K[0], re: K[2], sj: !!K[3], T: T, w: (/오늘|어제|그제|이번\s*주|지난\s*주|저번\s*주|이번\s*달|지난\s*달/.exec(s) || [''])[0].replace(/\s/g, ''), s: s };
+    };
+    /** 이름 한 낱말이 글에 있는가 — 'A12' 처럼 줄인 이름은 'Apple 12' 도 */
+    var has9 = function (w, x) { x = String(x); if (x.toLowerCase().indexOf(w.toLowerCase()) >= 0) return true; var m = /^([A-Za-z])(\d{2,3})$/.exec(w); return !!m && new RegExp('\\b' + m[1] + '[a-z]{2,}[\\s_-]*' + m[2] + '(?!\\d)', 'i').test(x); };
+    var span9 = function (w, now) { var d = new Date(now), t0 = +new Date(d.getFullYear(), d.getMonth(), d.getDate()), D = 864e5, mo = t0 - (d.getDay() + 6) % 7 * D; return w === '오늘' ? [t0, now] : w === '어제' ? [t0 - D, t0] : w === '그제' ? [t0 - 2 * D, t0 - D] : w === '이번주' ? [mo, now] : /지난주|저번주/.test(w) ? [mo - 7 * D, mo] : w === '이번달' ? [+new Date(d.getFullYear(), d.getMonth(), 1), now] : w === '지난달' ? [+new Date(d.getFullYear(), d.getMonth() - 1, 1), +new Date(d.getFullYear(), d.getMonth(), 1)] : [now - 75 * D, now]; };
+    /** 큰 첨부 목록에서 맞는 것만 메일마다 묶어 새것부터 */
+    var filePick9 = function (A, L, now) {
+        var P = span9(A.w, now), G = {}; (L || []).forEach(function (o) { if (!o.n || o.t < P[0] || o.t >= P[1] + 1) return; var nm = o.n + ' ' + (o.sj || ''); if (!(A.re.test(o.n) || A.sj && A.re.test(o.sj || '')) || !A.T.every(function (w) { return has9(w, nm); })) return; var k = o.t + '|' + o.f, g = G[k] = G[k] || { t: o.t, f: o.f, sj: o.sj, end: o.end, est: o.est, n: [] }; if (g.n.indexOf(o.n) < 0) g.n.push(o.n); });
+        return Object.keys(G).map(function (k) { return G[k]; }).sort(function (a, b) { return b.t - a.t; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.fileAsk9 = fileAsk9; module.exports.filePick9 = filePick9; return; }
+    var J9 = null, md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, wh = function (f) { return (/([가-힣]{2,4})/.exec(String(f)) || [])[1] || String(f).replace(/<.*$/, '').replace(/"/g, '').trim() || String(f); };
+    root._qaFile9 = async function (q) {
+        var J = J9; J9 = null; var old = async function () { return J && J.old && typeof root[J.old.direct] === 'function' ? await root[J.old.direct](J.old.q || q) : null; }; if (!J) return null;
+        var M = []; try { M = filePick9(J.A, await root._qaDlList9(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 75).getTime()), Date.now()); } catch (e) { M = []; } if (!M.length) return old();
+        var now = Date.now(), dl = function (g) { var e = md(g.end) + (g.est ? '쯤' : ''); return g.end + 864e5 > now ? '받는 기한 **' + e + '까지**' : '받는 기한 지남(' + e + ')'; }, row = function (g) { return '- **' + md(g.t) + ' ' + wh(g.f) + '** · ' + dl(g) + '\n' + g.n.slice(0, 5).map(function (n) { return '  - ' + n; }).join('\n') + (g.n.length > 5 ? '\n  - 외 ' + (g.n.length - 5) + '개' : '') + '\n  - 메일 제목: ' + String(g.sj || '').replace(/\s+/g, ' ').slice(0, 70); }, dead = M[0].end + 864e5 <= now, more = '';
+        if (J.old && /^_qa(MailFiles|PartSpecAns)$/.test(J.old.direct)) { try { more = String(await Promise.race([old(), new Promise(function (z) { setTimeout(function () { z(''); }, 9000); })]) || ''); } catch (e) { more = ''; } }
+        return '🔖 📎 **' + J.A.k + ' — ' + (M.length > 1 ? '가장 늦게 온 것은 ' : '') + md(M[0].t) + ' ' + wh(M[0].f) + ' 님이 보낸 ' + M[0].n[0] + (M[0].n.length > 1 ? ' 외 ' + (M[0].n.length - 1) + '개' : '') + '입니다**\n\n' + row(M[0]) + (dead ? '\n\n안 받아 두셨으면 보낸 분께 다시 부탁하셔야 합니다.' : '') + (M.length > 1 ? '\n\n**그 앞에 온 것**\n' + M.slice(1, 5).map(row).join('\n') + (M.length > 5 ? '\n- 외 ' + (M.length - 5) + '통' : '') : '') + '\n\n메일에 링크로 온 큰 첨부만 이름으로 찾은 것입니다. 메일에 바로 붙은 작은 파일은 ' + (more ? '아래에서 보세요.\n\n---\n' + more : '여기 안 나올 수 있습니다. 내려받아 두셨는지는 앱이 알 수 없습니다.');
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var r = o.apply(this, arguments), n = q, A = null; try { n = root._qaNorm ? root._qaNorm(String(q)) : q; A = fileAsk9(r && !r.then && r.q || n); } catch (e) { A = null; } if (!A || !root._qaDlList9 || r && (r.then || r.agent)) return r; J9 = { A: A, old: r && r.direct ? r : null }; return { direct: '_qaFile9', q: r && r.q || n }; };
+    Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return fileAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
