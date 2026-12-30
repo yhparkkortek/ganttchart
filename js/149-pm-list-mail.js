@@ -711,3 +711,25 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { try { var x = nextAsk9(q, last('user'), last('ai')); if (x && x.f) return false; } catch (e) { /* 그대로 */ } return sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔩 부품 번호를 물었는데 SAP 에 못 붙으면 오류만 나왔다(2026-12-30, 집에서) → 앱에 저장된 부품표와 메일에서 그 번호가 적힌 문장을 */
+(function (root) {
+    /** 메일들 [{t, w, x, p}] 에서 그 번호가 든 문장 — 새 것부터, 같은 문장은 한 번 */
+    var codeSay9 = function (M, c, n) {
+        var re = new RegExp('(^|\\D)' + c + '(\\D|$)'), S = {}, O = []; (M || []).slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (m) {
+            String(m.x || '').split(/\n+|(?<=[다요까오]\.)\s+/).forEach(function (l) { l = l.replace(/\s+/g, ' ').replace(/^[\s>\-*•]+/, '').trim(); if (!re.test(l) || l.length < 12) return; var k = l.replace(/[^가-힣A-Za-z0-9]/g, '').slice(0, 60); if (S[k]) return; S[k] = 1; O.push({ t: m.t, w: m.w, p: m.p, s: l.length > 180 ? l.slice(0, 180) + '…' : l }); }); });
+        return O.slice(0, n || 5);
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.codeSay9 = codeSay9; return; }
+    root._qaCodeApp9 = async function (c) {
+        var g = null, out = [], bom = null; try { g = await root._qaAllSourcesFor('모든 프로젝트'); } catch (e) { g = null; } try { bom = await root._qaRunTool('qa_part_where_used', { q: c }); } catch (e) { bom = null; }
+        var bs = bom && bom.data && bom.data.count ? String(bom.data.summary || '').replace(/\n*ℹ️[\s\S]*$/, '') : ''; if (bs) out.push(bs);
+        var M = []; ((g && g.srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval || String(m.body2000 || '').indexOf(c) < 0 && String(m.subject || '').indexOf(c) < 0) return; M.push({ t: Date.parse(String(m.date).replace(' ', 'T')) || 0, w: String(m.sender || '').replace(/["']/g, '').replace(/\s*<.*$/, ''), x: String(m.subject || '') + '\n' + String(m.body2000 || ''), p: String(s.file || s.label || '').replace(/\.json$/i, '') }); }); });
+        var L = codeSay9(M, c, 5), md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }; if (L.length) out.push('**메일에 적힌 것** (새 것부터)\n' + L.map(function (x) { return '- ' + md(x.t) + ' ' + x.w + ' · ' + x.p + ': "' + x.s + '"'; }).join('\n'));
+        return out.join('\n\n');
+    };
+    setTimeout(function () { ['_qaCodeIs9', '_qaWhereUsed'].forEach(function (n) { var h0 = root[n]; if (typeof h0 !== 'function' || h0._ap9) return; var h = async function (q) {
+        var t = await h0.apply(this, arguments), c = (/(?<!\d)\d{6}(?!\d)/.exec(String(q)) || [])[0]; if (typeof t !== 'string' || !c || !/조회 실패|-2147\d{6}|SAP Logon 접속/.test(t) || /🔩 앱에/.test(t)) return t;
+        var a = ''; try { a = await root._qaCodeApp9(c); } catch (e) { a = ''; } return '🔩 앱에 저장된 것으로 본 **' + c + '**' + (a ? '\n\n' + a : ' — 부품표와 메일에서 찾지 못했습니다.') + '\n\n⚠️ 지금 SAP 에 접속하지 못해 자재 이름과 재고, SAP 의 사용처는 읽지 못했습니다. 회사에서 SAP GUI 에 로그인한 뒤 다시 물어 주세요.';
+    }; Object.keys(h0).forEach(function (k) { h[k] = h0[k]; }); h._ap9 = 1; root[n] = h; }); }, 0);
+})(typeof window !== 'undefined' ? window : globalThis);
