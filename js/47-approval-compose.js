@@ -54,7 +54,7 @@
             '등록요청자':     { from: 'user' },
             '패널인치':       { from: 'spec', label: ['패널인치', 'Size', 'Panel Size', '화면크기', 'Active Screen Size'] },
             '패널타입':       { from: 'spec', label: ['패널타입', 'Panel Type', 'LCD Type', 'Driving mode'] },
-            '터치타입':       { from: 'spec', label: ['터치타입', 'Touch Type', 'Touch Technology', 'Touch or Glass'] }   /* 'Touch' 로만 찾으면 터치 소비전력 줄을 집었다 */,
+            '터치타입':       { from: 'spec', label: ['터치타입', 'Touch Type', 'Touch Technology', 'Touch or Glass'], ok: /PCAP|P-?CAP|정전|감압|저항|IR\b|적외선|SAW|EMR|none|없음/i, why: '터치 방식을 적어주세요' }   /* 'Touch' 로만 찾으면 터치 소비전력 줄을 집었다 */,
             'AD Board.':     { from: 'spec', label: ['AD Board', 'AD BD', 'ADBD', 'A/D Board'] },
             'Type&Optical':  { from: 'spec', label: ['Type&Optical', 'Optical', 'Optical Type'] },
             // 🏭 자재번호를 같이 주면 SAP 에서 읽어 채운다. 안 주면 아래 fallback 대로
@@ -482,6 +482,7 @@
         }
         if (rule.from === 'spec') {
             var sv = _specFind(rule.label);
+            if (sv && rule.ok && !rule.ok.test(sv)) return { value: '', from: _t('비움', 'blank'), kind: 'blank', note: rule.why || '' };   // 칸에 맞는 값이 아니면 비운다
             if (sv) return { value: sv, from: _t('Customer SPEC > ', 'Customer SPEC > ') + (rule.label || [])[0], kind: 'app' };
             if (rule.fallback) return _fb(_t('Customer SPEC 에서 못 찾음', 'not in Customer SPEC'));
             return { value: '', from: _t('Customer SPEC 에서 못 찾음', 'not found in Customer SPEC'), kind: 'miss' };
