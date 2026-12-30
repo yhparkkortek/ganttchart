@@ -1024,6 +1024,8 @@
     // ⚠️ `get` 은 **없으면 null**(404 를 오류로 올리지 않는다 — "아직 안 쓴 파일"이 정상인
     //    기능이 많다). 권한 거부(403)는 그대로 던진다 — 그걸 null 로 삼키면 "없다"와
     //    "못 본다"가 섞여 조용한 오답이 된다.
+    /** 화면에 차례 넘기기 — 숨은 탭에서도 늦지 않게 MessageChannel 로 */
+    function breath9() { return new Promise(function (ok) { if (typeof MessageChannel === 'undefined') return setTimeout(ok, 0); var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); ok(); }; c.port2.postMessage(0); }); }
     window.nasAppFile = {
         /** 텍스트로 읽는다. 없으면 null. JSON 이면 `json:true` 로 파싱까지. */
         get: async function (rel, opts) {
@@ -1037,7 +1039,8 @@
             }
             var txt = await res.text();
             if (!opts.json) return txt;
-            try { return JSON.parse(txt); }
+            // 큰 파일은 풀기와 그 다음 계산 사이에 화면에 차례를 넘긴다 — 한 덩어리로 이어져 3초씩 멈췄다(2026-12-30 실측)
+            try { var big9 = txt.length > 3e5; if (big9) await breath9(); var out9 = JSON.parse(txt); if (big9) await breath9(); return out9; }
             catch (err) { throw new Error('JSON 이 아니다: ' + normRel(rel) + ' — ' + err.message); }
         },
         /** 통째로 쓴다(원자적). 객체를 주면 JSON 으로. */
