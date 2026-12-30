@@ -1898,3 +1898,17 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return r && r.agent && /앱이 답 맨 앞에 이미 붙이는 목록/.test(String(r.q || '')) && String(q).length < 60 && root._pmAgent && root._pmAgent.backList ? { direct: '_qaBackAns9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** ✅ 말만 "결재 끝났어" (2026-12-31) — 내 기안함 몇 건만 보고 "특정할 수 없다" 고 했다. 곧 만드는 내 제품이 있으면 그 결재를, 그리고 내가 올린 것 가운데 안 끝난 것을 답한다 */
+(function (root) {
+    var apvDone9 = function (q) { return /^(그럼\s*|아\s*|근데\s*)?(그\s*)?결재\s*(는\s*|가\s*|들?\s*)?(다\s*|전부\s*|모두\s*)?(끝났|났|됐|되었|완료\s*(됐|되었)|떨어졌)\S{0,3}\s*\??$/.test(String(q || '').trim()); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.apvDone9 = apvDone9; return; }
+    root._qaApvDone9 = async function () {
+        var DAY = 864e5, d = new Date(), t0 = +new Date(d.getFullYear(), d.getMonth(), d.getDate()), md = function (t) { var x = new Date(t); return (x.getMonth() + 1) + '/' + x.getDate(); }, my = root.getActiveUserName ? String(root.getActiveUserName() || '') : '', X = await Promise.all([root._qaProdApv9 ? root._qaProdApv9('이번 주 생산하는 거 결재 끝났어').catch(function () { return null; }) : null, root._qaWaitDocs9 ? root._qaWaitDocs9() : null, root._qaPlanTbl9 ? root._qaPlanTbl9().catch(function () { return null; }) : null]), a = X[0], W = X[1], T = (X[2] && X[2].R) || {};
+        var soon = Object.keys(T).some(function (k) { var o = T[k], m = !o.old && /(\d{1,2})\/(\d{1,2})/.exec(o.prod || ''); if (!m) return false; var y = d.getFullYear() + (+m[1] - 1 < d.getMonth() - 6 ? 1 : 0), t = +new Date(y, m[1] - 1, +m[2]); return t >= t0 - DAY && t <= t0 + 8 * DAY; }), M = W ? W.filter(function (x) { return my && x.who === my; }) : null;
+        var mine = M ? '**내가 올린 것 가운데 안 끝난 결재** ' + M.length + '건\n' + (M.length ? M.map(function (x) { return '- ' + md(x.t) + ' ' + x.title + ' — 지금 **' + (x.turn || '읽지 못함') + '** 님 차례'; }).join('\n') : '- 없음') : '⚠️ 결재함을 읽지 못했습니다. 그룹웨어 로그인을 확인해 주세요.';
+        return a && soon ? a + '\n\n' + mine : '🔖 🧾 ' + mine + '\n\n다른 결재를 물으신 것이면 문서 이름이나 제품을 같이 말씀해 주세요.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); if (!apvDone9(q)) return r; var la = ''; try { for (var i = _ganttQaHistory.length - 1; i >= 0; i--) if (_ganttQaHistory[i].role === 'ai') { la = String(_ganttQaHistory[i].text || '').slice(0, 400); break; } } catch (e) { la = ''; } return !(r && r.direct && (r.direct !== '_qaApprStatus' || /결재|기안|의뢰서|품의/.test(la))) ? { direct: '_qaApvDone9', q: String(q) } : r; /* 방금 어떤 문서 이야기를 했으면 그 문서로 답하는 원래 길 */ }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return apvDone9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
