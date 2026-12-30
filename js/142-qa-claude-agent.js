@@ -389,6 +389,10 @@
         if (M && M.notTo && Date.now() - M.at < 18e4) { o += '\n\nℹ️ 이 메일의 받는 사람은 ' + (M.to || '다른 분') + ' 입니다. ' + (M.cc ? '참조로 받으신 메일이라' : '받는 사람·참조에 이름이 없어') + ' 직접 답할 메일이 아닐 수 있습니다.'; window._qaReplyMeta9 = null; }
         return o;
     };
+    /** 연휴 메일 답의 아래 글에서 지시문이 샌 줄과, 위 목록이 이미 적은 갈래를 뺀다 */
+    window._qaAwayTail9 = function (t) {
+        var on = true; return String(t || '').split('\n').filter(function (l) { var h = /^\s*(?:#{1,4}\s*|\*\*)([^*#]{2,40}?)\**\s*:?\s*$/.exec(l); if (h) on = !/답하실|답해야|맡기신|맡긴\s*일|시스템\s*입력|결재\s*(할|하실|차례)/.test(h[1]); return on && !/재료(에|상|의|로는|에는)\s|이미\s*붙이는\s*목록|(목록|항목)[이가]\s*이미\s*있/.test(l); }).join('\n').replace(/\n{3,}/g, '\n\n');
+    };
     /** 그 날(M/D) nm 이 할 일로 적힌 메일을 보낸 사람 — 하나로 정해지고 내가 아니면 이름, 아니면 '' */
     window._qaAskedBy9 = function (md, nm, rows) {
         var me = String((window.getActiveUserName && window.getActiveUserName()) || ''), S = {}, ci = typeof colIdx === 'undefined' ? {} : colIdx;
@@ -459,7 +463,7 @@
         if (/이관|뭐가\s*남|남은\s*(일|것|거)/.test(String(q).split(' — ')[0])) t = String(t || '').split('\n').map(function (l) { var G = l.match(/#G\d+/g), cs = (window.colIdx || {}).status; return G && /^\s*(\d+\.|[-*•])/.test(l) && !/끝난|완료/.test(l) && cs >= 0 && G.every(function (x) { return String(((window.globalData || [])[+x.slice(2)] || [])[cs] || '') === '완료'; }) ? l + ' — 앱에는 완료로 표시돼 있습니다. 끝났는지 확인하세요.' : l; }).join('\n');
         var ra9 = window._qaRfqAdd9; if (ra9 && ra9.x && Date.now() - ra9.at < 180000 && /고객이 급히 견적을 달라고 한 일이다/.test(q)) { window._qaRfqAdd9 = null; var ms8 = ra9.x.split('\n').filter(function (l) { var g = /#G\d+/.exec(l); return g && !new RegExp(g[0] + '(?!\\d)').test(t); }); if (ms8.length) { var ir9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ir9 < 0) ir9 = t.length; t = t.slice(0, ir9) + '\n\n**요청 뒤 늘어난 비용 이야기** (앱이 메일에서 덧붙임 — 견적에 더할지 확인하세요. 부품사가 우리에게 낸 값이니 고객에게 그대로 보내지 마세요)\n' + ms8.join('\n') + t.slice(ir9); } }
         t = window._qaLoneTo9(t).replace(/^(\s*\**)\s*첫\s*줄\s*[:：]\s*/, '$1'); if (/다만 한 달치다/.test(q)) t = window._qaMonTidy9(t); var pr9 = window._qaPre9; if (pr9 && Date.now() - pr9.at < 180000 && /아래에 다 있으니 도구로 더 찾지 마라/.test(q)) { window._qaPre9 = null; var pm9 = window._qaPreMiss9(t, pr9.L); if (pm9.length) { var ip8 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ip8 < 0) ip8 = t.length; t = t.slice(0, ip8) + '\n\n**생산 전에 더 확인하실 것**\n' + pm9.join('\n') + t.slice(ip8); } }
-        var bk9 = window._qaBackL9; if (bk9 && bk9.x && Date.now() - bk9.at < 180000 && /앱이 답 맨 앞에 이미 붙이는 목록/.test(q)) { window._qaBackL9 = null; t = bk9.x + '\n\n' + String(t || '').trim(); }
+        var bk9 = window._qaBackL9; if (bk9 && bk9.x && Date.now() - bk9.at < 180000 && /앱이 답 맨 앞에 이미 붙이는 목록/.test(q)) { window._qaBackL9 = null; t = bk9.x + '\n\n' + window._qaAwayTail9(t).trim(); }
         var tb9 = window._qaMatTbl9; if (tb9 && tb9.x && Date.now() - tb9.at < 180000 && /조립 전에 자재가 갖춰졌는지/.test(q)) { window._qaMatTbl9 = null; t = String(t || '').trim() + '\n\n---\n' + tb9.x; }
         // 📦 입고됐다는 메일을 재료로 줘도 세 번 다 빠뜨렸다(2026-12-29 실측) → 답에 그 번호가 없으면 코드가 덧붙인다
         if (String(q).indexOf('[왔다는 말이 든 메일') >= 0) { var ca9 = window._qaCameList9 || {}, mi9 = Date.now() - (ca9.at || 0) < 6e5 ? (ca9.L || []).filter(function (l) { var g = /#G\d+/.exec(l); return g && !new RegExp(g[0] + '(?!\\d)').test(t); }) : []; if (mi9.length) { var ip9 = t.search(/\n+(?:_🧠|💡|---\s*\n🛠)/); if (ip9 < 0) ip9 = t.length; t = t.slice(0, ip9) + '\n\n**입고됐다고 적힌 메일** (위 답에 빠져 앱이 덧붙임)\n' + mi9.slice(0, 4).map(function (l) { return l.slice(0, 260); }).join('\n') + t.slice(ip9); } }
