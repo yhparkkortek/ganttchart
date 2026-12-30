@@ -1639,3 +1639,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         } catch (e) { return a; }
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaRelAns9 = w;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🏷 고객이 부르는 다른 이름으로 물은 것(2026-12-31) — 프로젝트의 메일 키워드에 그 이름이 있는데도 못 찾았다고 했다.
+ *  키워드가 "이름 크기" 꼴이고 그 크기가 프로젝트 화면 크기와 같을 때만 제품 이름으로 본다(회사·부품 이름도 키워드에 있다). "언제 나가·상황" 을 물을 때만 파일 이름으로 바꾼다. 이름은 여기 적지 않는다 — 사람이 넣은 메일 키워드가 데이터다 */
+(function (root) {
+    /** q, L = 색인 줄 → 바꾼 글 | q */
+    var kwName9 = function (q, L) {
+        var s = String(q || '').trim(), m = /^([A-Za-z가-힣][A-Za-z가-힣]{2,17}?)(?:\s*(\d+(?:\.\d+)?)\s*(?:인치|["”])?)?(?:은|는|이|가)?\s+(?=(?:지금\s*|요즘\s*|이번에?\s*)?(?:언제|상황|현황|어디까지|어떻게|몇\s*대|생산|출하|양산|일정|이슈|문제|패널|담당)\S*)/.exec(s); if (!m || s.length > 60) return String(q || '');
+        var w = m[1].toUpperCase(), H = (L || []).filter(function (e) { var z0 = parseFloat((/_(\d+(?:\.\d+)?)(?:\.json)?$/.exec(String((e && e.file_name) || '')) || [])[1]); return e && !e.completed && z0 && (e.keywords || []).some(function (k) { var x = /^(\S+)\s+(\d+(?:\.\d+)?)\s*(?:인치|["”])?$/.exec(String(k).trim()); return x && x[1].toUpperCase() === w && Math.abs(parseFloat(x[2]) - z0) < 0.6; }); }); if (H.length !== 1) return String(q || '');
+        if ((L || []).some(function (e) { return String((e && e.file_name) || '').toUpperCase().split(/[_\s.]+/).indexOf(w) >= 0; })) return String(q || '');   /* 이미 파일 이름에 있는 낱말 */
+        var P = String(H[0].file_name || '').replace(/\.json$/i, '').split('_'), z = P.length > 2 && /^\d+(\.\d+)?$/.test(P[P.length - 1]) ? parseFloat(P.pop()) : 0, nm = P.slice(1).join(' ').trim(); if (!nm || !/[A-Za-z]{3,}/.test(nm) || m[2] && z && Math.abs(parseFloat(m[2]) - z) >= 0.6) return String(q || '');
+        return nm + (z && nm.indexOf(String(Math.floor(z))) < 0 ? ' ' + (z % 1 ? z : z.toFixed(z < 10 ? 1 : 0)) : '') + ' ' + s.slice(m[0].length);
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.kwName9 = kwName9; return; }
+    var n0 = root._qaNorm; if (typeof n0 !== 'function') return; var n1 = function (q) { var r = n0.apply(this, arguments); if (typeof r !== 'string') return r; var D = (root._projectIndexCache || {}).data; return kwName9(r, Array.isArray(D) ? D : (D && D.projects) || []); }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1;
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var D = (root._projectIndexCache || {}).data, s = String(q), n = kwName9(s, Array.isArray(D) ? D : (D && D.projects) || []); if (n === s) return o.apply(this, arguments); var r = o.call(this, n); return r && !r.q ? Object.assign({}, r, { q: n }) : r || { q: n }; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+})(typeof window !== 'undefined' ? window : globalThis);
