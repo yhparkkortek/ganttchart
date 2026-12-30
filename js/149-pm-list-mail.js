@@ -1072,6 +1072,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var s = root.sendGanttQaMessage; if (typeof s !== 'function' || !s._wait9) { setTimeout(hook, 900); return; } if (s._fix9) return;
         var f = async function () {
             var i = document.getElementById('gantt-qa-input'), q = i ? i.value.trim() : ''; if (!q || off()) return s.apply(this, arguments);
+            if (root._qaTopic9) root._qaTopic9(q);
             var H = root._ganttQaHistory || [], busy = H.some(function (m) { return m && m.pending; }), A = root._ganttQaPendingAddDraft, P = root._qaPendingWrite, N = [];
             if (!busy && cancelAsk9(q)) {
                 if (P) N.push(P.tool && P.tool.id === 'gw_mail_send' ? '메일' : (P.tool && P.tool.title) || '실행'); if (A) N.push('업무 추가'); if (root._ganttQaPendingEditDraft) N.push('업무 수정'); if (root._ganttQaPendingNoticeDraft) N.push('공지'); if (root._ganttQaPendingMailDraft) N.push('메일');
@@ -1106,12 +1107,21 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (/^(그럼|그러면)?\s*(진행\s*상황|현황)\S?\s*(만\s*)?(표|정리|한눈)/.test(s)) return 'stat';
         if (/^(그럼|그러면)?\s*일정\s*만?\s*(표|정리|따로|뽑|보여)/.test(s)) return 'sched'; return '';
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.carry9 = carry9; return; }
+    /** 이 말이 앞 제품 이야기를 끊는가 — 'all'(전체·내 할 일) | {who} | '' (이어 가는 말) */
+    var topic9 = function (q) {
+        var s = String(q || '').trim(), m; if (!s || carry9(s)) return '';
+        if (/전체|모든|다른\s*(프로젝트|제품)|내\s*(프로젝트|업무|일정)|내가\s*(할|맡은)|할\s*일|뭐부터|밤새|간밤|보관함|편지함|연차|휴가|근태|이번\s*주\s*(일정|계획)|퇴근|출근|결재함/.test(s)) return 'all';
+        if ((m = /^([가-힣]{2,4}?)\s*(책임|선임|매니저|수석|팀장|이사|대리|과장|차장|부장|연구원)\S{0,3}\s/.exec(s + ' ')) && !/그거|이거|그건|에게|한테|메일\s*써/.test(s) && /요즘|뭐\s*(해|하)|하는\s*일|업무|맡|바빠|상황/.test(s)) return { who: m[1] }; return '';
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.carry9 = carry9; module.exports.topic9 = topic9; return; }
     // 앞에서 말한 제품은 짧은 말 몇 마디 뒤에도 남는다(전체나 내 할 일을 물으면 잊는다)
     var withQ = function (y, n) { return !y ? { q: n } : y.q ? y : Object.assign({}, y, { q: n }); };   // 고친 물음을 안 실으면 원래 말로 다시 물어 제품을 잃는다
-    var P9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); }, ctx = function (q) { var p = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (P9 && Date.now() - P9.at < 12e5) p = P9.p; return p && !named(q) ? p : ''; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
+    var P9 = null, CUT = 0, W9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); };
+    /** 사람이 말할 때마다 한 번 — 다른 이야기를 하면 앞 제품을 잊는다(그 답이 다른 길로 가도 여기는 지난다) */
+    root._qaTopic9 = function (q) { try { if (String(q).length > 160) return; if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: np, at: Date.now() }; return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
+    var ctx = function (q) { if (named(q)) return ''; if (P9 && Date.now() - P9.at < 12e5) return P9.p; return CUT ? '' : (root._qaCtxNow9 ? root._qaCtxNow9() : ''); }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
-        var k = carry9(q), c0 = root._qaCtxNow9 ? root._qaCtxNow9() : ''; if (named(q) && String(q).length < 120) { var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: np, at: Date.now() }; } else if (c0) P9 = { p: c0, at: Date.now() }; else if (/전체|모든|다른\s*프로젝트|내가?\s*(할|맡은)|할\s*일|오늘|밤새|보관함/.test(String(q || '')) && !k) P9 = null;
+        var k = carry9(q); if (k === 'stuck' && W9 && Date.now() - W9.at < 12e5 && !named(q)) { var nw = W9.n + ' 막힌 일', xw = o.call(this, nw); return xw && xw.then ? xw.then(function (y) { return withQ(y, nw); }) : withQ(xw, nw); }
         var sq = String(q || '').trim(), z9 = null; if (!k && sq.length < 50 && named(sq) && /일정\s*만?\s*(좀\s*)?(표로|표\s*로|따로|뽑아|정리)/.test(sq) && !/회의|생산|시험|메일/.test(sq)) { z9 = sq.replace(/(\d{1,2}(?:\.\d)?)\s*인치/, '$1').replace(/\s*일정\s*만?\s*.*$/, ' 일정 알려줘'); return withQ(o.call(this, z9), z9); }
         if (k === 'min' && (ctx(q) || named(q))) return { agent: 1, q: '바로 앞에서 이야기한 ' + (ctx(q) ? '**' + ctx(q) + '** ' : '') + '내용을 회의록 양식으로 옮긴다(사용자의 말: "' + sq + '"). 새 회의록을 찾는 말이 아니다. 다른 프로젝트는 넣지 마라. 순서: 제목, 일시, 참석, 안건, 논의 내용, 정한 것, 할 일(표: 할 일 / 담당 / 기한). 앞 답에 없는 일시·참석·담당·기한은 지어내지 말고 [ ] 로 비운다. 앞 답에 있는 날짜는 그대로 쓴다. 논의한 적 없는 것을 정했다고 쓰지 마라.' };
         var p = k && ctx(q); if (!p) return o.apply(this, arguments);
