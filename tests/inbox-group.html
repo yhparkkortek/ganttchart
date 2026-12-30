@@ -144,6 +144,8 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         localStorage.setItem('gantt_task_inbox', JSON.stringify([card('화분 받침 303771 심는 날', 'none', []), card('거름 303772 고르기', 'none', []), card('이동용 계측기 고르기', 'none', []), card('물통 이야기 하나', 'none', [])]));
         window.renderTaskInbox({ force: true }); await sleep(250); window.renderTaskInbox({ force: true }); var wb = btn(pn(), /번호가 맞는 2줄 넣기/), tip = wb ? wb.title || wb.dataset.appTip || '' : ''; put = []; if (wb) wb.click(); await sleep(500);
         ok(wb && put.length === 2 && />fA>true/.test(put.join()) && />fB>true/.test(put.join()) && /303771.*ALPHA32/.test(tip), '번호가 맞는 줄만 저마다의 곳으로: ' + put.join());
+        window._inboxCodeHome = function () { return []; }; window.mailRouteCodeSeen = function (t) { return /303779/.test(t) ? [{ fid: 'fA', code: '303779', n: 1, of: 1 }] : /30378/.test(t) ? [{ fid: 'fB', code: '30378x', n: 2, of: 2 }] : []; }; localStorage.setItem('gantt_task_inbox', JSON.stringify([card('물뿌리개 303779 하나', 'none', []), card('호미 303780 손잡이', 'none', []), card('장갑 303781 치수', 'none', [])])); window.renderTaskInbox({ force: true }); await sleep(250); window.renderTaskInbox({ force: true });
+        ok(btn(pn(), /번호가 맞는 2줄 넣기/), '메일 한 통뿐인 근거는 한꺼번에 넣지 않는다'); delete window.mailRouteCodeSeen;
         ok(!/프로젝트 메일 아님\s*1/.test(pn().textContent) && window._inboxStories([card('이동용 계측기 고르기', 'none', [])], [A, B, G])[0].kind === 'team', '장비 사는 일은 치울 것이 아니라 팀 업무로');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });

@@ -210,8 +210,8 @@
             }
             // 🔢 제목에 제품 이름이 없으면 부품 코드로 — 같은 코드가 적힌 다른 메일이 배치된 곳을 근거와 함께 추천(저절로 배치하지 않는다)
             var tp9 = /(\d{2}(?:\.\d)?)\s*(?:TPR|MVD|TVD|UPR|LWR)/i.exec(s0), i9 = inchesIn(s0), tpr9 = tp9 ? parseFloat(tp9[1]) : i9.length === 1 ? i9[0] : 0;   // 번호가 같아도 적힌 크기가 다르면 추천하지 않는다
-            var why = {}; if (kind !== 'out' && !nm.length && window.mailRouteCodeSeen) {
-                var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c && tpr9 && inchOf(c) && Math.abs(inchOf(c) - tpr9) >= 0.6) c = null; if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
+            var weak = {}, why = {}; if (kind !== 'out' && !nm.length && window.mailRouteCodeSeen) {
+                var cc = window.mailRouteCodeSeen(s0).slice(0, 2).map(function (x) { var c = (cands || []).filter(function (y) { return y.drive_file_id === x.fid && !isCatch(y); })[0]; if (c && tpr9 && inchOf(c) && Math.abs(inchOf(c) - tpr9) >= 0.6) c = null; if (c && x.of < 2) weak[x.fid] = 1; /* 한 통으로는 한꺼번에 넣지 않는다 */ if (c) why[x.fid] = T('같은 코드 ' + x.code + ' 메일 ' + x.of + '건 중 ' + x.n + '건이 여기 있습니다', x.n + ' of ' + x.of + ' mails with code ' + x.code + ' are here'); return c; }).filter(Boolean);
                 if (cc.length) { chips = cc.concat(chips.filter(function (c) { return !why[c.drive_file_id]; })).slice(0, P.chipMax); if (kind === 'none') kind = 'pick'; }
             }
             var hm = kind === 'out' ? [] : window._inboxCodeHome(s0, cands); if (hm.length === 1 && !(nm.length > 1 && !sized(s0, nm) && hm[0].n / hm[0].of < 0.95) && !(tpr9 && inchOf(hm[0].c) && Math.abs(inchOf(hm[0].c) - tpr9) >= 0.6)) {
@@ -236,7 +236,7 @@
             if (kind !== 'out' && !nm.length && !Object.keys(why).length && P.teamWords.some(function (re) { return re.test(s0.replace(P.replyPrefix, '')); })) { kind = 'team'; real = []; }
             var st = stateOf(L), prev = kind === 'out' || !HR.length ? null : before(L, s0, cands, HR);
             if (prev && kind !== 'out' && prev.targets.every(isCatch)) kind = 'team';   // 전에 공통으로 정한 이야기
-            return { key: k, kind: kind, prev: prev, why: why, due: st.due, mine: st.mine || _box[k] || 0, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
+            return { key: k, kind: kind, prev: prev, why: why, weak: weak, due: st.due, mine: st.mine || _box[k] || 0, subject: s0.replace(P.replyPrefix, ''), items: L, chips: chips, all: kind === 'multi' ? real : [], reason: String(((L[0].matchedProject || {}).matchBasis) || '').replace(/^🧭\s*/, '').split(' · 🤖')[0] };
         });
     };
     /** 🤖 [2026-12-28] 특정 제품 일이 아닌 줄을 AI 가 골라 묶음만 옮긴다(배치는 사람이 한 번 누른다). 사람이 직접 정한 62통으로 재니 제품까지
@@ -514,7 +514,7 @@
     };
     window._inboxGroupPick = function (i, sel) { var c = _cands.filter(function (x) { return x.drive_file_id === sel.value; })[0]; if (_stories[i] && c) return place([_stories[i]], [c]); };
     /** 근거(제품 번호·부품 코드·이름과 크기)가 한 프로젝트만 가리키는 줄 → 그 프로젝트. 지난번 기록이 있는 줄은 그 단추가 맡는다 */
-    function why1(s) { var K = Object.keys(s.why || {}); return s.kind === 'pick' && !s.prev && K.length === 1 && (s.chips || []).filter(function (c) { return c.drive_file_id === K[0]; })[0] || null; }
+    function why1(s) { var K = Object.keys(s.why || {}); return s.kind === 'pick' && !s.prev && K.length === 1 && !(s.weak || {})[K[0]] && (s.chips || []).filter(function (c) { return c.drive_file_id === K[0]; })[0] || null; }
     window._inboxGroupWhy = async function () { var L = _stories.filter(why1); for (var i = 0; i < L.length; i++) await place([L[i]], [why1(L[i])]); };
     /** 지난번에 정한 곳이 있는 줄을 한 번에 — 줄마다 갈 곳이 달라 차례로 배치한다 */
     window._inboxGroupPrev = async function (kind) { var L = _stories.filter(function (s) { return s.kind === kind && s.prev; }); for (var i = 0; i < L.length; i++) await place([L[i]], L[i].prev.targets); };
