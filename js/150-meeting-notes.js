@@ -14,6 +14,7 @@
         pastDays: 3, staleAge: 4,                                                     // 적힌 날짜가 이만큼 지남 · 이만큼 넘게 같은 말
         rosterMin: 3, notName: /^(team|sales|engineering|quality|purchasing|design|support|service|center|group|korea|admin|info|customer|technical|product|project|manager|dev|moving|iqc|vqa|account|system|office)$/,
         loadFirst: 4, loadOverlap: 0.25,                                              // 먼저 몇 통만 전문을 읽고 겹치는 묶음만 더 읽는다
+        headStop: /^(content|developers?|flat|curved|dual|upright|scaler|button|console|standalone|narrow|slim|slot|prime|deluxe|profile|review|change|design|meeting|weekly|updates?)$/, // 제목 판정에 안 쓰는 흔한 말
         boxStop: /^(team|will|with|from|that|this|have|been|provide|update|send|sent|working|checking|sample|samples|units|unit|proto|order|quote|date|today|week|next|once|also|they|their|need|needs|waiting|shared|issue|sets|released|updated|existing|using|feedback|necessary|confirm|review)$/
     };
     var DAY = 864e5, MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
@@ -40,11 +41,27 @@
         return t.replace(/([a-z)\d:.])(?=[A-Z][a-z]+[\s:\/])/g, function (m, a, i, s) { return /\s/.test(s[i + 1]) ? m : m + '\n'; }).replace(/([a-z)]|\d[.:]|[a-z]\.)(?=[A-Z]{3,}\b)/g, '$1\n').replace(/([a-z]{2}[.!?])(?=[A-Z])/g, '$1\n').replace(/([a-z)])\.(?=x\d)/g, '$1.\n').split('\n').map(one).filter(function (l) { return l.length > 3; });
     }
     var HEAD = /^[A-Z][\w .&\/-]{2,40}\s*\([^)]{2,60}\)\s*:?$|^[A-Z][a-z]+(?: [A-Z]\w+)? \d{2}["”']?\s*:?$/;
+    /** 프로젝트 파일 이름들 → 제품 낱말(소문자). 앞 조각(고객사)과 흔한 말은 뺀다 — 이름은 코드에 적지 않고 목록에서 읽는다 */
+    function headWords(files) {
+        var o = {};
+        (files || []).forEach(function (f) {
+            var S = String(f || '').replace(/\.json$/i, '').split(/[_>]/);
+            (S.length > 1 ? S.slice(1) : S).join(' ').split(/[^A-Za-z]+/).forEach(function (w) { w = w.toLowerCase(); if (w.length >= 4 && !P.headStop.test(w)) o[w] = 1; });
+        });
+        return Object.keys(o);
+    }
+    /** 괄호 없는 제목 줄("○○ Displays") — 첫 글자가 모두 대문자인 짧은 줄에 프로젝트 목록의 이름이 든 것 */
+    function isHead(l) {
+        if (HEAD.test(l)) return true;
+        var W = l.replace(/\s*:$/, '').split(/\s+/);
+        if (!P.heads || l.length > 45 || W.length > 5 || /[.,!?;]|\d\/\d|\b(ETD|ETA|ATD|PO)\b/.test(l) || !W.every(function (w) { return /^[A-Z0-9(“"'&\/-]/.test(w); })) return false;
+        return W.some(function (w) { return P.heads.indexOf(w.toLowerCase().replace(/[^a-z]/g, '')) >= 0; });
+    }
     /** 노트 → 항목 [{h: 제품, parts:[이어 적은 말…]}] */
     function items(t) {
         var h = '', out = [];
         lines(t).forEach(function (l) {
-            if (HEAD.test(l) && !P.act.test(l)) { h = l; return; }
+            if (isHead(l) && !P.act.test(l)) { h = l; return; }
             var ps = l.split(/\s+[-–]+\s*(?=[A-Z])|(?<=[a-z)\d]{2}[.!?])\s+(?=[A-Z])/).map(function (x) { return one(x).replace(/^[-–.\s]+|[-–\s]+$/g, ''); }).filter(function (x) { return nz(x).length > 3; });
             if (!ps.length) return;
             if (/^\s*[-–]/.test(l) && out.length && out[out.length - 1].h === h) out[out.length - 1].parts = out[out.length - 1].parts.concat(ps); else out.push({ h: h, parts: ps });
@@ -272,7 +289,7 @@
         return null;
     }
     var API = { shippedEv: shippedEv, asked: asked,minutes: minutes, items: items, regular: regular, people: people, roster: roster, addRoster: addRoster, sameTask: sameTask, sayFits: sayFits, likely: likely, spaced: spaced, dates: dates, compare: compare, findSeries: findSeries, own: own, series: series };
-    API.pick = pick; API.byOwner = byOwner; API.asksByOwner = asksByOwner; API.byOwnerText = byOwnerText; API.addressOf = addressOf; API.noteAt = noteAt; API.narrow = narrow; API.asksNarrow = asksNarrow;
+    API.headWords = headWords; API.P = P; API.pick = pick; API.byOwner = byOwner; API.asksByOwner = asksByOwner; API.byOwnerText = byOwnerText; API.addressOf = addressOf; API.noteAt = noteAt; API.narrow = narrow; API.asksNarrow = asksNarrow;
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._meetNotes = API;
 
@@ -284,6 +301,7 @@
             if (!m || m.approval || !m.subject) return; var t = tOf(m.date); if (!t || t < from) return; var k = m.subject + '|' + String(m.date).slice(0, 16); if (seen[k]) return; seen[k] = 1;
             M.push({ t: t, sj: m.subject, sender: m.sender || '', to: m.to || '', cc: m.cc || '', body: m.body2000 || '', raw: m, f: f });
         };
+        P.heads = headWords(((g && g.srcs) || []).map(function (s) { return (s.file && s.file.name) || s.file; }));
         ((g && g.srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { put(r && r._mailRaw, s.file); }); });
         try { (root._qaCards ? root._qaCards() : root.TaskInbox.load()).forEach(function (x) { put(x.mailRaw, ''); }); } catch (e) { /* 보관함 없이 */ } // 🔒 읽기만 — 개인 메일 카드는 빠진다
         return M;

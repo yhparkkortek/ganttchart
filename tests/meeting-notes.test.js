@@ -73,4 +73,10 @@ T(q.map(x => x.h + '|' + x.x.slice(0, 18)).join('/') === 'Red pot|Please let us 
 const ship = { h: 'Delta Pot (D12)', ctx: 'Pot: x20 units to Omar + x1 units to Lab', x: 'Kortek to ship and confirm the date', tail: '' }, sm = [{ body: 'Hi,\nAll 21 pots shipped yesterday.\n', t: 1 }];
 T(M.shippedEv(ship, sm).x.indexOf('All 21 pots shipped') === 0 && !M.shippedEv(ship, [{ body: 'All 20 pots shipped.' }]) && !M.shippedEv(ship, [{ body: 'All 21 lamps shipped.' }]), '뒤 글의 전량 출하는 수량과 물건이 맞을 때만');
 T(M.shippedEv({ h: 'X', ctx: '', x: 'Kortek plans to ship 10/20 to Omar', tail: 'ATA KTK KR 10/22 · ATA Omar UK 10/23' }, []).x.indexOf('ATA Omar UK 10/23') > 0 && !M.shippedEv({ h: 'X', ctx: '', x: 'Kortek plans to ship 10/20', tail: 'ATA KTK KR 10/22' }, []), '같은 줄의 받은 쪽 도착은 끝남, 우리 창고 도착만이면 아님');
+// 괄호 없는 제목 줄 — 제품 낱말은 파일 이름에서(지어낸 이름)
+T(M.headWords(['LNW_GARDENIA_04.3.json', 'ACME_FLAT_55.0', 'ACME>Tulip Console_2.0']).join() === 'gardenia,tulip', '고객사 조각·흔한 말은 뺌: ' + M.headWords(['LNW_GARDENIA_04.3.json', 'ACME_FLAT_55.0', 'ACME>Tulip Console_2.0']).join());
+M.P.heads = ['gardenia'];
+const It = M.items('Alpha Stand (A32)\nKortek to send drawings\nGardenia Displays\nPots on track\nGardenia pot ETD 12/20\nKortek to repaint the Gardenia fence\nGardenia is fine.\n');
+T(It.map(x => x.h + ':' + x.parts[0].slice(0, 12).trim()).join('|') === 'Alpha Stand (A32):Kortek to se|Gardenia Displays:Pots on trac|Gardenia Displays:Gardenia pot|Gardenia Displays:Kortek to re|Gardenia Displays:Gardenia is', '괄호 없는 제목 줄 아래는 그 제품으로: ' + JSON.stringify(It.map(x => [x.h, x.parts[0]])));
+M.P.heads = null;
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
