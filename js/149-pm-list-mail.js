@@ -666,3 +666,23 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var one = function () { var m = root.projectMeta || {}; return [{ f: String(root.currentDriveFileName || ''), u: ((root.tabData || {}).projectModels || m.models || []).map(function (k) { return String(k && k.unitId || '').toUpperCase(); }).concat(((root.tabData || {}).mcUnits || []).map(function (x) { return String(x).toUpperCase(); })), me: true }]; };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments), z = ''; if (r && r.direct || !/인증/.test(String(q))) return r; try { z = topAsk9(q, L9 || one()); if (!L9) load(); } catch (e) { z = ''; } return z ? { direct: '_qaCertStage', q: z } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔗 짧게 이어 묻는 말 둘(2026-12-30) — 결재 답 뒤 "지금 누구 차례야" 가 다른 이야기로 가거나 본문의 도장 칸을 보고 다음 분을 짐작했고,
+ *  "○○ 답 왔어" 뒤 "뭐라고 왔어" 가 안 읽은 메일 전체 요약으로 갔다. */
+(function (root) {
+    /** 물음, 앞 물음, 앞 답 → {f: 함수} | {q: 이어 붙인 물음} | null */
+    var nextAsk9 = function (q, q0, a0) {
+        var s = String(q || '').trim().replace(/[?？!.]+$/, '');
+        if (s.length <= 40 && /결재|기안/.test(s) && /올린|올렸|상신/.test(s) && /안\s*(끝|된|났)|남은|진행\s*중|덜\s*된/.test(s) && !/써\s*(줘|주)|초안|팀|님/.test(s)) return { f: '_qaMyOpenDraft' };
+        if (s.length <= 18 && /^(그럼\s*|그거\s*|그건\s*)?(지금\s*)?(누구\s*차례|누가\s*(잡고|갖고|들고|결재))/.test(s) && /올린 결재|결재를? 올|현재 결재자|지금 차례/.test(String(a0 || '').slice(0, 900))) return { f: '_qaMyOpenDraft' };
+        if (s.length <= 14 && /^(그래서\s*|그럼\s*|근데\s*)?(뭐라고|뭐라|뭐래|무슨\s*내용)/.test(s) && /(답|답장|회신)\S*\s*(왔|온|있|했)/.test(String(q0 || '')) && String(q0).length <= 40) return { q: String(q0).trim().replace(/[?？!.]+$/, '') + ' 왔으면 뭐라고 왔는지 그 메일 내용을 알려줘' };
+        return null;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.nextAsk9 = nextAsk9; return; }
+    var last = function (role) { var H = root._ganttQaHistory || []; for (var i = H.length - 1; i >= 0; i--) { if (!H[i] || H[i].pending || H[i].rawHtml) continue; if (H[i].role === role) { return String(H[i].text || ''); } } return ''; };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) {
+        var u = last('user'), x = null; try { x = nextAsk9(q, u, last('ai')); } catch (e) { x = null; }
+        if (x && x.f && root[x.f]) return { direct: x.f, q: String(q) }; var r = o.apply(this, arguments); if (x && x.q && !(r && r.direct)) return { q: x.q }; return r;
+    }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { try { var x = nextAsk9(q, last('user'), last('ai')); if (x && x.f) return false; } catch (e) { /* 그대로 */ } return sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);

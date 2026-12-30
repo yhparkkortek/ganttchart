@@ -1044,7 +1044,7 @@
             var H = (window._ganttQaHistory || []).filter(function (m) { return m && !m.pending; }), ev = '';
             if (String(q0 || '').length < 300) { try { ev = await window._qaDeepPack(q0) || (q !== q0 ? await window._qaDeepPack(q) : '') || await window._qaTeamPack(q0); } catch (e0) { ev = ''; } }
             var r = await Promise.race([window._qaAgentLoop(q0, { provider: 'claude', priorHistory: H, evidence: '[먼저 찾아본 곳의 결과 — 여기엔 없었다. 다른 곳(메일·앱 자료·부품 라이브러리·다른 프로젝트)을 찾아라]\n' + t.slice(0, 1200) + (ev ? '\n\n' + ev : '') }), new Promise(function (ok) { setTimeout(function () { ok(null); }, window.QA_RETRY.timeoutSec * 1000); })]);
-            return r && r.reply && !r.draft ? r.reply + '\n\n---\n' + OLD_BELOW9(ev) + t : '';
+            return r && r.reply && !r.draft ? r.reply + (/^\s*📮 앞 답의 \d+번째 줄[^\n]*찾지 못했습니다/.test(t) ? '' /* 위에서 찾았는데 아래에 '못 찾았다' 가 붙어 정반대로 읽혔다(2026-12-30) */ : '\n\n---\n' + OLD_BELOW9(ev) + t) : '';
         } catch (e) { try { if (window._issueLog) window._issueLog('qa-retry-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { } return ''; }
     };
     // 👋 처음 보는 사람에게 하는 설명 — [2026-12-28 실측] 개요에 용도·시장·연간 수량·납품 목표가 다 있는데 AI 는 부품 번호와 업무 건수만 늘어놓았다 → 개요 사실을 먼저 주고 읽는 사람을 밝힌다
