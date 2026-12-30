@@ -16,4 +16,14 @@ T(M.pick([Object.assign({}, q, { sj: '주간 자료 공유' })], [], [], '홍길
 T(M.askOf('팀별로 상신 요청드립니다.\n1. 차이가 10% 이상인 경우\n감사합니다\n' + body).length === 2, '부탁·조건 문장만');
 const amt = { t: t('2026-12-07T08:00'), sj: '금액 업데이트 요청', from: '가', body: [row('연도', '코드', '금액', '담당자'), row('2026', '500001', '300000', '홍길동'), row('2026', '500002', '101750', '김철수')].join('\n') };
 p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], [], '홍길동'); T(p[0].open.length === 1 && p[0].open[0].codes.join() === '500001', '금액은 코드가 아님');
+// 자료 요청 메일 → 우리 팀 몫 준비
+{ const D = M.prep, n = t('2026-12-20T10:00'), F = [{ t: t('2026-12-18T09:00'), sj: '[자료 요청] 화분 GARDEN 준비 및 제출 일정' }, { t: t('2026-12-18T09:00'), sj: 'GARDEN 화분 배송' }];
+  T(D.find('GARDEN 자료 준비해줘', F, n).length === 1 && D.find('GARDEN 언제까지야', F, n).length === 1, '요청 메일이 있을 때만 받음'); T(!D.find('씨앗 자료 준비해줘', F, n).length && !D.find('GARDEN 메일 써줘', F, n).length && !D.find('자료 준비해줘', F, n).length, '다른 물음은 안 받음');
+  const R = D.parse('담당 항목을 적어 1월 9일(토)까지 꽃밭3팀으로 회신 부탁드립니다. 1. 작성 항목 및 담당(안)\nOpening: 꽃밭3팀물 문제(1~2장): 이구름 책임Seed(흙, 물 등): 화분2팀·꽃밭3팀Growing Plan Table: 화분2팀상기 항목 외에 있으면 적어 주세요. 2. 추진 일정(안)\n1/9(토):취합1/11(월):보고 1/20(수): 발표 감사합니다.');
+  T(R.due.m === 1 && R.due.d === 9 && R.due.to === '꽃밭3팀', '기한과 회신할 팀'); T(R.items.length === 4 && R.items[3].n === 'Growing Plan Table' && R.items[2].w.join() === '화분2팀,꽃밭3팀', '항목과 담당: ' + JSON.stringify(R.items)); T(R.days.length === 3 && R.days[1].x === '보고', '일정: ' + JSON.stringify(R.days));
+  const B = [{ x: .02, y: .05, t: '3. Growing Plan' }, { x: .06, y: .2, t: 'Rose 32' }, { x: .1, y: .25, t: 'Start Dec, 2025' }, { x: .7, y: .25, t: 'Bloom Jan, 2027' }, { x: .06, y: .5, t: 'Tulip 4.3' }, { x: .1, y: .55, t: 'Start Skipped' }, { x: .7, y: .55, t: 'Bloom Dec, 2026' }, { x: .4, y: .5, t: '4 pots' }], Q = D.sched(B);
+  T(Q.length === 2 && Q[0].n === 'Rose 32' && Q[0].ms[1].mo === 0 && Q[0].ms[1].yr === 2027 && Q[1].ms[0].yr === 0, '자리로 제품과 날짜 짝짓기: ' + JSON.stringify(Q));
+  const SL = [{ no: 1, x: '3. Growing Plan Table Rose', rows: [] }, { no: 2, x: '2. Soil & Water Status', rows: [1, 2, 3, 4] }]; T(D.pickSlides('Growing Plan Table', SL)[0].no === 1 && D.pickSlides('Seed(Soil, Water 등)', SL)[0].no === 2, '항목의 쪽 찾기');
+  T(D.openCells([['A', 'B', 'C', 'Soil', ''], ['', '', '', 'Sent', 'OK'], ['Rose', 'Main', 'Rose 27', '●', ''], ['', 'Side', 'Rose 15', 'End Aug', '']]).map(o => o.n + ':' + o.c).join() === 'Rose 15:Soil Sent End Aug', '표에서 안 끝난 칸만');
+  const L = [{ f: 'a', k: 'KR_ROSE32_32.0' }, { f: 'b', k: 'KR_TULIP_04.3' }, { f: 'c', k: 'KR_TULIP_03.0' }]; T(D.match('Rose 32”', L).f === 'a' && D.match('Tulip 4.3”', L).f === 'b' && !D.match('Tulip', L) && !D.match('Lily 9', L), '제품 이름과 프로젝트 잇기'); }
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

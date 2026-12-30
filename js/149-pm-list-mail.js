@@ -93,3 +93,94 @@
         return h + '\n\n표의 칸에 이름이 그대로 적힌 줄만 봅니다. 첨부 파일 안의 명단은 보지 못하고, 메일에 적힌 조건에 해당하는지는 직접 보셔야 합니다.' + (r.apvOk ? '' : '\n⚠️ 결재 문서함을 다 읽지 못해, 이미 올린 것이 섞여 있을 수 있습니다.');
     };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 📊 자료 요청 메일 → 우리 팀 몫 준비(2026-12-30) — "○○ 자료 준비해줘"·"○○ 언제까지야". 요청 원문에서 기한·일정·담당 항목을 뽑고,
+ *  같이 온 지난 발표자료(.pptx)에서 우리 팀 항목의 쪽을 찾아 지난번에 적은 날짜와 지금을 나란히 놓는다. AI 0회·읽기만.
+ *  맞는 요청 메일이 앱에 있을 때만 받는다(다른 물음을 가로채지 않게). */
+(function (root) {
+    var DAY = 864e5, MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+    var P = root.DECK_PREP = root.DECK_PREP || { days: 60, subj: /자료\s*(요청|취합|준비|제출|작성)|준비\s*및\s*제출|작성\s*요청/, ask: /언제까지|기한|마감|준비|정리|작성|채워|뭐\s*(해|내|적|써|넣)|어디까지|누가/, stop: /^(자료|언제까지|언제까지야|기한|마감|준비|준비해줘|정리|정리해줘|작성|작성해줘|어디까지|됐어|뭐|해야|해|누가|이번|다음|우리|회의|시험|발표|좀|현황|초안)$/ };
+    var sp = function (s) { return String(s || '').replace(/\s+/g, ' ').trim(); };
+    var words = function (q) { return (String(q || '').match(/[A-Za-z][A-Za-z0-9]{2,}|[가-힣]{2,}/g) || []).map(function (w) { return /^[가-힣]/.test(w) ? w.replace(/(은|는|을|를|이|가|의)$/, '') : w; }).filter(function (w) { return w.length > 1 && !P.stop.test(w) && !/해\s*줘$|해야/.test(w); }); };
+    /** 물은 낱말이 모두 제목에 있는 자료 요청 메일 — M = [{t, sj, se, …}] 새것부터 */
+    var find = function (q, M, now) {
+        if (String(q).length > 40 || !P.ask.test(q) || /메일\s*(을\s*)?(써|작성)|#G|\d{6}/.test(q)) return []; var W = words(q); if (!W.length) return [];
+        return M.filter(function (m) { return now - m.t < P.days * DAY && P.subj.test(m.sj) && W.every(function (w) { return m.sj.toLowerCase().indexOf(w.toLowerCase()) >= 0; }); }).sort(function (a, b) { return a.t - b.t; });
+    };
+    /** 원문에서 기한·일정·담당 항목 */
+    var OWN = '(?:[가-힣]+\\d?팀|[가-힣]{2,4}\\s*(?:책임|매니저|팀장|선임|부장|과장|차장|수석))';
+    var parse = function (body) {
+        var b = sp(body), D = [], I = [], m, re = /(\d{1,2})\/(\d{1,2})\s*\(\s*[월화수목금토일]\s*\)\s*:?\s*(.{2,60}?)(?=\d{1,2}\/\d{1,2}\s*\(|감사합니다|수고|$)/g; while ((m = re.exec(b))) D.push({ m: +m[1], d: +m[2], x: sp(m[3]) });
+        var du = /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:\([^)]*\))?\s*까지\s*([가-힣\d]*팀)?/.exec(b) || /(\d{1,2})\/(\d{1,2})\s*(?:\([^)]*\))?\s*까지\s*([가-힣\d]*팀)?/.exec(b);
+        var ri = new RegExp('([A-Za-z가-힣][^:]{1,48}?)\\s*:\\s*(' + OWN + '(?:\\s*[·,&/]\\s*' + OWN + ')*)', 'g'); while ((m = ri.exec(b))) { var n = sp(m[1]).replace(/^.*(담당\s*\(안\)|담당|항목)\s+/, '').replace(/^(님|책임|매니저|팀장)\s*/, ''); if (!/까지|일정|드립/.test(n)) I.push({ n: n, w: m[2].split(/\s*[·,&/]\s*/).map(sp) }); }
+        return { days: D, due: du ? { m: +du[1], d: +du[2], to: du[3] || '' } : null, items: I };
+    };
+    /** 발표자료의 쪽 가운데 이 항목의 쪽 — 이름이 통째로 든 쪽, 없으면 낱말이 가장 많이 겹친 쪽(둘 이상) */
+    var pickSlides = function (item, S) {
+        var n = sp(item).toLowerCase(), hit = S.filter(function (s) { return s.x.toLowerCase().indexOf(n) >= 0; }); if (hit.length && n.length > 5) return hit;
+        var W = (item.match(/[A-Za-z]{2,}|[가-힣]{2,}/g) || []).filter(function (w) { return !/^등$/.test(w); }), sc = S.map(function (s) { return W.filter(function (w) { return new RegExp('(^|[^a-z])' + w.toLowerCase() + '($|[^a-z])').test(s.x.toLowerCase()); }).length + (s.rows.length > 3 ? 0.5 : 0); }), mx = Math.max.apply(null, sc.concat(0)); return mx >= 2 ? S.filter(function (s, i) { return sc[i] === mx; }).slice(0, 2) : [];
+    };
+    /** 자리로 제품과 날짜를 짝짓기 — boxes = [{x, y, t}] (y 는 쪽 높이에 대한 비율) */
+    var sched = function (B) {
+        var MS = [], N = []; B.forEach(function (b) { var m = /^(.{3,30}?)\s+(?:((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?,?\s*(\d{4})|(skipped))$/i.exec(sp(b.t)); if (m) MS.push({ y: b.y, x: b.x, n: sp(m[1]), mo: m[2] ? MON.indexOf(m[2].slice(0, 3).toLowerCase()) : -1, yr: +m[3] || 0 }); else N.push(b); });
+        if (!MS.length) return []; var x0 = Math.min.apply(null, MS.map(function (z) { return z.x; })) + 0.03, R = N.filter(function (b) { return b.x < x0 && !/^\d+\.\s/.test(sp(b.t)) && sp(b.t).length < 50; }).sort(function (a, b) { return a.y - b.y; }).map(function (b) { return { n: sp(b.t), y: b.y, ms: [] }; });
+        MS.forEach(function (z) { var o = R.filter(function (r) { return r.y <= z.y + 0.01; }).pop(); if (o) o.ms.push(z); }); return R.filter(function (r) { return r.ms.length; }).map(function (r) { r.ms.sort(function (a, b) { return a.x - b.x; }); return r; });
+    };
+    /** 표에서 아직 안 끝난 칸만 — 빈칸과 ● 는 뺀다 */
+    var openCells = function (rows) {
+        if (rows.length < 3) return []; var H = rows[0].map(function (c, i) { for (var k = i; k >= 0; k--) if (sp(rows[0][k])) return sp(rows[0][k]); return ''; }), h2 = rows[1], last = '', O = [];
+        rows.slice(2).forEach(function (r) { if (sp(r[0])) last = sp(r[0]); if (/^(completed|open|total)$/i.test(last)) return; var c = []; r.forEach(function (v, i) { v = sp(v); if (i > 2 && v && /[A-Za-z]{3}|\d/.test(v) && !/^●$/.test(v)) c.push(H[i] + (h2[i] && sp(h2[i]) !== H[i] ? ' ' + sp(h2[i]) : '') + ' ' + v); }); if (c.length) O.push({ n: sp(r[2] || r[1] || last), c: c }); }); return O;
+    };
+    /** 제품 이름 → 우리 프로젝트. L = [{f, k(찾을 글), pm}] — 이름의 낱말이 가장 많이 맞고 하나뿐일 때만 */
+    var match = function (n, L) {
+        var W = (n.toLowerCase().match(/[a-z]+\d*[a-z]*|\d+(?:\.\d+)?/g) || []).filter(function (w, i, a) { return a.indexOf(w) === i; }); if (!W.length) return null;
+        var sc = L.map(function (p) { var k = ' ' + p.k.toLowerCase().replace(/0+(\d\.\d)/g, '$1').replace(/(\d+)\.0(?!\d)/g, '$1').replace(/([a-z])(\d)/g, '$1 $2') + ' ' + p.k.toLowerCase() + ' '; return W.reduce(function (s, w) { return s + (new RegExp('(^|[^a-z0-9.])' + w.replace('.', '\\.') + '($|[^a-z0-9.])').test(k) ? (/^\d/.test(w) ? 1 : 1.2) : 0); }, 0); }), mx = Math.max.apply(null, sc.concat(0));
+        var H = L.filter(function (p, i) { return sc[i] === mx; }); return mx >= 2 && H.length === 1 ? H[0] : null;
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports.prep = { find: find, parse: parse, pickSlides: pickSlides, sched: sched, openCells: openCells, match: match };
+
+    var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+    var ts = function (s) { return Date.parse(String(s || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d)/, '$1T$2')) || 0; };
+    var mails = function () { var L = []; try { L = (root.TaskInbox && root.TaskInbox.load()) || []; } catch (e) { L = []; } L = Array.isArray(L) ? L : L.items || []; var R = L.map(function (c) { return c && c.mailRaw; }).concat((root.globalData || []).map(function (r) { return r && r._mailRaw; })), S = {}; return R.filter(function (m) { return m && m.subject && !m.approval; }).map(function (m) { return { t: ts(m.date), sj: String(m.subject), se: String(m.sender || ''), raw: m }; }).filter(function (m) { var k = m.t + m.se; if (S[k]) return false; S[k] = 1; return true; }); };
+    root._deckPrep = function (q) { var F = find(String(q || '').trim(), mails(), Date.now()); return F.length ? F : null; };
+    var zipOf = async function () { if (root.JSZip) return root.JSZip; var m = await import('https://esm.sh/jszip@3.10.1'); return m.default || m; };
+    /** .pptx → [{no, x(모든 글), boxes, rows}] */
+    var readDeck = async function (url) {
+        var u8 = await (await fetch(url)).arrayBuffer(), Z = await (await zipOf()).loadAsync(u8), xml = async function (p) { var f = Z.file(p); return f ? new DOMParser().parseFromString(await f.async('string'), 'application/xml') : null; }, all = function (n, t) { return [].slice.call(n.getElementsByTagName(t)); };
+        var pr = await xml('ppt/presentation.xml'), rl = await xml('ppt/_rels/presentation.xml.rels'); if (!pr || !rl) return []; var R = {}; all(rl, 'Relationship').forEach(function (r) { R[r.getAttribute('Id')] = r.getAttribute('Target'); });
+        var sz = all(pr, 'p:sldSz')[0], W = +(sz && sz.getAttribute('cx')) || 1, H = +(sz && sz.getAttribute('cy')) || 1, S = [], txt = function (n) { return all(n, 'a:p').map(function (p) { return all(p, 'a:t').map(function (t) { return t.textContent; }).join(''); }).join(' '); };
+        var ids = all(pr, 'p:sldId'); for (var i = 0; i < ids.length; i++) { var d = await xml('ppt/' + String(R[ids[i].getAttribute('r:id')] || '').replace(/^\/?(ppt\/)?/, '')); if (!d) continue; var B = all(d, 'p:sp').map(function (s) { var o = all(s, 'a:off')[0]; return { x: o ? +o.getAttribute('x') / W : 0, y: o ? +o.getAttribute('y') / H : 0, t: txt(s) }; }).filter(function (b) { return sp(b.t); }), T = []; all(d, 'a:tr').forEach(function (r) { T.push(all(r, 'a:tc').map(txt)); }); S.push({ no: i + 1, boxes: B, rows: T, x: sp(B.map(function (b) { return b.t; }).join(' ') + ' ' + T.map(function (r) { return r.join(' '); }).join(' ')) }); }
+        return S;
+    };
+    root._qaPrepAns9 = async function (q) {
+        var F = root._deckPrep(q); if (!F) return null; var me = String(root._appUserKey || root._nasAccount || '').toLowerCase(), mine = function (m) { return me && m.se.toLowerCase().indexOf(me + '@') >= 0; };
+        var O = null, full = null, R = null; for (var i = 0; i < F.length && !O; i++) { if (mine(F[i])) continue; var f = null; try { f = await root._mbFullBody(F[i].raw); } catch (e) { f = null; } var b = (f && f.body) || F[i].raw.body2000 || ''; b = String(b).split(/\n\s*(?:From|보낸\s*사람)\s*:/)[0]; var r = parse(b); if (r.due || r.items.length) { O = F[i]; full = f; R = r; } } if (!O) return null;
+        var dir = []; try { dir = root._qaDirRows9() || []; } catch (e) { dir = []; } var who = function (se) { var a = (/[\w.+-]+@[\w.-]+/.exec(se) || [''])[0].toLowerCase(), h = dir.filter(function (p) { return String(p.email || '').toLowerCase() === a && p.name; })[0]; return h || { name: se.replace(/<.*|"/g, '').trim(), dept: '' }; };
+        var my = dir.filter(function (p) { return me && String(p.email || '').toLowerCase().indexOf(me + '@') === 0; })[0] || {}, dept = sp(my.dept).replace(/^.*?([가-힣]+\d?팀).*$/, '$1'), due = R.due, left = '';
+        if (due) { var y = new Date(O.t).getFullYear(), dt = +new Date(y + (due.m - 1 < new Date(O.t).getMonth() - 6 ? 1 : 0), due.m - 1, due.d), n0 = new Date(); left = Math.round((dt - +new Date(n0.getFullYear(), n0.getMonth(), n0.getDate())) / DAY); }
+        var h = '🔖 📊 **' + sp(O.sj).slice(0, 80) + '**\n\n' + (due ? '**기한은 ' + due.m + '/' + due.d + (due.to ? ', ' + due.to + '에 회신' : '') + '**' + (left > 0 ? ' (' + left + '일 남음)' : left === 0 ? ' (**오늘**)' : ' (**' + -left + '일 지남**)') + '\n' : '기한은 메일에서 찾지 못했습니다.\n') + '- 요청한 분: ' + who(O.se).name + ' 님, ' + md(O.t) + (R.days.length ? '\n- 일정: ' + R.days.map(function (d) { return d.m + '/' + d.d + ' ' + d.x; }).join(' → ') : '');
+        var M = R.items.filter(function (x) { return x.w.some(function (w) { return dept && w === dept || my.name && w.indexOf(my.name) === 0; }); }); if (M.length) h += '\n- **우리 몫**: ' + M.map(function (x) { return x.n + (x.w.length > 1 ? ' (' + x.w.join('·') + ')' : ''); }).join(' / ');
+        var A = F.filter(function (m) { return m.t > O.t && !mine(m) && m.se !== O.se; }), al = A.map(function (m) { var t = sp(String(m.raw.body2000 || '').split(/\n\s*(?:From|보낸\s*사람)\s*:/)[0]).replace(/^.*?안녕하(십니까|세요)[.,\s]*/, '').split(/감사합니다|수고/)[0]; return { p: who(m.se).name, t: m.t, x: sp(t).slice(0, 70) }; });
+        if (F.some(mine)) h += '\n- 팀에 부탁한 뒤 온 답: ' + (al.length ? al.map(function (a) { return a.p + ' 님(' + md(a.t) + ') "' + a.x + '"'; }).join(', ') : '아직 못 찾음');
+        if (/언제까지|기한|마감|누가/.test(q) && !/준비|작성|정리/.test(q)) return h + '\n\n"' + (words(q)[0] || '') + ' 자료 준비해줘" 라고 하시면 지난번 자료와 견주어 채울 것을 정리합니다.';
+        var at = ((full && full.nas && full.nas.attachments) || []).filter(function (a) { return /\.pptx$/i.test(a.name); })[0], S = []; if (at) try { S = await readDeck(root._dsMailAttachUrl(O.raw.fileName, at.idx, O.raw)); } catch (e) { S = []; }
+        if (!at) return h + '\n\n요청 메일에 지난 발표자료가 붙어 있지 않아 무엇을 고칠지는 견주지 못했습니다.'; if (!S.length) return h + '\n\n지난 발표자료("' + at.name + '")를 열지 못했습니다.';
+        var L = [], plan = []; try { L = (((await root._qaSourcesFor('모든 프로젝트 업무')) || {}).srcs || []).map(function (s) { var m = s.meta || {}; return { f: String(s.file).replace(/\.json$/i, ''), k: [s.file, m['프로젝트명'], m['고객모델명']].join(' '), pm: sp(m['프로젝트담당자']) }; }); } catch (e) { L = []; } try { plan = ((await root._pmAgent.todo({ max: 60, ms: 15000 })).items || []).filter(function (x) { return x.kind === 'plan'; }); } catch (e) { plan = []; }
+        var ask = {}, now = new Date(); h += '\n\n**지난 자료(' + at.name.replace(/\.pptx$/i, '') + ')에서 우리 몫의 쪽**';
+        M.forEach(function (x) {
+            var sl = pickSlides(x.n, S); if (!sl.length) { h += '\n\n**' + x.n + '** — 지난 자료에서 해당 쪽을 찾지 못했습니다.'; return; } var pg = sl.map(function (s) { return s.no; }).join('·') + '쪽', Q = [].concat.apply([], sl.map(function (s) { return sched(s.boxes); }));
+            if (Q.length) {
+                h += '\n\n**' + x.n + '** (' + pg + ')\n\n| 제품 | 지난번에 적은 날짜 | 담당 | 지금 볼 것 |\n|---|---|---|---|\n' + Q.map(function (r) {
+                    var p = match(r.n, L), e = r.ms[r.ms.length - 1], end = e.yr ? +new Date(e.yr, e.mo + 1, 1) : 0, V = p ? plan.filter(function (z) { return String(z.f || '').replace(/\.json$/i, '') === p.f; }) : [], fst = V.filter(function (z) { return z.due; }).sort(function (a, b) { return a.due - b.due; })[0], an = p && al.filter(function (a) { return p.pm && a.p === p.pm; })[0], c;
+                    if (fst) c = '공장 생산 예정 ' + V.map(function (z) { return z.due ? md(z.due) : z.say || ''; }).filter(Boolean).join(', ') + (end && fst.due >= end ? ' — **지난번 ' + e.n + ' 보다 늦음**' : ' — ' + e.n + ' 과 맞음'); else if (end && end <= +now) c = '**' + e.n + ' 때가 지남** — 실제로 시작했는지'; else c = '앱에 생산 예정이 없음';
+                    var past = r.ms.slice(0, -1).filter(function (z) { return z.yr && +new Date(z.yr, z.mo + 1, 1) <= +now && +new Date(z.yr, z.mo + 1, 1) > O.t - 150 * DAY; }).map(function (z) { return z.n; }); if (past.length && !(end && end <= +now)) c += ' · ' + past.join(', ') + ' 실제 날짜로'; if (an) c += ' · ' + p.pm + ' 님 답 "' + an.x + '"';
+                    if (p && p.pm && p.pm !== my.name && !an) (ask[p.pm] = ask[p.pm] || []).push(r.n); if (!p) (ask['?'] = ask['?'] || []).push(r.n);
+                    return '| ' + [r.n, r.ms.map(function (z) { return z.n + ' ' + (z.yr ? "'" + String(z.yr).slice(2) + '.' + (z.mo + 1) : '건너뜀'); }).join(' · '), p ? p.pm || '?' : '모름', c].map(function (v) { return String(v).replace(/\|/g, '/'); }).join(' | ') + ' |';
+                }).join('\n');
+            } else { var oc = [].concat.apply([], sl.map(function (s) { return openCells(s.rows); })); h += '\n\n**' + x.n + '** (' + pg + ')' + (oc.length ? ' — 지난번에 날짜로만 적어 둔 것, 지금 상태로 고쳐야 합니다\n' + oc.map(function (o) { return '- ' + o.n + ': ' + o.c.join(' · '); }).join('\n') : '\n- 지난번 글: ' + sl[0].x.slice(0, 200)); }
+        });
+        var K = Object.keys(ask).filter(function (k) { return k !== '?'; }); if (K.length || ask['?']) h += '\n\n**여쭤볼 것**' + K.map(function (k) { return '\n- ' + k + ' 님: ' + ask[k].join(', ') + ' 날짜 확인'; }).join('') + (ask['?'] ? '\n- 담당을 앱에서 찾지 못한 제품: ' + ask['?'].join(', ') : '');
+        return h + '\n\n생산 예정은 메일의 공장 일정입니다. 고객 자료의 양산 시작과 같은 뜻인지는 확인하고 적으세요. 발표자료 파일은 고치지 않았습니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = null; try { r = root._deckPrep(q); } catch (e) { r = null; } return r ? { direct: '_qaPrepAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+})(typeof window !== 'undefined' ? window : globalThis);
