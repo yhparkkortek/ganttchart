@@ -265,7 +265,7 @@
     };
     /** 사람이 직접 정한 지난 배치 → 예시(제목 → 개발팀 공통 / 그 프로젝트) */
     function pastPicks() {
-        var by = {}, L = []; ((window._mailRoutes && window._mailRoutes()) || []).forEach(function (e) { if (e && e.type === 'placed' && e.how === 'human' && e.s && !/^apv/.test(String(e.key || ''))) { if (!by[e.key]) L.push(by[e.key] = { s: e.s, at: e.at, f: [] }); by[e.key].f.push(e.fid); } });
+        var by = {}, L = []; ((window._mailRoutes && window._mailRoutes()) || []).forEach(function (e) { if (e && e.type === 'placed' && e.how === 'human' && e.s && !(window.PRIV_SJ && window.PRIV_SJ.test(e.s)) && !/^apv/.test(String(e.key || ''))) { if (!by[e.key]) L.push(by[e.key] = { s: e.s, at: e.at, f: [] }); by[e.key].f.push(e.fid); } });
         var cat = {}; _cands.forEach(function (c) { if (isCatch(c)) cat[c.drive_file_id] = 1; });
         return L.sort(function (a, b) { return a.at < b.at ? -1 : 1; }).map(function (x) { return { s: x.s, a: x.f.some(function (f) { return cat[f]; }) ? 'TEAM' : x.f.length > 7 ? 'TEAM(여러 제품)' : 'PROJ' }; });
     }
@@ -277,9 +277,11 @@
         _aiBusy = false; window.renderTaskInbox();
         if (window.showToast) window.showToast(err ? T('AI 로 나눠 보지 못했습니다 — ', 'AI sort failed — ') + err : n ? T('특정 제품 일이 아닌 것 ' + n + '줄을 아래 묶음으로 옮겨 놓았습니다. 훑어보고 묶음의 [모두 …] 를 눌러 주세요.', n + ' rows moved to the groups below.') : T('더 옮길 만큼 확실한 줄이 없습니다.', 'No row was certain enough.'), err ? 'warning' : 'info', 6000);
     };
+    window._inboxPriv = function (s) { var R = window.PRIV_SJ; if (!R) return false; return R.test(String(s.subject || '')) || (s.items || []).some(function (it) { return R.test(String((it.mailRaw || {}).subject || '')); }); };
     /** 아직 안 물어본 줄만 AI 에 묻는다 → 옮긴 줄 수 */
     async function aiFill(S) {
         var n = 0; S = S.filter(function (s) { return !_aiSeen[s.key]; }); if (!S.length) return 0;
+        /* 인사·급여 같은 개인 메일은 AI 에 보내지 않고 앱이 바로 가른다(js/149 PRIV_SJ) */ S = S.filter(function (s) { if (!window._inboxPriv(s)) return true; _aiSeen[s.key] = 1; _ai[s.key] = { k: 'out', q: T('개인 메일', 'private') }; n++; return false; }); if (!S.length) return n;
         var R = await window._inboxAiKind(S.map(function (s) { var m = s.items[s.items.length - 1].mailRaw || {}; return { s: s.subject, f: m.sender || '', b: m.body2000 || '' }; }), pastPicks(), _cands);
         S.forEach(function (s, i) { _aiSeen[s.key] = 1; if (R[i].k) { _ai[s.key] = R[i]; n++; } });
         return n;
