@@ -100,6 +100,10 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     { const Lp = Array.from({ length: 20 }, (_, i) => ({ t: 100 - i, ask: i === 19 })), Pk = R.docPick(Lp); T(Pk.length === 18 && Pk[17].ask && Pk[0].t === 100, '자료를 달라고 한 글은 오래됐어도 남는다'); }
     T(R.docHand('달구', '화분 AutoCal. 모델파일 전달건', '첨부합니다') && R.docHand('달구', 'Re: 화분', '바뀐 것 없습니다. 이전 전달한 a.GWB 로 진행 바랍니다') && !R.docHand('나래 (JIRA)', '도면 공유', '') && !R.docHand('나래', '점심', '도면은 다음에'), '제품 번호 없이 건넨 생산 자료도 찾는다');
     T(R.makeAsk('VINA 에 챙겨 보낼 서류 뭐야') === 'make', '생산이라는 말이 없는 서류 물음'); }
+  { const f = M.whoAsk9, B = [{ name: '나 래 봄', email: 'nb@a.kr', dept: '가' }, { name: '달구', email: 'dg@a.kr', dept: '나' }, { name: '달구', email: 'dg@b.vn', dept: '나' }, { name: '구매', email: 'g@a.kr', dept: '구매' }];
+    T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');
+    T(!f('달구 님께 답장 써줘') && !f('결재 언제 나와') && !f('이번 주 회의 뭐 있어'), '다른 물음은 받지 않는다');
+    T(M.bookOf9(B, '나래봄').id === 'nb' && !M.bookOf9(B, '나래'), '두 글자 앞부분으로는 찾지 않는다'); T(M.bookOf9(B, '달구').id === 'dg' && !M.bookOf9(B, '구매'), '주소가 둘이어도 아이디가 같으면 한 분, 그룹 주소는 아니다'); }
   const o = M.sides([{ kind: 'reply', line: '화분 · 부탁한 분 나래이 · 12/1' }, { kind: 'nudge', line: '흙 · 답을 기다리는 분 가람이, 나래이' }, { kind: 'apv', line: '씨앗 · 여쭤볼 분(올린 분) 나래이' }, { kind: 'mate', line: '가람 님 → 나래이 님' }, { kind: 'reply', line: '흙 · 부탁한 분 달구' }], '나래이');
   T(M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '나래이').give.length === 1 && M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '가람이').give.length === 0, '맡기신 일은 드릴 것');
   T(o.give.length === 1 && o.get.length === 2 && o.etc.length === 1, '드릴 것과 받을 것 가르기'); }
