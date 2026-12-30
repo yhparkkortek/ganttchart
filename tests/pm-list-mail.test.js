@@ -88,7 +88,7 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     T(L2.length === 3 && L2[0].kind === 'chg' && /우선순위 2/.test(L2[0].note) && /도\/사급 사급 → 도급/.test(L2[1].note) && L2[2].top === '590001' && /도급 → 사급/.test(L2[2].note), '내역 변경은 무엇이 바뀌었는지');
     T(P2.length === 4 && P2[0].from.code === '190001' && P2[0].to.code === '190002' && P2.some(x => !x.from && x.to && x.to.code === '190003') && P2.filter(x => x.same).length === 2, '빠진 것과 들어간 것 짝짓기');
     T(!M.callAsk('나래 책임님께 물어볼 글로 써줘') && M.callAsk('나래 책임님께 물어볼 거 뭐 있어') === '나래', '글로 써 달라는 말은 통화 답이 가져가지 않는다');
-    { const Lp = Array.from({ length: 20 }, (_, i) => ({ t: 100 - i, ask: i === 19 })), Pk = R.docPick(Lp); T(Pk.length === 14 && Pk[13].ask && Pk[0].t === 100, '자료를 달라고 한 글은 오래됐어도 남는다'); }
+    { const Lp = Array.from({ length: 20 }, (_, i) => ({ t: 100 - i, ask: i === 19 })), Pk = R.docPick(Lp); T(Pk.length === 18 && Pk[17].ask && Pk[0].t === 100, '자료를 달라고 한 글은 오래됐어도 남는다'); }
     T(R.docHand('달구', '화분 AutoCal. 모델파일 전달건', '첨부합니다') && R.docHand('달구', 'Re: 화분', '바뀐 것 없습니다. 이전 전달한 a.GWB 로 진행 바랍니다') && !R.docHand('나래 (JIRA)', '도면 공유', '') && !R.docHand('나래', '점심', '도면은 다음에'), '제품 번호 없이 건넨 생산 자료도 찾는다');
     T(R.makeAsk('VINA 에 챙겨 보낼 서류 뭐야') === 'make', '생산이라는 말이 없는 서류 물음'); }
   const o = M.sides([{ kind: 'reply', line: '화분 · 부탁한 분 나래이 · 12/1' }, { kind: 'nudge', line: '흙 · 답을 기다리는 분 가람이, 나래이' }, { kind: 'apv', line: '씨앗 · 여쭤볼 분(올린 분) 나래이' }, { kind: 'mate', line: '가람 님 → 나래이 님' }, { kind: 'reply', line: '흙 · 부탁한 분 달구' }], '나래이');
