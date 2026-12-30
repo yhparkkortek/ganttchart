@@ -982,3 +982,28 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         }; Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._when9 = true; root.sendGanttQaMessage = f;
     }; setTimeout(hook, 1200);
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔒 메일에 적힌 비밀번호는 답과 AI 에 싣지 않는다(2026-12-30 실측 — 파일·사이트 비밀번호가 답에 그대로 나왔다). 메일 원문 창에는 그대로 있다.
+ *  ⏱ 기다림 말풍선에 몇 초째인지 적는다(멈춘 줄 알고 다시 묻지 않게). */
+(function (root) {
+    'use strict';
+    var V = '([A-Za-z0-9][A-Za-z0-9!@#$%^&*_.+=?~-]{2,40})', HID = '●●●';
+    var hidePw9 = function (t) {
+        return String(t == null ? '' : t).replace(new RegExp('((?:아이디|ID)\\s*[/·,&]\\s*(?:비밀\\s*번호|비번|PW|password)\\s*[:：=]\\s*)' + V + '\\s*[/,]\\s*' + V, 'gi'), '$1' + HID + ' / ' + HID)
+            .replace(new RegExp('((?:비밀\\s*번호|비번|암호)(?:는|은|가)?\\s*(?:대문자|소문자)?\\s*[:：=(\\[]?\\s*["\'“]?)' + V + '(?!\\s*(?:자리|글자|자\\s|번째|회|개월|일마다))', 'g'), function (a, h, v) { return /^\d{1,3}$/.test(v) || v === HID ? a : h + HID; })
+            .replace(new RegExp('(\\b(?:password|passwd|passcode|PW)\\b\\s*(?:is\\s+)?[:：=]\\s*["\'“]?)' + V, 'gi'), '$1' + HID);
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.hidePw9 = hidePw9; return; }
+    root._qaHidePw9 = hidePw9;
+    var ff = root.fetch; if (typeof ff === 'function' && !ff._pw9) { var w = function (u, o) { try { if (o && typeof o.body === 'string' && /api\.anthropic\.com/.test(String((u && u.url) || u || ''))) { var b = hidePw9(o.body); if (b !== o.body) { JSON.parse(b); o = Object.assign({}, o, { body: b }); } } } catch (e) { /* 그대로 */ } return ff.call(root, u, o); }; Object.keys(ff).forEach(function (k) { w[k] = ff[k]; }); w._pw9 = 1; root.fetch = w; }
+    var hook = function () {
+        var s = root.sendGanttQaMessage; if (typeof s !== 'function' || !s._when9) { setTimeout(hook, 800); return; } if (s._wait9) return;
+        var f = async function () {
+            var i = document.getElementById('gantt-qa-input'), q = i ? i.value.trim() : '', n = (root._ganttQaHistory || []).length, at = Date.now(), T = / \(\d+초째\)$/, draw = function () { if (root._renderGanttQaMessages) try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } };
+            var tm = setInterval(function () { var c = Math.round((Date.now() - at) / 1000), m = (root._ganttQaHistory || []).slice(n).filter(function (x) { return x && x.pending && x.role !== 'user' && !x.rawHtml; }).pop(); if (c < 5 || c > 240 || !m || typeof m.text !== 'string') return; m.text = m.text.replace(T, '') + ' (' + c + '초째)'; draw(); }, 2000), r;
+            try { r = await s.apply(this, arguments); } finally {
+                clearInterval(tm); var ch = 0, ask = /비밀\s*번호|비번|암호|password|passcode/i.test(q); (root._ganttQaHistory || []).slice(n).forEach(function (m) { if (!m || m.role === 'user' || typeof m.text !== 'string') return; var x = m.pending ? m.text : m.text.replace(T, ''); if (!ask) x = hidePw9(x); if (x !== m.text) { m.text = x; ch = 1; } }); if (ch) draw();
+            } return r;
+        }; Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._wait9 = true; root.sendGanttQaMessage = f;
+    }; setTimeout(hook, 1500);
+})(typeof window !== 'undefined' ? window : globalThis);
