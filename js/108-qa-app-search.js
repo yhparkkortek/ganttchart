@@ -29,6 +29,9 @@
             '릴리즈': ['릴리즈', '릴리스', 'release'],
             '유리': ['유리', '글라스', 'glass'],
             '렌즈': ['렌즈', 'lens'],
+            '패널': ['패널', '판넬', 'panel', 'lcm', 'open cell'],
+            '판넬': ['패널', '판넬', 'panel', 'lcm', 'open cell'],
+            '방사': ['방사', 'radiated', '발사'],
             '라벨': ['라벨', 'label'],
             '포장': ['포장', 'packing', 'packaging'],
             '가스켓': ['가스켓', 'gasket', 'foam'],
@@ -83,7 +86,7 @@
             if (!raw) return;
             var w = raw.toLowerCase().replace(/(에서|으로|로|이랑|랑|하고|의|을|를|이|가|은|는|도|만|까지|부터)$/, '');
             if (w.length < 2) w = raw.toLowerCase();   // '휘도'→'휘' 처럼 떼고 한 글자면 떼지 않는다(2026-12-10)
-            if (!w || w.length < 2 || P.stop.test(w) || /^\d+월$/.test(w)) return;
+            if (!w || w.length < 2 || /^(언제|며칠)/.test(w) || P.stop.test(w) || /^\d+월$/.test(w)) return;
             if (projWords[w] || Object.keys(projWords).some(function (p) { return p.indexOf(w) === 0 && w.length >= 4; })) return;
             // '양산수량' 처럼 붙여 쓴 말은 아는 말로 쪼갠다
             var parts = Object.keys(P.syn).filter(function (k) { return w !== k && w.indexOf(k) >= 0; });
@@ -243,6 +246,8 @@
         }
         // [2026-12-28 실측] 자재 번호만 물었더니 열린 프로젝트 하나만 찾고 '기록이 없다' 고 했다(다른 프로젝트에 메일이 있었다) → 프로젝트를 안 말했고 열린 것에서 0건이면 모든 프로젝트로 한 번 더
         if (!hits.length && srcs.length <= 1 && !men9 && !here9.test(ua || q) && !(args && args._all)) return window._qaAppSearchTool(Object.assign({}, args, { _all: 1 }));
+        // 모델 번호를 적어 물었는데 열린 프로젝트에 그 번호가 하나도 없으면 다른 프로젝트 일이다
+        var cd1 = terms.map(function (t) { return t.w; }).filter(function (w) { return w.length > 5 && /[a-z]/.test(w) && /\d/.test(w); }); if (cd1.length && srcs.length <= 1 && !men9 && !(args && args._all) && !hits.some(function (h) { return h.terms.some(function (w) { return cd1.indexOf(w) >= 0; }); })) return window._qaAppSearchTool(Object.assign({}, args, { _all: 1 }));
         hits.sort(function (a, b) { return (b.n - a.n) || (b.ts - a.ts); });
         var multi = srcs.length > 1;
         var L = ['🔎 **' + T('앱 자료 찾기', 'App search') + '** — "' + terms.map(function (t) { return t.w; }).join(' · ') + '" · '
@@ -285,6 +290,7 @@
             if (/사유|이유|원인|왜\b|왜\s|어째서/.test(oq)) L.push(T('ℹ️ 질문이 **이유·사유·원인**을 묻습니다 — "…사유 확인 요청" 같은 **요청 문장은 답이 아닙니다**. 회신(Re:)·문제점·원인을 적은 문장(예: "~ 때문에 지연")을 찾아 **첫 줄에 그 이유**를 쓰고, 근거 문장 날짜·보낸 사람을 붙이세요. 이유를 적은 문장이 없으면 첫 줄에 "아직 사유 회신이 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ The question asks WHY — answer with the reply/cause sentence, not the request.'));
         }
         if (got.note) L.push('', got.note);
+        if (args && args._raw) return { count: hits.length, terms: terms.map(function (t) { return t.w; }), hits: hits.slice(0, 80).map(function (h) { return { where: h.where, label: h.src.label, ts: h.ts, terms: h.terms, text: cell(h.ts && window._qaRelDates && /^(📧|📥|📊)/.test(h.where) ? window._qaRelDates(h.text, h.ts) : h.text) }; }) };
         return { count: hits.length, summary: L.join('\n') };
     };
     window._qaAppSearchTerms = termsOf;   // 하네스용

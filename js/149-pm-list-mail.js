@@ -950,3 +950,32 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._doit9 = true; root.sendGanttQaMessage = f;
     }; hook();
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 📎 "언제" 를 물었는데 답에 날짜가 없거나 다른 이야기일 때 — 물음의 낱말이 가장 많이 겹치고 날짜가 적힌 메일 문장을 그대로 붙인다(2026-12-30).
+ *  코드 답은 간트에 정리된 것만 봐서, 같은 일의 새 날짜가 메일이나 배치 전 보관함에 있어도 몰랐다. AI 0회. 끄기 gantt_whennote_off=1 */
+(function (root) {
+    'use strict';
+    var DT = /\d{1,2}\/\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|\b\d{1,2}(st|nd|rd|th)?\s*(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?\s*\d{1,2}\b|~\d{1,2}\/\d{1,2} 주/i;
+    var whenAsk9 = function (q) { var s = String(q || '').trim(); return s.length > 6 && s.length < 60 && /언제|며칠|날짜/.test(s) && !/#G|써\s*(줘|주)|초안|등록|예약|알람|메일\s*(보냈|왔|언제)|환율|연차|휴가|출근|퇴근|회의|복귀|돌아와|생산|조립|양산|단종|처음|마지막/.test(s); };
+    /** {terms, hits}, 답 글, 지금 → 붙일 문장(많아야 둘) */
+    var whenPick9 = function (R, txt, now) {
+        var W = (R.terms || []).filter(function (w) { return !/^(고객|신규|이번|다음|내|우리|돼|된대|준비|일정)$/.test(w); }), need = Math.max(2, Math.ceil(W.length * 0.6)); if (W.length < 2) return [];
+        var L = (R.hits || []).filter(function (h) { if (!/^(📧|📥|📊)/.test(h.where) || !h.ts || h.ts > now + 864e5 || now - h.ts > 45 * 864e5 || !DT.test(h.text) || /^\[출처\]|제목\s*:|subject\s*:/i.test(h.text)) return false; h.k = h.terms.filter(function (w) { return W.indexOf(w) >= 0; }).length; return h.k >= need; });
+        L.sort(function (a, b) { return b.k - a.k || b.ts - a.ts; }); var K = {}, O = []; L.forEach(function (h) { var x = h.text.replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 50); if (K[x] || h.k < L[0].k) return; K[x] = 1; O.push(h); }); O.sort(function (a, b) { return b.ts - a.ts; });
+        var sq = String(txt || '').replace(/\s/g, ''); return O.filter(function (h) { return sq.indexOf(h.text.replace(/\s/g, '').slice(0, 40)) < 0; }).slice(0, 2);
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.whenAsk9 = whenAsk9; module.exports.whenPick9 = whenPick9; return; }
+    var hook = function () {
+        var s = root.sendGanttQaMessage; if (typeof s !== 'function' || !s._doit9 || !s._neg9) { setTimeout(hook, 700); return; } if (s._when9) return;
+        var f = async function () {
+            var i = document.getElementById('gantt-qa-input'), q = i ? i.value.trim() : '', n = (root._ganttQaHistory || []).length, P = null;
+            try { if (whenAsk9(q) && root._qaAppSearchTool && localStorage.getItem('gantt_whennote_off') !== '1') P = Promise.resolve(root._qaAppSearchTool({ q: root._qaNorm ? root._qaNorm(q) : q, _raw: 1 })).catch(function () { return null; }); } catch (e) { P = null; }
+            var r = await s.apply(this, arguments); if (!P) return r;
+            try {
+                var A = (root._ganttQaHistory || []).slice(n).filter(function (m) { return m.role === 'ai' && !m.rawHtml && !m.pending; }), g = A[0]; if (!g || /📎 \*\*메일에/.test(String(g.text || ''))) return r;
+                var add = P.then(function (R) { if (!R || !R.hits || (root._ganttQaHistory || []).indexOf(g) < 0) return; var L = whenPick9(R, A.map(function (m) { return m.text; }).join('\n'), Date.now()); if (!L.length) return; g.text = '📎 **메일에 적힌 날짜** — 물음과 낱말이 가장 많이 겹치는 문장입니다\n' + L.map(function (h) { var d = new Date(h.ts), w = h.where.replace(/^\S+\s*/, '').replace(/^[^▸]*▸\s*/, ''); return '- ' + (d.getMonth() + 1) + '/' + d.getDate() + ' "' + h.text.replace(/\*/g, '').slice(0, 260) + '" (' + w.slice(0, 70) + (/^📥/.test(h.where) ? ', 배치 전 메일' : '') + ')'; }).join('\n') + '\n\n' + g.text; if (root._renderGanttQaMessages) root._renderGanttQaMessages(); });
+                if (root._tgqaRemote) await add; else await Promise.race([add, new Promise(function (z) { setTimeout(z, 1500); })]);
+            } catch (e) { /* 답은 그대로 */ } return r;
+        }; Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._when9 = true; root.sendGanttQaMessage = f;
+    }; setTimeout(hook, 1200);
+})(typeof window !== 'undefined' ? window : globalThis);
