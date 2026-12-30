@@ -1087,3 +1087,22 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         }; Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._fix9 = true; root.sendGanttQaMessage = f;
     }; setTimeout(hook, 1800);
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔗 회의에서 이어 묻는 말 — "막힌 건 없고?" 와 "보고할 한 줄로" 가 이야기하던 제품을 잃고 전체 프로젝트로 답했다(2026-12-30 실측). 앞에서 말한 제품으로 받는다. */
+(function (root) {
+    'use strict';
+    /** 말 → 'stuck' | 'line' | '' */
+    var carry9 = function (q) {
+        var s = String(q || '').trim(); if (!s || s.length > 34 || /전체|모든|다른|팀에|우리\s*팀|프로젝트들|#G|메일/.test(s)) return '';
+        if (/^(혹시|그럼|그러면|근데|거기|그거)?\s*(지금\s*)?(막힌|걸린|문제\s*되는)\s*(거|것|건|일|데|부분)?\s*(은|는|이|도)?\s*(없|있|뭐)/.test(s)) return 'stuck';
+        if (/(한\s*줄|한\s*문장|두\s*줄)(로|만|으로)?/.test(s) && /보고|팀장|정리|요약/.test(s)) return 'line'; return '';
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.carry9 = carry9; return; }
+    var ctx = function (q) { var p = root._qaCtxNow9 ? root._qaCtxNow9() : ''; return p && !(root._qaIsProjWord && root._qaIsProjWord(q)) ? p : ''; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
+    var w = function (q) {
+        var k = carry9(q), p = k && ctx(q); if (!p) return o.apply(this, arguments);
+        if (k === 'stuck') { var n = p + ' 막힌 일 뭐야', x = o.call(this, n); return x && x.then ? x.then(function (y) { return y || { q: n }; }) : x || { q: n }; }
+        return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고, 앞 답들에 나온 사실로 팀장님께 말로 보고할 글을 쓴다(사용자의 말: "' + String(q).trim() + '"). 다른 프로젝트는 한 글자도 넣지 마라. ' + (/두\s*줄/.test(q) ? '두 문장' : '한 문장(길어도 두 문장)') + '으로, 지금 상태 → 다음 날짜 → 걸리는 것 순서로 적고 굵게 쓴다. 그 아래에는 근거 날짜와 메일을 한 줄만 붙인다. 앞 답에서 확인하지 못했다고 한 것은 확인된 것처럼 쓰지 마라. 앞 답에 사실이 모자랄 때만 이 프로젝트를 찾아라.' };
+    }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return carry9(q) && ctx(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
