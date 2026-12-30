@@ -325,6 +325,7 @@
         var KD = '월화수목금토일', wd = function (k, i) { var x = at(mon + 7 * k + i); return md(x) + '(' + KD[i] + ')'; };
         tx = String(tx || '').replace(/(이번|금|다음|차|내|지난)\s*주\s*([월화수목금토일])요일/g, function (a, w, k) { return wd(/다음|차|내/.test(w) ? 1 : w === '지난' ? -1 : 0, KD.indexOf(k)); })
             .replace(/\b(this|next|last|coming)\s+(mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b/gi, function (a, w, k) { var i = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'].indexOf(k.slice(0, 2).toLowerCase()), z = w.toLowerCase(); return wd(z === 'next' ? 1 : z === 'last' ? -1 : z === 'coming' && i <= -mon ? 1 : 0, i); });
+        tx = tx.replace(/\b(this|next|last)\s+week\b/gi, function (a, w) { w = w.toLowerCase(); return wk(w === 'next' ? 1 : w === 'last' ? -1 : 0) + ' 주'; });
         [[/이번\s*주(?!말|\s*\()|금주(?!\s*\()/, function () { return wk(0); }], [/다음\s*주(?!말|\s*\()|차주(?!\s*\()|내주(?=\s|에|까|부|중)/, function () { return wk(1); }], [/지난\s*주(?!말|\s*\()/, function () { return wk(-1); }],
          [/내일(?!\s*\()|명일(?!\s*\()/, function () { return md(at(1)); }], [/(?:^|(?<=[\s(,.]))(?:오늘|금일)(?!\s*\()/, function () { return md(d0); }],
          [/이번\s*달(?!\s*\()|금월(?!\s*\()/, function () { return (d0.getMonth() + 1) + '월'; }], [/다음\s*달(?!\s*\()|익월(?!\s*\()/, function () { return ((d0.getMonth() + 1) % 12 + 1) + '월'; }]

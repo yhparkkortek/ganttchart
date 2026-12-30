@@ -180,6 +180,17 @@
         return out;
     }
 
+    /** 보관함 대기 카드의 글 조각 — 프로젝트를 하나로 좁힌 물음이면 그 이름이 적힌 메일만 */
+    function cardsFor(srcs) {
+        var out = [], C = [], wd = []; try { C = window._qaCards ? window._qaCards() : []; } catch (e) { C = []; }
+        if (srcs.length < 4) srcs.forEach(function (s) { (String(s.file || s.label || '').toLowerCase().match(/[a-z]{5,}|\d{2}[a-z]{1,2}(?![a-z])/g) || []).forEach(function (w) { if (!/^(json|kortek)$/.test(w) && wd.indexOf(w) < 0) wd.push(w); }); });
+        C.forEach(function (c) {
+            var m = c && c.mailRaw; if (!m || m.approval || !m.body2000 || String(c.status || '') !== '대기') return; var b = String(window._qaMailOwn ? window._qaMailOwn(m.body2000) : m.body2000), hay = (String(m.subject || '') + ' ' + b).toLowerCase();
+            if (srcs.length < 4 && (!wd.length || !wd.some(function (w) { return hay.indexOf(w) >= 0; }))) return; var t = Date.parse(String(m.date || '').replace(' ', 'T')) || 0, wh = T('📥 배치 전 메일', '📥 Inbox mail') + ' ▸ ' + cell(m.subject).slice(0, 40) + (m.sender ? ' (' + cell(String(m.sender).replace(/\s*<.*$/, '') || m.sender) + ')' : '');
+            segs(b).forEach(function (s) { out.push({ where: wh, text: s, ts: t }); });
+        }); return out;
+    }
+
     window._qaAppSearchTool = async function (args) {
         var q = String((args && args.q) || '').slice(0, 200);
         var sf = window._qaGanttSourcesFor;
@@ -199,9 +210,11 @@
         var need = terms.length <= 2 ? 1 : 2;   // 낱말이 셋 이상이면 두 개 이상 든 문장만(한 낱말짜리는 너무 많다)
         var hits = [], seen = {};
         var pt = prep(terms), may9 = function (row, n, b, m) { return rowMay(row, n, b, m, pt, need); }, t9 = Date.now();
-        for (var si = 0; si < srcs.length; si++) { var src = srcs[si];
+        // 📥 아직 프로젝트에 안 넣은 보관함 메일도 — 고객 주간 회의록이 대기 카드에만 있어 옛 회의록의 날짜로 답했다(2026-12-30 실측)
+        var all2 = srcs.concat([{ label: T('배치 전 메일', 'Inbox'), cards: cardsFor(srcs) }]);
+        for (var si = 0; si < all2.length; si++) { var src = all2[si];
             if (Date.now() - t9 > 40) { await rest(); t9 = Date.now(); }
-            corpusOf(src, may9).forEach(function (c) {
+            (src.cards || corpusOf(src, may9)).forEach(function (c) {
                 var hay = c.text.toLowerCase(), ns = {};
                 if ((c.text.match(/@/g) || []).length >= 2) return;   // 메일 머리(받는 사람 목록) 조각
                 var got2 = pt.filter(function (t) { return hitPrep(hay, ns, t); });
@@ -228,7 +241,7 @@
                    '|' + '---|'.repeat(multi ? 5 : 4));
             hits.slice(0, P.maxRows).forEach(function (h) {
                 L.push('| ' + (multi ? cell(h.src.label).slice(0, 24) + ' | ' : '') + cell(h.where).slice(0, 60) + (h.dup ? T(' (같은 글 +' + h.dup + ')', ' (+' + h.dup + ')') : '') + ' | ' + ymd(h.ts) + ' | '
-                       + h.terms.join('·') + ' | ' + cell(h.text).slice(0, P.segMax) + ' |');
+                       + h.terms.join('·') + ' | ' + cell(h.ts && window._qaRelDates && /^(📧|📥|📊)/.test(h.where) ? window._qaRelDates(h.text, h.ts) : h.text).slice(0, P.segMax) + ' |');
             });
             if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건(맞은 낱말이 많은 순)', '… ' + (hits.length - P.maxRows) + ' more'));
             L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다. **간트 업무(📊)가 메일 분석으로 모인 최신 정보라 가장 믿을 만합니다** — 답은 간트 문장을 먼저 쓰고, 같은 것(수량·일정)을 말하는 간트 문장이 여럿이면 **날짜가 가장 최근인 것**을 답으로 하고 앞의 값은 "앞서 …였음" 으로 적으며, 📘 개요는 처음 세운 **계획**이라 간트와 다르면 "개요(계획)는 …" 으로 따로 적으세요. 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요.', 'ℹ️ Gantt rows (from mail analysis) are the most recent and reliable; Summary is the original plan. Quote only these sentences.'));
