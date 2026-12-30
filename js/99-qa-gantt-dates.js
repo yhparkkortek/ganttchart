@@ -1726,7 +1726,9 @@
     //    → 새로 쓴 부분(인용·서명 앞)이 짧고 부탁하는 말이 하나도 없으면 요청이 아니다. 본문이 비면 판단하지 않는다.
     var MAIL_CUT_RE = /\n?\s*(?:From\s*:|보낸\s*사람\s*:|보낸사람|-{3,}\s*(?:Original|원본)|On .{5,60} wrote:|_{10,}|发件人|Từ\s*:\s|Đã gửi\s*:)/i, MAIL_SIGN_RE = /\b(?:Kind regards|Best regards|Regards|Sincerely|Thanks and regards)\b|\bBest\s*,|│/i;
     var MAIL_ASK_RE = /[?？]|\b(please|pls|kindly|could|can you|would you|need|require|request|let me know|let us know|send|provide|confirm if|advise|share|update|when|what|which|asap|must|should|want|check|review|attached|link|can we|look(?:ing)? forward to (?:receiv|hear)\w*|prefer|change|add|remove|revise|modify|make sure)\b|[까나]요|부탁|요청|바랍|바람|주세요|주시|주십|알려|회신|요망|필요|검토|확인\s*(후|해|바)|까지|请|麻烦/i;
-    window._qaMailOwn = function (body) { var w = String(body || '').split(MAIL_CUT_RE)[0].split(MAIL_SIGN_RE)[0].replace(/\s+/g, ' ').trim().split(/[-=*_]{10,}|Confidentiality Statement|이\s*메시지\s*및\s*첨부|상기\s*(이?메일|메시지)은|본\s*이?메일(은|이)\s*(잘못|지정|기밀|보안|수신)|The above message/i)[0], m = /(배상|드림|올림)(?=[\s.,]|$)/.exec(w.slice(40)); return (m ? w.slice(0, 40 + m.index) : w).trim(); };
+    // [2026-12-30] split(…)[0] 은 첫 조각만 쓰면서 본문 끝까지 모두 나눴다 — 할 일을 한 번 모을 때 3천 번 넘게 불려 화면이 멈췄다. 첫 자리만 찾는다(결과는 같다)
+    var MAIL_END_RE = /[-=*_]{10,}|Confidentiality Statement|이\s*메시지\s*및\s*첨부|상기\s*(이?메일|메시지)은|본\s*이?메일(은|이)\s*(잘못|지정|기밀|보안|수신)|The above message/i, cut1 = function (w, re) { var i = w.search(re); return i < 0 ? w : w.slice(0, i); };
+    window._qaMailOwn = function (body) { var w = cut1(cut1(cut1(String(body || ''), MAIL_CUT_RE), MAIL_SIGN_RE).replace(/\s+/g, ' ').trim(), MAIL_END_RE), m = /(배상|드림|올림)(?=[\s.,]|$)/.exec(w.slice(40)); return (m ? w.slice(0, 40 + m.index) : w).trim(); };
     // 제목 줄기 — 답장마다 뒤쪽 '> 꼬리' 를 바꾸는 사람이 있어 앞쪽만 본다. 'A>B>C' 처럼 앞 토막이 짧으면 12자가 될 때까지 이어 붙인다(회사 이름 하나로 묶이지 않게)
     window._qaSubjBase = function (s) {
         var x = String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(), p; do { p = x; x = x.replace(/^(\[[^\]]{1,12}\]\s*)?(re(\s*\[\d+\])?|tr\u1ea3 l\u1eddi|fw|fwd|답장|회신|전달|回复|答复|转发)\s*[:：]\s*/i, ''); } while (x !== p);
