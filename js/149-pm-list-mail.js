@@ -1478,15 +1478,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 /** 📄 "개발발의서에 환율 얼마로 적었어" · "모델명세서에 누설전류 뭐라고 돼 있어"(2026-12-31) — 문서 칸을 읽는 길이 없어 메일 첨부 목록이나 웹에서 찾은 답이 나왔다.
  *  열린 프로젝트의 지금 모델은 화면·엑셀과 같은 목록(_docToAoa)에서, 다른 모델·프로젝트는 사람이 적은 칸에서 그 줄만 집는다. AI 0회 */
 (function (root) {
-    root.QA_DOC_SYN9 = root.QA_DOC_SYN9 || [/누설\s*전류|leakage/i, /내전압|하이팟|hi-?pot/i, /정전기|\bESD\b/i, /전원|정격|power|rating/i, /인증|cert/i, /밝기|휘도|brightness/i, /명암비|contrast/i, /색온도|color\s*temp/i, /펌웨어|firmware|f\/w|\bfw\b/i, /패널|panel/i, /터치|touch/i, /해상도|resolution|number of pixel/i, /균일도|uniformity/i, /수명|life/i, /커넥터|connector/i, /생산지|원산지|made in/i, /시야각|viewing/i, /온도|temperature/i, /판매가|판가|price/i, /수량|수요량|qty/i];
+    root.QA_DOC_SYN9 = root.QA_DOC_SYN9 || [/누설\s*전류|leakage/i, /내전압|하이팟|hi-?pot/i, /정전기|\bESD\b/i, /전원|정격|power|rating/i, /인증|cert/i, /밝기|휘도|brightness/i, /명암비|contrast/i, /색온도|color\s*temp/i, /펌웨어|firmware|f\/w|\bfw\b/i, /패널|panel/i, /터치|touch/i, /해상도|resolution|number of pixel/i, /균일도|uniformity/i, /수명|life/i, /커넥터|connector/i, /생산지|원산지|made in/i, /시야각|viewing/i, /온도|temperature/i, /판매가|판가|price/i, /수량|수요량|qty/i, /품번|파트\s*넘버|\bP\/?N\b|part\s*n/i, /컨버터|converter/i, /목적|용도|purpose/i, /핀\s*(배열|배치|맵)|pin\s*(map|assign)/i];
     var FORM9 = [['model-spec', '모델명세서', /모델\s*명세서|제품\s*규격서/], ['label-spec', '라벨사양서', /라벨\s*사양서/], ['product-spec', '제품 사양서', /제품\s*사양서|product\s*spec/i], ['dev-proposal', '개발발의서', /개발\s*발의서|(^|\s)발의서/], ['design-input', '설계입력기준서', /설계\s*입력\s*(기준서)?/], ['stage-dr', 'DR/DVR 발표자료', /(\bDR\b|\bDVR\b)\s*(발표)?\s*자료/i]];
     /** 묻는 문서와 찾을 낱말 → {id, lb, w: [정규식]} | null. names = 빼야 할 제품 이름 */
     var docAsk9 = function (q, names) {
         var s = String(q || '').trim(), f = FORM9.filter(function (x) { return x[2].test(s); })[0]; if (!f || s.length > 60) return null;
         if (!/뭐|무엇|얼마|몇|적었|적혀|적힌|적어\s*(놨|뒀|둔)|돼\s*있|되어\s*있|누구|어디|있어|있나/.test(s) || /써\s*줘|만들|작성|리비전|누가|안\s*쓴|다\s*썼|어디까지|퍼센트|보내|올려|올린|첨부|메일|열어|바꿔|바뀐|고쳐|언제|비교|빈\s*칸|빠진|채워|채울|파일|#G|결재|기안|엑셀|찾아/.test(s)) return null;
-        var t = ' ' + s.replace(f[2], ' ') + ' '; (names || []).forEach(function (n) { if (n && n.length > 1) t = t.split(n).join(' '); }); t = t.replace(/(^|\s)(MVD|TVD|TPR|PTD)(?=\s|[가-힣])/gi, ' ');
-        var W = t.split(/[\s,?!.]+/).map(function (w) { return w.replace(/(이라고|라고|으로|에는|에서|에|은|는|이|가|을|를|로|도|의)$/, ''); }).filter(function (w) { return w.length > 1 && !/^(뭐|무엇|얼마|몇|적|돼|되어|있|누구|어디|알려|보여|지금|우리|여기|거기|안|값|내용|칸|프로젝트|제품|모델|했|줘|좀|혹시)/.test(w); }); if (!W.length) return null;
-        return { id: f[0], lb: f[1], w: W.slice(0, 4).map(function (w) { var y = root.QA_DOC_SYN9.filter(function (z) { return z.test(w); })[0]; return y || new RegExp(w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'), 'i'); }) };
+        var W = words9(s.replace(f[2], ' '), names); return W.length ? { id: f[0], lb: f[1], w: W } : null;
+    };
+    /** 물음 → 찾을 낱말 정규식(제품·모델 이름과 묻는 말은 뺀다) */
+    var words9 = function (s, names) {
+        var t = ' ' + s + ' '; (names || []).forEach(function (n) { if (n && n.length > 1) t = t.split(n).join(' '); }); t = t.replace(/(^|\s)(MVD|TVD|TPR|PTD)(?=\s|[가-힣])/gi, ' ');
+        var W = t.split(/[\s,?!.]+/).map(function (w) { return w.replace(/(이라고|라고|으로|에는|에서|에|은|는|이|가|을|를|로|도|의)$/, ''); }).filter(function (w) { return w.length > 1 && !/^(뭐|무엇|얼마|몇|적|돼|되어|있|누구|어디|알려|보여|지금|우리|여기|거기|안|값|내용|칸|프로젝트|제품|모델|했|줘|좀|혹시|언제|있|올린|올려|어떤|무슨)/.test(w); });
+        return W.slice(0, 4).map(function (w) { var y = root.QA_DOC_SYN9.filter(function (z) { return z.test(w); })[0]; return y || new RegExp(w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'), 'i'); });
     };
     /** 문서 줄 R(각 줄 = 칸 배열, R.__kinds 있으면 줄 종류) 에서 낱말이 가장 많이 든 줄 → [{h: 구역, l: 이름, v: 글}] */
     var docHit9 = function (R, W) {
@@ -1496,7 +1500,12 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             if (!v) return; var n = W.filter(function (w) { return w.test(l); }).length * 2 + W.filter(function (w) { return !w.test(l) && w.test(v); }).length; if (n) { best = Math.max(best, n); O.push({ h: h, l: l, v: v, n: n }); }
         }); return O.filter(function (o) { return o.n === best; });
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.docAsk9 = docAsk9; module.exports.docHit9 = docHit9; return; }
+    /** 개요의 글 칸과 프로젝트 설정 → 줄. 사람 연락처 같은 것은 넣지 않는다 */
+    var sumRows9 = function (td, meta) {
+        var S = (td && td.summary) || {}, M = meta || {}, o = [['']], a = function (l, v) { v = Array.isArray(v) ? v.filter(Boolean).join(', ') : v; if (typeof v === 'string' && v.trim()) o.push([l, v]); };
+        a('개발 목적(적용 목적)', S.purpose); a('연간 수요량(수량)', S.volume); a('목표 양산 일정(시점)', S.mpDate); a('추진 배경', S.background); a('메일 매칭 키워드', M.메일키워드); a('메일 제외 키워드', M.메일제외키워드); a('프로젝트 코드', M.프로젝트코드); a('비교표에 올린 패널', ((td && td.panelCompare) || {}).selectedModels); return o;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.docAsk9 = docAsk9; module.exports.docHit9 = docHit9; module.exports.sumRows9 = sumRows9; module.exports.words9 = words9; return; }
     /* 예전 서식에만 있던 칸 — 값은 남아 있지만 지금 화면에는 안 보인다 */
     root.QA_DOC_OLD9 = root.QA_DOC_OLD9 || { elecLeakage: 'Leakage Current', elecHipot: 'Hi-Pot Test', elecPower: 'Power rating', elecCert: 'Certification', elecCertNote: 'Certification 비고', elecEsdAir: 'ESD (Air)', elecEsdContact: 'ESD (Contact)' };
     var lab9 = function () { var M = {}, w = function (x, d) { if (!x || d > 8) return; if (Array.isArray(x)) { x.forEach(function (y) { w(y, d + 1); }); return; } if (typeof x !== 'object') return; if (x.key && x.label && typeof x.label === 'string') M[x.key] = x.label; Object.keys(x).forEach(function (k) { if (typeof x[k] === 'object' && !(x[k] instanceof RegExp)) w(x[k], d + 1); }); }; (root.DOC_FORMS || []).forEach(function (f) { try { w(f.sections, 0); } catch (e) { /* 이름표 없이 열쇠로 */ } }); return M; };
@@ -1516,7 +1525,9 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root._qaDocEv9 = async function (q) {
         q = String(q || '').split(' — ')[0]; if (!q || q.length > 80 || /써\s*줘|초안/.test(q)) return ''; var z = q.replace(/\s/g, ''), m = null; try { m = await root._qaProjMentioned(root._qaAlias9 ? root._qaAlias9(q) : q); } catch (e) { m = null; } var E = (m && m.entries) || [], f = E.length ? bare(E[0].file_name) : bare(root.currentDriveFileName), g = await root._qaSourcesFor('모든 프로젝트 업무'), s = ((g && g.srcs) || []).filter(function (x) { return bare(x.file) === f; })[0], o = []; if (!s) return '';
         FORM9.forEach(function (F) { raw9(s.open ? root.tabData : s.td, F[0], '').forEach(function (x) { x.R.slice(1).forEach(function (r) { var l = String(r[0]).replace(/\s/g, ''); if (/[가-힣]{4,}/.test(l) && z.indexOf(l) >= 0) o.push('- ' + F[1] + (x.u ? ' ' + x.u : '') + ' ▸ ' + r[0] + ': ' + String(r[1]).slice(0, 300)); }); }); });
-        return o.length ? '\n\n[이 프로젝트 문서에 사람이 적은 칸 — 앱이 그대로 옮겼다. 어느 문서인지 함께 적는다]\n' + f + '\n' + o.slice(0, 8).join('\n') : '';
+        if (!/메일\s*(써|보내|왔|온)|누가|왜/.test(q)) { var W = words9(q.replace(/[?？]/g, ' '), names9(q)), td = s.open ? root.tabData : s.td, add = function (n, R) { var H = docHit9(R, W); if (!H.length || (W.length > 1 && !W.filter(function (w) { return w.test(H[0].l + ' ' + H[0].v); })[1])) return; H.slice(0, 6).forEach(function (h) { o.push('- ' + n + ' ▸ ' + (h.h ? h.h + ' ▸ ' : '') + h.l + ': ' + h.v.replace(/\s*\n\s*/g, ' / ').slice(0, 300)); }); };
+            if (W.length) { add('프로젝트 개요', sumRows9(td, s.meta)); if (s.open && root._docToAoa && /커넥터|단자|핀|컨버터|보드|OSD|패널|터치|전원|펌웨어/i.test(q)) { try { add('제품 사양서 ' + (root.mcActiveUnit || ''), root._docToAoa('product-spec')); } catch (e) { /* 문서 없이 */ } } } }
+        return o.length ? '\n\n[이 프로젝트의 개요와 문서에 적힌 칸 — 앱이 그대로 옮겼다. 어느 문서인지 함께 적는다. 여기 값이 있는데 없다고 하지 않는다]\n' + f + '\n' + o.slice(0, 14).join('\n') : '';
     };
     var ask = function (q) { return docAsk9(q, names9(String(q || ''))); }, o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments), a = null; try { a = ask(q); } catch (e) { a = null; } if (a && root._docToAoa && !(r && r.then)) { a.old = r; A9 = a; return { direct: '_qaDocVal9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { var a = null; try { a = ask(q); } catch (e) { a = null; } return a ? false : sy.apply(this, arguments); };
