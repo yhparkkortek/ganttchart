@@ -2885,7 +2885,9 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     };
     /** 📎 큰 첨부는 15일이 지나면 못 받는다 — 본문에 적힌 기한과 파일 이름 */
     window._qaDlOf9 = function (b) { b = String(b || ''); var m = /다운로드\s*기간[^~\n]{0,80}~\s*(20\d\d)-(\d{1,2})-(\d{1,2})/.exec(b); if (!m) return null; var F = []; b.slice(0, m.index + 700).split(/\n|│/).forEach(function (l) { var x = /([^\n│<>]{2,110}?\.(?:zip|pptx?|stp|step|pdf|xlsx?|7z|dwg|docx?))\s*\(\s*[\d.]+\s*[KMG]B/i.exec(l); if (x && F.indexOf(x[1].trim()) < 0) F.push(x[1].trim()); }); return { end: +new Date(+m[1], m[2] - 1, +m[3]), files: F }; };
-    window._qaDlList9 = async function (from) {
+    /* ⏱ 할 일을 볼 때마다 같은 계산을 되풀이했다 → 5분 기억한다. 못 읽은 것은 기억하지 않는다 */
+    var DLM9 = null; window._qaDlList9 = async function (from) { if (!(DLM9 && DLM9.from === from && Date.now() - DLM9.at < 3e5)) { var m = DLM9 = { from: from, at: Date.now(), p: window._qaDlRead9(from) }; m.p.then(function (L) { if (!L.length && DLM9 === m) DLM9 = null; }, function () { if (DLM9 === m) DLM9 = null; }); } return (await DLM9.p).slice(); };
+    window._qaDlRead9 = async function (from) {
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), S = {}, L = [], add = function (t, f, to, cc, sj, b) { var d = window._qaDlOf9(b); if (!d) return; d.files = d.files.slice(0, 5); (d.files.length ? d.files : [THK(sj)]).forEach(function (n) { var k = n + '|' + d.end, o = S[k]; if (o) { if (t < o.t) { o.t = t; o.f = f; o.to = to; o.cc = cc; o.sj = sj; } return; } L.push(S[k] = { t: t, f: f, to: String(to || ''), cc: String(cc || ''), sj: sj, end: d.end, n: d.files.length ? n : '' }); }); };
         ((g && g.srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval) return; var t = +hdDate(String(m.date || '')) || 0; if (t >= from) add(t, m.sender, m.to, m.cc, m.subject, m.body2000); }); }); (await workBox9(from)).forEach(function (o) { add(o.t, o.f, o.to, o.cc, o.sj, o.x); }); return L.sort(function (a, b) { return a.end - b.end || a.t - b.t; });
     };
