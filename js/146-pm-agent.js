@@ -1562,6 +1562,11 @@
     }
     // 이 일을 아는 분 — 같은 메일을 주고받은 분일 뿐, 맡을 분을 앱이 정하지 않는다
     function knows(G, c) { try { return c.x ? nextWho(G, c).filter(function (n) { return String(c.who).indexOf(n) < 0; }).slice(0, 2) : []; } catch (e) { return []; } }
+    // 명단 메일은 원문을 여든 통 넘게 읽어 20초쯤 걸린다(2026-12-30 실측) → 넘길 일부터 내고, 명단에서 나온 것은 뒤에 한 번 더 알린다
+    function handOut(R) {
+        var n = R.L.length; say(handText() + (R.wl ? '\n\n⏳ 회신 명단이 붙은 메일은 아직 찾는 중입니다. 넘길 것이 있으면 이어서 알려 드립니다.' : '')); if (!R.wl) return;
+        (async function () { for (var a = Date.now(); R.wait && Date.now() - a < 6e4;) await new Promise(function (z) { setTimeout(z, 300); }); if (RUN !== R) return; var A = R.L.slice(n).filter(function (c) { return c.state !== 'skip'; }); if (A.length) say('📑 회신 명단이 붙은 메일에서 ' + A.length + '건이 더 나왔습니다.\n' + A.map(function (c) { var s = handSay(c); return '- ' + (R.L.indexOf(c) + 1) + '번 ' + cut(c.sj, 80) + '\n   - 지금: ' + s[0] + '\n   - 맡길 말: ' + s[1]; }).join('\n')); })();
+    }
     function handText() {
         var A = RUN.L.filter(function (c) { return c.state !== 'skip' && c.state !== 'sent'; }), li = function (c, n) { var s = handSay(c), k = knows(RUN.G, c); return n + ' **' + cut(c.why || c.sj, 74) + '**\n   - 지금: ' + s[0] + '\n   - 맡길 말: ' + s[1] + (k.length ? '\n   - 이 일을 아는 분: ' + k.join(', ') : ''); };
         var sy = RUN.drop.sys || [], tn = RUN.G.turn || { L: [] };
@@ -1726,7 +1731,7 @@
             function side() {
                 var D = T.filter(function (c) { return c.done9 && my.L.indexOf(c) < 0 && !c.gone && c.state !== 'skip'; }).sort(function (a, z) { return z.score - a.score; }); top9(ready().filter(function (c) { return !c.gone; })).forEach(function (c) { if (my.L.indexOf(c) < 0 && !my.shut && my.L.filter(function (z) { return !z.news; }).length < mx9) my.L.push(c); }); if (left <= 0) my.shut = 1; D.filter(function (c) { return good(c) && due9(c) && my.L.indexOf(c) < 0; }).forEach(function (c) { my.L.push(c); });
                 my.rest = D.filter(function (c) { return good(c) && my.L.indexOf(c) < 0; }); my.got = D.filter(function (c) { return c.no && askedOf(G, c); }); my.got.forEach(function (c) { c.next = c.next || nextWho(G, c); });
-                my.read = D.filter(function (c) { return c.part && c.no && my.got.indexOf(c) < 0; }); my.no = D.filter(function (c) { return !good(c) && !(c.part && c.no) && my.got.indexOf(c) < 0; }).map(function (c) { return { sj: c.sj, no: c.no || '초안을 쓰지 못함: ' + c.fail }; }).concat(R.fin); my.wait = left + (wl ? 1 : 0); R.drop.more = more9;
+                my.read = D.filter(function (c) { return c.part && c.no && my.got.indexOf(c) < 0; }); my.no = D.filter(function (c) { return !good(c) && !(c.part && c.no) && my.got.indexOf(c) < 0; }).map(function (c) { return { sj: c.sj, no: c.no || '초안을 쓰지 못함: ' + c.fail }; }).concat(R.fin); my.wait = left + (wl ? 1 : 0); my.wl = wl ? 1 : 0; R.drop.more = more9;
             }
             function more() { if (RUN !== my) return; side(); var a = document.activeElement; if (a && a.closest && a.closest('.pm-agent') && /TEXTAREA|INPUT/.test(a.tagName)) { if (!my.late) my.late = setInterval(function () { var z = document.activeElement; if (z && z.closest && z.closest('.pm-agent') && /TEXTAREA|INPUT/.test(z.tagName)) return; clearInterval(my.late); my.late = 0; if (RUN === my) paint(); }, 700); return; } paint(); }   // 적고 있는 칸은 다시 그리지 않는다
             var rest9 = all9.then(function () { left = 0; if (my) { keepDrafts(T); more(); } });
@@ -1964,7 +1969,7 @@
         }
         if (P.ask.test(q)) { await run(q); return true; } if (P.close.test(q)) { await close(q); return true; } if (P.mail.test(q)) { await run(q, 'mail'); return true; } if (P.day.test(q)) { await run(q, 'day'); return true; } if (P.apv.test(q)) { await run(q, 'apv'); return true; } if (P.form.test(q)) { await forms(q); return true; } if (P.poke.test(q)) return await poke(q);
         if (covQ(q)) return await cover(q); if (coverOn(q)) return await coverWrite(q);
-        if (P.hand.test(q)) { var h0 = RUN; await run(q, 'hand'); if (RUN !== h0 && RUN.how === 'hand') { for (var w9 = Date.now(); RUN.wait && Date.now() - w9 < 6e4;) await new Promise(function (z) { setTimeout(z, 200); }); say(handText()); } return true; }
+        if (P.hand.test(q)) { var h0 = RUN; await run(q, 'hand'); if (RUN !== h0 && RUN.how === 'hand') { for (var w9 = Date.now(); RUN.wait > (window._tgqaRemote ? 0 : RUN.wl || 0) && Date.now() - w9 < 6e4;) await new Promise(function (z) { setTimeout(z, 200); }); handOut(RUN); } return true; }
         if (P.handOne.test(q)) { if (!LIVE9 || RUN.how !== 'hand') return false; push('user', q0); var c0 = RUN.L.filter(function (x) { return x.state !== 'skip' && x.state !== 'sent'; })[0]; if (!c0) { say('넘길 일이 남아 있지 않습니다.'); return true; } var k0 = knows(RUN.G, c0), i0 = RUN.L.indexOf(c0) + 1; RUN.cur = c0; say('가장 먼저 넘길 것은 **' + i0 + '번**입니다 — ' + what(c0) + '\n누구에게 맡길까요? "' + i0 + '번 넘겨줘: 이름" 으로 적어 주시면 글을 씁니다.' + (k0.length ? ' 이 일을 아는 분은 ' + k0.join(', ') + ' 님입니다.' : '')); return true; }
         if (P.team.test(q)) { var r0 = RUN; await run(q, 'team'); if (RUN !== r0 && RUN.how === 'team') say(teamText() + '\n\n이어서 "안 낸 사람한테 다시 물어봐줘" · "모인 답 한 장으로 정리해줘" 라고 하시면 됩니다.'); return true; }
         var live = LIVE9;
