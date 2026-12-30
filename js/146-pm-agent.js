@@ -1063,13 +1063,13 @@
         else if (w) { a = new Date(t); var g = ('일월화수목금토'.indexOf(w[1]) - a.getDay() + 7) % 7 || 7; if (/다음\s*주/.test(q) && g <= (7 - a.getDay()) % 7) g += 7; a.setDate(a.getDate() + g); }
         else if (/내일/.test(q)) { a = new Date(t); a.setDate(a.getDate() + 1); }
         else if (/새해|내년|연초/.test(q)) { a = new Date(d.getFullYear() + (d.getMonth() > 6 ? 1 : 0), 0, 2); while (a.getDay() % 6 === 0) a.setDate(a.getDate() + 1); }
-        if (!a || +a <= t || a - t > 21 * DAY) return null; return { k: 'day', on: 1, a: +a, z: +a + 2 * DAY, n: md(+a) + '(' + '일월화수목금토'.charAt(a.getDay()) + ')' };
+        if (!a || +a <= t || a - t > 21 * DAY) return null; return { k: 'day', on: 1, a: +a, z: +a + 2 * DAY, real: now, n: md(+a) + '(' + '일월화수목금토'.charAt(a.getDay()) + ')' };
     }
     /** 그날의 할 일 — 그 전에 기한이 끝나는 것은 따로 앞에 */
     function dutyAt(I, du, now, ev, dl, off) {
         var t = new Date(now); t.setHours(0, 0, 0, 0); t = +t; var due = function (x) { return dutyDue(x, now); }, B = I.filter(function (x) { var d = due(x); return !/^(mate|plan|ship|cover)$/.test(x.kind) && d >= t && d < du.a; }).sort(function (a, b) { return due(a) - due(b); });
-        var r = dutySay(I.filter(function (x) { return B.indexOf(x) < 0; }), du, du.a + 9 * 36e5, ev, null, dl, off); r.t = r.t.replace('근무일이 오늘을 넣어', '근무일이 그날을 넣어').replace('**바로 하실 것**', '**그날 바로 하실 것**');
-        if (B.length) r.t = r.t.replace(/\n\n|$/, function (z) { return '\n\n**그 전에 기한이 끝나는 것** ' + B.length + '건\n' + B.slice(0, 4).map(function (x) { return '- ' + String(x.short || '').replace(/까지\s*\d+일\s*남\S*/, '') + (String(x.short || '').indexOf(md(due(x))) < 0 ? ' (' + md(due(x)) + ' 까지)' : ''); }).join('\n') + (B.length > 4 ? '\n- 그 밖에 ' + (B.length - 4) + '건' : '') + z; }); return r;
+        var r = dutySay(I.filter(function (x) { return B.indexOf(x) < 0; }), du, du.a + 9 * 36e5, ev, null, '', off); r.t = r.t.replace(/\n\n🏖[^\n]*/g, '').replace('근무일이 오늘을 넣어', '근무일이 그날을 넣어').replace('**바로 하실 것**', '**그날 바로 하실 것**');
+        if (B.length || dl) r.t = r.t.replace(/\n\n|$/, function (z) { return (!B.length ? '' : '\n\n**그 전에 기한이 끝나는 것** ' + B.length + '건\n' + B.slice(0, 4).map(function (x) { return '- ' + String(x.short || '').replace(/까지\s*\d+일\s*남\S*/, '') + (String(x.short || '').indexOf(md(due(x))) < 0 ? ' (' + md(due(x)) + ' 까지)' : ''); }).join('\n') + (B.length > 4 ? '\n- 그 밖에 ' + (B.length - 4) + '건' : '')) + (dl || '') + z; }); return r;
     }
     function dutyQ(q, now) {
         var on9 = dutyOn(q, now); if (on9) return on9;
@@ -1118,7 +1118,7 @@
     function dutyAns(X, now) {
         var L = X.filter(function (p) { return !(p.x.kind === 'reply' && !p.d && /참조로 받음/.test(p.x.line || '') && now - p.x.t > 14 * DAY); }), R = L.filter(function (p) { return p.x.kind === 'reply'; });
         L = L.filter(function (p) { if (p.x.kind !== 'boss') return true; var m = /부탁하신 "([^"]{6,})"/.exec(p.x.line || ''), k = m && m[1].replace(/…$/, ''), r = k && R.filter(function (z) { return z.x.sj && (z.x.sj.indexOf(k) >= 0 || k.indexOf(z.x.sj) >= 0); })[0]; if (r) r.boss = 1; return !r; });
-        var rk = function (p) { return p.d ? 0 : /조립·생산 앞둔/.test(p.x.line || '') ? 1 : p.x.kind === 'boss' || p.boss ? 2 : fresh9(p.x, now) ? 2.5 : 3; }; return L.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return rk(a[0]) - rk(b[0]) || a[1] - b[1]; }).map(function (z) { return z[0]; });
+        var rk = function (p) { var k9 = p.d ? 0 : /조립·생산 앞둔/.test(p.x.line || '') ? 1 : p.x.kind === 'boss' || p.boss ? 2 : 3; if (k9 > 1 && fresh9(p.x, now)) return 1.5; return k9; }; return L.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return rk(a[0]) - rk(b[0]) || a[1] - b[1]; }).map(function (z) { return z[0]; });
     }
     /* ⏳ 받는 기한이 있는 큰 첨부(2026-12-30) — 생산 도면을 떠나기 전에 못 받으면 다시 부탁해야 한다.
        받는 사람이 나이거나 내가 보낸 것, 이름이 생산 문서인 것만. 같은 사람·같은 기한은 한 줄 */
@@ -1139,7 +1139,7 @@
         var txt = function (p) { var s = String(p.x.short || '').replace(/ \((\d+\/\d+) 새 일정 메일 확인\)/, function (z, a) { nw = a; return ''; }).replace(/까지\s*\d+일\s*남\S*/, ''), k = p.x.kind; return s + (k === 'boss' ? bidSay9(p.x) : k === 'reply' ? ' · ' + (p.d ? md(p.d) + ' 마감 · ' : '') + md(p.x.t) + ' 받음' + (p.boss ? ' · 팀장님이 맡기신 일' : '') + (/조립·생산 앞둔/.test(p.x.line || '') ? ' · ' + ((/(\d+\/\d+) 조립·생산 앞둔/.exec(p.x.line) || [])[1] || '곧') + ' 조립 전에' : '') : k === 'nudge' ? ' · ' + md(p.x.t) + (heWrote(CARD9.get(p.x)) ? ' 메일' : ' 부탁') : ''); };
         var isA = function (p) { return /^(boss|reply)$/.test(p.x.kind) || (/^(due|list)$/.test(p.x.kind) && !p.d); }, isB = function (p) { return /^(apv|nudge)$/.test(p.x.kind); }, inn = function (p) { return p.d && p.d >= o.a && p.d < o.z; }, day = o.k === 'day' || o.k === 'till';
         var now9 = X.filter(function (p) { return p.x.kind === 'turn' || p.x.kind === 'sys' || p.x.kind === 'cover' ? !(p.d && !day && p.d >= o.a && o.a > t) : (p.x.kind === 'due' || p.x.kind === 'list') && p.d && p.d < (day ? o.z : o.a); }).sort(function (a, b) { return (a.x.kind === 'turn' ? 0 : a.d || 8e15) - (b.x.kind === 'turn' ? 0 : b.d || 8e15); });
-        var dat = X.filter(function (p) { return now9.indexOf(p) < 0 && !isB(p) && p.d && (o.k === 'day' ? p.d >= t && p.d < t + 14 * DAY : inn(p)); }).sort(function (a, b) { return a.d - b.d; }), an = X.filter(function (p) { return isA(p) && dat.indexOf(p) < 0 || isA(p) && day; }), ck = X.filter(isB); if (day) dat = dat.filter(function (p) { return !isA(p); }); an = dutyAns(an, now);
+        var dat = X.filter(function (p) { return now9.indexOf(p) < 0 && !isB(p) && p.d && (o.k === 'day' ? p.d >= t && p.d < t + 14 * DAY : inn(p)); }).sort(function (a, b) { return a.d - b.d; }), an = X.filter(function (p) { return isA(p) && dat.indexOf(p) < 0 || isA(p) && day; }), ck = X.filter(isB); if (day) dat = dat.filter(function (p) { return !isA(p); }); an = dutyAns(an, o.real || now);
         var grp = function (h, L, n, num) { if (!L.length) return ''; return '\n\n**' + h + '** ' + L.length + '건\n' + L.slice(0, n).map(function (p) { if (!num) return '- ' + txt(p); var c = CARD9.get(p.x); if (!c || !emails(c.to).length) return '- ' + txt(p); W.push(c); return W.length + '. ' + txt(p); }).join('\n') + (L.length > n ? '\n- 그 밖에 ' + (L.length - n) + '건' : ''); };
         var ls = day && o.a <= t ? lineStop(ck, now, off) : [], nx = day && o.a <= t ? now9.filter(function (p) { return p.d && p.d < t + 2 * DAY && p.x.kind !== 'cover'; })[0] : null, f = nx || ls[0] || now9[0] || dat[0] || an[0] || ck[0], out = f ? '📌 **' + (o.a > t ? '' : o.n + ' ') + '가장 먼저 하실 것: ' + txt(f) + '**' + (ls.length ? (nx ? '\n그다음: **' + txt(ls[0]) + '**' : '') + ' — 생산 전날까지 근무일이 오늘을 넣어 ' + ls[0].n + '일입니다' : '') : '📌 **' + o.n + ' 하실 일은 메일·결재 문서함에서 못 찾았습니다**';
         if (day || o.a <= t + 5 * DAY) out += offSay(off, X, now);
