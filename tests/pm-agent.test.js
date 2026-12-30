@@ -1019,6 +1019,13 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
     const o2 = Object.assign({ now: t, news: { '27" Tray': { t: +new Date(2030, 1, 20), se: '라견본', s: '3EA 보냈습니다', al: 1 } }, top: () => ({ n: '바견본', y: '단종 프로젝트 담당자' }), get: '3/8(금)' }, o), wh = I.deqMore('who', R, o2), gt = I.deqMore('got', R, o2), M = I.deqMail(R, o2);
     ok('받을 분과 근거, 이미 온 것은 안 묻는다', /나견본\S*께 받으시면/.test(wh) && /다시 묻지 않아도 되는 것/.test(wh) && /3EA 보냈습니다/.test(wh) && M.length === 1 && M[0].n === '나견본' && /Seed 27/.test(M[0].body) && !/Tray/.test(M[0].body));
     ok('기한은 회신하는 날', /아직 다 모이지 않았습니다/.test(gt) && /3\/12 은 영업9팀에 자료를 회신하는 날/.test(gt) && /3\/27 개최/.test(gt)); }
+  { const M = { rows: R.items[1].rows, list: [{ n: '43" K9 Jar', x: 'Scaler', it: '단종' }] }, S = q => I.deqSet(q, M, t) || {};
+    ok('말한 값을 초안에', S("Pot 32 양산 시작은 30년 4월이야").v === "'30.4" && S('Pot 프로토 B는 1월이야').v === "'30.1" && S('Seed 양산은 그대로야').v === "'30.4" && S('K9은 3/15 발송 예정이야').tx === '3/15 발송 예정' && !I.deqSet('Pot 양산 언제야?', M, t) && I.deqAsk('영업에 회신 메일 써줘', true) === 'rep');
+    const ev = (r, g) => /Proto B/.test(g.n) ? { v: "'29.11", src: '출하 안내 메일' } : null, o4 = Object.assign({ now: t, ev, val: { 'Pot 32”|MP Start': "'30.3" } }, o), dr = I.deqDraft(R, o4), rp = I.deqRep(R, o4);
+    ok('초안은 근거와 함께, 회신 글에는 모르는 칸을 확인 중으로', /'29\.11\*\* \(지난번 '29\.10\) ← 출하 안내 메일/.test(dr) && /'30\.3\*\* ✍️/.test(dr) && /Proto B Samples : '29\.11 \(지난 자료 '29\.10\)/.test(rp.body) && /Vase Main : 확인 중/.test(rp.body) && rp.wait.some(x => /Vase/.test(x)));
+    ok('물음과 한 달 넘은 글은 지금 상태가 아니다', !I.deqFresh({ t: t - 40 * 864e5 }, t) && !I.deqFresh({ t: t - 864e5, ask: {} }, t) && I.deqFresh({ t: t - 864e5 }, t));
+    const qn = I.deqNews([{ n: '75" PT', x: 'Scaler IC' }], [{ t: 5, se: '라견본', sj: 'Scaler', b: 'Pottery 75" 검사를 완료했습니다. 감사합니다. 라견본 T. 032-000-0000' }, { t: 9, se: '마견본', sj: 'Scaler', b: '지난번 발송한 Pottery 75" 이후 진행은 어떻게 되는지 확인 요청 드립니다.' }]);
+    ok('묻는 글은 소식으로 세지 않고, 서명은 옮기지 않는다', qn['75" PT'].t === 5 && qn['75" PT'].ask.t === 9 && !/032/.test(qn['75" PT'].s)); }
   const ms = I.deqSay('miss', R, o), dr = I.deqSay('draft', R, o), nu = I.deqSay('num', R, o), pl = I.deqSay('plan', R, o);
   ok('안 낸 분과 초안', /답이 온 분: 라견본/.test(ms) && /나견본 님: Seed/.test(ms) && /못 찾은 분: 마견본/.test(ms) && /Proto B Samples: \[실제 날짜\]/.test(dr) && /MP Start: \[새 날짜\]/.test(dr) && !/Seed/.test(dr) && /Vase/.test(dr));
   ok('빠진 숫자와 날짜 나누기', /내가 채울 것[\s\S]*Pot[\s\S]*받아야 할 것[\s\S]*나견본/.test(nu) && /근무일 7일/.test(pl) && /3\/8\(금\)\*\* 답 받기/.test(pl) && /3\/12\(화\)\*\* 다견본 님께 회신/.test(pl) && !/3\/9|3\/10/.test(pl)); }
