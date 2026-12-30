@@ -183,6 +183,7 @@ console.log('\n③ 텔레그램 상한(4,096자) 분할');
       ok(/<details[^>]*><summary[^>]*>🔎/.test(a) && a.indexOf('답입니다') < a.indexOf('<details') && /화분 7/.test(a), 'AI 답 아래 찾기 목록은 접힌다(내용은 남는다)');
       ok(/<details/.test(W._mdToHtml('답\n_🧠 Claude 에이전트(x)_\n\n---\n📨 **나래가 물은 것**\n' + Array.from({ length: 8 }, (_, i) => '- 씨앗 ' + i).join('\n'))), '다른 코드 목록도 AI 답 아래면 접힌다');
       ok(!/찾은 자료 펼치기/.test(W._mdToHtml('답\n_🧠 Claude 에이전트(x)_\n\n---\n🛠 조회한 것: 가\n' + Array.from({ length: 8 }, () => '- 나').join('\n'))), '조회한 것 줄은 원래 길로');
+      ok(/찾은 자료 펼치기/.test(W._mdToHtml('🧠 ' + '화분이 자랐습니다. '.repeat(70) + tail)) && !/찾은 자료 펼치기/.test(W._mdToHtml('🧠 화분이 자랐습니다.' + tail)), '긴 AI 답 아래는 접고 한 줄 요약 아래는 안 접는다');
       ok(!/<details/.test(b), 'AI 답이 없으면 목록이 답이라 접지 않는다');
       ok(!/<details/.test(c), '표는 접지 않는다'); }
 

@@ -1878,7 +1878,8 @@ ${question}
             if (!/^\s*-{3,}\s*$/.test(L[i])) continue;
             const head = L.slice(0, i).join('\n'), rest = L.slice(i + 1).filter(function (x) { return x.trim(); });
             const first = /^_아래는 앱에 저장된/.test(rest[0] || '') ? rest[1] : rest[0];
-            return /에이전트\(/.test(head) && /^\s*(#{1,4}\s|\*\*)?[^\w\s가-힣|*\-🛠🧠⚡💡🩺]/u.test(first || '') && rest.length > 6 && !rest.some(function (x) { return /^\s*\|/.test(x); }) ? i : -1;
+            // 🧠 로 시작하는 긴 AI 답(상태·까닭·할 일을 다 적은 것)도 같다. 한두 줄 요약이면 아래가 본문이라 접지 않는다
+            return (/에이전트\(/.test(head) || /^\s*🧠/.test(head) && head.length > 600) && /^\s*(#{1,4}\s|\*\*)?[^\w\s가-힣|*\-🛠🧠⚡💡🩺]/u.test(first || '') && rest.length > 6 && !rest.some(function (x) { return /^\s*\|/.test(x); }) ? i : -1;
         }
         return -1;
     };
