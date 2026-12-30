@@ -982,4 +982,8 @@ ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- �
   ok('출하일이 정해졌다는 말', I.decShipQ('화분 출하일 3/11 로 정해졌어', now) === +new Date(2030, 2, 11) && I.decShipQ('출하일 정해졌어 3/11', now) && !I.decShipQ('출하일 정해졌어?', now) && !I.decShipQ('출하일 아직 안 정해졌어', now) && !I.decShipQ('생산일 3/11 로 정해졌어', now));
   ok('어느 출하인지', I.decShipPick([a, b], 'Flowerpot 출하일 정해졌어').length === 1 && I.decShipPick([a, b], '출하일 정해졌어').length === 2 && I.decShipPick([a, b], '7대 출하일')[0] === b);
   ok('영업에 보낼 출하 메일', I.salesQ9('영업에 출하일 다시 알려야 한다고 메일 써줘') && !I.salesQ9('영업에 견적 메일 써줘') && !I.salesQ9('고객께 출하일 알리는 메일 써줘')); }
+{ const sy = [{ kind: 'sys', short: '전표 처리: 화분 (김견본 님 요청)', line: '' }, { kind: 'sys', short: '팀 자료 취합: 화분 목록', line: '' }], P = q => I.tickPick(q, [], sy), now = +new Date(2030, 2, 6, 9);
+  ok('이름으로 완료·기록', P('김견본 님 전표는 처리했다고 기록해줘').X[0] === sy[0] && P('목록 자료 완료로 바꿔줘').X[0] === sy[1] && !P('회의 끝났어') && !P('물뿌리개 완료로 바꿔줘'));
+  { const s2 = [{ kind: 'boss', short: '화분 기안 올리기', line: '김견본 님도 받음' }, { kind: 'reply', short: '김견본 님께 답: 화분', line: '' }, { kind: 'nudge', short: '김견본 님 답 확인: 씨앗', line: '' }], T = q => I.tickPick(q, [], s2).X; ok('보이는 줄에서 먼저, 말뜻에 맞는 것', T('김견본 님께 답장했어')[0] === s2[1] && T('김견본 님께 답장했어').length === 1 && T('김견본 님한테 물어봤어')[0] === s2[2]); }
+  ok('미루기', I.tickNorm9('2번은 내일로 미뤄줘', now).later === +new Date(2030, 2, 7) && I.tickNorm9('화분 다음 주로 미뤄줘', now).later === +new Date(2030, 2, 11) && P('화분 목록 내일로 미뤄줘').later && !I.tickNorm9('내일 아침에 다시 알려줘', now).later); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
