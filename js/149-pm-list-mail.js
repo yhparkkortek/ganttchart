@@ -883,9 +883,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     'use strict';
     var DO = '(?:해\\s*)?(?:줘|주세요|주라|줄래|놔|놓아|라)';
+    /** "… 추가해줘, 1/5까지" → 뒤에 붙인 날짜와 담당을 앞으로 */
+    var tidy9 = function (q) { var s = String(q || '').trim().replace(/[.!~]+$/, ''), m = /^(.*?(?:줘|주세요))\s*[,.]?\s+((?:담당|(?:20\d\d[-./]\s*)?\d{1,2}\s*[-./월]|오늘|내일|모레|오전|오후).{0,40})$/.exec(s); return m ? m[2] + ' ' + m[1] : s; };
     /** 말 → {k: 'cal'|'add'|'ok'|'alarm'|'notice'|'card'|'shift'|'trip'} | null */
     var doKind9 = function (q, pend) {
-        var s = String(q || '').trim().replace(/[.!~]+$/, ''); if (!s || s.length > 140 || /#G\d|\?|？|어떻게|방법|했어|했나|됐|목록|내역\s*보/.test(s)) return null;
+        var s = tidy9(q); if (!s || s.length > 140 || /#G\d|\?|？|어떻게|방법|했어|했나|됐|목록|내역\s*보/.test(s)) return null;
         if (pend && /^(네|응|예|그래|이대로|그대로)?[,\s]*추가\s*해?\s*(줘|주세요)$/.test(s)) return { k: 'ok' };
         if (/카드\s*(누락|미\s*체크|안\s*찍)/.test(s) && /사유서|작성|신청|써|올려/.test(s)) return { k: 'card' };
         if (/근무\s*변동계/.test(s) && /작성|신청|써|올려/.test(s) && !/승인/.test(s)) return { k: 'shift' };
@@ -908,7 +910,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var s = ' ' + String(q || '').trim().replace(/[.!~]+$/, '') + ' '; s = s.replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)(에)?(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁|밤)?\s*\d{1,2}(시(\s*(반|\d{1,2}\s*분))?|:\d{2})(에|쯤)*(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁)(에)?(?=\s)/g, ' ').replace(/\s(나(에게|한테)|팀(에|원들?에게)?)(?=\s)/g, ' ')
             .replace(new RegExp('\\s*(하라고|라고|으?로|을|를)?\\s*(업무\\s*)?(알람|리마인드|리마인더|공지(\\s*메일)?)(을|를|으?로)?\\s*(하나|좀)?\\s*(등록|추가|예약|넣어|올려|걸어|맞춰|만들어|설정)?\\s*' + DO + '\\s*$'), ' '); return s.replace(/["'“”]/g, '').replace(/\s+/g, ' ').trim();
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.doKind9 = doKind9; module.exports.addName9 = addName9; module.exports.sayCore9 = sayCore9; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports.doKind9 = doKind9; module.exports.addName9 = addName9; module.exports.tidy9 = tidy9; module.exports.sayCore9 = sayCore9; return; }
     var put = function (q, t, x) { var H = root._ganttQaHistory = root._ganttQaHistory || []; H.push({ role: 'user', text: q }); H.push(Object.assign({ role: 'ai', text: t, uid: 'qamsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), question: q, route: { cls: 'project', local: true } }, x || {})); if (root._renderGanttQaMessages) { try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } };
     var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, dayOf = function (q) { var x = root._insaGuideDateOf ? root._insaGuideDateOf(q) : ''; return x && x < iso(new Date(Date.now() - 60 * 864e5)) ? (+x.slice(0, 4) + 1) + x.slice(4) : x; }, md = function (x) { return +x.slice(5, 7) + '/' + +x.slice(8, 10); };
     var timeOf = function (q) { var t = root._insaGuideTimeOf ? root._insaGuideTimeOf(q) : '', m = /(오전|아침|오후|저녁|밤)?\s*(\d{1,2})\s*(?:시(?:\s*(반|(\d{1,2})\s*분))?|:(\d{2}))/.exec(q); if (!m) return t || ''; var h = +m[2], n = m[3] === '반' ? 30 : +(m[4] || m[5] || 0); if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12; return h > 23 || n > 59 ? '' : ('0' + h).slice(-2) + ':' + ('0' + n).slice(-2); };
@@ -936,8 +938,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root._qaDoIt9 = async function (q) {
         if (localStorage.getItem('gantt_doit_off') === '1') return false; var K = doKind9(q, root._ganttQaPendingAddDraft); if (!K || K.k === 'cal') return false;
         if (K.k === 'ok') { (root._ganttQaHistory = root._ganttQaHistory || []).push({ role: 'user', text: q }); root._aiApplyPendingGanttAddDraft(root._ganttQaPendingAddDraft.id); return true; }
-        if (K.k === 'add') { var a = await addRow(q); put(q, a.t, a.x); return true; }
-        if (K.k === 'alarm' || K.k === 'notice') { put(q, await form(q, K.k === 'alarm')); return true; }
+        if (K.k === 'add') { var a = await addRow(tidy9(q)); put(q, a.t, a.x); return true; }
+        if (K.k === 'alarm' || K.k === 'notice') { put(q, await form(tidy9(q), K.k === 'alarm')); return true; }
         if (K.k === 'trip') { put(q, await trip()); return true; }
         put(q, K.k === 'card' ? '🧑‍💼 **카드누락 사유서는 인사관리에서 씁니다.** 앱은 아직 이 신청서의 칸을 채우지 못합니다.\n\n**하실 곳:** 인사관리 ▸ 카드누락사유서 내역 메뉴\n**미리 정할 것:** 빠진 날짜, 출근인지 퇴근인지, 실제 시각, 사유\n\n"카드누락사유서 내역 보여줘" 라고 하시면 지금까지 쓴 것을 읽어 드립니다.' : '🧑‍💼 **근무변동계는 인사관리에서 씁니다.** 앱은 아직 이 신청서의 칸을 채우지 못합니다.\n\n**하실 곳:** 인사관리 ▸ 근무변동계 작성내역 메뉴\n\n출퇴근 시각만 바꾸시는 것이면 "근무계획 수정 신청해줘", 늦게까지 일하신 것이면 "연장근무 신청해줘" 는 앱이 칸을 채워 드립니다.'); return true;
     };
