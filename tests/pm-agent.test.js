@@ -972,4 +972,10 @@ ok('줄여도 문서 번호는 남긴다', /- 문서: ECO3001AB01, ECO3001AB02\n
   const h = I.dutySay([{ kind: 'ship', short: '3/11 출하 약속: 화분 9대', due: t, line: '' }], { k: 'day', a: t, z: t + 2 * D, n: '오늘' }, t + 9 * 36e5, null, null, '', []).s; ok('출하 날엔 나갔는지', /화분 9대\*\* — 나갔는지/.test(h) && h.split('화분 9대').length === 2);
   const h2 = I.dutySay([{ kind: 'sys', short: '시스템 입력: 화분 대장', due: t - D, line: '' }, { kind: 'ship', short: '3/11 출하 약속: 화분 9대', due: t, line: '' }], { k: 'day', a: t, z: t + 2 * D, n: '오늘' }, t + 9 * 36e5, null, null, '', []).s; ok('다른 일이 먼저여도 출하는 따로', /오늘 출하 약속:\*\* 화분 9대 — 나갔는지/.test(h2) && h2.split('화분 9대').length === 2);
   ok('할 말이 없으면 없다고', /못 찾았습니다\*\*/.test(I.brfSay('say', [{ say: '', q: '화분은?', a: '', unk: '', src: '' }], ['회의']))); }
+{ const D = 864e5, t = +new Date(2030, 2, 11), G = { T: {}, away: { 'a@x.kr': [{ a: t, b: t + 5 * D, w: '출장' }], 'b@x.kr': [{ a: t - D, b: t + D, w: '휴가' }] } }, c = e => ({ to: e, kind: 'reply' });
+  ok('떠나는 날 아침에는 잡고 낮이나 떠난 뒤에는 안 잡는다', (I.byeOf(G, c('a@x.kr'), t + 8 * 36e5) || {}).now === 1 && !I.byeOf(G, c('a@x.kr'), t + 14 * 36e5) && !I.byeOf(G, c('a@x.kr'), t + D + 8 * 36e5) && !I.byeOf(G, c('b@x.kr'), t + 8 * 36e5)); }
+ok('목록 일을 잇는 동안만 번호를 이어 쓴다', I.dutyLink(['1번 메일 써줘', '좀 더 짧게', '3번 했어', '상자 반납했어']) && !I.dutyLink(['1번 메일 써줘', '이번 주 계획 알려줘']) && !I.dutyLink(['화분 언제 나가?']));
+{ const M = { seen: {} }, a = '[상자] A1 의 반납까지 3일 남았습니다.', b = '[상자] A1 의 반납까지 1일 남았습니다.'; M.seen[I.sysKey9(b)] = { at: 100, how: 'read' };
+  ok('남은 날수만 다른 알림은 한 건', !!I.sysSeen9(M, { sj: a, t: 50 }) && !!I.sysSeen9(M, { sj: b, t: 90 }) && !I.sysSeen9(M, { sj: a, t: 200 }) && !I.sysSeen9(M, { sj: '[상자] B2 의 반납까지 3일 남았습니다.', t: 50 })); }
+ok('전체 목록에서도 하신 것 표시', I.tickMark9('**바로** 2건\n- 시스템 입력: 상자 반납 (기한 3/4, 지났습니다)\n- 화분 옮기기\n3. 답 확인', [3], ['시스템 입력: 상자 반납']) === '**바로** 2건\n- ✅ 하신 것 · 시스템 입력: 상자 반납 (기한 3/4, 지났습니다)\n- 화분 옮기기\n3. ✅ 하신 것 · 답 확인');
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
