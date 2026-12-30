@@ -8450,7 +8450,7 @@ ${docsJson}`;
                     _stockTimeout, window._t('SAP 재고 조회 시간 초과', 'SAP stock lookup timed out')
                 );
                 const data = await res.json();
-                stockReply = data.ok ? data.text : ('⚠️ ' + (data.error || window._t('재고 조회 실패', 'Stock lookup failed')));
+                stockReply = data.ok ? data.text : ('⚠️ ' + (/com_error|Traceback|-2147|SAPGUI|GetObject|scripting/i.test(String(data.error || '')) ? window._t('SAP 에 접속하지 못해 재고를 읽지 못했습니다. SAP GUI 에 로그인한 뒤 다시 물어 주세요.', 'SAP is not connected. Log in to SAP GUI and ask again.') : (data.error || window._t('재고 조회 실패', 'Stock lookup failed'))));
             } catch (e) {
                 stockReply = '⚠️ ' + window._t('재고 조회 실패: ', 'Stock lookup failed: ') + (e && e.message ? e.message : e);
             }
