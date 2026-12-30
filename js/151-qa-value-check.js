@@ -4,14 +4,15 @@
 (function (root) {
     var P = root.VALUE_CHECK = root.VALUE_CHECK || {
         kinds: {   // 부품표 품목 내역 → 부품 종류
-            panel: /^(LCM|TFT|LCD|OPEN\s?CELL)\b/i, ad: /^PBA-AD\b/i, conv: /^PBA-CNV\b/i, tsp: /^TSP\b/i,
+            panel: /^(LCM|TFT|LCD|OPEN\s?CELL|FOG(?!\s?DB))\b/i, ad: /^PBA-AD\b/i, conv: /^PBA-CNV\b/i, tsp: /^(TSP|FOG\s?DB)\b/i, touchPart: /^(PBA-T\b|IC_TCH)/i,
             glass: /^GLASS\b/i, light: /^PBA-LED\b|^LED[_ ]?BD\b|WS2811/i
         },
         matKind: { PANEL: 'panel', 'AD BOARD': 'ad', CONVERTER: 'conv', 'TSP/GLASS': 'tsp' },
         kindName: { panel: '패널', ad: 'AD 보드', conv: '컨버터', tsp: '터치 센서', glass: '유리' },
         minRows: 10,          // 부품표 줄이 이보다 적으면 "없다" 를 근거로 쓰지 않는다
         pairs: [['기획Start', '기획Finish'], ['ESStart', 'ESEnd'], ['PPStart', 'PPEnd']],
-        maxProjects: 5
+        maxProjects: 5,
+        alt: /대체|이원화|다원화|alternat|multi|멀티|2nd|second\s?source/i, altNear: 200   // 부품 이름 가까이에 이런 말이 있으면 대체 부품일 수 있다
     };
     var one = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); };
     var nz = function (s) { return String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); };
@@ -35,6 +36,11 @@
         var hit = (list || []).filter(function (r) { return one(r.sub || r.type).toLowerCase() === name.toLowerCase() && !empty(r.modelA); })[0];
         return hit ? one(hit.modelA) : '';
     };
+    /** 메일에 그 이름(첫 낱말)이 대체 부품 이야기 가까이에 있나 */
+    function altSeen(name, mails) {
+        var w = String(name || '').split(/[-.]/)[0].toUpperCase(); if (w.length < 4) return false;
+        return (mails || []).some(function (t) { var u = String(t).toUpperCase(), i = u.indexOf(w); while (i >= 0) { if (P.alt.test(t.slice(Math.max(0, i - P.altNear), i + P.altNear))) return true; i = u.indexOf(w, i + 1); } return false; });
+    }
     /** 순수 함수 — {td, mails:[글]} → {bad:[줄], ask:[줄], seen:{units, bomUnits}} */
     function check(d) {
         var td = d.td || {}, bad = [], ask = [], boms = td.bomByUnit || {}, specs = td.briefSpecByUnit || {};
@@ -47,15 +53,16 @@
             [['Panel', 'panel'], ['AD Board', 'ad'], ['Converter', 'conv']].forEach(function (x) {
                 var v = spec(S, x[0]), n = partName(v), B = rowsOfKind(rows, x[1]);
                 if (!n || !B.length || B.some(function (r) { return nz(r.OJTXP).indexOf(nz(n)) >= 0; })) return;
-                add(bad, u, P.kindName[x[1]], '고객 사양 "' + cut(v, 46) + '" ↔ 부품표 ' + B.slice(0, 2).map(show).join(' · '), '맞아 보이는 쪽: 부품표 — 고칠 곳: 고객 사양');
+                var alt = altSeen(n, d.mails);
+                add(alt ? ask : bad, u, P.kindName[x[1]], '고객 사양 "' + cut(v, 46) + '" ↔ 부품표 ' + B.slice(0, 2).map(show).join(' · '), alt ? '메일에 "' + n.split(/[-.]/)[0] + '" 가 대체 부품 이야기로 적혀 있습니다 — 일부러 다른 것인지 확인' : '맞아 보이는 쪽: 부품표 — 고칠 곳: 고객 사양');
             });
-            var tg = spec(S, 'Touch or Glass'), tsp = rowsOfKind(rows, 'tsp'), gl = rowsOfKind(rows, 'glass');
+            var tg = spec(S, 'Touch or Glass'), tsp = rowsOfKind(rows, 'tsp'), ic = rowsOfKind(rows, 'touchPart'), gl = rowsOfKind(rows, 'glass');
             if (tg) {
                 var says = /without|no\s*touch|none|glass|무/i.test(tg) ? 'glass' : /touch|pct|ir\b|터치|유/i.test(tg) ? 'touch' : '';
                 var ps = ((td.documents || {})['product-spec#' + u] || {}), pv = ps.revisions ? ps.revisions[Object.keys(ps.revisions).sort().pop()] : ps, ht = one(((pv || {}).fields || {}).hasTouch);
-                if (says === 'touch' && !tsp.length && gl.length) add(bad, u, '터치', '고객 사양 "' + cut(tg, 30) + '" ↔ 부품표에는 유리만(' + show(gl[0]) + ')' + (/^no$/i.test(ht) ? ' · 제품 사양서도 터치 없음' : ''), '맞아 보이는 쪽: 터치 없음 — 고칠 곳: 고객 사양');
+                if (says === 'touch' && !tsp.length && !ic.length && gl.length) add(bad, u, '터치', '고객 사양 "' + cut(tg, 30) + '" ↔ 부품표에는 유리만(' + show(gl[0]) + ')' + (/^no$/i.test(ht) ? ' · 제품 사양서도 터치 없음' : ''), '맞아 보이는 쪽: 터치 없음 — 고칠 곳: 고객 사양');
                 else if (says === 'glass' && tsp.length) add(bad, u, '터치', '고객 사양 "' + cut(tg, 30) + '" ↔ 부품표에 터치 센서(' + show(tsp[0]) + ')', '맞아 보이는 쪽: 터치 있음 — 고칠 곳: 고객 사양');
-                else if (says === 'touch' && !tsp.length && rows.length >= P.minRows) add(ask, u, '터치', '고객 사양 "' + cut(tg, 30) + '" 인데 부품표에 터치 센서가 없습니다', '부품표(SAP)가 덜 채워졌는지 확인');
+                else if (says === 'touch' && !tsp.length && !ic.length && rows.length >= P.minRows) add(ask, u, '터치', '고객 사양 "' + cut(tg, 30) + '" 인데 부품표에 터치 센서가 없습니다', '부품표(SAP)가 덜 채워졌는지 확인');
             }
             var lt = spec(S, 'Light');
             if (/\d\s*[VAW]\b/i.test(lt) && rows.length >= P.minRows && !rowsOfKind(rows, 'light').length) {
@@ -72,6 +79,7 @@
                 var hit = rows.filter(function (r) { return String(r.IDNRK || '').replace(/^0+/, '') === c; })[0], B = rowsOfKind(rows, kind), who = u || ('모델 ' + (mi + 1));
                 if (!hit) { if (B.length) add(bad, who, cat, '주요자재 ' + c + ' ' + cut(mt.description, 36) + ' ↔ 부품표 ' + B.slice(0, 2).map(show).join(' · '), '맞아 보이는 쪽: 부품표 — 고칠 곳: 개요 ▸ 주요자재'); return; }
                 var is = Object.keys(P.kinds).filter(function (k) { return P.kinds[k].test(one(hit.OJTXP)); })[0];
+                if (is === 'touchPart') is = null;
                 if (is && is !== kind && !(kind === 'tsp' && is === 'glass')) { add(bad, who, cat, '주요자재 ' + cat + ' 칸의 ' + c + ' 는 부품표에서 ' + P.kindName[is] + '(' + cut(hit.OJTXP, 40) + ')' + (B.length ? ' — 부품표의 ' + P.kindName[kind] + ': ' + show(B[0]) : ''), '고칠 곳: 개요 ▸ 주요자재'); return; }
                 var t = modelToken(mt.description);
                 if (t && modelToken(hit.OJTXP) && nz(hit.OJTXP).indexOf(nz(t)) < 0) add(bad, who, cat, '주요자재 ' + c + ' 설명 "' + cut(mt.description, 36) + '" ↔ 부품표 "' + cut(hit.OJTXP, 40) + '"', '맞아 보이는 쪽: 부품표(' + t + ' / ' + modelToken(hit.OJTXP) + ') — 고칠 곳: 개요 ▸ 주요자재');
@@ -90,10 +98,12 @@
         P.pairs.forEach(function (p) {
             [['date', '계획', bad], ['actualDate', '실적', ask]].forEach(function (k) {
                 var a = one((ms[p[0]] || {})[k[0]]), b = one((ms[p[1]] || {})[k[0]]);
+                if (k[0] === 'actualDate' && a === one((ms[p[0]] || {}).date) && b === one((ms[p[1]] || {}).date)) return;   // 계획 칸과 같은 값이면 한 번만 적는다
                 if (a && b && b < a) add(k[2], '', '마일스톤', k[1] + ' 칸: ' + p[0] + ' ' + a + ' 인데 ' + p[1] + ' ' + b, '끝이 시작보다 앞 — 고칠 곳: 개요 ▸ 마일스톤');
             });
         });
-        return { bad: merge(bad), ask: merge(ask), seen: { units: units.length, compared: compared } };
+        var got = Object.keys(boms).map(function (k) { return boms[k] && boms[k].rows && boms[k].rows.length ? String(boms[k].fetchedAt || '') : ''; }).filter(Boolean).sort()[0] || '';
+        return { bad: merge(bad), ask: merge(ask), seen: { units: units.length, compared: compared, bomAt: got } };
     }
     /** 같은 말이 모델마다 되풀이되면 한 줄로(모델 이름을 모은다) */
     function merge(L) {
@@ -104,26 +114,37 @@
     function text(label, r) {
         var line = function (x, i) { return (i + 1) + '. **' + x.item + '**' + (x.units.length ? ' (' + x.units.join(' · ') + ')' : '') + ' — ' + x.where + '\n   - ' + x.what; };
         var L = ['### ' + label];
+        if (r.seen.bomAt) { var t = new Date(r.seen.bomAt), days = Math.floor((Date.now() - t) / 864e5); if (!isNaN(days)) L.push('_부품표 받은 날 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' (' + days + '일 전) — 그 뒤 설계변경은 빠져 있을 수 있습니다._'); }
         if (r.bad.length) L.push('**어긋난 것 ' + r.bad.length + '건**', r.bad.map(line).join('\n'));
         if (r.ask.length) L.push('**사람이 확인할 것 ' + r.ask.length + '건**', r.ask.map(line).join('\n'));
         if (!r.bad.length && !r.ask.length) L.push(r.seen.compared ? '비교한 값에서는 어긋난 것을 찾지 못했습니다.' : '고객 사양과 견줄 부품표가 없어 부품 비교는 하지 못했습니다. 다른 항목에서도 어긋난 것은 없었습니다.');
         else if (!r.seen.compared) L.push('_고객 사양과 견줄 부품표가 없어 부품 비교는 빠졌습니다._');
         return L.join('\n\n');
     }
+    /** 여러 프로젝트 — 어긋난 수가 많은 순서로 한 줄씩. list: [{label, r}] */
+    function summary(list) {
+        var L = list.slice().sort(function (a, b) { return b.r.bad.length - a.r.bad.length || b.r.ask.length - a.r.ask.length; });
+        var hit = L.filter(function (x) { return x.r.bad.length || x.r.ask.length; }), none = L.length - hit.length;
+        var rows = hit.map(function (x, i) { var at = x.r.seen.bomAt ? new Date(x.r.seen.bomAt) : null; return (i + 1) + '. **' + x.label + '** — 어긋남 ' + x.r.bad.length + ' · 확인 ' + x.r.ask.length + (x.r.bad.length || x.r.ask.length ? ' (' + x.r.bad.concat(x.r.ask).map(function (y) { return y.item; }).filter(function (v, k, a) { return a.indexOf(v) === k; }).join(', ') + ')' : '') + (at && !isNaN(at) ? ' · 부품표 ' + (at.getMonth() + 1) + '/' + at.getDate() : x.r.seen.compared ? '' : ' · 부품표 없음'); });
+        return (rows.length ? rows.join('\n') : '어긋나거나 확인할 것이 있는 프로젝트가 없습니다.') + (none ? '\n\n나머지 ' + none + '개 프로젝트는 걸린 것이 없습니다(부품표가 없으면 부품 비교는 못 합니다).' : '') + '\n\n이름을 넣어 "○○ 값 점검" 이라고 하면 자세히 보여 드립니다.';
+    }
+    var MANY = /(내|우리|모든|전체)\s*(가\s*)?(맡은\s*)?(프로젝트|플젝)|(프로젝트|플젝)\s*(전부|전체|모두|다\s)/;
     var ASK = /(값|사양|스펙|데이터).{0,10}(어긋|안\s*맞|서로\s*다른|불일치|틀린\s*(데|곳|것|거))|(고객\s*사양|사양서?|스펙).{0,8}(부품표|BOM).{0,10}(맞|같|다르|비교|대조)|(사양|스펙|값)\s*(점검|대조)/i;
     var NOT = /메일|jira|지라|이슈|기안|결재|EDID|해상도|체크\s*섬|주요\s*자재|개요|엑셀|파일|첨부|초안|보내|번역|다른\s*프로젝트|#G/i;
     function asks(q) { q = one(q); return q.length < 45 && ASK.test(q) && !NOT.test(q); }
-    var API = { check: check, asks: asks, partName: partName, modelToken: modelToken, text: text, P: P };
+    var API = { check: check, summary: summary, many: function (q) { return MANY.test(one(q)); }, asks: asks, partName: partName, modelToken: modelToken, text: text, P: P };
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._valueCheck = API;
 
     root._qaValueAns = async function (q) {
-        var g = await root._qaSourcesFor(q), S = ((g && g.srcs) || []), out = [];
-        S.slice(0, P.maxProjects).forEach(function (s) {
+        var many = MANY.test(String(q || '')), g = await (many && root._qaMineSourcesFor ? root._qaMineSourcesFor(q) : root._qaSourcesFor(q)), S = ((g && g.srcs) || []), out = [], all = [];
+        S.slice(0, many ? S.length : P.maxProjects).forEach(function (s) {
             var td = s.td || (s.open ? (root.tabData || {}) : null); if (!td) return;
             var mails = (s.gd || []).map(function (r) { var m = r && r._mailRaw; return m ? (m.subject || '') + ' ' + (m.body2000 || '') : ''; });
-            out.push(text(s.label || String(s.file || '').replace(/\.json$/i, ''), check({ td: td, mails: mails })));
+            var label = s.label || String(s.file || '').replace(/\.json$/i, ''), res = check({ td: td, mails: mails });
+            if (many) all.push({ label: label, r: res }); else out.push(text(label, res));
         });
+        if (many && all.length) return '🧮 **값 점검 — ' + all.length + '개 프로젝트** (읽기만, AI 0회)\n\n' + summary(all) + (g.note ? '\n' + g.note : '') + '\n\n값은 고치지 않았습니다.';
         if (!out.length) return '🧮 점검할 프로젝트 자료를 읽지 못했습니다. 프로젝트 이름을 넣어 다시 물어 주세요.';
         return '🧮 **값 점검** — 고객 사양·주요자재·모델명·마일스톤을 부품표·메일과 견줬습니다(읽기만, AI 0회).\n\n' + out.join('\n\n')
             + (S.length > P.maxProjects ? '\n\n프로젝트가 많아 ' + P.maxProjects + '개만 봤습니다.' : '') + (g.note ? '\n' + g.note : '')

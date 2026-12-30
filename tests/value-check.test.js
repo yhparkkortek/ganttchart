@@ -37,4 +37,15 @@ T(!e.bad.length && !e.ask.length, '빈 값·- 는 안 셈');
 T(/부품표가 없어/.test(V.text('x', V.check({ td: {} }))), '부품표가 없으면 그렇다고 말함');
 ['ZZ32 값 어긋난 데 있어', '고객 사양이랑 부품표랑 맞아', '셔틀 사양 점검해줘', '사양 안 맞는 거 있어'].forEach(q => T(V.asks(q), '받는 물음: ' + q));
 ['셔틀 일정 점검해줘', '고객 사양 보여줘', '메일이랑 사양 다른 거', '주요자재랑 BOM 불일치', '해상도 사양 점검', '부품표 보여줘', '사양서 첨부 어디 있어', 'BOM 비교해줘'].forEach(q => T(!V.asks(q), '안 받는 물음: ' + q));
+// 대체 부품 이야기가 있으면 확인으로, 본딩 터치는 터치가 있는 것으로 (지어낸 값)
+const r2 = V.check({ td, mails: ['인증 비용: CEDAR-QHD 와 MAPLE 을 multi 등록하는 안'] });
+T(has(r2.ask, 'AD 보드', 'AAA', /CEDAR/) && !has(r2.bad, 'AD 보드', 'AAA'), '대체 부품이면 확인으로: ' + all(r2.ask));
+const bond = { bomByUnit: { CCC: { fetchedAt: '2030-01-02T00:00:00Z', rows: [row('1', 'FOG DB>ZZ270ABC-N20,270'), row('2', 'PBA-T>FALCON,V00'), row('3', 'GLASS CHEM>1'), ...filler] } } , briefSpecByUnit: { CCC: spec({ 'Touch or Glass': 'ITO Touch + Direct Bonding' }) } };
+const r3 = V.check({ td: bond });
+T(!r3.bad.length && !r3.ask.length, '본딩 터치·터치 보드는 터치 있음: ' + all(r3.bad) + all(r3.ask));
+T(/부품표 받은 날 1\/2/.test(V.text('x', r3)), '부품표 받은 날 표시: ' + V.text('x', r3));
+T(!V.check({ td: { summary: { milestones: { PPStart: { date: '2030-05-02', actualDate: '2030-05-02' }, PPEnd: { date: '2030-05-01', actualDate: '2030-05-01' } } } } }).ask.length, '계획과 같은 실적 칸은 한 번만');
+const sm = V.summary([{ label: 'Low', r: r3 }, { label: 'High', r: r }]);
+T(sm.indexOf('1. **High**') >= 0 && sm.indexOf('Low') < 0 && /나머지 1개/.test(sm), '많은 순서 한 줄씩: ' + sm);
+T(V.many('내 프로젝트 전부 값 점검해줘') && V.asks('내 프로젝트 전부 값 점검해줘') && !V.many('S32 값 점검'), '전체 모드 가름');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
