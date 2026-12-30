@@ -143,7 +143,7 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
   T(M.codeName9('P32 이번에 뭐 바뀌는 거야', ['GREEN_P32 EC_NEW_32.0.json']) === 'P32' && M.codeName9('p32는 어때', ['GREEN_P32_32.0.json']) === 'P32' && !M.codeName9('P32 어때', ['GREEN_POT32_32.0.json']) && !M.codeName9('AP32-A 어때', ['GREEN_P32_32.0.json']), '짧은 제품 이름도 기억한다');
   { const F = ['GREEN_P9 Dalgu Wheel_31.5.json', 'GREEN_POT DUAL(P27)_27.json', 'SEED_ABC-4_55.0.json'];
     T(M.codeName9('P27 어디까지 왔어', F) === 'P27' && M.codeName9('P9T 어때', F) === 'P9', '괄호 안 이름, 끝 글자를 붙인 이름');
-    T(M.tail9('P9T 지금 어디까지 왔어', F) === 'P9 지금 어디까지 왔어' && M.tail9('P27 어때', F) === 'P27 어때' && M.tail9('P8T 어때', F) === 'P8T 어때' && M.tail9('9P9T-1 어때', F) === '9P9T-1 어때', '끝 글자 하나 떼기');
+    T(M.tail9('P9T 지금 어디까지 왔어', F) === 'P9 지금 어디까지 왔어' && M.tail9('P27 어때', F) === 'P27 어때' && M.tail9('P8T 어때', F) === 'P8T 어때' && M.tail9('9P9T-1 어때', F) === '9P9T-1 어때', '끝 글자 하나 떼기'); { const G = F.concat('GREEN_POTTER27_27.0.json', 'GREEN_P43 EC_43.json', 'GREEN_POTTER43 TPR_23.8.json'); T(M.paren9('P27 어때', G) === 'POTTER27 어때' && M.paren9('P43 어때', G) === 'P43 어때' && M.paren9('P27 어때', F) === 'P27 어때', '괄호 안 이름보다 풀어 쓴 프로젝트'); }
     T(M.dashAsk9('ABC-4 지금 어디까지 왔어', F) === 'stat' && M.dashAsk9('ABC-4 담당 누구야', F) === 'who' && M.dashAsk9('ABC-4 이번에 도면 바뀐 거 있어', F) === 'dwg' && !M.dashAsk9('XYZ-4 어때', F) && !M.dashAsk9('ABC-4 견적 어떻게 됐어', F), 'JIRA 번호처럼 생긴 제품 이름'); }
   { const f = M.whoAsk9, B = [{ name: '나 래 봄', email: 'nb@a.kr', dept: '가' }, { name: '달구', email: 'dg@a.kr', dept: '나' }, { name: '달구', email: 'dg@b.vn', dept: '나' }, { name: '구매', email: 'g@a.kr', dept: '구매' }];
     T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');

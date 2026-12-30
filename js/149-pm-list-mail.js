@@ -1717,15 +1717,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var tail9 = function (q, F) {
         return String(q || '').replace(/(^|[^A-Za-z0-9\-])([A-Za-z]{1,2}\d{1,2})([A-Za-z])(?![A-Za-z0-9\-])/g, function (a, x, c, t) { var full = (c + t).toUpperCase(), n = 0; for (var i = 0; i < (F || []).length; i++) { var T = toks(F[i]); if (T.indexOf(full) >= 0) return a; if (T.indexOf(c.toUpperCase()) >= 0) n++; } return n === 1 ? x + c.toUpperCase() : a; });
     };
+    /** 괄호 안에만 적힌 짧은 이름(예: POT DUAL(P27))보다, 그 이름을 풀어 쓴 프로젝트(POTTER27)가 하나 있으면 그쪽 — 옛 프로젝트로만 답했다 */
+    var paren9 = function (q, F) {
+        return String(q || '').replace(/(^|[^A-Za-z0-9\-])([A-Za-z])(\d{2,3})(?![A-Za-z0-9\-])/g, function (a, x, c, n) { var k = (c + n).toUpperCase(), inP = 0, H = []; for (var i = 0; i < (F || []).length; i++) { var f = String(F[i] || '').toUpperCase().replace(/\.JSON$/, ''), out = f.replace(/\([^)]*\)/g, ' '); if (toks(out).indexOf(k) >= 0) return a; if (f.indexOf('(' + k + ')') >= 0) inP++; toks(out).forEach(function (t) { if (new RegExp('^' + c.toUpperCase() + '[A-Z]{3,}' + n + '$').test(t) && H.indexOf(t) < 0) H.push(t); }); } return inP && H.length === 1 ? x + H[0] : a; });
+    };
     /** → 'stat' | 'dwg' | 'who' | '' */
     var dashAsk9 = function (q, F) {
         var s = String(q || '').trim(), m = /(^|[^A-Za-z0-9\-])([A-Za-z]{3,5}-\d{1,2})(?![A-Za-z0-9\-])/.exec(s); if (!m || s.length > 45 || !(F || []).some(function (f) { return toks(f).indexOf(m[2].toUpperCase()) >= 0; }) || /메일|써\s*줘|견적|결재|이슈|jira|지라|댓글|#G|원인|비교/i.test(s)) return '';
         return /도면/.test(s) && /바뀐|바뀌|변경|개정/.test(s) ? 'dwg' : /담당/.test(s) && /누구|누가/.test(s) ? 'who' : /(어디까지|상황|현황|어때|어떻게\s*(됐|되|돼)|진행)/.test(s) ? 'stat' : '';
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.tail9 = tail9; module.exports.dashAsk9 = dashAsk9; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports.tail9 = tail9; module.exports.paren9 = paren9; module.exports.dashAsk9 = dashAsk9; return; }
     var files = function () { var D = (root._projectIndexCache || {}).data; return (Array.isArray(D) ? D : (D && D.projects) || []).map(function (e) { return e && e.file_name; }); };
-    var n0 = root._qaNorm; if (typeof n0 === 'function') { var n1 = function (q) { var r = n0.apply(this, arguments); return typeof r === 'string' ? tail9(r, files()) : r; }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1; }
+    var n0 = root._qaNorm; if (typeof n0 === 'function') { var n1 = function (q) { var r = n0.apply(this, arguments); return typeof r === 'string' ? paren9(tail9(r, files()), files()) : r; }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1; }
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) {
         var s = String(q), F = files(), k = dashAsk9(s, F); if (k === 'stat') return { direct: '_qaProjStatusView', q: s }; if (k === 'dwg') return { direct: '_qaDwgChange', q: s }; if (k === 'who') return { agent: 1, q: s + ' — 여기 적힌 영문과 숫자는 JIRA 번호가 아니라 우리 프로젝트 이름이다. JIRA 를 찾지 말고 그 프로젝트의 담당자(프로젝트 총괄과 역할별)를 답한다. 비어 있는 역할은 비어 있다고 한 줄로.' };
-        var t = tail9(s, F); if (t === s) return o.apply(this, arguments); var x = o.call(this, t); return x && x.then ? x : x && x.q ? x : Object.assign({}, x || {}, { q: t }); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+        var t = paren9(tail9(s, F), F); if (t === s) return o.apply(this, arguments); var x = o.call(this, t); return x && x.then ? x : x && x.q ? x : Object.assign({}, x || {}, { q: t }); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
