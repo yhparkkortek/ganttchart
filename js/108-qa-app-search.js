@@ -29,6 +29,7 @@
             '릴리즈': ['릴리즈', '릴리스', 'release'],
             '유리': ['유리', '글라스', 'glass'],
             '렌즈': ['렌즈', 'lens'],
+            '신규': ['신규', '새로', 'new'],
             '패널': ['패널', '판넬', 'panel', 'lcm', 'open cell'],
             '판넬': ['패널', '판넬', 'panel', 'lcm', 'open cell'],
             '방사': ['방사', 'radiated', '발사'],
@@ -83,7 +84,8 @@
             // [2026-12-21 이슈함] '온도이슈'·'이슈확인해주세요'·'환경시험결과알려줘' 처럼 붙여 쓴 요청 꼬리·'이슈/결과' 를 떼고 본다(그대로면 아무 문장에도 안 걸리는 낱말이 된다)
             raw = raw.replace(/((확인|알려|보여|찾아)\s*)?(해\s*)?(주세요|줘|줄래|주실래요)$|(확인|알려|보여|찾아)(해)?$/, '');
             raw = raw.replace(/^(이슈|문제)(?=확인|$)/, '').replace(/^(.{2,}?)(이슈|결과|문제|현황|진행\s*사항|사항)$/, '$1');
-            if (!raw) return;
+            raw = raw.replace(/[?？!.]+$/, '').replace(/^(.{2,}?)(돼요?|됐어|됐나|된대|되나|되니|한대|했어|하나)$/, '$1');   // '릴리즈돼?' 는 '릴리즈' 로 찾는다
+            if (!raw || /^(해|돼|와|온대|온다|끝나|끝나나|나와|나온대|한대|된대)$/.test(raw)) return;
             var w = raw.toLowerCase().replace(/(에서|으로|로|이랑|랑|하고|의|을|를|이|가|은|는|도|만|까지|부터)$/, '');
             if (w.length < 2) w = raw.toLowerCase();   // '휘도'→'휘' 처럼 떼고 한 글자면 떼지 않는다(2026-12-10)
             if (!w || w.length < 2 || /^(언제|며칠)/.test(w) || P.stop.test(w) || /^\d+월$/.test(w)) return;
@@ -233,7 +235,7 @@
             (src.cards || corpusOf(src, may9)).forEach(function (c) {
                 var hay = c.text.toLowerCase(), ns = {};
                 if ((c.text.match(/@/g) || []).length >= 2) return;   // 메일 머리(받는 사람 목록) 조각
-                var sj2 = c.sj ? String(c.sj).toLowerCase() : '', got2 = pt.filter(function (t) { return hitPrep(hay, ns, t) || (sj2 && t.w && t.w.length > 5 && /[a-z]/.test(t.w) && /\d/.test(t.w) && sj2.indexOf(t.w) >= 0); });   // 모델 번호는 제목에만 적는 메일이 많다
+                var sj2 = c.sj ? String(c.sj).toLowerCase() : '', got2 = pt.filter(function (t) { return hitPrep(hay, ns, t) || (sj2 && t.w && ((t.w.length > 5 && /[a-z]/.test(t.w) && /\d/.test(t.w)) || /^\d+\.\d+$/.test(t.w)) && sj2.indexOf(t.w) >= 0); });   // 모델 번호는 제목에만 적는 메일이 많다
                 var summary = /^(📘|📝)/.test(c.where);   // 개요·개발 의뢰서는 '칸 이름: 값' 한 줄이라 한 낱말만 맞아도 싣는다(예상판매가)
                 if (got2.length < (summary ? 1 : need)) return;
                 var key = (src.label || '') + '|' + hay.replace(/[^a-z0-9가-힣]/g, '').slice(0, 120);
