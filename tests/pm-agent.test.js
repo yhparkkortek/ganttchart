@@ -90,7 +90,7 @@ ok('적어 달라고 한 항목', I.dueItems('아래 항목을 작성\n■ 조�
 }
 const CX = { kind: 'reply', to: 'ask@kortek.co.kr', x: { se: 'ask@kortek.co.kr', to: 'me@kortek.co.kr, a1@kortek.co.kr', cc: 'c1@out.com', t: T1, sj: '견본', b: '본문', m: { body2000: '본문입니다\n****************\n보안 문구' } } };
 ok('답장은 원래 받는 사람·참조를 남긴다(나와 보낸 분은 뺌)', I.ccOf({ id: 'me' }, CX).join() === 'a1@kortek.co.kr,c1@out.com');
-ok('다 못 실으면 몇 명만 남기지 않고 비운다', I.fitCc(Array.from({ length: 30 }, (_, i) => 'user' + i + '@kortek.co.kr')).length === 0 && I.fitCc(['a@b.co']).length === 1);
+ok('다 못 실으면 몇 명만 남기지 않고 비운다', I.fitCc(Array.from({ length: 90 }, (_, i) => 'user' + i + '@kortek.co.kr')).length === 0 && I.fitCc(['a@b.co']).length === 1);
 ok('원래 메일을 아래에 붙인다(보안 문구는 뺌)', /Original Message[\s\S]*본문입니다$/.test(I.quote(CX)) && I.quote({ kind: 'apv' }) === '');
 ok('오늘 한 일 — 사람 이름이 붙은 물음은 안 가로챈다', A.done.test('오늘 한 일') && A.done.test('에이전트가 한 일 보여줘') && !A.done.test('홍길동 오늘 한 일') && !A.done.test('오늘 할 일 준비해줘'));
 {   // 부탁한 일에 온 답 → 다음 분께(이름은 지어낸 것)
@@ -897,6 +897,10 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   const p = { no: ['590011'], prep: +new Date(2030, 2, 5), due: +new Date(2030, 2, 6) }; ok('줄여도 답이 필요한 날은 남긴다', /590011\)은 3\/5 사전 조립 전에 답이 필요합니다\.\n수고/.test(I.keepDue('상자 건 부탁드립니다.\n수고하십시요.', '3/5 전에 확인 부탁', p)) && I.keepDue('3/5 전에 부탁', '3/5 전에', p) === '3/5 전에 부탁' && I.keepDue('상자', '날짜 없음', p) === '상자' && I.keepDue('Please reply.', '3/5 전에', p) === 'Please reply.');
   ok('영어 글의 내 이름', I.enMe('Dear Mr. Kim,\nThis is Abcde Kim. Hello', 'abkim') === 'Dear Mr. Kim,\nThis is AB Kim. Hello' && I.enMe('This is Abc Kim', 'gildong') === 'This is Abc Kim');
   const s = I.talk9('1번 제목을 상자 확인으로 바꿔줘'); ok('제목 바꾸기', s.k === 'subj' && s.a === '상자 확인'); }
+{ const t = +new Date(2030, 2, 7), P0 = I.cloPick([{ sj: 'RE: 상자 도면', s: '상자 도면 전달드립니다', to: ['가견본'], files: [], more: 0, p: 'AB_견본_04.0' }, { sj: '근무변동계 요청', s: '올렸습니다', to: ['나견본'], files: [], more: 0, p: '' }], [{ title: '[휴가신청서] 나' }, { title: '상자 승인 요청' }], [{ kind: 'nudge', short: '다견본 님 답 확인: 뚜껑', sj: '뚜껑', who: '다견본', t: t, due: +new Date(2030, 2, 8), line: '', f: 'AB_견본_04.0.json' }, { kind: 'sys', short: '시스템 입력: 반납', sj: '', who: '', t: t, due: t, line: '' }, { kind: 'reply', short: '라견본 님께 답: 상자', sj: '상자', who: '라견본', t: t, due: t, line: '' }, { kind: 'nudge', short: '전표 처리: 상자', sj: '상자', who: '마견본', t: t, due: t, line: '' }], { now: t, boss: [{ name: '라견본' }] });
+  ok('노트와 보고 재료', P0.did.length === 2 && P0.did[1].s === '결재 올림: 상자 승인 요청' && P0.next.length === 1 && /다견본/.test(P0.next[0].s) && P0.next[0].p === 'AB_견본_04.0');
+  const b = I.cloMail(P0, '김시험', '라견본', t); ok('보고 글', /1\. 한 일\n- /.test(b) && /2\. 이어서 할 일\n- /.test(b) && !/반납|전표|휴가|근무변동/.test(b) && /수고하십시요\.$/.test(b));
+  ok('넘길 날', I.cloDay('내일 할 일은 3/11 로 넘겨줘', t) === +new Date(2030, 2, 11) && I.cloDay('내일 할 일 넘겨줘', t) === 0 && !!I.didQ('오늘 한 일만', t)); }
 { const t0n = (n) => +new Date(2030, 2, 7 - n, 9); const h0 = W.isHoliday; W.isHoliday = (s) => s === '2030-03-08'; const q = (s, d) => I.byeQ(s, +new Date(2030, 2, d, 9)), dd = (x) => new Date(x).getMonth() + 1 + '/' + new Date(x).getDate();
   ok('쉬기 전 물음', ['퇴근 전에 뭐 해야 해', '오늘 퇴근 전에 꼭 해야 할 일 뭐야', '연휴 전에 끝낼 거', '쉬기 전에 챙길 거 있어?', '연휴 동안 걱정할 거 있어'].every((x) => q(x, 7)) && !['퇴근 전 정리해줘', '연휴 끝나고 뭐부터', '연휴 전에 보낸 메일 뭐야', '퇴근 전에 가견본 님께 메일 써줘', '연휴 동안 온 메일 뭐 있어', '올해 안에 끝낼 거'].some((x) => q(x, 7)));
   const a = q('연휴 전에 끝낼 거', 5), b = q('퇴근 전에 뭐 해야 해', 7), c = q('연휴 동안 걱정할 거 있어', 7); ok('쉬는 날과 다음 근무일', dd(a.s) === '3/8' && dd(a.z) === '3/11' && dd(b.z) === '3/11' && dd(q('퇴근 전에 뭐 해야 해', 5).z) === '3/6' && c.wr === 1);
