@@ -248,7 +248,7 @@
     var certOf = function (M) {
         var out = []; M.slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (m) {
             var x = pl(String(m.x)).split(/-{3,}\s*Original|(?:^|\n)\s*From\s*:|-{12,}|보낸\s*사람\s*:/)[0].replace(/\r/g, '').replace(/^(\s*안녕하\S*[^\n.]{0,30}[.\n])?/, '');
-            var L = x.split(/\n+|(?<=[다요까오])[.?]\s+/).map(function (s) { return s.replace(/\s+/g, ' ').replace(/^[\s\-*.\d)]+(?=[가-힣A-Z])/, '').trim(); }).filter(function (s) { return s.length > 12 && s.length < 260 && /시험|인증|성적서|시료|신청서|draft|report|certif/i.test(s); });
+            var L = x.split(/\n+|(?<=[다요까오])[.?]\s+/).map(function (s) { return s.replace(/\s+/g, ' ').replace(/^[\s\-*.\d)]+(?=[가-힣A-Z])/, '').trim(); }).filter(function (s) { return s.length > 12 && s.length < 260 && !/[│|].*[│|]/.test(s) && /시험|인증|성적서|시료|신청서|draft|report|certif/i.test(s); });
             var sc = function (s) { return (/완료|발행|발급|수령|전달받|특이\s*사항|통과|승인|합격|나왔|송부/.test(s) ? 2 : 0) + (/예정|소요|까지|차주|이번\s*주|다음\s*주|일정|진행/.test(s) ? 2 : 0) + (/요청|부탁|문의|바랍니다/.test(s) ? -1 : 0); };
             var b = L.map(function (s) { return { s: s, n: sc(s) }; }).sort(function (a, c) { return c.n - a.n; })[0]; if (!b || b.n < 1) return; var w = L.filter(function (s) { return /소요|예정|까지\s*완료|\d\s*~\s*\d\s*주/.test(s) && /\d|주|월|일/.test(s); })[0] || ''; out.push({ t: m.t, s: b.s, when: w });
         }); return out;
