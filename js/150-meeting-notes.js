@@ -259,14 +259,14 @@
         });
         return o;
     }
-    /** 순수 함수 — 보내는 일이 이미 끝났다는 글을 찾는다. ① 같은 줄에 받은 쪽 도착(ATA)이 적힘 ② 뒤에 우리가 보낸 글에 "all N …s shipped" 가 있고 수량·물건이 맞음. 돌려주는 것은 근거 글('' = 모름) */
+    /** 순수 함수 — 보내는 일이 이미 끝났다는 글을 찾는다. ① 같은 줄에 받은 쪽 도착(ATA)이 적힘 ② 지난 노트 뒤에 오간 글(인용 포함)에 "all N …s shipped" 가 있고 수량·물건이 맞음. 돌려주는 것은 근거 글('' = 모름) */
     function shippedEv(o, mails) {
         var all = one(o.x + ' ' + (o.tail || '')), ctx = one((o.ctx || '') + ' ' + o.x);
         if (!/\b(ship|send|deliver)/i.test(ctx)) return null;
         var a = /\bATA\s+(?!KTK\b)[A-Z][\w&]{1,8}(?:\s+[A-Z]{2,3})?\s+\d{1,2}\/\d{1,2}/.exec(all); if (a) return { x: '같은 줄에 도착(' + a[0] + ')이 적혀 있습니다' };
         var q = 0; ctx.replace(/\bx?\s?(\d{1,4})\s*(?:units?|sets?|ea|pcs)\b/gi, function (m, n) { q += +n; });
         for (var i = 0; i < (mails || []).length; i++) {
-            var s = /\ball\s+(\d{1,4})\s+([a-z]{3,}?)s?\s+(?:(?:have|has|were|are)\s+)?(?:been\s+)?shipped\b[^.\n]{0,40}/i.exec(own(mails[i].body));
+            var s = /\ball\s+(\d{1,4})\s+([a-z]{3,}?)s?\s+(?:(?:have|has|were|are)\s+)?(?:been\s+)?shipped\b[^.\n]{0,40}/i.exec(String(mails[i].body || ''));
             if (s && +s[1] === q && (ctx + ' ' + (o.h || '')).toLowerCase().indexOf(s[2].toLowerCase()) >= 0) return { x: one(s[0]), m: mails[i] };
         }
         return null;
@@ -416,11 +416,12 @@
         // 노트 뒤에 우리가 바깥에 보낸 글 — 끝난 일 표시와 "청한 것" 에 쓴다
         var cust = M.filter(function (m) { return m.t > c.t && P.own.test(m.sender) && !inner(m); });
         await Promise.all(cust.map(async function (m) { if (m.full) return; try { var b = (await root._mbFullBody(m.raw)).body; if (b && b.length > m.body.length) m.body = b; } catch (e) { /* 앞부분만 */ } m.full = 1; }));
+        var since = M.filter(function (m) { return m.t > p.t && series(m.sj) !== s.key; }).sort(function (a, b) { return b.t - a.t; });
         var t0 = new Date(); t0 =+new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()); var due = function (o) { if (!o.due) return ''; var d = Math.round((o.due - t0) / DAY); return ' · 기한 ' + md(o.due) + (d < 0 ? ' (**' + -d + '일 지남**)' : d === 0 ? ' (**오늘**)' : ' (' + d + '일 남음)'); };
         var row = function (o, i) {
             var a = ai && ai.items[i] || {}, t = '\n' + (i + 1) + '. **' + cut(a.ko || o.x, 170) + '**' + due(o) + (o.h ? ' — ' + cut(o.h.replace(/\(.*/, ''), 40) : '') + (o.age >= P.staleAge ? ' · ' + (o.age + 1) + '번째 노트까지 같은 말' : '');
             if (a.ko) t += '\n   - 원문: ' + cut(o.x, 220);
-            var ev = shippedEv(o, cust); if (ev) return t + '\n   - ✅ 끝난 일로 보입니다: ' + (ev.m ? '*' + cut(ev.x, 120) + '* (' + md(ev.m.t) + ' ' + nm(ev.m.sender) + ')' : ev.x) + ' — 맞으면 노트에서 지워 달라고 하세요';
+            var ev = shippedEv(o, since); if (ev) return t + '\n   - ✅ 끝난 일로 보입니다: ' + (ev.m ? '*' + cut(ev.x, 120) + '* (' + md(ev.m.t) + ' ' + nm(ev.m.sender) + ' 메일)' : ev.x) + ' — 맞으면 노트에서 지워 달라고 하세요';
             return t + (a.say ?'\n   - 회의에서 할 말: *' + cut(a.say, 320) + '*\n   - 근거: ' + a.ref.map(function (m) { return md(m.t) + ' ' + nm(m.sender) + ' "' + cut(m.sj, 60) + '"'; }).join(' · ') + (a.ref.every(inner) ? '\n   - ⚠️ 근거가 사내 메일입니다 — 고객에게 말해도 되는 내용인지 먼저 확인해 주세요' : '') : !o.isNew ? '' : boxOf(o).length ? '\n   - 앱에는 없지만 편지함에 뒤에 온 메일이 있습니다. 여기서 처리됐는지 열어 확인해 주세요: ' + boxOf(o).map(function (y) { return md(y.t) + ' ' + nm(y.f) + ' "' + cut(y.sj, 80) + '"'; }).join(' · ') : '\n   - 노트 뒤에 온 메일에서 진행을 찾지 못했습니다 — 직접 확인해 주세요');
         };
         var N = r.ours.slice(0, P.itemMax), a1 = N.filter(function (o) { return o.isNew && !o.past; }), a2 = N.filter(function (o) { return !o.isNew && !o.past; }), a3 = N.filter(function (o) { return o.past; });
