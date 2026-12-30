@@ -363,3 +363,41 @@
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = '', f = null; FORCE = null; try { var H = typeof _ganttQaHistory !== 'undefined' ? _ganttQaHistory : [], la = H.filter(function (m) { return m.role === 'ai'; }).slice(-1)[0]; if (LAST && Date.now() - LAST.at < 18e5 && la && /^\s*🔖 (🏭 \*\*(생산 예정|양산품)|🧪 |🧯 \*\*시험에서|📜 |🔧 \*\*|🔎 \*\*\d)/.test(String(la.text || ''))) f = followOf(q, LAST); } catch (e) { f = null; }
         if (f) { if (f.row != null) FORCE = f; return { direct: '_qaRelAns9', q: f.q || String(q) }; } try { k = kindOf(q); if (!k && /시험|신뢰성|인증|성적서|언제|설계\s*변경|eco/i.test(q) && root._qaNorm) { k = kindOf(root._qaNorm(q)); if (!/^(one|fix|cert|plan|eco)$/.test(k)) k = ''; } } catch (e) { k = ''; } if (k === 'plan') { PREV = o.apply(this, arguments); if (!PREV || !PREV.direct || PREV.direct === '_qaRelAns9') PREV = null; } if (k) return { direct: '_qaRelAns9', q: String(q) }; var r = o.apply(this, arguments); /* 한글 제품 이름은 앞 길이 영문으로 바꿔 준다 */ if (r && r.q && r.q !== q && !r.agent && /^(one|fix)$/.test(kindOf(r.q))) return { direct: '_qaRelAns9', q: r.q }; return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🗓 주간 계획을 앱이 직접 날짜에 놓는다(2026-12-30) — 같은 재료를 AI 가 다시 쓰니 물을 때마다 빠지는 것이 달랐고, 있는 일정을 "없음" 이라 했다.
+ *  재료는 js/109 `_qaMinAsk9`(wplan) 의 글 그대로. 줄마다 적힌 날짜를 읽어 놓기만 하고 뜻을 바꾸지 않는다. */
+(function (root) {
+    /** 재료 글 → {days, on: {날짜: [글]}, before, after, open, top} */
+    var weekOf = function (t) {
+        var dy = (/\[물은 주\]\s*([^\n]+)/.exec(t) || [])[1]; if (!dy) return null; var days = dy.split(/\s*,\s*/).map(function (x) { return x.trim(); }), key = days.map(function (x) { return x.split(' ')[0]; }), td = (/\[오늘\]\s*(\d+\/\d+)/.exec(t) || [])[1] || key[0], y0 = +td.split('/')[0], num = function (d) { var p = d.split('/'), m = +p[0]; if (m < y0 - 6) m += 12; return m * 100 + +p[1]; }, a = num(key[0]), b = num(key[key.length - 1]), on = {}, before = [], after = [], open = [], prep = '', D = '(\\d{1,2}\\/\\d{1,2})';
+        key.forEach(function (k) { on[k] = []; });
+        var put = function (d, s) { var n = num(d); if (on[d]) { if (on[d].indexOf(s) < 0) on[d].push(s); } else if (n < a) before.push({ n: n, s: d + ' ' + s }); else if (n > b && n < b + 110) after.push({ n: n, s: d + ' ' + s }); }, cut = function (s, n) { s = s.replace(/\*\*/g, '').trim(); return s.length > n ? s.slice(0, n) + '…' : s; }, m;
+        var ec = (t.split(/\n\[결재 중인 설계변경/)[1] || '').split(/\n\[/)[0].split('\n').filter(function (l) { return /^\|\s*\d+\s*\|/.test(l); }).map(function (l) { var c = l.split('|').map(function (x) { return x.trim(); }); return { no: c[2], ti: c[3], turn: c[6] }; });
+        t.split(/\n\[이달 일정으로 적힌 것\]/)[0].split('\n').filter(function (l) { return /^- \[/.test(l); }).forEach(function (l) {
+            if (/^- \[내 제품 생산 예정\]/.test(l)) {
+                var no = (/\]\s*(\S+)/.exec(l) || [])[1], pr = new RegExp('생산 \\*\\*' + D).exec(l), pp = new RegExp('사전 조립·검토 ' + D).exec(l), first = (/(\d+대) 먼저/.exec(l) || [])[1]; if (!pr) return;
+                if (pp) { put(pp[1], no + ' 사전 조립·검토 (예정)'); if (num(pp[1]) >= a && num(pp[1]) <= b && (!prep || num(pp[1]) < num(prep))) prep = pp[1]; } put(pr[1], no + ' 생산 시작 (예정' + (first ? ', 먼저 ' + first : '') + ')'); if (!pp && !prep && num(pr[1]) >= a && num(pr[1]) <= b) prep = pr[1];
+                if ((m = new RegExp('(\\d+대) (?:잔량|이어서) ' + D).exec(l))) put(m[2], no + ' 나머지 ' + m[1] + ' 생산 (예정)'); return;
+            }
+            if (/^- \[고객에게 말한 출하일\]/.test(l) && (m = new RegExp('\\]\\s*(.+?) \\([^)]*\\) (\\S+대) \\*\\*' + D + ' 출하').exec(l))) return put(m[3], '출하 약속: ' + m[1] + ' ' + m[2] + (/⚠️/.test(l) ? ' — ⚠️ 우리 생산일보다 앞섭니다' : ''));
+            if (/^- \[시스템에 직접\]/.test(l)) { if ((m = new RegExp('\\*\\*' + D + ' 까지\\*\\*').exec(l))) put(m[1], '까지: ' + cut(l.replace(/^- \[시스템에 직접\]\s*/, '').split(' · ')[0].replace(/의?\s*반납까지 \d+일 남\S*/, ' 반납'), 70) + (/연장 기안/.test(l) ? ' (계속 쓰시면 연장 기안)' : '')); return; }
+            if (/^- \[자리 비우는 동료가 맡긴 일\]/.test(l)) { var w = (/\]\s*\S+\s+(\S+) 님/.exec(l) || [])[1] || '동료'; (l.split(/첨부에 적힌 일[^:]*:\s*/)[1] || '').split(' · ').forEach(function (z) { var q = new RegExp('^' + D + '(?: 또는 ' + D + ')?\\s+(.+)$').exec(z.trim()); if (q) put(q[1], w + ' 님이 맡긴 일: ' + (q[2] ? q[1] + ' 또는 ' + q[2] + ' ' : '') + cut(q[3].split(' — ')[0].replace(/^\d+\.\d+\s*(or|또는)\s*\d+\.\d+일?\s*/, ''), 60)); }); return; }
+            if (/^- \[📌 기한 요청\]/.test(l)) { if ((m = new RegExp('기한 ' + D).exec(l))) put(m[1], '까지: ' + cut(l.replace(/^- \[📌 기한 요청\]\s*/, '').split(' · ')[0], 90)); return; }
+            if (/^- \[✉️ 답장/.test(l)) {
+                var who = (/부탁한 분 (\S+)/.exec(l) || [])[1] || '', sj = cut(l.replace(/^- \[[^\]]*\]\s*/, '').replace(/^(Fwd|FW|RE|Re)\s*:\s*/, '').split(' — ')[0], 60), away = new RegExp('✈️[^·]*?' + D + '~' + D).exec(l); if ((m = new RegExp('회사 마감 ' + D).exec(l))) return put(m[1], '까지: ' + who + ' 님이 부탁한 ' + sj);
+                if (away && num(away[1]) >= num(td) && num(away[1]) <= b) return before.push({ n: num(away[1]), s: away[1] + ' 전에 ' + who + ' 님께 답: ' + sj + ' (그날부터 자리 비움)' }); if ((m = new RegExp(D + ' (조립|생산)').exec(l)) && num(m[1]) <= b + 110) open.push({ n: 2, s: who + ' 님께 답: ' + sj + ' (' + m[1] + ' ' + m[2] + ' 앞)' }); return;
+            }
+            if (/^- \[🔏 고객 승인 확인\]/.test(l)) return open.push({ n: 1, s: '고객 승인 확인: ' + cut(l.replace(/^- \[[^\]]*\]\s*/, '').split(' — ')[0], 60) + ((m = /여쭤볼 분 (\S+)/.exec(l)) ? ' (' + m[1] + ' 님)' : '') });
+            if (/^- \[⏰ 회신 요청\]/.test(l) && (m = /답을 기다리는 분 ([^·]+)/.exec(l))) open.push({ n: 3 + open.length / 100, s: m[1].trim() + ' 님 답 확인: ' + cut(l.replace(/^- \[[^\]]*\]\s*/, '').split(' · ')[0], 70) });
+        });
+        var by = function (x, y) { return x.n - y.n; }; return { days: days, key: key, on: on, before: before.sort(by), after: after.sort(by), open: open.sort(by), eco: ec, prep: prep };
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.weekOf = weekOf; return; }
+    var ASK = null; root._qaWeekAns9 = async function () {
+        var t = ''; root._qaMa9 = { k: 'wplan', q: ASK || '' }; try { t = String(await root._qaMinAsk9(ASK || '') || ''); } catch (e) { t = ''; } var W = weekOf(t); if (!W) return '🔖 🗓 일정 자료를 읽지 못했습니다. 잠시 뒤 다시 물어 주세요.';
+        var li = function (L, n) { return L.slice(0, n).map(function (x) { return '- ' + (x.s || x); }).join('\n') + (L.length > n ? '\n- 그 밖에 ' + (L.length - n) + '건' : ''); }, any = W.key.some(function (k) { return W.on[k].length; }), ec = W.prep && W.eco.length;
+        return '🔖 🗓 **' + W.key[0] + '~' + W.key[W.key.length - 1] + ' 할 일' + (ec ? ' — 가장 급한 것은 설계변경 ' + W.eco.length + '건의 결재입니다**\n\n' + W.prep + ' 조립·생산 전에 끝나야 합니다.\n' + W.eco.slice(0, 6).map(function (e) { return '- ' + e.no + ' ' + e.ti.replace(/^GAME[_>\s]*/, '') + ' — ' + (e.turn ? e.turn + ' 님 차례' : '차례를 읽지 못함'); }).join('\n') : any ? '**' : ' — 날짜가 정해진 일은 찾지 못했습니다**') +
+            (W.before.length ? '\n\n**그 주 전에**\n' + li(W.before, 5) : '') + '\n\n' + W.days.map(function (d, i) { return '**' + d + '**\n' + (W.on[W.key[i]].length ? li(W.on[W.key[i]], 8) : '- 정해진 일 없음'); }).join('\n\n') + (W.open.length ? '\n\n**날짜는 없지만 그 주에 볼 것**\n' + li(W.open, 5) : '') + (W.after.length ? '\n\n**그 다음에 오는 것**\n' + li(W.after, 6) : '') + '\n\n메일과 결재에 적힌 날짜를 그대로 놓은 것입니다. 생산일은 예정이라 바뀔 수 있습니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); if (r && r.agent && /재료의 \[물은 주\] 다섯 날/.test(String(r.q || ''))) { ASK = String((root._qaMa9 || {}).q || q); return { direct: '_qaWeekAns9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+})(typeof window !== 'undefined' ? window : globalThis);
