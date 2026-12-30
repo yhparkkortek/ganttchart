@@ -11,5 +11,9 @@ T(window._qaCards().length === 2 && window.TaskInbox.load().length === 3, '문�
 // 문답 파일은 보관함을 바로 읽지 않는다 — 새 답을 더할 때 빠뜨리지 않게
 for (const f of ['99-qa-gantt-dates', '109-qa-followup', '41-qa-write-tools', '149-pm-list-mail']) { const x = fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8').replace(/_qaCards \? \w+\._qaCards\(\) : \w+\.TaskInbox\.load\(\)/g, ''); T(!/TaskInbox\.load\(\)/.test(x), f + ' 는 보관함을 _qaCards 로 읽는다'); }
 T(P('화분 건', '나래님만 알고 계세요') && !P('화분 건', '이 부품만 알루미늄입니다'), '본문에 혼자만 알라고 적은 글');
+const K = window._qaMaskSecret, hid = t => !/zz9q!77|77778888/.test(K(t)) && /가림/.test(K(t));
+['파일 비밀번호 : zz9q!77 입니다', '비번 77778888', '아이디/비번 77778888', 'PW: zz9q!77', 'Password zz9q!77', '비밀번호는 zz9q!77'].forEach(s => T(hid(s), '가림: ' + K(s)));
+['password reset 안내', '비밀번호를 바꿔 주세요', 'PW 단자 확인', '비밀번호 분실 시 문의', '화분 PWM 77778888'].forEach(s => T(K(s) === s, '그대로: ' + K(s)));
+for (const [f, re] of [['14a-ai-mail-analysis-1', /_qaMaskSecret\(prompt\)/g], ['142-qa-claude-agent', /_qaMaskSecret\(v\)/g]]) T((fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8').match(re) || []).length === (f[2] === 'a' ? 2 : 1), '내보내는 길에서 가림 ' + f);
 localStorage.v = '1'; T(!P('급여 명세서'), '끄기');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

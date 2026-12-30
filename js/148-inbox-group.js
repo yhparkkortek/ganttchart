@@ -193,7 +193,7 @@
             });
             var low = s0.toLowerCase(), kind;
             var real = cs.filter(function (c) { return !isCatch(c); }), nm = named(s0, (cands || []).filter(function (c) { return !isCatch(c); }));
-            if (D[k] || low.replace(/[^a-z0-9가-힣ㄱ-ㅎ]/g, '').length < 3 || P.notProject.some(function (w) { return low.indexOf(w) >= 0; })) kind = 'out';
+            if (D[k] || low.replace(/[^a-z0-9가-힣ㄱ-ㅎ]/g, '').length < 3 || !/업무\s*요청/.test(low) /* '부재 안내 / 사전 업무 요청' 은 할 일이 있는 글 */ && P.notProject.some(function (w) { return low.indexOf(w) >= 0; })) kind = 'out';
             else if (cs.length && !real.length) kind = 'team';
             else if (bases.conflict) kind = 'multi';
             else if (bases.customer_only || bases.family_unresolved || real.length) kind = 'pick';

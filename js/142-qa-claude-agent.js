@@ -41,6 +41,8 @@
 
     // 🧼 [2026-12-28 실측] 글을 자르다 이모지가 반쪽만 남으면 요청이 통째로 400 으로 거절된다 — 보내기 직전에 여기 한 곳에서 정리(원본은 안 바꾼다)
     function wellFormed(v) {
+        if (typeof v === 'string' && window._qaMaskSecret) v = window._qaMaskSecret(v);   // 🔒 메일에 적힌 비밀번호(js/04a)
+        if (v && (v.type === 'thinking' || v.type === 'redacted_thinking')) return v;   // 서명이 붙은 생각은 한 글자도 바꾸지 않는다
         if (typeof v === 'string') return v.toWellFormed ? v.toWellFormed() : v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '$1\uFFFD');
         if (Array.isArray(v)) return v.map(wellFormed);
         if (v && Object.prototype.toString.call(v) === '[object Object]') { var o = {}; Object.keys(v).forEach(function (k) { o[k] = wellFormed(v[k]); }); return o; }

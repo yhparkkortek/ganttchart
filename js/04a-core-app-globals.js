@@ -768,6 +768,13 @@ window.PRIV_SJ = window.PRIV_SJ || /인사\s*(평가|고과)|평가\s*(결과|�
 // 제목은 평범해도 '님만 알고 계세요' 라고 적은 글 — 받는 분에게만 한 말이라 답에 내지 않는다
 window.PRIV_BODY = window.PRIV_BODY || /(혼자|님|본인)\s*만\s*(알고|아시고|알아)/;
 window._isPrivMail = function (subject, body) { var h = window.PRIV_SJ.test(String(subject || '')) || !!body && window.PRIV_BODY.test(String(body)); try { return localStorage.getItem('gantt_priv_mail_off') !== '1' && h; } catch (e) { return h; } };
+/** 🔒 [2026-12-31] 메일에 평문으로 적힌 비밀번호는 AI 로 보내기 직전에 가린다. 화면과 저장된 메일은 그대로다 */
+window._qaMaskSecret = function (t) {
+    return String(t == null ? '' : t).replace(/((?:비밀\s*번호|패스\s*워드|비번|\bpass\s?word\b|\bpasswd\b|\bP\/?W\b)\s*[)\]]?\s*)([:：=]\s*|(?:는|은)\s+|\s)([^\s가-힣,()\[\]{}<>"']{4,60})/ig, function (a, k, sep, v) {
+        var word = /^[a-z]+[.,!?]?$/i.test(v), en = !/[가-힣]/.test(k); if (en && word && !/[:：=]/.test(sep)) return a;   // "password reset" 같은 보통 말
+        return k + sep + '(비밀번호라 가림)';
+    });
+};
 /** 🔒 문답이 읽는 업무 보관함 카드 — 개인 메일 카드는 뺀다("밀린 회신 알려줘" 에 나왔다). 저장·지우기에는 쓰지 말 것(TaskInbox.load 그대로) */
 window._qaCards = function () { var C = (window.TaskInbox && window.TaskInbox.load()) || []; C = Array.isArray(C) ? C : C.items || Object.keys(C).map(function (k) { return C[k]; }); return C.filter(function (c) { return !(c && c.mailRaw && window._isPrivMail(c.mailRaw.subject, c.mailRaw.body2000)); }); };
 // 🔒 편지함 자료가 앱에 들어오는 문 한 곳에서 뺀다 — 편지함을 읽는 곳이 열 군데라 하나씩 막으면 빠진다("오늘 메일 보여줘" 가 빠져 있었다)

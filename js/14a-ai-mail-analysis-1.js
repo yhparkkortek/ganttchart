@@ -1062,6 +1062,7 @@ window._aiUsageSummaryText = function() {
 window._aiCallProvider = async function(pk, prompt, opts) {
     // [2026-12-28 실측] 글을 자르다 이모지가 반쪽만 남으면 요청이 통째로 400 으로 거절된다
     if (typeof prompt === 'string' && prompt.toWellFormed) prompt = prompt.toWellFormed();
+    if (typeof prompt === 'string' && window._qaMaskSecret) prompt = window._qaMaskSecret(prompt);   // 🔒 메일에 적힌 비밀번호는 내보내지 않는다(js/04a)
     const cfg = window.AI_PROVIDERS && window.AI_PROVIDERS[pk];
     const key = cfg && localStorage.getItem(cfg.keyName);
     if (!key) return { ok: false, error: new Error(window._t((cfg ? cfg.label.split(' (')[0] : pk) + ' 키가 없습니다 — [AI 도구 → 설정 → AI 분석 설정]에서 등록해 주세요.', 'No ' + pk + ' key saved.')) };
@@ -1103,7 +1104,7 @@ window._aiTestProviders = async function(onProgress) {
 };
 
 window.callAiBackend = async function(apiKey, prompt, opts) {
-    opts = opts || {};
+    opts = opts || {}; if (typeof prompt === 'string' && window._qaMaskSecret) prompt = window._qaMaskSecret(prompt);
     // 고른 제공사에 키가 없어 대신 받은 키면 그 키의 제공사로 보낸다(저장 안 된 키를 시험으로 넘긴 경우는 고른 제공사 그대로)
     const _eff = window._aiEffectiveProvider();
     const provider = (apiKey && localStorage.getItem((window.AI_PROVIDERS[_eff] || {}).keyName || '') === apiKey) ? _eff : window.getActiveAiProvider();
