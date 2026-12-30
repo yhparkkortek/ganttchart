@@ -1097,7 +1097,9 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 /** 🔗 회의에서 이어 묻는 말 — "막힌 건 없고?" 와 "보고할 한 줄로" 가 이야기하던 제품을 잃고 전체 프로젝트로 답했다(2026-12-30 실측). 앞에서 말한 제품으로 받는다. */
 (function (root) {
     'use strict';
-    /** 말 → 'stuck' | 'line' | '' */
+    /** 제품 이야기에만 쓰는 말(데이터) */
+    var root9 = root; root.QA_CARRY_WORDS = root.QA_CARRY_WORDS || /^(혹시|그럼|그러면|근데|그래서|다음|이번|지난|이번에|처음)?\s*(에\s*)?(샘플|시료|불량|양품|발주|수량|재고|출하|출고|선적|생산|양산|조립|패널|판넬|터치|보드|컨버터|도면|금형|라벨|포장|하네스|커넥터|인증|시험|신뢰성|고객|재료비|단가|원가|이슈|납기|몇\s*(대|개|장))/;
+    /** 말 → 'stuck' | 'line' | … | 'scope' | '' */
     var carry9 = function (q) {
         var s = String(q || '').trim(); if (!s || s.length > 34 || /전체|모든|다른|팀에|우리\s*팀|프로젝트들|#G|메일/.test(s)) return '';
         if (/^(혹시|그럼|그러면|근데|거기|그거)?\s*(지금\s*)?(막힌|걸린|문제\s*되는)\s*(거|것|건|일|데|부분)?\s*(은|는|이|도)?\s*(없|있|뭐)/.test(s)) return 'stuck';
@@ -1107,7 +1109,10 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (/^(그럼|그러면)?\s*고객\S{0,2}\s*(요청|요구)\s*(사항)?\S?\s*(목록|리스트|정리|표|뽑|만들|뭐)/.test(s)) return 'req';
         if (/^(그럼|그러면)?\s*(다음\s*(주\s*)?)?(회의|미팅)\s*안건/.test(s)) return 'agenda';
         if (/^(그럼|그러면)?\s*(진행\s*상황|현황)\S?\s*(만\s*)?(표|정리|한눈)/.test(s)) return 'stat';
-        if (/^(그럼|그러면)?\s*일정\s*만?\s*(표|정리|따로|뽑|보여)/.test(s)) return 'sched'; return '';
+        if (/^(그럼|그러면)?\s*일정\s*만?\s*(표|정리|따로|뽑|보여)/.test(s)) return 'sched';
+        // 낱말마다 더하지 않고 한 규칙으로: 제품 이야기에만 쓰는 말로 된 짧은 물음은 앞 제품 것이다
+        if (s.length <= 26 && !/^(그거|이거|그건|이건|그\s|이\s|위|앞|첫|두\s|세\s|\d+\s*번)|#G|\d{6}|써\s*(줘|주)|회의|알람|등록|예약|추가|연차|출장|누가\s*없|환율|게시판|공지|결재/.test(s) && root9.QA_CARRY_WORDS.test(s) && /(몇|얼마|언제|어디|뭐|누구|어|아|야|지|니|나|냐|까|요|돼|대|은|는)\s*[?？]*$/.test(s)) return /양품/.test(s) ? 'good' : 'scope';
+        return '';
     };
     /** 이 말이 앞 제품 이야기를 끊는가 — 'all'(전체·내 할 일) | {who} | '' (이어 가는 말) */
     var topic9 = function (q) {
@@ -1128,7 +1133,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (k === 'min' && (ctx(q) || named(q))) return { agent: 1, q: '바로 앞에서 이야기한 ' + (ctx(q) ? '**' + ctx(q) + '** ' : '') + '내용을 회의록 양식으로 옮긴다(사용자의 말: "' + sq + '"). 새 회의록을 찾는 말이 아니다. 다른 프로젝트는 넣지 마라. 순서: 제목, 일시, 참석, 안건, 논의 내용, 정한 것, 할 일(표: 할 일 / 담당 / 기한). 앞 답에 없는 일시·참석·담당·기한은 지어내지 말고 [ ] 로 비운다. 앞 답에 있는 날짜는 그대로 쓴다. 논의한 적 없는 것을 정했다고 쓰지 마라.' };
         var p = k && ctx(q); if (!p) { var r0 = o.apply(this, arguments); if (r0 && r0.direct === '_qaTaskWhen' && /왜\s|누가\s*(정|결정)|(정했|결정했|정한|결정한)/.test(sq)) return { agent: 1, q: sq + ' — 무엇을 왜 그렇게 정했는지 묻는 말이다. 메일과 간트에서 그 결정이 적힌 글을 찾아 언제, 누가, 까닭을 적는다. 제안이나 검토를 정한 것처럼 쓰지 말고, 까닭이 글에 없으면 없다고 한다.' }; return r0; }
         if (k === 'diff') { P9 = { p: p, at: Date.now() }; return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고 처음 정한 것과 지금이 무엇이 다른지 답한다(사용자의 말: "' + sq + '"). 다른 프로젝트는 넣지 마라. 앞 답에 나온 처음 계획과 결정에서 시작하고, 모자란 것만 이 프로젝트의 메일과 간트에서 찾는다. 첫 줄에 가장 크게 바뀐 것 하나를 굵게, 그 아래 표(항목 / 처음(날짜) / 지금(날짜) / 왜 바뀌었나). 양쪽 값이 원문에 있는 것만 싣고, 이유가 원문에 없으면 "적혀 있지 않음" 이라고 쓴다. 처음 값을 모르면 짐작하지 말고 가장 이른 기록과 그 날짜를 적는다.' }; }
-        if (/^(req|agenda|stat|sched)$/.test(k)) { P9 = { p: p, at: Date.now() }; var n2 = k === 'sched' ? p + ' 일정 알려줘' : p + ' ' + sq.replace(/^(그럼|그러면)\s*/, ''), x2 = o.call(this, n2); return x2 && x2.then ? x2.then(function (y) { return withQ(y, n2); }) : withQ(x2, n2); }
+        if (k === 'good') return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고 답한다(사용자의 말: "' + sq + '"). 양품 수가 원문에 적혀 있으면 그 수와 날짜를 답한다. 적혀 있지 않으면 같은 차수의 만든 수와 불량 수가 **둘 다 원문에 있을 때만** 빼서 셈을 보인다. 하나라도 없으면 "양품 수는 적혀 있지 않습니다" 라고 하고 아는 것(만든 수나 예정 수)만 날짜와 함께 적는다. 다른 제품·다른 차수의 수를 섞지 말고, 만들 예정인 수를 만든 수로 쓰지 마라.' };
+        if (/^(req|agenda|stat|sched|scope)$/.test(k)) { P9 = { p: p, at: Date.now() }; var n2 = k === 'sched' ? p + ' 일정 알려줘' : p + ' ' + sq.replace(/^(그럼|그러면)\s*/, ''), x2 = o.call(this, n2); return x2 && x2.then ? x2.then(function (y) { return withQ(y, n2); }) : withQ(x2, n2); }
         if (k === 'stuck') { var n = p + ' 막힌 일 뭐야', x = o.call(this, n); return x && x.then ? x.then(function (y) { return withQ(y, n); }) : withQ(x, n); }
         return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고, 앞 답들에 나온 사실로 팀장님께 말로 보고할 글을 쓴다(사용자의 말: "' + String(q).trim() + '"). 다른 프로젝트는 한 글자도 넣지 마라. ' + (/두\s*줄/.test(q) ? '두 문장' : '한 문장(길어도 두 문장)') + '으로, 지금 상태 → 다음 날짜 → 걸리는 것 순서로 적고 굵게 쓴다. 그 아래에는 근거 날짜와 메일을 한 줄만 붙인다. 앞 답에서 확인하지 못했다고 한 것은 확인된 것처럼 쓰지 마라. 앞 답에 사실이 모자랄 때만 이 프로젝트를 찾아라.' };
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
