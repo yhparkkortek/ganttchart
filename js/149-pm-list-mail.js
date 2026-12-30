@@ -1577,8 +1577,14 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             }
         } return String(q || '');
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.phon9 = phon9; return; }
-    var n0 = root._qaNorm; if (typeof n0 !== 'function') return; var n1 = function (q) { var r = n0.apply(this, arguments); if (typeof r !== 'string' || !/[가-힣]/.test(r) || (root._qaIsProjWord && root._qaIsProjWord(r))) return r; var D = (root._projectIndexCache || {}).data; return phon9(r, Array.isArray(D) ? D : (D && D.projects) || []); }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1;
+    /* 이름표(QA_NORM.names)에 있는 한글 이름을 조금 다르게 말한 것 — 자모로 풀어 둘 이내로 다르면 그 이름으로 */
+    var jamo9 = function (w) { return String(w).replace(/[가-힣]/g, function (c) { var n = c.charCodeAt(0) - 0xAC00, f = n % 28; return 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor(n / 588)] + String.fromCharCode(0x314F + Math.floor(n % 588 / 28)) + (f ? 'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'[f - 1] : ''); }); };
+    var dist9 = function (a, b) { var p = [], i, j; for (j = 0; j <= b.length; j++) p[j] = j; for (i = 1; i <= a.length; i++) { var q = [i]; for (j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; };
+    var near9 = function (q, K) {
+        return String(q || '').replace(/[가-힣]{4,}/g, function (w0) { var w = w0.replace(/(에서|은|는|이|가|의|을|를)$/, function (m, a, i) { return i >= 4 ? '' : m; }), a = jamo9(w), H = (K || []).filter(function (k) { return k !== w && /^[가-힣]{4,}$/.test(k) && k.length === w.length && k[0].normalize('NFD')[0] === w[0].normalize('NFD')[0] && a.length >= 9 && dist9(a, jamo9(k)) <= 2; }); return H.length ? H[0] + w0.slice(w.length) : w0; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.phon9 = phon9; module.exports.near9 = near9; return; }
+    var n0 = root._qaNorm; if (typeof n0 !== 'function') return; var n1 = function (q) { var r = n0.apply(this, arguments); if (typeof r !== 'string' || !/[가-힣]/.test(r) || (root._qaIsProjWord && root._qaIsProjWord(r))) return r; var nr = near9(r, Object.keys((root.QA_NORM || {}).names || {})); if (nr !== r) { var r2 = n0.call(this, nr); if (root._qaIsProjWord && root._qaIsProjWord(r2)) return r2; } var D = (root._projectIndexCache || {}).data; return phon9(r, Array.isArray(D) ? D : (D && D.projects) || []); }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1;
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /** 💤 멈췄거나 간트를 손보지 않는 프로젝트를 "119일 지남" 이라고 하던 것(2026-12-31) — 완료 처리가 없는 간트의 지난 날짜는 늦었다는 뜻이 아니다.
@@ -1600,5 +1606,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             var t = staleSay9({ leaf: leaf, done: done, last: last, n: Object.keys(L).length }, now); if (t) o.push(bare(s.file) + ': ' + t);
         });
         return o.length ? '\n\n[간트를 얼마나 손보고 있는지 — 앱이 센 것. 지난 마감을 말하기 전에 이것부터 본다]\n' + o.join('\n') : '';
+    };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔁 "K9 이번에 뭐 바뀌는 거야"(2026-12-31) — 메일에 부품 교체가 적혀 있는데 못 정하겠다고 했다. 그 프로젝트만의 메일에서 바꾸는 문장을 새것부터 AI 재료(js/142)로 */
+(function (root) {
+    var chgAsk9 = function (q) { q = String(q || '').split(' — ')[0]; return q.length <= 60 && /바뀌|바뀐|바꾸|변경|달라지|교체/.test(q) && /뭐|무엇|어떤|뭘|내용|정리|알려/.test(q) && !/써\s*줘|초안|바꿔\s*줘|왜|#G/.test(q); };
+    /** 글 → 바꾸는 이야기 문장들 */
+    var chgPick9 = function (t) { return String(t || '').split(/\n|(?<=[다요음함임됨])[.]\s+/).map(function (z) { return z.replace(/\s+/g, ' ').replace(/^[\s·\-*]+/, '').trim(); }).filter(function (z) { return z.length >= 10 && /변경|교체|전환|대체|바꾸|바뀌|신규\s*\(?\s*EC|\bEC\b|EOL|단종/i.test(z) && !/일정\s*변경|회의|주소\s*변경|담당자?\s*변경/.test(z); }); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.chgAsk9 = chgAsk9; module.exports.chgPick9 = chgPick9; return; }
+    root._qaChgEv9 = async function (q) {
+        if (!chgAsk9(q)) return ''; q = String(q).split(' — ')[0]; var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); }, q1 = root._qaNorm ? root._qaNorm(q) : q, m = null; try { m = await root._qaProjMentioned(root._qaAlias9 ? root._qaAlias9(q1) : q1); } catch (e) { m = null; } var E = ((m && m.entries) || []).map(function (e) { return bare(e.file_name); }); if (!E.length || E.length > 2) return '';
+        var g = await root._qaSourcesFor('모든 프로젝트 업무'), CN = {}, key = function (x) { return String(x.subject || '').replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, '').slice(0, 80) + '|' + String(x.date || '').slice(0, 16); }, A = [], H = {}; ((g && g.srcs) || []).forEach(function (s) { var o = {}; (s.gd || []).forEach(function (r) { if (r && r._mailRaw) o[key(r._mailRaw)] = 1; }); Object.keys(o).forEach(function (k) { CN[k] = (CN[k] || 0) + 1; }); });
+        ((g && g.srcs) || []).forEach(function (s) { if (E.indexOf(bare(s.file)) < 0) return; (s.gd || []).forEach(function (r) { var x = r && r._mailRaw; if (!x || CN[key(x)] >= 4) return; var c = String((s.ci && r[s.ci.content]) || ''), y = root._mailContentParse ? root._mailContentParse(c) || {} : {}; chgPick9([y.core, x.subject].filter(Boolean).join('\n')).slice(0, 2).forEach(function (z) { var k = z.replace(/[^가-힣A-Za-z0-9]/g, '').slice(0, 40); if (H[k]) return; H[k] = 1; A.push({ t: String(x.date || '').slice(0, 10), z: z }); }); }); });
+        A.sort(function (a, b) { return a.t < b.t ? 1 : -1; }); return A.length ? '\n\n[' + E.join(', ') + ' 메일에서 바뀐다고 적힌 문장 — 앱이 모든 프로젝트 파일을 읽어 새것부터 옮겼다(파일이 안 열려 있어도 읽힌다). 첫 문장에 무엇이 무엇으로 바뀌는지 한 줄로 답하고, 되풀이해서 나오는 부품을 앞에 둔다. 여기 있는데 확정할 수 없다거나 파일이 안 열려 있다고 하지 않는다]\n' + A.slice(0, 14).map(function (a) { return '- ' + a.t + ' ' + a.z.slice(0, 220); }).join('\n') : '';
     };
 })(typeof window !== 'undefined' ? window : globalThis);

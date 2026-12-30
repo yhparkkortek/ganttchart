@@ -262,6 +262,7 @@
         if (window._qaOptEv9) { try { var op9 = await Promise.race([window._qaOptEv9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 6000); })]); if (op9) um9 += op9; } catch (e) { /* 재료만 못 더함 */ } }
         if (window._qaDocEv9) { try { var dv9 = await Promise.race([window._qaDocEv9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 5000); })]); if (dv9) um9 += dv9; } catch (e) { /* 재료만 못 더함 */ } }
         if (window._qaStaleEv9) { try { var st9 = await Promise.race([window._qaStaleEv9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 5000); })]); if (st9) um9 += st9; } catch (e) { /* 재료만 못 더함 */ } }
+        if (window._qaChgEv9) { try { var cg9 = await Promise.race([window._qaChgEv9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 5000); })]); if (cg9) um9 += cg9; } catch (e) { /* 재료만 못 더함 */ } }
         if (window._qaStyleEv9) { try { um9 += window._qaStyleEv9(); } catch (e) { /* 재료만 못 더함 */ } }
         if (window._qaMailOfEv9) { try { var mo9 = await Promise.race([window._qaMailOfEv9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 8000); })]); if (mo9) um9 += mo9; } catch (e) { /* 재료만 못 더함 */ } }
         if (window._qaDeptTo9) { try { var dt9 = await Promise.race([window._qaDeptTo9(question), new Promise(function (z) { setTimeout(function () { z(''); }, 6000); })]); if (dt9) um9 += dt9; } catch (e) { /* 재료만 못 더함 */ } }
