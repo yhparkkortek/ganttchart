@@ -657,7 +657,7 @@
     var DIR9 = null;
     window._qaDirRows9 = function () {
         if (DIR9) return DIR9; var O = [], H = {}, add = function (m) { if (!m || m.approval || !m.sender) return; var k = String(m.date) + m.subject; if (H[k]) return; H[k] = 1; O.push({ d: m.date, f: String(m.sender), t: String(m.to || '') + ',' + String(m.cc || ''), x: (String(m.subject || '') + ' ' + String(m.body2000 || '')).toLowerCase() }); };
-        (window.globalData || []).forEach(function (r) { add(r && r._mailRaw); }); try { var C = window.TaskInbox.load() || []; (Array.isArray(C) ? C : Object.keys(C).map(function (k) { return C[k]; })).forEach(function (c) { add(c && c.mailRaw); }); } catch (e) { /* 보관함 없이 */ }
+        (window.globalData || []).forEach(function (r) { add(r && r._mailRaw); }); try { var C = (window._qaCards ? window._qaCards() : window.TaskInbox.load()) || []; (Array.isArray(C) ? C : Object.keys(C).map(function (k) { return C[k]; })).forEach(function (c) { add(c && c.mailRaw); }); } catch (e) { /* 보관함 없이 */ }
         return O;
     };
     window._qaDirWarm9 = async function () { try { var g = await window._qaSourcesFor('모든 프로젝트 업무'), B = window._qaDirRows9().slice(), H = {}; B.forEach(function (o) { H[o.f + o.x.slice(0, 60)] = 1; }); ((g && g.srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval || !m.sender) return; var x = (String(m.subject || '') + ' ' + String(m.body2000 || '')).toLowerCase(), k = m.sender + x.slice(0, 60); if (H[k]) return; H[k] = 1; B.push({ d: m.date, f: String(m.sender), t: String(m.to || '') + ',' + String(m.cc || ''), x: x }); }); }); DIR9 = B; } catch (e) { /* 다음 기회 */ } };
