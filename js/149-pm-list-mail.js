@@ -1521,3 +1521,25 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var ask = function (q) { return docAsk9(q, names9(String(q || ''))); }, o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments), a = null; try { a = ask(q); } catch (e) { a = null; } if (a && root._docToAoa && !(r && r.then)) { a.old = r; A9 = a; return { direct: '_qaDocVal9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { var a = null; try { a = ask(q); } catch (e) { a = null; } return a ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🗂 "부품배치에 올린 도면 뭐 있어" · "블록 다이어그램 그려 놨어"(2026-12-31) — 앱에 올린 자료를 두고 메일 첨부를 찾아 주던 것. 기구뷰어 자료와 문서의 블록 다이어그램 칸을 그대로 센다. AI 0회 */
+(function (root) {
+    var viewAsk9 = function (q) {
+        var s = String(q || '').trim(); if (!s || s.length > 45 || !/뭐|있어|있나|있지|목록|몇|그려\s*(놨|뒀|져)|그렸/.test(s) || /써\s*줘|메일|보내|받은|열어|그려\s*줘|만들|왜|어떻게|누가|핀|찍|누락|코드|\d{6}/.test(s)) return null;
+        if (/블록\s*다이어그램|block\s*diagram/i.test(s)) return 'block'; return /부품\s*배치|기구\s*뷰어|도면\s*뷰어/.test(s) && /도면|자료|파일|3D|그림|올린|올려/i.test(s) ? 'place' : null;
+    };
+    var CAT9 = { photo: '사진', drawing: '도면', explode: '분해도', model3d: '3D', cad2d: '2D 도면', etc: '기타' };
+    /** td → [글 줄]. k = place | block */
+    var viewList9 = function (td, k, lab) {
+        var o = [], P = (td && td.bomPlacementByUnit) || {}, D = (td && td.documents) || {}; if (k === 'place') { Object.keys(P).forEach(function (u) { var L = (P[u] && P[u].sheets) || []; if (!L.length) return; var C = {}; L.forEach(function (x) { var n = x.name || x.title || '이름 없음', c = CAT9[x.cat] || x.cat || '기타'; C[c] = C[c] || {}; C[c][n] = (C[c][n] || 0) + 1; }); o.push('**' + (u && u !== '_' ? u : '공통') + '** ' + L.length + '개\n' + Object.keys(C).map(function (c) { return '- ' + c + ': ' + Object.keys(C[c]).slice(0, 8).map(function (n) { return n + (C[c][n] > 1 ? ' (' + C[c][n] + '장)' : ''); }).join(' · '); }).join('\n')); }); return o; }
+        var H = {}; Object.keys(D).forEach(function (key) { var m = /^([a-z\-]+)(?:@([^#]+))?(?:#(.*))?$/.exec(key); if (!m) return; [D[key]].concat(Object.keys(D[key].revisions || {}).map(function (r) { return D[key].revisions[r]; })).forEach(function (b) { Object.keys((b && b.att) || {}).forEach(function (a) { if (!/block/i.test(a) || !Array.isArray(b.att[a])) return; b.att[a].forEach(function (f) { var id = key + (f.name || ''); if (H[id]) return; H[id] = 1; o.push('- ' + (lab[m[1]] || m[1]) + (m[2] ? ' ' + m[2] : '') + (m[3] ? ' ' + m[3] : '') + ': ' + (f.diagram ? '앱에서 그린 다이어그램 1장 (고칠 수 있음)' : '올린 그림 1장')); }); }); }); }); return o;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.viewAsk9 = viewAsk9; module.exports.viewList9 = viewList9; return; }
+    root._qaViewFiles9 = async function (q) {
+        var k = viewAsk9(q); if (!k) return null; var bare = function (f) { return String(f || '').replace(/\.json$/i, ''); }, m = null; try { m = await root._qaProjMentioned(root._qaAlias9 ? root._qaAlias9(q) : q); } catch (e) { m = null; } var E = (m && m.entries) || [], f = E.length ? bare(E[0].file_name) : bare(root.currentDriveFileName), g = await root._qaSourcesFor('모든 프로젝트 업무'), s = ((g && g.srcs) || []).filter(function (x) { return bare(x.file) === f; })[0]; if (!s) return null;
+        var lab = {}; (root.DOC_FORMS || []).forEach(function (x) { lab[x.id] = x.label; }); var L = viewList9(s.open ? root.tabData : s.td, k, lab), nm = k === 'block' ? '블록 다이어그램' : '기구뷰어(부품배치) 자료';
+        return '🔖 🗂 **' + f + ' ' + nm + (L.length ? '**\n\n' + L.join(k === 'block' ? '\n' : '\n\n') + '\n\n' + (k === 'block' ? '문서 화면의 그 문서에서 보고 고칠 수 있습니다.' : '하단의 기구뷰어 칩에서 열어 볼 수 있습니다.') : '은(는) 앱에 아직 없습니다**\n\n메일로 받은 파일은 "' + (k === 'block' ? '블록 다이어그램' : '도면') + ' 파일 찾아줘" 로 찾을 수 있습니다.');
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { return viewAsk9(q) ? { direct: '_qaViewFiles9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return viewAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
