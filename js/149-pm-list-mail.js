@@ -1167,14 +1167,15 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     /** 글자 한둘과 숫자로 된 짧은 제품 이름(예: P32) — 파일 이름에 그 낱말이 있을 때만 그 이름. F = 파일 이름들 */
     var codeName9 = function (q, F) {
-        var L = String(q || '').match(/(?:^|[^A-Za-z0-9\-])([A-Za-z]{1,3}\d{2,3})(?![A-Za-z0-9\-])/g) || []; for (var i = 0; i < L.length; i++) { var c = L[i].replace(/^[^A-Za-z0-9]/, '').toUpperCase(); if ((F || []).some(function (f) { return String(f).toUpperCase().replace(/\.JSON$/, '').split(/[_\s]+/).indexOf(c) >= 0; })) return c; } return '';
+        var K = {}; (F || []).forEach(function (f) { String(f).toUpperCase().replace(/\.JSON$/, '').split(/[_\s()\[\]>,+'"]+/).forEach(function (t) { K[t] = 1; }); });
+        var L = String(q || '').match(/(?:^|[^A-Za-z0-9\-])([A-Za-z]{1,3}\d{1,3}[A-Za-z]?)(?![A-Za-z0-9\-])/g) || []; for (var i = 0; i < L.length; i++) { var c = L[i].replace(/^[^A-Za-z0-9]/, '').toUpperCase(); if (K[c]) return c; if (/\d[A-Z]$/.test(c) && K[c.slice(0, -1)]) return c.slice(0, -1); /* 끝 글자 하나는 붙여 부르기도 한다 */ } return '';
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.codeName9 = codeName9; module.exports.unseen9 = unseen9; module.exports.twin9 = twin9; module.exports.whole9 = whole9; module.exports.carry9 = carry9; module.exports.topic9 = topic9; return; }
     // 앞에서 말한 제품은 짧은 말 몇 마디 뒤에도 남는다(전체나 내 할 일을 물으면 잊는다)
     var withQ = function (y, n) { return !y ? { q: n } : y.q ? y : Object.assign({}, y, { q: n }); };   // 고친 물음을 안 실으면 원래 말로 다시 물어 제품을 잃는다
     var P9 = null, CUT = 0, W9 = null, named = function (q) { return !!(root._qaIsProjWord && root._qaIsProjWord(q)); };
     /** 사람이 말할 때마다 한 번 — 다른 이야기를 하면 앞 제품을 잊는다(그 답이 다른 길로 가도 여기는 지난다) */
-    root._qaTopic9 = function (q) { root._qaCarry9 = null; try { if (String(q).length > 160) return; q = root._qaNorm ? root._qaNorm(String(q)) : q; root._qaTwinAsk9 = null; if (!named(q) && /^(그럼\s*)?(토퍼|탑퍼|topper)(?![가-힣]*\s*(메일|초안))/i.test(String(q).trim()) && !topic9(q)) { P9 = { p: '토퍼', at: Date.now() }; CUT = 0; W9 = null; return; } var DX = (root._projectIndexCache || {}).data, FX = (Array.isArray(DX) ? DX : (DX && DX.projects) || []).map(function (e) { return e && e.file_name; }), qa9 = root._qaAlias9 ? root._qaAlias9(q) : q, cn9 = codeName9(q, FX) || (qa9 !== q && root._qaProjStr9 ? root._qaProjStr9(qa9) : ''); if (cn9 && !/전체|모든|비교/.test(q) && !(root._qaProjStr9 && root._qaProjStr9(q))) { CUT = 0; W9 = null; P9 = { p: cn9, at: Date.now() }; return; } if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: whole9(root._qaNorm ? root._qaNorm(String(q)) : q, np), at: Date.now() }; if (np && !/전체|모든|비교/.test(q)) { root._qaTwinAsk9 = P9.p; if (root._listProjectFiles) root._twLoad9().catch(function () { /* 뒤에 다시 */ }); } return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
+    root._qaTopic9 = function (q) { root._qaCarry9 = null; try { if (String(q).length > 160) return; q = root._qaNorm ? root._qaNorm(String(q)) : q; root._qaTwinAsk9 = null; if (!named(q) && /^(그럼\s*)?(토퍼|탑퍼|topper)(?![가-힣]*\s*(메일|초안))/i.test(String(q).trim()) && !topic9(q)) { P9 = { p: '토퍼', at: Date.now() }; CUT = 0; W9 = null; return; } var DX = (root._projectIndexCache || {}).data, FX = (Array.isArray(DX) ? DX : (DX && DX.projects) || []).map(function (e) { return e && e.file_name; }), qa9 = root._qaAlias9 ? root._qaAlias9(q) : q, cn9 = codeName9(q, FX.concat([].concat.apply([], (Array.isArray(DX) ? DX : (DX && DX.projects) || []).map(function (e) { return ((e && e.keywords) || []).filter(function (k) { return /^[A-Za-z]{1,3}\d{1,3}[A-Za-z]?$/.test(String(k)); }); })))) || (qa9 !== q && root._qaProjStr9 ? root._qaProjStr9(qa9) : ''); if (cn9 && !/전체|모든|비교/.test(q) && !(root._qaProjStr9 && root._qaProjStr9(q))) { CUT = 0; W9 = null; P9 = { p: cn9, at: Date.now() }; return; } if (named(q)) { CUT = 0; W9 = null; var np = root._qaProjStr9 ? root._qaProjStr9(String(q).replace(/(\d)\s*인치/g, '$1')) : ''; if (np) P9 = { p: whole9(root._qaNorm ? root._qaNorm(String(q)) : q, np), at: Date.now() }; if (np && !/전체|모든|비교/.test(q)) { root._qaTwinAsk9 = P9.p; if (root._listProjectFiles) root._twLoad9().catch(function () { /* 뒤에 다시 */ }); } return; } var t = topic9(q); if (t) { P9 = null; CUT = 1; W9 = t.who ? { n: t.who, at: Date.now() } : null; } } catch (e) { /* 기억만 못 함 */ } };
     /** 같은 이름의 프로젝트가 여럿인데 답이 그중 몇만 다뤘으면 끝에 한 줄로 알린다 */
     root._twLoad9 = function () { var c = root._twF9; if (!c || Date.now() - c.at > 9e5) { c = root._twF9 = { at: Date.now(), L: root._listProjectFiles().then(function (fl) { return (fl || []).map(function (f) { return String(f.name || '').replace(/\.json$/i, ''); }); }) }; c.L.catch(function () { root._twF9 = null; }); } return c.L; };
     root._qaTwinNote9 = async function (n) {
@@ -1707,4 +1708,24 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { return prodApv9(q, Date.now()) ? { direct: '_qaProdApv9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return prodApv9(q, Date.now()) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔤 이름 끝에 글자 하나를 붙여 부른 제품(예: P9T ↔ P9)과, JIRA 번호처럼 생긴 제품 이름(예: ABC-4)(2026-12-31) — 앞은 못 찾아 열린 프로젝트로, 뒤는 JIRA 를 찾다가 실패로 답했다 */
+(function (root) {
+    var toks = function (f) { return String(f || '').toUpperCase().replace(/\.JSON$/, '').split(/[_\s()\[\]>,+'"]+/).filter(Boolean); };
+    /** F = 파일 이름들. 그대로인 이름이 없고, 끝 글자를 뗀 이름이 꼭 한 프로젝트에만 있을 때만 */
+    var tail9 = function (q, F) {
+        return String(q || '').replace(/(^|[^A-Za-z0-9\-])([A-Za-z]{1,2}\d{1,2})([A-Za-z])(?![A-Za-z0-9\-])/g, function (a, x, c, t) { var full = (c + t).toUpperCase(), n = 0; for (var i = 0; i < (F || []).length; i++) { var T = toks(F[i]); if (T.indexOf(full) >= 0) return a; if (T.indexOf(c.toUpperCase()) >= 0) n++; } return n === 1 ? x + c.toUpperCase() : a; });
+    };
+    /** → 'stat' | 'dwg' | 'who' | '' */
+    var dashAsk9 = function (q, F) {
+        var s = String(q || '').trim(), m = /(^|[^A-Za-z0-9\-])([A-Za-z]{3,5}-\d{1,2})(?![A-Za-z0-9\-])/.exec(s); if (!m || s.length > 45 || !(F || []).some(function (f) { return toks(f).indexOf(m[2].toUpperCase()) >= 0; }) || /메일|써\s*줘|견적|결재|이슈|jira|지라|댓글|#G|원인|비교/i.test(s)) return '';
+        return /도면/.test(s) && /바뀐|바뀌|변경|개정/.test(s) ? 'dwg' : /담당/.test(s) && /누구|누가/.test(s) ? 'who' : /(어디까지|상황|현황|어때|어떻게\s*(됐|되|돼)|진행)/.test(s) ? 'stat' : '';
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.tail9 = tail9; module.exports.dashAsk9 = dashAsk9; return; }
+    var files = function () { var D = (root._projectIndexCache || {}).data; return (Array.isArray(D) ? D : (D && D.projects) || []).map(function (e) { return e && e.file_name; }); };
+    var n0 = root._qaNorm; if (typeof n0 === 'function') { var n1 = function (q) { var r = n0.apply(this, arguments); return typeof r === 'string' ? tail9(r, files()) : r; }; Object.keys(n0).forEach(function (k) { n1[k] = n0[k]; }); root._qaNorm = n1; }
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) {
+        var s = String(q), F = files(), k = dashAsk9(s, F); if (k === 'stat') return { direct: '_qaProjStatusView', q: s }; if (k === 'dwg') return { direct: '_qaDwgChange', q: s }; if (k === 'who') return { agent: 1, q: s + ' — 여기 적힌 영문과 숫자는 JIRA 번호가 아니라 우리 프로젝트 이름이다. JIRA 를 찾지 말고 그 프로젝트의 담당자(프로젝트 총괄과 역할별)를 답한다. 비어 있는 역할은 비어 있다고 한 줄로.' };
+        var t = tail9(s, F); if (t === s) return o.apply(this, arguments); var x = o.call(this, t); return x && x.then ? x : x && x.q ? x : Object.assign({}, x || {}, { q: t }); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -141,6 +141,10 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
     T(JSON.stringify(z.g) === '{"Soil":["Dalgu 9"],"Seed":["Nara 3"]}' && z.sum[0] === 'Open 2 Models / 1 Model', '제출만 하고 승인 칸이 빈 것 ' + JSON.stringify(z)); }
   T(M.carry9('진행 상황 물어보는 메일 써줘') === 'mail' && M.carry9('언제 되는지 물어보는 메일 써줘') === 'mail' && M.carry9('담당 누구야') === 'scope' && !M.carry9('나래 님에게 진행 상황 물어보는 메일 써줘') && !M.carry9('회신 메일 써줘') && !M.carry9('담당 업무 정리해줘'), '이야기하던 제품을 묻는 메일 ' + ['진행 상황 물어보는 메일 써줘', '언제 되는지 물어보는 메일 써줘', '담당 누구야', '회신 메일 써줘', '담당 업무 정리해줘'].map(M.carry9).join('|'));
   T(M.codeName9('P32 이번에 뭐 바뀌는 거야', ['GREEN_P32 EC_NEW_32.0.json']) === 'P32' && M.codeName9('p32는 어때', ['GREEN_P32_32.0.json']) === 'P32' && !M.codeName9('P32 어때', ['GREEN_POT32_32.0.json']) && !M.codeName9('AP32-A 어때', ['GREEN_P32_32.0.json']), '짧은 제품 이름도 기억한다');
+  { const F = ['GREEN_P9 Dalgu Wheel_31.5.json', 'GREEN_POT DUAL(P27)_27.json', 'SEED_ABC-4_55.0.json'];
+    T(M.codeName9('P27 어디까지 왔어', F) === 'P27' && M.codeName9('P9T 어때', F) === 'P9', '괄호 안 이름, 끝 글자를 붙인 이름');
+    T(M.tail9('P9T 지금 어디까지 왔어', F) === 'P9 지금 어디까지 왔어' && M.tail9('P27 어때', F) === 'P27 어때' && M.tail9('P8T 어때', F) === 'P8T 어때' && M.tail9('9P9T-1 어때', F) === '9P9T-1 어때', '끝 글자 하나 떼기');
+    T(M.dashAsk9('ABC-4 지금 어디까지 왔어', F) === 'stat' && M.dashAsk9('ABC-4 담당 누구야', F) === 'who' && M.dashAsk9('ABC-4 이번에 도면 바뀐 거 있어', F) === 'dwg' && !M.dashAsk9('XYZ-4 어때', F) && !M.dashAsk9('ABC-4 견적 어떻게 됐어', F), 'JIRA 번호처럼 생긴 제품 이름'); }
   { const f = M.whoAsk9, B = [{ name: '나 래 봄', email: 'nb@a.kr', dept: '가' }, { name: '달구', email: 'dg@a.kr', dept: '나' }, { name: '달구', email: 'dg@b.vn', dept: '나' }, { name: '구매', email: 'g@a.kr', dept: '구매' }];
     T(f('나래봄 답장 왔나').k === 'ans' && f('달구 매니저가 뭐 달래').n === '달구' && f('달구님 회신 왔어').n === '달구', '한 분의 답장·부탁을 묻는 말');
     { const h = M.headOf9, C = B.concat([{ name: '가람', nameEn: 'Ka Ram', email: 'kr@a.kr', dept: '다' }]); T(h(C, '나 래 봄 답장 왔나').id === 'nb' && f(h(C, '나 래 봄 답장 왔나').rest).k === 'ans' && h(C, 'ka ram 매니저가 뭐 달래').id === 'kr' && h(C, 'Dal Gu 답 왔어').id === '' && !h(C, '달구 답 왔어') && !h(C, 'Ka Ramen 답 왔어').id, '띄어 쓴 이름과 영문 이름'); }
