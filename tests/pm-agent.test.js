@@ -739,4 +739,9 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
     const x = { me: 1, x: { sj: '선반 제작', w: '도견본', t: t - 9 * D }, s: '전용 상자 기안하시고' }, y = I.formSay([x], [], [], t, I.formRen(s, t)); ok('연장 기안이 1번, 부탁받은 것이 2번', /1\. \*\*반납 안내/.test(y) && /4차 연장 기안/.test(y) && /2\. \*\*선반 제작/.test(y) && I.formRows([x], I.formRen(s, t), t)[1] === x && !!I.formRows([x], I.formRen(s, t), t)[0].ren);
     ok('기안 초안을 써 달라는 말', I.renewQ('노트북 연장 기안 초안 만들어줘') && I.prepQ('전용 상자 기안 써줘') && !I.prepQ('상자 기안 메일 써줘') && !I.prepQ('설계변경 ECO 기안 써줘') && !I.prepQ('원자재 승인원 기안 써줘'));
     ok('품목은 내 글에 적은 종류일 때만', /^데스크탑 \(\d+\/\d+ 내 글의 "Desktop PC"\)$/.test(I.kindSay('데스크탑', [{ t, b: '구성: Desktop PC, 상자' }])) && I.kindSay('데스크탑', [{ t, b: '상자' }]) === '' && I.kindSay('데스크탑', [{ t, b: 'Desktop PC 나 노트북' }]) === '' && I.kindSay('상자', [{ t, b: 'Desktop' }]) === ''); }
+{ const F0 = global.fetch, W0 = W.fetch; let n = 0, body = '<p>2030/01/02</p>'; const fk = async () => { n++; return { json: async () => ({ ok: true, html: body }) }; }; global.fetch = W.fetch = fk;
+    const r2 = await Promise.all([I.signDates('a1'), I.signDates('a1')]); ok('같은 결재 문서는 한 번만 읽는다', n === 1 && r2[0].length === 1 && r2[1] === r2[0] && (await I.signDates('a1')).length === 1 && n === 1);
+    body = '<p>없음</p>'; await I.signDates('a2'); await new Promise((z) => setImmediate(z)); await I.signDates('a2'); ok('날짜가 없던 문서는 다시 읽는다', n === 3); global.fetch = F0; W.fetch = W0;
+    const now = +new Date(2030, 0, 20), d = (id, day, s, u) => ({ id, draftedAt: new Date(2030, 0, day).toISOString(), status: s, currentUsers: u, title: '상자 ' + id }), o = I.apvOpen([d(1, 2, '진행중', '도견본'), d(2, 2, '완료', '도견본'), d(3, 2, '진행중', '나견본'), d(4, 20, '진행중', '도견본')], '나견본', now);
+    ok('안 끝난 내 결재만, 갓 올린 것은 빼고', o.open.map((x) => x.d.id).join() === '1' && !o.old.length && I.apvOpen([d(4, 20, '진행중', '도견본')], '나견본', now, true).open.length === 1); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
