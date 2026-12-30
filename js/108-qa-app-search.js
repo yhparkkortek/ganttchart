@@ -136,7 +136,7 @@
     /** 한 프로젝트의 찾을 자료 — [{where, text, ts, g}] */
     function corpusOf(src, may) {
         var td = src.open ? (window.tabData || {}) : (src.td || {}), out = [];
-        var add = function (where, text, ts, g) { if (text && String(text).trim()) out.push({ where: where, text: String(text), ts: ts || 0, g: g }); };
+        var add = function (where, text, ts, g, sj) { if (text && String(text).trim()) out.push({ where: where, text: String(text), ts: ts || 0, g: g, sj: sj }); };
         // ① 개요
         var sm = td.summary || {};
         if (src.open) {   // 열린 프로젝트는 화면 칸이 더 새롭다
@@ -178,7 +178,7 @@
             var row = gd[i]; if (!row || row._level === undefined) continue;
             var name = rowName(row, ci), body = ci.content >= 0 ? String(row[ci.content] || '') : '';
             var mr = row._mailRaw || {}, ts = 0;
-            if (may && !may(row, name, body, String(mr.body2000 || ''))) continue;
+            if (may && !may(row, name, body, String(mr.subject || '') + '\n' + String(mr.body2000 || ''))) continue;
             if (mr.date) ts = Date.parse(mr.date) || 0;
             if (!ts && row._calcStartTs) ts = row._calcStartTs;
             var wh = (src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40);
@@ -186,7 +186,7 @@
             segs(body).forEach(function (s) { add(T('📊 간트 상세', '📊 Task detail') + ' ▸ ' + wh, s, ts, i); });
             if (mr.subject || mr.body2000) {
                 var mw = T('📧 메일', '📧 Mail') + ' ▸ ' + cell(mr.subject || name).slice(0, 40) + (mr.sender ? ' (' + cell(mr.sender) + ')' : '');
-                segs(mr.body2000).forEach(function (s) { add(mw, s, ts, i); });
+                segs(mr.body2000).forEach(function (s) { add(mw, s, ts, i, mr.subject); });
             }
         }
         return out;
@@ -203,7 +203,7 @@
             if (!Z.length) Z = [{ t: t0, x: String(m.body2000), w: String(m.sender || '').replace(/[<(].*$/, '').trim() }];
             var hay = (String(m.subject || '') + ' ' + Z.map(function (g) { return g.x; }).join(' ')).toLowerCase();
             if (srcs.length < 4 && (!wd.length || !wd.some(function (w) { return hay.indexOf(w) >= 0; }))) return;
-            Z.forEach(function (g) { var wh = T('📥 배치 전 메일', '📥 Inbox mail') + ' ▸ ' + cell(m.subject).slice(0, 40) + (g.w ? ' (' + cell(g.w) + ')' : ''); segs(g.x).forEach(function (s) { out.push({ where: wh, text: s, ts: g.t }); }); });
+            Z.forEach(function (g) { var wh = T('📥 배치 전 메일', '📥 Inbox mail') + ' ▸ ' + cell(m.subject).slice(0, 40) + (g.w ? ' (' + cell(g.w) + ')' : ''); segs(g.x).forEach(function (s) { out.push({ where: wh, text: s, ts: g.t, sj: m.subject }); }); });
         }); return out;
     }
 
@@ -233,7 +233,7 @@
             (src.cards || corpusOf(src, may9)).forEach(function (c) {
                 var hay = c.text.toLowerCase(), ns = {};
                 if ((c.text.match(/@/g) || []).length >= 2) return;   // 메일 머리(받는 사람 목록) 조각
-                var got2 = pt.filter(function (t) { return hitPrep(hay, ns, t); });
+                var sj2 = c.sj ? String(c.sj).toLowerCase() : '', got2 = pt.filter(function (t) { return hitPrep(hay, ns, t) || (sj2 && t.w && t.w.length > 5 && /[a-z]/.test(t.w) && /\d/.test(t.w) && sj2.indexOf(t.w) >= 0); });   // 모델 번호는 제목에만 적는 메일이 많다
                 var summary = /^(📘|📝)/.test(c.where);   // 개요·개발 의뢰서는 '칸 이름: 값' 한 줄이라 한 낱말만 맞아도 싣는다(예상판매가)
                 if (got2.length < (summary ? 1 : need)) return;
                 var key = (src.label || '') + '|' + hay.replace(/[^a-z0-9가-힣]/g, '').slice(0, 120);

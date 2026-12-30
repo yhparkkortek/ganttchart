@@ -962,6 +962,9 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var W = (R.terms || []).filter(function (w) { return !/^(고객|신규|이번|다음|내|우리|돼|된대|준비|일정)$/.test(w); }), need = Math.max(2, Math.ceil(W.length * 0.6)); if (W.length < 2) return [];
         var L = (R.hits || []).filter(function (h) { if (!/^(📧|📥|📊)/.test(h.where) || !h.ts || h.ts > now + 864e5 || now - h.ts > 45 * 864e5 || !DT.test(h.text) || /^\[출처\]|제목\s*:|subject\s*:/i.test(h.text)) return false; h.k = h.terms.filter(function (w) { return W.indexOf(w) >= 0; }).length; return h.k >= need; });
         L.sort(function (a, b) { return b.k - a.k || b.ts - a.ts; }); var K = {}, O = []; L.forEach(function (h) { var x = h.text.replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 50); if (K[x] || h.k < L[0].k) return; K[x] = 1; O.push(h); }); O.sort(function (a, b) { return b.ts - a.ts; });
+        // 이미 됐다는 새 글이 있으면 앞선 예정은 빼고 그것을 — 풀린 일을 예정으로 보여 주면 안 된다
+        var DN = /되었|됐|완료|마쳤|끝났|받았습니다|도착(함|했|하였)|\breleased\b|\bcompleted\b|\bshipped\b|\barrived\b/i, NO = /예정|되면|완료\s*(후|되는|시|전)|요청|문의|여부|까지|아직|않/, dn = (R.hits || []).filter(function (h) { return /^(📧|📥|📊)/.test(h.where) && h.ts && h.ts <= now + 864e5 && now - h.ts < 45 * 864e5 && DN.test(h.text) && !NO.test(h.text) && !/^\[출처\]/.test(h.text) && h.terms.filter(function (w) { return W.indexOf(w) >= 0; }).length >= Math.max(need, L.length ? L[0].k : 0); }).sort(function (a, b) { return b.ts - a.ts; })[0];
+        if (dn && (!O.length || dn.ts > O[0].ts)) O = [dn];
         var sq = String(txt || '').replace(/\s/g, ''); return O.filter(function (h) { return sq.indexOf(h.text.replace(/\s/g, '').slice(0, 40)) < 0; }).slice(0, 2);
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.whenAsk9 = whenAsk9; module.exports.whenPick9 = whenPick9; return; }
