@@ -4238,8 +4238,20 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     };
     /** 생산운영팀 일정표 — 한 줄에 "품명 (품번) | 이달 수량 | 다음 달 수량 | 사전 조립·검토 | 생산 | 비고". 사전 조립 날을 생산일로 읽지 않으려고 칸 자리로 읽는다 */
     window._qaPlanRows9 = function (body) {
-        var b = String(body || '').split(/-{2,}\s*(?:Original|원본)|\n\s*(?:From|보낸\s*사람)\s*:/i)[0], O = {}; if (!/사전\s*조립[\s\S]{0,20}검토/.test(b) || !/생산\s*일정/.test(b)) return O;
+        var b = String(body || '').split(/-{2,}\s*(?:Original|원본)|\n\s*(?:From|보낸\s*사람)\s*:/i)[0], O = {}; if (!/사전\s*조립[\s\S]{0,20}검토/.test(b) || !/생산\s*일정/.test(b)) {
+            /* [2026-12-30 실측] 새 일정 메일은 표 모양이 다르다 — 품번 칸이 따로 있고 마지막 칸이 "Pre-Assembly : 날짜 Production : 날짜 대수set, 날짜 대수set" */
+            b.split(/\r?\n/).forEach(function (l) {
+                var c = l.split(/[│|]/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }), i = c.findIndex(function (x) { return /^5\d{5}$/.test(x); }), q = /(?:Production|생산)\s*:\s*(.+)$/i.exec(l), a = /(?:Pre-?\s*Assembly|사전\s*조립)\s*:\s*(\d{1,2}\/\d{1,2})/i.exec(l), D = [], re = /(\d{1,2}\/\d{1,2}(?:\s*~\s*(?:\d{1,2}\/)?\d{1,2})?)\s*(\d+)?\s*(?:sets?|대|ea)?/gi, m; if (i < 0 || !q) return;
+                while ((m = re.exec(q[1]))) D.push({ d: m[1].replace(/\s/g, ''), n: +m[2] || 0 }); if (!D.length) return; var sum = D.reduce(function (z, x) { return z + x.n; }, 0);
+                O[c[i]] = { no: c[i], name: [c[1], c[i + 1]].filter(Boolean).join(' '), n: sum ? String(sum) : '', prep: a ? a[1] : '', prod: D[0].d, note: D.length > 1 ? D.map(function (x, k) { return (x.n ? x.n + '대 ' : '') + (k ? '이어서 ' : '먼저 ') + x.d; }).join(', ') : '' };
+            }); return O;
+        }
         b.split(/\r?\n/).forEach(function (l) { var c = l.split(/[│|]/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }), i = c.findIndex(function (x) { return /\(5\d{5}\)/.test(x); }); if (i < 0 || c.length < i + 5) return; var no = /\((5\d{5})\)/.exec(c[i])[1]; O[no] = { no: no, name: c[i].replace(/\s*\(5\d{5}\)/, ''), n: c[i + 1] || c[i + 2] || '', prep: c[i + 3] || '', prod: c[i + 4] || '', note: c[i + 5] || '' }; }); return O;
+    };
+    /** 새 표를 앞에 두고, 새 표에 없는 제품은 옛 표의 줄로 채운다(어느 표인지 적는다) — L: [{t, w, R}] 새것부터 */
+    window._qaPlanJoin9 = function (L) {
+        var A = L[0], B = L[1], d = function (t) { var x = new Date(t); return (x.getMonth() + 1) + '/' + x.getDate(); }; if (!A) return null; var R = {}; Object.keys(A.R).forEach(function (k) { var o = B && B.R[k]; R[k] = Object.assign({}, A.R[k], { t: A.t }, o && o.name ? { name: o.name } : {}); });
+        if (B) Object.keys(B.R).forEach(function (k) { if (!R[k]) R[k] = Object.assign({}, B.R[k], { t: B.t, old: 1, note: [B.R[k].note, d(B.t) + ' 일정표 기준, ' + d(A.t) + ' 새 일정에는 없음'].filter(Boolean).join(' · ') }); }); return { t: A.t, w: A.w, R: R };
     };
     /** 📅 간트의 생산 단계와 메일의 생산 일정표가 한 달 넘게 어긋나면 한 줄 — 간트만 보고 열 달 뒤라고 답했다(2026-12-30 실측). 간트는 고치지 않는다 */
     window._qaPlanOff9 = function (ms, at) { var E = (ms || []).filter(function (m) { return /(^|[^A-Z])ES([^A-Z]|$)|E3|(^|[^A-Z])(PP|MP)([^A-Z]|$)|MASS|양산|PILOT/i.test(m.name); }); if (!E.length || !at) return null; if (E.some(function (m) { return at >= m.at - 30 * DAY && at <= m.end + 30 * DAY; })) return null; return E.slice().sort(function (a, b) { return Math.abs(a.at - at) - Math.abs(b.at - at); })[0]; };
@@ -4253,7 +4265,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     var PT9 = null; window._qaPlanTbl9 = async function () {
         if (PT9 && Date.now() - PT9.at < 6e5) return PT9; var U = {}; ((window.TaskInbox && window.TaskInbox.load && window.TaskInbox.load()) || []).map(function (c) { return c && c.mailRaw; }).concat((window.globalData || []).map(function (r) { return r && r._mailRaw; })).forEach(function (m) { if (m && /생산\s*일정|NPI/i.test(String(m.subject || ''))) U[m.date + m.subject] = m; });
         var L = Object.keys(U).map(function (k) { return { m: U[k], t: +hdDate(String(U[k].date || '')) || 0 }; }).filter(function (x) { return x.t > t00() - 45 * DAY; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 8), Z = await Promise.all(L.map(function (x) { return Promise.race([Promise.resolve(window._mbFullBody(x.m)).catch(function () { return null; }), new Promise(function (z) { setTimeout(function () { z(null); }, 8000); })]); }));
-        for (var i = 0; i < L.length; i++) { var R = window._qaPlanRows9((Z[i] && Z[i].body) || L[i].m.body2000); if (Object.keys(R).length) { PT9 = { at: Date.now(), t: L[i].t, w: String(L[i].m.sender || '').replace(/[<"].*$/, '').trim(), R: R }; return PT9; } } return { at: 0, t: 0, w: '', R: {} };
+        var H = []; for (var i = 0; i < L.length && H.length < 2; i++) { var R = window._qaPlanRows9((Z[i] && Z[i].body) || L[i].m.body2000); if (Object.keys(R).length) H.push({ t: L[i].t, w: String(L[i].m.sender || '').replace(/[<"].*$/, '').trim(), R: R }); } if (H.length) { PT9 = Object.assign({ at: Date.now() }, window._qaPlanJoin9(H)); return PT9; } return { at: 0, t: 0, w: '', R: {} };
     };
     /** "E3 현황 뭐라고 적어?" — 시스템이 매일 보내는 요청. 메일에 적힌 내 품번마다 일정표의 날짜를 채우고 모르는 칸은 모른다고 적는다 (AI 0회) */
     window._qaE3Now9 = async function () {
