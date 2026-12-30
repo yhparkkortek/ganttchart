@@ -671,6 +671,13 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 /** 🔗 짧게 이어 묻는 말 둘(2026-12-30) — 결재 답 뒤 "지금 누구 차례야" 가 다른 이야기로 가거나 본문의 도장 칸을 보고 다음 분을 짐작했고,
  *  "○○ 답 왔어" 뒤 "뭐라고 왔어" 가 안 읽은 메일 전체 요약으로 갔다. */
 (function (root) {
+    /** 제품을 안 적은 인증 물음 */
+    var certAsk9 = function (s) { return s.length <= 30 && /^(지금\s*|우리\s*|내\s*)?(인증|UL|CE|CB|FCC|이랑|하고|랑|,|\s)+\S{0,2}\s*(뭐|뭘|무엇|남은|어디까지|어디쯤|다\s*(끝|됐))/i.test(s) && /인증|UL|CE|CB|FCC/i.test(s) && !/비용|견적|번호|메일|님|써\s*(줘|주)/.test(s); };
+    /** SAP 접속 오류의 원문(COM 예외)은 사람이 읽을 말이 아니다 → 한 줄로 */
+    var sapPlain9 = function (t) {
+        t = String(t == null ? '' : t); if (!/-2147\d{6}|com_error|Sapgui Component|SAP Logon 접속 항목/.test(t)) return t; var n = 0;
+        return t.split('\n').map(function (l) { if (!/-2147\d{6}|com_error|Sapgui Component|SAP Logon 접속 항목/.test(l)) return l; return n++ ? null : '⚠️ SAP 에 접속하지 못해 SAP 자료는 읽지 못했습니다. 회사에서 SAP GUI 에 로그인한 뒤 다시 물어 주세요.'; }).filter(function (l) { return l !== null; }).join('\n');
+    };
     /** 물음, 앞 물음, 앞 답 → {f: 함수} | {q: 이어 붙인 물음} | null */
     var nextAsk9 = function (q, q0, a0) {
         var s = String(q || '').trim().replace(/[?？!.]+$/, '');
@@ -680,7 +687,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (s.length <= 24 && /^(내|내가\s*올린|나의)\s*(ECO|이씨오|설계\s*변경)\S*\s*(결재\s*|승인\s*|다\s*)*(끝났|됐|어디까지|어떻게)/i.test(s)) return { q: '이번 달에 내가 올린 ECO 몇 개야' };
         if (s.length <= 26 && /^(내\s*|내가\s*)?((올린|상신한)\s*)?(거|것|결재|기안)\S?\s*(지금\s*)?(어디서\s*(멈|막|걸)|어디에\s*(있|걸)|누구한테\s*(있|가\s*있)|누가\s*(보고|갖고|들고|잡고))/.test(s) && /결재|기안|올린|상신/.test(s)) return { f: '_qaMyOpenDraft' };
         if (s.length <= 22 && /^(담\s*주|다음\s*주)\S{0,2}\s*(뭐|무엇|뭘)\s*(를\s*)?(해야|하면|할\s*거|하지)/.test(s)) return { q: '다음 주에 챙길 거' };
-        if (s.length <= 20 && /^인증\S{0,2}\s*(뭐|뭘|무엇)\s*(를\s*)?(더\s*)?(해야|하면|남았)/.test(s)) return { q: '인증 남은 거 뭐야' };
+        if (certAsk9(s)) return { f: '_qaCertMine9' };
         if (s.length <= 40 && /결재|기안/.test(s) && /올린|올렸|상신/.test(s) && /안\s*(끝|된|났)|남은|진행\s*중|덜\s*된/.test(s) && !/써\s*(줘|주)|초안|팀|님/.test(s)) return { f: '_qaMyOpenDraft' };
         if (s.length <= 18 && /^(그럼\s*|그거\s*|그건\s*)?(지금\s*)?(누구\s*차례|누가\s*(잡고|갖고|들고|결재))/.test(s) && /올린 결재|결재를? 올|현재 결재자|지금 차례/.test(String(a0 || '').slice(0, 900))) return { f: '_qaMyOpenDraft' };
         /* 물음표 없이 "부품 다 들어왔어" 라고 하면 들어왔다는 보고로 읽고 업무를 닫겠다고 했다 */
@@ -688,7 +695,15 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (s.length <= 14 && /^(그래서\s*|그럼\s*|근데\s*)?(뭐라고|뭐라|뭐래|무슨\s*내용)/.test(s) && /(답|답장|회신)\S*\s*(왔|온|있|했)/.test(String(q0 || '')) && String(q0).length <= 40) return { q: String(q0).trim().replace(/[?？!.]+$/, '') + ' 왔으면 뭐라고 왔는지 그 메일 내용을 알려줘' };
         return null;
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.nextAsk9 = nextAsk9; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports.nextAsk9 = nextAsk9; module.exports.sapPlain9 = sapPlain9; return; }
+    root._qaSapPlain9 = sapPlain9;
+    /** "인증 남은 거 뭐야" — 열린 프로젝트의 간트에 남은 줄(이미 끝난 검토)을 답했다 → 내 프로젝트 가운데 인증 메일이 최근에 오간 것을 단계로 */
+    root._qaCertMine9 = async function (q) {
+        if (!root._qaCertStage) return null; var g = null; try { g = await root._qaAllSourcesFor('모든 프로젝트'); } catch (e) { return null; } var my = root.getActiveUserName ? String(root.getActiveUserName() || '') : '', now = Date.now(), W = {};
+        ((g && g.srcs) || []).forEach(function (s) { if (!my || String((s.meta || {}).프로젝트담당자 || '').indexOf(my) < 0) return; var w = (String(s.file || '').match(/[A-Za-z]{5,}/g) || [])[0]; if (!w) return; (s.gd || []).forEach(function (r) { var m = r && r._mailRaw, t = m && Date.parse(String(m.date).replace(' ', 'T')); if (!t || now - t > 45 * 864e5 || !/인증|성적서|\bUL\b|\bCB\b|\bCE\b|\bFCC\b/.test(String(m.subject || '')) || /JIRA/i.test(m.subject)) return; var o = W[w.toUpperCase()] = W[w.toUpperCase()] || { w: w, n: 0, t: 0 }; o.n++; o.t = Math.max(o.t, t); }); });
+        var L = Object.keys(W).map(function (k) { return W[k]; }).sort(function (a, b) { return b.n - a.n; }); if (!L.length) return null; var t = await root._qaCertStage(L[0].w + ' 인증 어디까지 됐어'); if (typeof t !== 'string') return null; var md = function (x) { var d = new Date(x); return (d.getMonth() + 1) + '/' + d.getDate(); };
+        return t + (L.length > 1 ? '\n\n**인증 메일이 오간 내 다른 프로젝트**\n' + L.slice(1, 5).map(function (o) { return '- ' + o.w + ' — 최근 45일 ' + o.n + '통, 마지막 ' + md(o.t) + ' ( "' + o.w + ' 인증 어디까지 됐어" 로 물어보세요)'; }).join('\n') : '');
+    };
     var last = function (role) { var H = root._ganttQaHistory || []; for (var i = H.length - 1; i >= 0; i--) { if (!H[i] || H[i].pending || H[i].rawHtml) continue; if (H[i].role === role) { return String(H[i].text || ''); } } return ''; };
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) {
         var u = last('user'), x = null; try { x = nextAsk9(q, u, last('ai')); } catch (e) { x = null; }
