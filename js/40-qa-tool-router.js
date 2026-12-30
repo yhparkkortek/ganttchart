@@ -2932,7 +2932,6 @@
             if (!d || d.ok === false) {
                 return { ok: false, id: id, args: v.args, notes: v.notes, message: (d && d.message) || ('HTTP ' + res.status) };
             }
-            if (id === 'gw_mail' && window._isPrivMail && Array.isArray(d.mails)) { var pvN = d.mails.length; d.mails = d.mails.filter(function (m) { return !window._isPrivMail(m && m.subject); }); if (d.mails.length < pvN) d.privateHidden = pvN - d.mails.length; }   // 🔒 개인 메일은 AI 에 넘기지 않는다
             var rows = tool.pick ? (d[tool.pick] || []) : d;
             if (sent9 && Array.isArray(rows)) { var me8 = String(window._appUserKey || window._nasAccount || '').toLowerCase(); rows = rows.filter(function (x) { return x && (x.folder === 'Sent' || (me8 && String(x.from || '').toLowerCase().indexOf(me8 + '@') >= 0)); }); }
             _qaDropDupIds(rows);

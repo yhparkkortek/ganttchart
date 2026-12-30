@@ -766,3 +766,15 @@ window._ganttMailSkipped = function (row, ci) {
 //    보관함 AI 나눠 보기(js/148)와 문답 도구(js/40)·통화·회의 답(js/149)에서도 뺀다. 메일은 그룹웨어 편지함에 그대로 있다.
 window.PRIV_SJ = window.PRIV_SJ || /인사\s*(평가|고과)|평가\s*(결과|면담|등급)|고과|연봉|급여|성과급|인센티브|상여|법인\s*카드|건강\s*검진|항공권|여행/;
 window._isPrivMail = function (subject) { try { return localStorage.getItem('gantt_priv_mail_off') !== '1' && window.PRIV_SJ.test(String(subject || '')); } catch (e) { return window.PRIV_SJ.test(String(subject || '')); } };
+// 🔒 편지함 자료가 앱에 들어오는 문 한 곳에서 뺀다 — 편지함을 읽는 곳이 열 군데라 하나씩 막으면 빠진다("오늘 메일 보여줘" 가 빠져 있었다)
+(function () {
+    var f = window.fetch; if (typeof f !== 'function' || f._privMail) return;
+    var w = function (u) {
+        var p = f.apply(this, arguments), s = String((u && u.url) || u || ''); if (s.indexOf('/gw/mail/recent') < 0) return p;
+        return p.then(async function (r) {
+            if (!r || !r.ok) return r;
+            try { var j = await r.clone().json(); if (!j || !Array.isArray(j.mails)) return r; var n = j.mails.length; j.mails = j.mails.filter(function (m) { return !window._isPrivMail(m && m.subject); }); if (j.mails.length === n) return r; j.privateHidden = n - j.mails.length; return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } catch (e) { return r; }
+        });
+    };
+    w._privMail = 1; window.fetch = w;
+})();
