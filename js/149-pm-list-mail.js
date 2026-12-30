@@ -1257,10 +1257,15 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         if (!hit) return t;
         return t + '\n\nℹ️ ' + (ever ? '**이 대화에서만 지켜집니다.** ' + LINE + '.' : '**' + LINE + '.** 남겨 두려면 "기억해줘: …" 라고 하시거나 그 화면에서 직접 바꿔 주세요.');
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.deptWord9 = deptWord9; module.exports.deptRank9 = deptRank9; module.exports.falseDone9 = falseDone9; return; }
-    root._qaDeptWord9 = deptWord9; root._qaFalseDone9 = falseDone9;
+    /** 사내 부서에 쓰는 메일인데 답에 바깥 주소가 있으면 주소를 빼고 까닭을 적는다. in9 = 우리 회사 주소인가 */
+    var deptMail9 = function (t, q, in9) {
+        t = String(t || ''); var w = deptWord9(q); if (!w) return t; var n = 0, o = t.replace(/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/g, function (a) { if (in9(a)) return a; n++; return '(바깥 주소라 뺌)'; });
+        return n ? o + '\n\n⚠️ "' + w[0] + '" 은 우리 회사 부서인데 답에 바깥 회사 주소가 ' + n + '개 있어 뺐습니다. 사내 이야기이니 받는 분 이름을 말씀해 주세요.' : t;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.deptMail9 = deptMail9; module.exports.deptWord9 = deptWord9; module.exports.deptRank9 = deptRank9; module.exports.falseDone9 = falseDone9; return; }
+    root._qaDeptWord9 = deptWord9; root._qaFalseDone9 = function (t, q) { return falseDone9(deptMail9(t, q, function (a) { return /@([\w-]+\.)*kortek\.(co\.kr|vn|com)$/i.test(a); }), q); };
     root._qaDeptTo9 = async function (q) {
-        var w = deptWord9(q); if (!w) return ''; var B = ((root.tabData || {}).addressBook) || []; try { if (!B.length) B = JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []; B = Array.isArray(B) ? B : B.rows || []; } catch (e) { B = []; }
+        q = String(q || '').split(' — ')[0];   /* 뒤에 붙은 지시문 속 낱말이 주소록 이름과 같아 이 안내가 통째로 빠지고 바깥 업체 주소를 권했다 */ var w = deptWord9(q); if (!w) return ''; var B = ((root.tabData || {}).addressBook) || []; try { if (!B.length) B = JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []; B = Array.isArray(B) ? B : B.rows || []; } catch (e) { B = []; }
         B = B.filter(function (a) { return a && /@([\w-]+\.)*kortek\.(co\.kr|vn|com)$/i.test(String(a.email || '').trim()); }); if (B.some(function (a) { return /^[가-힣]{2,4}$/.test(a.name || '') && String(q).indexOf(a.name) >= 0; })) return '';
         var T = [], p = root._qaProjStr9 ? root._qaProjStr9(root._qaNorm ? root._qaNorm(String(q)) : q) : ''; if (!p && root._qaCarry9) p = root._qaCarry9.p; if (p) T = String(p).split(/\s+/).filter(function (x) { return x.length > 2; }); var L = []; try { L = (await root._qaBoxLater9(new Date().setHours(0, 0, 0, 0) - 30 * 864e5)) || []; } catch (e) { L = []; } var R = deptRank9(B, L, w[1], T).slice(0, 4);
         return '\n\n[받는 분 — 앱이 주소록에서 정함] "' + w[0] + '" 은 우리 회사 부서다. 사외 주소를 받는 분이나 후보로 쓰지 마라. ' + (R.length ? '최근 30일에 메일을 주고받은 그 부서 분: ' + R.map(function (x) { return x.a.name + ' ' + (x.a.title || '') + '(' + (x.a.dept || '') + ') ' + x.a.email + ' ' + x.n + '통' + (T.length ? ', 이 제품 ' + x.k + '통' : ''); }).join(' / ') + '. 맨 앞 분을 받는 분으로 초안을 만들고, 답에 "다른 분이면 이름을 말씀해 주세요" 를 한 번 적는다.' : '최근 메일에서 그 부서 분을 못 찾았다. 글만 써 주고 받는 분 이름을 묻는다.');
