@@ -604,4 +604,9 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   let go; const p = new Promise(r => { go = r; }), w = I.warmBox(p); await 0; ok('로그인이 확인되기 전에는 안 부름', n === 0); go({ L: [] }); ok('확인된 뒤에 한 번', (await w).length === 1 && n === 1 && Date.now() - from > 19 * 864e5);
   ok('첨부 기한을 못 읽으면 못 읽었다고', /읽지 못했습니다/.test(await I.dlOf({ z: 0 }, Promise.resolve(null))) && (await I.dlOf({ z: 0 }, Promise.resolve([]))) === '');
   ok('로그인이 안 되면 안 부름', (await I.warmBox(Promise.resolve(null))) === null && n === 1); W._qaBoxLater9 = async () => { throw new Error('x'); }; ok('실패해도 조용히', (await I.warmBox(Promise.resolve({}))) === null); W._qaBoxLater9 = k;
+{ const k9 = W._qaSourcesFor, bad9 = { srcs: [{ file: '견본' }], note: '⚠️ 프로젝트 목록(색인)을 읽지 못해 열린 프로젝트만 봤습니다.' }, good9 = { srcs: [{ file: '견본' }, { file: '상자' }], note: 'ℹ️ 2개 중 2개를 읽어 찾았습니다' }; let c9 = 0;
+    W._qaSourcesFor = async () => (++c9 < 2 ? bad9 : good9); ok('목록을 못 받으면 다시 읽는다', (await I.srcAll(0)).srcs.length === 2 && c9 === 2);
+    c9 = 0; W._qaSourcesFor = async () => { c9++; return bad9; }; ok('세 번까지만, 그래도 안 되면 못 읽었다고', /열린 프로젝트만/.test(I.srcBad(await I.srcAll(0))) && c9 === 3);
+    c9 = 0; W._qaSourcesFor = async () => { c9++; return good9; }; ok('다 읽었으면 한 번에, 말 없이', I.srcBad(await I.srcAll(0)) === '' && c9 === 1);
+    ok('일부만 못 읽어도 이름을 적는다', /상자\.json/.test(I.srcBad({ srcs: [{}], note: 'ℹ️ 3개 중 2개를 읽어 찾았습니다 · 읽지 못함: 상자.json' }))); W._qaSourcesFor = k9; }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
