@@ -61,4 +61,6 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
   T(V.length === 3 && !V[0].eco && V[0].who === '달구이' && V.filter(v => v.sure).length === 1 && V.some(v => v.who === '가람이' && v.eco && !v.sure), '올리겠다고 한 설계변경과 올라온 문서 짝짓기');
   const I = R.issOf([{ t: 1, sj: '[JIRA 알림] (ABCDE-7) 화분', f: '', x: '나래 님이 ABCDE-7을 변경했습니다 담당자: │ 나래이가람이 This message is automatically generated' }, { t: 2, sj: 'RE: [JIRA 알림] (ABCDE-7) 화분', f: '', x: '안녕하십니까. 흙을 바꾸어 답변 드립니다. 감사합니다.' }]);
   T(I[0].own === '가람이' && /흙을 바꾸어/.test(I[0].c.x), '담당자가 바뀐 이슈와 알림 제목으로 온 답장'); }
+{ const R = M.rel, d = (tt, c, x) => ({ t: tt, title: '화분', b: { codes: [c], txt: x } }), j = { title: '왼쪽 Flicker 보임', t0: 9e8 };
+  T(R.ecoTie(j, [d(10e8, '590001', '깜박임 대책')], ['590001']) && !R.ecoTie(j, [d(10e8, '590002', '깜박임 대책')], ['590001']) && !R.ecoTie(j, [d(10e8, '590001', '빛샘 대책')], ['590001']) && !R.ecoTie(j, [d(1e8, '590001', '깜박임')], ['590001']), '시험 문제와 대책 설계변경 잇기: 현상·제품·날짜가 모두 맞을 때만'); }
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
