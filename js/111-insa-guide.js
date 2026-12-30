@@ -356,18 +356,25 @@
             if (t) { out.sum = +t[2].replace(/,/g, ''); return; }
             if (!m) { if (/(본인|배우자|자녀)[\s|·]/.test(s) && /\d{1,3}(,\d{3})+|20\d\d/.test(s)) out.bad.push(s.trim().slice(0, 60)); return; }
             var c = m[9].split(/\s*[\t|]\s*/).filter(Boolean); if (c.length < 2) { var k = /^(.+?)\s+(\S+)$/.exec(m[9].trim()); c = k ? [k[1], k[2]] : c; }
+            if (!/[\t|]/.test(m[9]) && m[9].trim().split(/\s+/).length > 2) c = [];   // 띄어쓰기로만 나눈 줄은 병원 이름이 어디까지인지 모른다
             if (c.length !== 2) { out.bad.push(s.trim().slice(0, 60)); return; }
             var a = m[3] + '-' + p2(m[4]) + '-' + p2(m[5]); out.rows.push({ who: m[1], name: m[2], start: a, end: m[6] ? m[6] + '-' + p2(m[7]) + '-' + p2(m[8]) : a, place: c[0].trim(), item: c[1].trim(), cost: +m[10].replace(/,/g, '') });
         });
         return out;
     };
     var MED9 = 0;
+    /** 진료 내역으로 보이는 글인가 — 가족 이름과 병원이 든 글이라, 못 읽는 줄뿐이어도 AI 로 넘기지 않는다 */
+    function medTable(q) {
+        var R = window._insaMedParse(q), on = MED9 && Date.now() - MED9 < P.ttlMin * 6e4, n = String(q).split(/\n/).filter(function (l) { return /\d/.test(l) && /(20\d\d|\d{1,2}[-./월]\s*\d{1,2})/.test(l); }).length;
+        if (R.rows.length || R.bad.length) return on || /병원|의원|약국|치료|진료/.test(q); return !!on && n > 0 && !/[?？]|언제|뭐|알려|메일/.test(q);
+    }
     async function medical(q) {
         var R = window._insaMedParse(q), won = function (n) { return n.toLocaleString('en-US') + '원'; };
+        if (!R.rows.length && !R.bad.length && MED9 && /\d/.test(q) && !/작성|신청/.test(q)) { say(q, '⚠️ 붙여 넣으신 글에서 진료 내역을 읽지 못했습니다. 줄마다 구분(본인·배우자·자녀), 이름, 날짜, 병원, 과목, 금액이 있는지 봐 주세요. 엑셀에서 복사하시면 칸이 잘 나뉩니다. 그만두시려면 아래를 누르세요.\n\n_(이 글은 AI 로 보내지 않았습니다)_', [cancelChip()]); return true; }
         if (!R.rows.length && !R.bad.length) {
             MED9 = Date.now(); say(q, '🏥 **의료비 신청서의 칸을 채워 드릴게요.** 진료 내역 표를 복사해 붙여 넣어 주세요. 한 줄에 한 건, 이런 차례입니다.\n\n구분(본인·배우자·자녀) · 치료대상자 · 시작일 · 종료일 · 치료장소 · 진료과목 · 본인부담금\n\n영수증의 비급여 금액은 신청할 수 없으니 빼고 적어 주세요.', [cancelChip()]); return true;
         }
-        if (R.bad.length) { MED9 = Date.now(); say(q, '⚠️ 읽지 못한 줄이 ' + R.bad.length + '개 있어 채우지 않았습니다. 빠진 칸을 적어 표를 다시 붙여 넣어 주세요.\n\n' + R.bad.slice(0, 8).map(function (x) { return '- ' + x; }).join('\n')); return true; }
+        if (R.bad.length) { MED9 = Date.now(); say(q, '⚠️ 읽지 못한 줄이 ' + R.bad.length + '개 있어 채우지 않았습니다. 빠진 칸을 적어 표를 다시 붙여 넣어 주세요. 엑셀에서 복사하시면 칸이 잘 나뉩니다.\n\n' + R.bad.slice(0, 8).map(function (x) { return '- ' + x; }).join('\n')); return true; }
         MED9 = 0; var tot = R.rows.reduce(function (a, x) { return a + x.cost; }, 0), by = {}, mon = {}; R.rows.forEach(function (x) { var k = x.who + ' ' + x.name; by[k] = by[k] || { n: 0, c: 0 }; by[k].n++; by[k].c += x.cost; mon[x.start.slice(0, 7)] = 1; });
         if (R.sum && R.sum !== tot) { say(q, '⚠️ 줄을 더하면 ' + won(tot) + '인데 표의 합계는 ' + won(R.sum) + '이라 채우지 않았습니다. 표를 확인해 주세요.'); return true; }
         var up = await fetch('http://127.0.0.1:5000/insa/fill-medical', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"rows":[]}' }).then(function (x) { return x.status; }).catch(function () { return 0; });
@@ -385,7 +392,8 @@
         if (!q) return false;
         if (q === '⏱ 취소') MED9 = 0;
         if (/의료비/.test(q.slice(0, 200)) && /작성|신청|입력|채워|올려|등록/.test(q.slice(0, 200)) && !/내역\s*(보|조회|알)|얼마|언제|어떻게|방법|한도|규정/.test(q.split('\n')[0]) && q.split('\n')[0].length < 60
-            || MED9 && Date.now() - MED9 < P.ttlMin * 6e4 && window._insaMedParse(q).rows.length) return await medical(q);
+            || medTable(q)) return await medical(q);
+
         var m = CHIP.exec(q);
         if (m) {
             if (m[1] === '취소') { drop(); say(q, T('인사관리 안내를 그만둡니다.', 'Cancelled.')); return true; }
