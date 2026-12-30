@@ -890,4 +890,10 @@ ok('부품 번호만', I.ecoNos('590011_상자가 빠졌습니다. 전화 032-59
   ok('본사 생산이면 현장이 아니다', !I.pawaCut([Object.assign({ home: true }, P9[0])], A, 'me@x')[0].site); L.forEach((o) => { o.W = []; o.S = []; });
   const s = I.pawaSay(P9, L, [{ no: 'ECO1', turn: ['이보기'], off: ['이보기 님 1/5~6 연차'] }], '화분', '', [], false); ok('없는 분과 현장에 계신 분을 가른다', /비우는 분은 1명입니다: 이보기 님\*\*\n생산하는 곳에 출장 가 계신 분은 1명입니다: 김견본/.test(s) && /1\/14~15 생산은 돌아오신 뒤/.test(s) && /⚠️ 이보기 님/.test(s));
   ok('비나에 누가 있는지 물으면 그분이 첫 줄', /^🏭 \*\*화분 생산 때 생산하는 곳에/.test(I.pawaSay(P9, L, [], '화분', '', [], true)) && /찾지 못했습니다/.test(I.pawaSay(P9, [], [], '화분', '', [], false))); }
+{ const h0 = W.isHoliday; W.isHoliday = (s) => s === '2030-03-08'; const q = (s, d, h) => I.dutyQ(s, +new Date(2030, 2, d, h)), day = (o) => o && [new Date(o.a).getMonth() + 1, new Date(o.a).getDate()].join('/');
+  ok('짧게 물어도 오늘 할 일', ['오늘 뭐부터', '오늘 뭐부터 해?', '오늘 뭐 먼저 해', '아침에 뭐부터 봐', '출근하면 뭐부터'].every((s) => day(q(s, 6, 9)) === '3/6') && !q('오늘 회의 뭐부터', 6, 9) && !q('조립 뭐부터', 6, 9));
+  ok('저녁이나 쉬는 날에 묻는 출근은 다음 근무일', day(q('출근하면 뭐부터', 8, 20)) === '3/11' && day(q('아침에 뭐부터', 9, 10)) === '3/11');
+  ok('휴일이 막 끝난 아침은 오늘, 그 전엔 휴일 뒤', day(q('휴일 끝나고 뭐부터', 11, 9)) === '3/11' && day(q('연휴 끝나고 뭐부터', 7, 9)) === '3/11' && day(q('휴일 끝나고 뭐부터', 12, 9)) === '3/18'); W.isHoliday = h0;
+  const t = +new Date(2031, 0, 4); ok('지난 기한은 지났다고', /12\/31, 지났습니다/.test(I.pastDue9('반납 (기한 12/31)', t)) && I.pastDue9('반납 (기한 1/4)', t) === '반납 (기한 1/4)' && I.pastDue9('반납 (기한 1/5)', +new Date(2030, 11, 30)) === '반납 (기한 1/5)');
+  const x = { kind: 'reply', short: '도견본 님께 답: 화분', t: t, line: '' }; ok('같은 줄은 한 번', (I.backSay([x, Object.assign({}, x)], t - 864e5, t).match(/화분/g) || []).length === 1); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
