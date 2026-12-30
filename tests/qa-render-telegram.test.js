@@ -178,6 +178,12 @@ console.log('\n③ 텔레그램 상한(4,096자) 분할');
     ok(hit('홍길동에게 메일 보내줘') === null, '메일 발송은 안 걸린다');
     ok(hit('') === null, '빈 질문은 안 걸린다');
 
+    { const W = sb.window, tail = '\n\n---\n🔎 **"흙 견적"** — 메일에서 찾은 것 8건\n' + Array.from({ length: 8 }, (_, i) => '- 화분 ' + i).join('\n');
+      const a = W._mdToHtml('**답입니다.**\n\n_🧠 Claude 에이전트(x) · 3초_' + tail), b = W._mdToHtml('**코드 답입니다.**' + tail), c = W._mdToHtml('답\n_🧠 Claude 에이전트(x)_\n\n---\n| 가 | 나 |\n|---|---|\n| 1 | 2 |');
+      ok(/<details[^>]*><summary[^>]*>🔎/.test(a) && a.indexOf('답입니다') < a.indexOf('<details') && /화분 7/.test(a), 'AI 답 아래 찾기 목록은 접힌다(내용은 남는다)');
+      ok(!/<details/.test(b), 'AI 답이 없으면 목록이 답이라 접지 않는다');
+      ok(!/<details/.test(c), '표는 접지 않는다'); }
+
     console.log('\n' + (fails ? '❌ 실패 ' + fails + '건' : '✅ 전부 통과') + ' (통과 ' + passes + '건)');
     process.exit(fails ? 1 : 0);
 })();

@@ -1823,10 +1823,13 @@ ${question}
             return '<span class="qa-followup" data-q="' + escapeHtml(q) + '" onclick="window._qaAskFollowup(this)" title="눌러서 바로 물어보기"'
                 + ' style="display:inline-block; margin:3px 6px 1px 0; padding:3px 10px; border:1px solid var(--ui-accent, #00707d); border-radius:12px; color:var(--ui-accent, #00707d); background:#fff; cursor:pointer; font-size:11.5px; line-height:1.4;">↪ ' + escapeHtml(q) + '</span>';
         };
-        let inFu = false, fuBuf = [];
+        let inFu = false, fuBuf = [], foldAt = -1;
+        // 📂 AI 답이 위에 있고 그 아래 '찾은 메일 목록'(🔎 로 시작)이 붙으면 목록은 접어 둔다 — 답을 읽은 사람에게 긴 목록이 또 나왔다
+        const foldFrom = window._mdFoldFrom(rawLines);
         const flushFu = function () { if (fuBuf.length) { out.push('<div style="margin:4px 0 2px;">' + fuBuf.join('') + '</div>'); fuBuf = []; } };
         for (let li = 0; li < lines.length; li++) {
             const rl = rawLines[li] || '';
+            if (li === foldFrom) { flushFu(); inFu = false; foldAt = out.length; continue; }
             if (/^\s*⚡\s*바로\s*하기/.test(rl)) {
                 flushFu(); inFu = true;
                 out.push('<div style="font-size:11px; color:#888; margin-top:6px;">⚡ 이렇게 해 드릴까요? <span style="color:#aaa;">(누르면 초안 — 확인해야 실행)</span></div>');
@@ -1866,7 +1869,18 @@ ${question}
             out.push(renderLine(lines[li]));
         }
         flushFu();
+        if (foldAt >= 0) { const tail = out.splice(foldAt).join(''); out.push('<details style="margin:8px 0 2px; border-top:1px solid #e3e7ec; padding-top:6px;"><summary style="cursor:pointer; user-select:none; font-size:11.5px; color:#888;">🔎 말이 겹치는 메일 목록 펼치기</summary>' + tail + '</details>'); }
         return out.join('');
+    };
+    /** AI 가 쓴 답 아래 붙은 찾기 목록이 시작하는 줄(--- 의 자리), 접을 것이 없으면 -1 */
+    window._mdFoldFrom = function (L) {
+        for (let i = 1; i < L.length; i++) {
+            if (!/^\s*-{3,}\s*$/.test(L[i])) continue;
+            const head = L.slice(0, i).join('\n'), rest = L.slice(i + 1).filter(function (x) { return x.trim(); });
+            const first = /^_아래는 앱에 저장된/.test(rest[0] || '') ? rest[1] : rest[0];
+            return /에이전트\(/.test(head) && /^🔎 \*\*/.test(first || '') && rest.length > 6 ? i : -1;
+        }
+        return -1;
     };
     /** 💡 이어서 물어보기 버튼 — 입력창에 넣고 바로 보낸다(사람이 누를 때만) */
     window._qaAskFollowup = function (el) {
