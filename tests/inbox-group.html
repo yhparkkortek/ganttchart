@@ -139,6 +139,12 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         ok(document.querySelector('#ig-panel details.ig-auto .ig-story') && /스스로 배치할 것/.test(pn().textContent), '스스로 배치할 카드는 접힌 묶음으로');
         var pb = btn(pn(), /지난번처럼/); put = []; if (pb) pb.click(); await sleep(400); ok(pb && put.length && put.every(function (x) { return /fB>true/.test(x); }), '[지난번처럼] 한 번으로 그곳에(사람이 배치한 것으로): ' + put.join()); delete window.mailRouteJudge; HRT = [];
         window._inboxGroupView('cards'); ok(!pn().querySelector('.ig-story') && document.querySelectorAll('#inbox-list > div [id^="inbox-detail-"]').length === window.TaskInbox.load().filter(function (x) { return x.status === '대기'; }).length && window.TaskInbox.load().length > 0, '카드로 보기로 돌아감');
+        // 🔢 번호가 한 곳만 가리키는 줄을 한 번에
+        window._inboxCodeHome = function (t) { var m = /30377([12])/.exec(t); return m ? [{ c: m[1] === '1' ? A : B, n: 9, of: 9, code: m[0] }] : []; }; window._inboxGroupView('group');
+        localStorage.setItem('gantt_task_inbox', JSON.stringify([card('화분 받침 303771 심는 날', 'none', []), card('거름 303772 고르기', 'none', []), card('이동용 계측기 고르기', 'none', []), card('물통 이야기 하나', 'none', [])]));
+        window.renderTaskInbox({ force: true }); await sleep(250); window.renderTaskInbox({ force: true }); var wb = btn(pn(), /번호가 맞는 2줄 넣기/), tip = wb ? wb.title || wb.dataset.appTip || '' : ''; put = []; if (wb) wb.click(); await sleep(500);
+        ok(wb && put.length === 2 && />fA>true/.test(put.join()) && />fB>true/.test(put.join()) && /303771.*ALPHA32/.test(tip), '번호가 맞는 줄만 저마다의 곳으로: ' + put.join());
+        ok(!/프로젝트 메일 아님\s*1/.test(pn().textContent) && window._inboxStories([card('이동용 계측기 고르기', 'none', [])], [A, B, G])[0].kind === 'team', '장비 사는 일은 치울 것이 아니라 팀 업무로');
     } catch (e) { R.push('❌ 예외 ' + e.stack); }
     ['gantt_inbox_view_v1', 'gantt_inbox_notproj_v1'].forEach(function (k) { localStorage.removeItem(k); });
     if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);

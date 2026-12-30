@@ -9,11 +9,12 @@
     window.INBOX_GROUP = window.INBOX_GROUP || {
         // 개발 프로젝트 메일이 아닌 것(제목에서만 본다 — 본문의 인용·서명에 걸리지 않게)
         notProject: ['급여명세', '성과급', '인사평가', '안전보건교육', '사무용품', '법인카드', '연말정산', '건강검진', '경조사',
-            'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내', '계측기', '계측 선반', 'compressor'],
+            'farewell', 'your receipt', '프론티어', 'frontier', '사내 행사', '동호회', '회식', '설문 알림', '정리정돈', '부재 안내'],
         // 제품이 아니라 팀에 온 일(제목에서만, 제품 이름이 없을 때만) — 보관함과 이미 배치된 메일 3,934통에 돌려 제품 메일을 잘못 집은 것이 0건인 말만(2026-12-28)
         teamWords: [/원가\s*추정|코드\s*생성\s*및/, /dummy\s*code/i, /ECO\s*일정\s*준수/i, /(수입|입고)\s*일정\s*(조정|협조)/, /^\s*\[공지\]/, /(마감|제출)\s*일정\s*(공유|안내)/, /정리\s*대상/, /권한\s*(승계|부여|신청)/,
             /과제\s*이월|이월\s*여부/, /(업체\s*승인|SPL\s*\d+\s*종).{0,30}신뢰성|신뢰성.{0,40}(업체\s*승인|SPL\s*\d+\s*종)/i, /모델\s*정리/, /변경점\s*신고\s*접수/,
-            /test\s*jig/i, /해외\s*출장\s*보고서/, /잔상\s*기준/, /traceability\s*requirement/i, /마감\s*공지/, /결제\s*단말기/],
+            /test\s*jig/i, /해외\s*출장\s*보고서/, /잔상\s*기준/, /traceability\s*requirement/i, /마감\s*공지/, /결제\s*단말기/,
+            /계측기|계측\s*선반|compressor/i],   // 장비를 사는 일은 우리 팀 업무다 — '프로젝트 메일 아님' 에 섞여 [모두 치우기] 한 번에 사라질 수 있었다(2026-12-31)
         replyPrefix: /^\s*((re|fw|fwd|aw|e|회신|전달|답장|reminder|回复|trả lời)\s*(\[\d+\])?\s*[:：>]\s*)+/i,
         ai: { batch: 9, body: 600, past: 25 },   // 🤖 AI 로 나눠 보기 — 한 번에 묻는 줄 수 · 본문 글자 · 보여 줄 지난 결정 수
         codeMin: 3, codeShare: 0.8,   // 번호 추천: 그 번호가 적힌 업무가 이만큼 있고 이 비율 넘게 한 프로젝트일 때만(대기 줄 60개로 재니 이 값에서 섞이는 것이 없었다)
@@ -408,6 +409,7 @@
             h += '<div style="display:flex; gap:6px; align-items:center; margin:10px 0 5px;"><input type="checkbox" class="ig-chk-all" data-kind="' + K[0] + '" onclick="window._inboxGroupSel(\'' + K[0] + '\', this.checked)" title="' + T('이 묶음 모두 고르기', 'Select all in this group') + '" style="width:14px; height:14px; margin:0 0 0 11px; flex:none;"><b style="font-size:12.5px; color:var(--ui-accent, #00707d);">' + T(K[1], K[2]) + '</b><span style="font-size:11px; color:#888;">' + L.length + '</span>'
                 + (K[0] === 'out' ? pill(T('모두 치우기', 'Clear all'), 'onclick="window._inboxGroupAll(\'out\')"', T('↩ 삭제 취소로 되돌릴 수 있습니다', 'Undo available'), 'danger') : '')
                 + (K[0] !== 'team' && K[0] !== 'auto' && L.filter(function (s) { return s.prev; }).length > 1 ? pill('🕘 ' + T('지난번처럼 ' + L.filter(function (s) { return s.prev; }).length + '줄', 'As before: ' + L.filter(function (s) { return s.prev; }).length), 'onclick="window._inboxGroupPrev(\'' + K[0] + '\')"', L.filter(function (s) { return s.prev; }).map(function (s) { return s.subject.slice(0, 40) + ' → ' + s.prev.targets.map(nameOf).join(', ').slice(0, 60); }).join('\n')) : '')
+                + (K[0] === 'pick' && L.filter(why1).length > 1 ? pill('🔢 ' + T('번호가 맞는 ' + L.filter(why1).length + '줄 넣기', 'Place ' + L.filter(why1).length + ' by code'), 'onclick="window._inboxGroupWhy()"', L.filter(why1).map(function (s) { var f = why1(s); return s.subject.slice(0, 40) + ' → ' + nameOf(f) + ' (' + s.why[f.drive_file_id] + ')'; }).join('\n')) : '')
                 + (K[0] === 'multi' && L.filter(zero9).length > 1 ? pill(T('적힌 제품 없는 ' + L.filter(zero9).length + '줄 고르기', 'Select ' + L.filter(zero9).length + ' with no product'), 'onclick="window._inboxGroupSelZero()"', T('어느 프로젝트인지 분명히 적힌 말이 없는 줄만 체크합니다(배치는 하지 않음). 훑어본 뒤 위의 [개발팀 공통으로] 를 누르세요', 'Checks rows only; nothing is placed')) : '')
                 + (K[0] === 'team' ? pill(T('모두 개발팀 공통으로', 'All to team-wide'), 'onclick="window._inboxGroupAll(\'team\')"', T('아래 메일을 모두 개발팀 공통 프로젝트에 배치', 'Place all in the team project')) : '') + '</div>'
                 + (K[0] === 'auto' ? '<details class="ig-auto"><summary style="cursor:pointer; font-size:11.5px; color:#555; margin:0 0 5px 11px;">' + T('목록 보기', 'Show list') + '</summary>' : '') + window._inboxLike(L).map(function (x) { return storyHtml(x[0], S.indexOf(x[0]), x[1]); }).join('') + (K[0] === 'auto' ? '</details>' : '');
@@ -511,6 +513,9 @@
         return place([s], [s.chips[+act.slice(1)]]);
     };
     window._inboxGroupPick = function (i, sel) { var c = _cands.filter(function (x) { return x.drive_file_id === sel.value; })[0]; if (_stories[i] && c) return place([_stories[i]], [c]); };
+    /** 근거(제품 번호·부품 코드·이름과 크기)가 한 프로젝트만 가리키는 줄 → 그 프로젝트. 지난번 기록이 있는 줄은 그 단추가 맡는다 */
+    function why1(s) { var K = Object.keys(s.why || {}); return s.kind === 'pick' && !s.prev && K.length === 1 && (s.chips || []).filter(function (c) { return c.drive_file_id === K[0]; })[0] || null; }
+    window._inboxGroupWhy = async function () { var L = _stories.filter(why1); for (var i = 0; i < L.length; i++) await place([L[i]], [why1(L[i])]); };
     /** 지난번에 정한 곳이 있는 줄을 한 번에 — 줄마다 갈 곳이 달라 차례로 배치한다 */
     window._inboxGroupPrev = async function (kind) { var L = _stories.filter(function (s) { return s.kind === kind && s.prev; }); for (var i = 0; i < L.length; i++) await place([L[i]], L[i].prev.targets); };
     window._inboxGroupAll = function (kind) { var L = _stories.filter(function (s) { return s.kind === kind; }); return kind === 'out' ? clear(L) : place(L, team()); };
