@@ -2066,7 +2066,7 @@
     function prepItem(s) { var m = /([가-힣A-Za-z0-9][가-힣A-Za-z0-9 ]{0,28}?)\s*(?:을|를)?\s*(?:구매\s*)?(?:기안|품의)\s*(?:서\s*)?(?:상신\s*)?하/.exec(String(s || '')); if (!m) return ''; var W = m[1].trim().split(/\s+/).filter(function (w) { return !/^(별도|전용|신규|추가|따로|새|필요한?|바로|구매|제작|책임|매니저|님)$/.test(w); }); return W.length ? W.slice(-2).join(' ') : ''; }
     /** 사람에게 보일 이름은 "전용 PC" 처럼 꾸밈말까지 */
     function prepName(s) { var it = prepItem(s); return it && new RegExp('전용\\s+' + it.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(String(s)) ? '전용 ' + it : it; }
-    function prepQ(q) { q = String(q || ''); return q.length < 70 && /기안|품의|검토\s*요청서/.test(q) && (/초안|(써|작성해|만들어)\s*줘/.test(q) && /연장|갱신|재계약|대여|렌트|반납|전용/.test(q) || /준비|(뭐|뭘|무엇|무얼|어떻게)\S{0,2}\s*(적|쓰|써|채우|채워|넣)|적을\s*(거|것)|채울\s*(거|것|칸)/.test(q)) && !/메일|회신|답장|임시\s*저장|상신해|승인원|출장|휴가|연차|의뢰서|코드|판가|금형|결과서|보고서|발의서|회의록|시제품|EC[OR]/i.test(q); }
+    function prepQ(q) { q = String(q || ''); if (q.length < 40 && /(자산|렌트|대여)\S*\s*(반납\S*\s*)?(기한\S*\s*)?연장\S*\s*(올려|신청\S*|해)\s*(줘|주세요)/.test(q) && !/메일|님|SAP|\d{6}/i.test(q)) return true;   /* "자산 연장해줘" — 기안이라는 말이 없어도 같은 일이다 */ return q.length < 70 && /기안|품의|검토\s*요청서/.test(q) && (/초안|(써|작성해|만들어|올려|신청해)\s*(줘|주세요)/.test(q) && /연장|갱신|재계약|대여|렌트|반납|전용/.test(q) || /준비|(뭐|뭘|무엇|무얼|어떻게)\S{0,2}\s*(적|쓰|써|채우|채워|넣)|적을\s*(거|것)|채울\s*(거|것|칸)/.test(q)) && !/메일|회신|답장|임시\s*저장|상신해|승인원|출장|휴가|연차|의뢰서|코드|판가|금형|결과서|보고서|발의서|회의록|시제품|EC[OR]/i.test(q); }
     /** 지난 문서의 칸 — [{ l: 이름, v: 지난 값, o: [고를 것] }] */
     function formCells(html) {
         var e = new DOMParser().parseFromString(String(html || ''), 'text/html'), O = [], head = null, title = ''; e.querySelectorAll('script,style').forEach(function (x) { x.remove(); });
@@ -2139,7 +2139,7 @@
     function renewQ(q) { return prepQ(q) && /연장|갱신|재계약|대여|렌트|반납/.test(q); }
     async function renew(q, o0) {
         if (!o0 && !renewQ(q)) return false; var d = null, G = null; try { await todo({ max: 80, ms: 60000 }); d = await TODO9.p; G = d.G; } catch (e) { return false; }
-        var W = (q.match(/[A-Za-z0-9]{2,}|[가-힣]{2,}/g) || []).map(function (w) { return w.replace(/(을|를|은|는|에|의)$/, ''); }).filter(function (w) { return !/^(연장|갱신|재계약|대여|렌트|반납|기안서?|품의서?|준비|준비해줘|해줘|초안|써줘|작성|작성해줘|만들어|만들어줘|다시|검토|요청서|검토요청서|뭐|뭘|무엇|무얼|어떻게|적어야|적을|써야|채울|채워야|해야|거|것|이번|올릴|올려야|할|하는|돼|되나|알려줘|자산)$/.test(w); });
+        var W = (q.match(/[A-Za-z0-9]{2,}|[가-힣]{2,}/g) || []).map(function (w) { return w.replace(/(을|를|은|는|에|의)$/, ''); }).filter(function (w) { return !/^(연장|갱신|재계약|대여|렌트|반납|기안서?|품의서?|준비|준비해줘|해줘|주세요|초안|써줘|작성|작성해줘|만들어|만들어줘|올려줘|올려주세요|신청|신청해줘|신청해|연장해줘|연장해|기한|다시|검토|요청서|검토요청서|뭐|뭘|무엇|무얼|어떻게|적어야|적을|써야|채울|채워야|해야|거|것|이번|올릴|올려야|할|하는|돼|되나|알려줘|자산)$/.test(w); });
         var fit = function (t) { t = t.toLowerCase(); return W.every(function (w) { return t.indexOf(w.toLowerCase()) >= 0; }); }, L = d.sys.filter(function (o) { return (o.past || []).length && fit(o.sj + ' ' + o.past[0].title); }), o = o0 || (L.length === 1 ? L[0] : null), P9 = o && o.past; if (!o0 && L.length > 1) return false;
         push('user', q); var b = push('ai', '📄 지난 문서를 읽는 중…', { pending: true }), C = [], B = [], H = window._ganttQaHistory, off = function () { var i = H.indexOf(b); if (i >= 0) H.splice(i, 1); };
         try {
