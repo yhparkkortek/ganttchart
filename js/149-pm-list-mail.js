@@ -1101,6 +1101,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var s = String(q || '').trim(); if (!s || s.length > 34 || /전체|모든|다른|팀에|우리\s*팀|프로젝트들|#G|메일/.test(s)) return '';
         if (/^(혹시|그럼|그러면|근데|거기|그거)?\s*(지금\s*)?(막힌|걸린|문제\s*되는)\s*(거|것|건|일|데|부분)?\s*(은|는|이|도)?\s*(없|있|뭐)/.test(s)) return 'stuck';
         if (/(한\s*줄|한\s*문장|두\s*줄)(로|만|으로)?/.test(s) && /보고|팀장|정리|요약/.test(s)) return 'line';
+        if (/^(그럼|그러면|그래서)?\s*(지금|처음|그때|원래|초기|전)\s*(이랑|랑|하고|과|와|보다|에\s*비해|계획(이랑|하고|과))\s*(지금\S*\s*)?(뭐가|무엇이|어디가|어떻게)?\s*(달라|바뀌|바뀐|변했|다른)/.test(s)) return 'diff';
         if (/회의록\s*(양식|형식|서식|모양|틀)?\s*(으로|로|에\s*맞춰)/.test(s)) return 'min';
         if (/^(그럼|그러면)?\s*고객\S{0,2}\s*(요청|요구)\s*(사항)?\S?\s*(목록|리스트|정리|표|뽑|만들|뭐)/.test(s)) return 'req';
         if (/^(그럼|그러면)?\s*(다음\s*(주\s*)?)?(회의|미팅)\s*안건/.test(s)) return 'agenda';
@@ -1124,7 +1125,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var k = carry9(q); if (k === 'stuck' && W9 && Date.now() - W9.at < 12e5 && !named(q)) { var nw = W9.n + ' 막힌 일', xw = o.call(this, nw); return xw && xw.then ? xw.then(function (y) { return withQ(y, nw); }) : withQ(xw, nw); }
         var sq = String(q || '').trim(), z9 = null; if (!k && sq.length < 50 && named(sq) && /일정\s*만?\s*(좀\s*)?(표로|표\s*로|따로|뽑아|정리)/.test(sq) && !/회의|생산|시험|메일/.test(sq)) { z9 = sq.replace(/(\d{1,2}(?:\.\d)?)\s*인치/, '$1').replace(/\s*일정\s*만?\s*.*$/, ' 일정 알려줘'); return withQ(o.call(this, z9), z9); }
         if (k === 'min' && (ctx(q) || named(q))) return { agent: 1, q: '바로 앞에서 이야기한 ' + (ctx(q) ? '**' + ctx(q) + '** ' : '') + '내용을 회의록 양식으로 옮긴다(사용자의 말: "' + sq + '"). 새 회의록을 찾는 말이 아니다. 다른 프로젝트는 넣지 마라. 순서: 제목, 일시, 참석, 안건, 논의 내용, 정한 것, 할 일(표: 할 일 / 담당 / 기한). 앞 답에 없는 일시·참석·담당·기한은 지어내지 말고 [ ] 로 비운다. 앞 답에 있는 날짜는 그대로 쓴다. 논의한 적 없는 것을 정했다고 쓰지 마라.' };
-        var p = k && ctx(q); if (!p) return o.apply(this, arguments);
+        var p = k && ctx(q); if (!p) { var r0 = o.apply(this, arguments); if (r0 && r0.direct === '_qaTaskWhen' && /왜\s|누가\s*(정|결정)|(정했|결정했|정한|결정한)/.test(sq)) return { agent: 1, q: sq + ' — 무엇을 왜 그렇게 정했는지 묻는 말이다. 메일과 간트에서 그 결정이 적힌 글을 찾아 언제, 누가, 까닭을 적는다. 제안이나 검토를 정한 것처럼 쓰지 말고, 까닭이 글에 없으면 없다고 한다.' }; return r0; }
+        if (k === 'diff') { P9 = { p: p, at: Date.now() }; return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고 처음 정한 것과 지금이 무엇이 다른지 답한다(사용자의 말: "' + sq + '"). 다른 프로젝트는 넣지 마라. 앞 답에 나온 처음 계획과 결정에서 시작하고, 모자란 것만 이 프로젝트의 메일과 간트에서 찾는다. 첫 줄에 가장 크게 바뀐 것 하나를 굵게, 그 아래 표(항목 / 처음(날짜) / 지금(날짜) / 왜 바뀌었나). 양쪽 값이 원문에 있는 것만 싣고, 이유가 원문에 없으면 "적혀 있지 않음" 이라고 쓴다. 처음 값을 모르면 짐작하지 말고 가장 이른 기록과 그 날짜를 적는다.' }; }
         if (/^(req|agenda|stat|sched)$/.test(k)) { P9 = { p: p, at: Date.now() }; var n2 = k === 'sched' ? p + ' 일정 알려줘' : p + ' ' + sq.replace(/^(그럼|그러면)\s*/, ''), x2 = o.call(this, n2); return x2 && x2.then ? x2.then(function (y) { return withQ(y, n2); }) : withQ(x2, n2); }
         if (k === 'stuck') { var n = p + ' 막힌 일 뭐야', x = o.call(this, n); return x && x.then ? x.then(function (y) { return withQ(y, n); }) : withQ(x, n); }
         return { agent: 1, q: '바로 앞에서 이야기한 **' + p + '** 하나만 두고, 앞 답들에 나온 사실로 팀장님께 말로 보고할 글을 쓴다(사용자의 말: "' + String(q).trim() + '"). 다른 프로젝트는 한 글자도 넣지 마라. ' + (/두\s*줄/.test(q) ? '두 문장' : '한 문장(길어도 두 문장)') + '으로, 지금 상태 → 다음 날짜 → 걸리는 것 순서로 적고 굵게 쓴다. 그 아래에는 근거 날짜와 메일을 한 줄만 붙인다. 앞 답에서 확인하지 못했다고 한 것은 확인된 것처럼 쓰지 마라. 앞 답에 사실이 모자랄 때만 이 프로젝트를 찾아라.' };
