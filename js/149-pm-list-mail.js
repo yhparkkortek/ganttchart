@@ -1373,9 +1373,12 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         s = s.replace(/(^|\s)([가-힣]{3,14}?)(?=(?:은|는|이|가|을|를|의|에|도|랑|하고)?(?:\s|$))/g, function (m, h, w) { var z = spell9(w, K); return z ? h + z : m; });
         return s.replace(/(\d+(?:대|개|장|일))(?=(?:언제|만들|생산|몇|총|다\s|합))/g, '$1 ').replace(/ {2,}/g, ' ').replace(/^ /, '');
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.spoken9 = spoken9; return; }
+    /** "○○ (260대) 언제 만들어" → "○○ 생산 언제야" — 간트에서 찾다가 옛 목표일을 냈다. 일정표로 답하는 말로 바꾼다 */
+    var makeWhen9 = function (q) { var m = /^(.{2,30}?)\s*(?:\d+\s*대)?\s*(?:은|는|이|가)?\s*(?:생산\s*)?언제\s*(?:부터\s*)?(?:만들(?:어|지|까|거야|기로)|만드(?:는|나|니|노)|생산(?:해|하|돼|되|할))\S{0,5}\s*[?？]?$/.exec(String(q || '').trim()); return m && !/샘플|시료|도면|문서|자료|메일|초안|지그|금형|라벨|패널|보드|하네스|부품/.test(m[1]) ? m[1].trim() + ' 생산 언제야' : ''; };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.spoken9 = spoken9; module.exports.makeWhen9 = makeWhen9; return; }
     var nm = function () { try { var d = (root._projectIndexCache || {}).data, P = Array.isArray(d) ? d : (d && d.projects) || [], O = {}; P.forEach(function (e) { (String(e.file_name || '').toUpperCase().match(/[A-Z]{2,}/g) || []).forEach(function (w) { O[w] = 1; }); }); return Object.keys(O); } catch (e) { return []; } };
     root._qaSpoken9 = function (q) { try { return spoken9(q, nm()); } catch (e) { return q; } };
     var on = root._qaNorm; if (typeof on === 'function') root._qaNorm = function (q) { return on.call(this, root._qaSpoken9(q)); };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var rw = function (q) { var n = '', k = ''; try { k = root._qaNorm ? root._qaNorm(String(q)) : String(q); n = makeWhen9(k); if (n && !(/\d{6}/.test(n) || root._qaIsProjWord && root._qaIsProjWord(n))) n = ''; } catch (e) { n = ''; } if (!n) return o.apply(this, arguments); var r = o.call(this, n); return r && r.direct && !r.q ? Object.assign({}, r, { q: n }) : r || o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { rw[k] = o[k]; }); root._qaFollowupResolve = rw; }
     var tr = 0, iv = setInterval(function () { var f = root.sendGanttQaMessage; if (++tr > 80) clearInterval(iv); if (typeof f !== 'function' || !f._fix9 || f._say9) return; clearInterval(iv); var w = function () { try { var i = document.getElementById('gantt-qa-input'), v = i && i.value; if (v) { var n = root._qaSpoken9(v); if (n && n !== v) i.value = n; } } catch (e) { /* 그대로 */ } return f.apply(this, arguments); }; Object.keys(f).forEach(function (k) { w[k] = f[k]; }); w._say9 = 1; root.sendGanttQaMessage = w; }, 250);
 })(typeof window !== 'undefined' ? window : globalThis);
