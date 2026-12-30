@@ -50,4 +50,8 @@ p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], []
   const L = { k: 'fix', rows: [{}, {}] }, f = q => R.followOf(q, L);
   T(f('2번은?').row === 1 && f('1번 자세히').row === 0 && !f('5번은?') && K(f('그럼 토퍼는?').q) === 'fix' && ['plan', 'cert', 'one'].every(k => K(R.followOf('그럼 토퍼는?', { k }).q) === k) && K(R.followOf('590002는?', { k: 'plan' }).q) === 'plan' && f('590002는?').k === 'fix', '번호와 제품으로 이어 묻기');
   T(!f('그건 언제 끝나') && !f('2번 메일 써줘') && !f('그럼 메일은?') && !R.followOf('2번은?', null), '다른 뜻의 짧은 말은 넘기기'); }
+{ const R = M.rel, K = q => R.kindOf(q), c = (t, on) => '<span data-type="checkbox" data-id="x"' + (on ? '' : ' style="display: none;"') + '>' + t + '</span>', h = '<table><tr><td>합의</td><td>팀장가람이</td></tr><tr><td>매니저 나래다 2026/12/21</td></tr></table><td>문서번호</td><td>적용 제품 코드</td><td>590001, 590002</td><td>Type</td><td>요구 시행일</td><td>2026-12-21(월)</td><td>적용방식</td><td>' + c('Running Change') + c('결재 후 즉시 적용', 1) + '</td><td>목적구분</td><td>등급</td><td>' + c('A(고객 승인 후 적용)') + c('B(자체 승인)', 1) + '</td><td>1. 내 용</td>', e = R.ecoOf(h);
+  T(e.codes.join() === '590001,590002' && e.how === '결재 후 바로' && !e.cust && new Date(e.day).getDate() === 21 && e.left.join() === '가람이', '설계변경은 고른 칸만 읽고 남은 결재자 찾기');
+  T(R.koT('[ECO2612AB01] GAME_화분 크기 변경 / Thay đổi') === '화분 크기 변경' && K('Tulip에 걸린 설계변경 뭐야') === 'eco' && K('Tulip ECO 언제 적용돼') === 'eco' && K('이번 달 결재 끝난 설계변경 몇 건이야') === 'ecocnt', '설계변경 물음과 제목');
+  T(!K('설계변경 올리는 법') && !K('Tulip 설계변경 메일 써줘') && !K('올리기로 해놓고 아직 안 올린 ECO 있어') && R.followOf('누구 차례야', { k: 'eco', rows: [] }).row === 'turn' && !R.followOf('누구 차례야', { k: 'plan', rows: [] }), '설계변경이 아닌 물음과 이어 묻기'); }
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
