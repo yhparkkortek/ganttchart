@@ -1743,17 +1743,41 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     /** 앞 답이 단종 목록일 때 → 'alt'(대체품) | 'which'(그거가 여럿) | '' */
     var eolNext9 = function (q, last) {
-        var s = String(q || '').trim(); if (!/^\s*🔖\s*\*\*단종\(EOL\)/.test(String(last || '')) || s.length > 30 || /\d\s*번|메일|써\s*줘|#G|(?=[A-Za-z0-9\-.]*\d)[A-Za-z0-9][A-Za-z0-9\-.]{5,}/.test(s)) return '';
+        var s = String(q || '').trim(); if (!/^\s*🔖[\s\S]*\*\*단종\(EOL\)이 적힌/.test(String(last || '')) || s.length > 30 || /\d\s*번|메일|써\s*줘|#G|(?=[A-Za-z0-9\-.]*\d)[A-Za-z0-9][A-Za-z0-9\-.]{5,}/.test(s)) return '';
         return /대체\s*(품|재|패널|부품|모델|할|되는)|대신\s*(쓸|쓰는|뭐)|바꿀\s*(거|것|부품|패널)/.test(s) ? 'alt' : /^(그거|그건|그\s*(부품|패널)|이거)/.test(s) && /쓰는|쓰이|들어가|언제|재고|얼마|누가/.test(s) ? 'which' : '';
     };
+    /** "2028-03-31" · "27.03.01" · "2026.08.31" → 때. 못 읽으면 0 */
+    var eolDay9 = function (v) { var m = /(20\d\d|\d\d)[.\-\/]\s?(\d{1,2})[.\-\/]\s?(\d{1,2})/.exec(String(v || '')); return m ? +new Date(m[1].length === 2 ? 2000 + +m[1] : +m[1], m[2] - 1, +m[3]) : 0; };
+    /** 단종 알림 결재의 표 — 줄마다 칸 글자 배열을 받아, 머리글 이름으로 칸을 찾는다 → [{cd, nm, mk, lbo, lts, alt}] */
+    var eolRows9 = function (R) {
+        var H = null, O = [], at = function (r, re) { for (var i = 0; i < H.length; i++) if (re.test(H[i])) return String(r[i] || '').trim(); return ''; };
+        (R || []).forEach(function (r) { if (r.some(function (c) { return /^자재\s*코드$/.test(c); })) { H = r; return; } if (!H || r.length < 5) return; var cd = at(r, /자재\s*코드/), n = at(r, /자재\s*규격|품명/); if (!/\d{6}/.test(cd) && !n) return; O.push({ cd: cd, nm: n, mk: at(r, /제\s*조\s*사/), lbo: eolDay9(at(r, /LBO/i)), lts: eolDay9(at(r, /LTS/i)), alt: at(r, /대체/) }); }); return O;
+    };
     /** 문장에 대체 이야기가 적힌 것만 */
-    var eolAlt9 = function (L) { return (L || []).map(function (x, i) { return { i: i + 1, x: x }; }).filter(function (o) { return /대체|변경|대신|\bALT\b|alternative|\bEC\b/i.test(o.x.z || ''); }); };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.visitDay9 = visitDay9; module.exports.eolNext9 = eolNext9; module.exports.eolAlt9 = eolAlt9; return; }
+    var eolAlt9 = function (L) { return (L || []).map(function (x, i) { return { i: i + 1, x: x }; }).filter(function (o) { return /대체|(으?로|에서)\s*변경|변경되|대신|\bALT\b|alternative|\bEC\b/i.test(o.x.z || ''); }); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.visitDay9 = visitDay9; module.exports.eolNext9 = eolNext9; module.exports.eolAlt9 = eolAlt9; module.exports.eolRows9 = eolRows9; module.exports.eolDay9 = eolDay9; return; }
     root._qaVisitDay9 = visitDay9;
+    /** 📋 구매팀이 결재로 올린 단종 알림(원자재 EOL Notice) — 마지막 주문 기한이 표로 적혀 있는데 메일만 보고 답했다. 읽기만 */
+    var EB9 = {}, day = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+    root._qaEolDocs9 = async function () {
+        var j = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&searchtype=title&duration=all&limit=40&keyword=EOL')).json(); if (!j || !j.docs) return null;
+        var D = j.docs.filter(function (d) { return /EOL\s*Notice/i.test(d.formName || '') && !/반려|취소/.test(d.status || '') && Date.now() - +new Date(d.draftedAt) < 540 * 864e5; }).slice(0, 12), O = [], bad = 0;
+        await Promise.all(D.map(async function (d) { try { if (!EB9[d.id]) { var b = await (await fetch('http://127.0.0.1:5000/gw/approval/body-html?docId=' + d.id)).json(), x = new DOMParser().parseFromString(b.html || '', 'text/html'); EB9[d.id] = eolRows9([].slice.call(x.querySelectorAll('tr')).filter(function (r) { return !r.querySelector('tr'); }).map(function (r) { return [].slice.call(r.children).map(function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); }); })); } if (!EB9[d.id].length) bad++; EB9[d.id].forEach(function (r) { O.push(Object.assign({ at: +new Date(d.draftedAt), by: d.drafterName || '', st: d.status || '' }, r)); }); } catch (e) { bad++; } }));
+        var g = root._qaSourcesFor ? await root._qaSourcesFor('모든 프로젝트 업무') : null; O.forEach(function (r) { r.use = []; r.ml = []; }); ((g && g.srcs) || []).forEach(function (s) {
+            var td = (s.open ? root.tabData : s.td) || {}, t = '', nm = String(s.file || '').replace(/\.json$/i, ''), m = ''; try { t = JSON.stringify([td.bomByUnit, td.elecBomByType, td.projectModels, td.projectMaterials]); } catch (e) { t = ''; } (s.gd || []).forEach(function (w) { var x = w && w._mailRaw; if (x) m += ' ' + (x.subject || '') + ' ' + (x.body2000 || ''); });
+            O.forEach(function (r) { var c = (/\d{6}/.exec(r.cd) || [])[0]; if (!c) return; var re = new RegExp('(^|\\D)' + c + '(\\D|$)'); if (re.test(t)) r.use.push(nm); else if (re.test(m)) r.ml.push(nm); });
+        });
+        var n = Date.now(); O.sort(function (a, b) { var p = function (r) { return !r.lbo ? 1 : r.lbo < n ? 2 : 0; }; return p(a) - p(b) || (p(a) === 2 ? b.lbo - a.lbo : a.lbo - b.lbo); }); O.bad = bad; return O;
+    };
+    var ep0 = root._qaEolParts; if (typeof ep0 === 'function') root._qaEolParts = async function (q) {
+        var X = await Promise.all([ep0.apply(this, arguments), root._qaEolDocs9().catch(function () { return null; })]), a = X[0], D = X[1]; if (!a) return a; root._qaEolDocL9 = [];
+        if (!D) return a.replace(/^🔖 /, '🔖 ⚠️ 결재함을 읽지 못해 구매팀의 단종 알림은 빠졌습니다.\n\n'); var P = /패널|판넬/.test(q) ? D.filter(function (r) { return /LCM|FOG|PNL|PANEL|OPEN\s*CELL|O\/C/i.test(r.nm); }) : /IC|칩|메모리/i.test(q) ? D.filter(function (r) { return /^IC|RAM|FLASH/i.test(r.nm); }) : D; root._qaEolDocL9 = P; if (!P.length && !D.bad) return a; var n = Date.now(), c = function (v) { return String(v || '').replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 60); };
+        return '🔖 📋 **구매팀이 결재로 알린 단종 ' + P.length + '가지** (최근 1년 반)\n\n' + (P.length ? '| 자재 | 제조사 | 마지막 주문 기한 | 제안된 대체품 | 앱에서 찾은 제품 | 알린 날 |\n|---|---|---|---|---|---|\n' + P.map(function (r) { return '| **' + c(r.cd) + '** ' + c(r.nm) + ' | ' + c(r.mk) + ' | ' + (r.lbo ? (r.lbo < n ? day(r.lbo) + ' (지남)' : '**' + day(r.lbo) + '**') : '못 읽음') + ' | ' + (c(r.alt) || '안 적힘') + ' | ' + (r.use.length ? r.use.slice(0, 3).join(', ') + (r.use.length > 3 ? ' 외 ' + (r.use.length - 3) : '') : r.ml.length ? '메일에만: ' + r.ml.slice(0, 2).join(', ') : '못 찾음') + ' | ' + day(r.at).slice(2) + ' ' + r.by + ' |'; }).join('\n') : '') + (D.bad ? '\n\n표를 읽지 못한 알림 ' + D.bad + '건은 그룹웨어에서 직접 보세요.' : '') + '\n\n부품표가 앱에 저장된 프로젝트가 많지 않아 "못 찾음" 이 안 쓴다는 뜻은 아닙니다. 전체는 SAP 사용처로 확인해 주세요.\n\n' + a.replace(/^🔖 /, '');
+    };
     var nm = function (x) { return (x.tk || []).join(', ') || String(x.n || '').slice(0, 40); }, lastA = function () { try { for (var i = _ganttQaHistory.length - 1; i >= 0; i--) if (_ganttQaHistory[i].role === 'ai') return String(_ganttQaHistory[i].text || ''); } catch (e) { /* 없음 */ } return ''; };
     root._qaEolAlt9 = async function () {
         var E = root._qaEolLast9; if (!E || !E.L) return null; var A = eolAlt9(E.L), rest = E.L.length - A.length;
-        return '🔖 **대체 이야기가 적힌 것 ' + A.length + '건** (앞 단종 목록의 번호 그대로)\n\n' + (A.length ? A.map(function (o) { return '- **' + o.i + '번 ' + nm(o.x) + '** — ' + o.x.p + '\n  - ' + String(o.x.z).replace(/\s+/g, ' ').slice(0, 260); }).join('\n') : '- 없음') + (rest ? '\n\n나머지 ' + rest + '건은 앞 목록의 글에 대체품이 적혀 있지 않습니다. 다른 글에 있을 수는 있습니다.' : '') + '\n\n메일 문장을 그대로 옮긴 것입니다. 검토 중인 후보와 정해진 대체품을 앱이 가르지는 못합니다.\n이어서 "' + (A.length ? A[0].i : 1) + '번 쓰는 제품 뭐야".';
+        var DA = (root._qaEolDocL9 || []).filter(function (r) { return r.alt; }); return '🔖 ' + (DA.length ? '**구매팀 단종 알림에 적힌 대체품**\n' + DA.map(function (r) { return '- **' + r.cd + '** ' + r.nm + ' → ' + (/^(없음|-)$/.test(r.alt) ? '**없음**' : r.alt); }).join('\n') + '\n\n' : '') + '**대체 이야기가 적힌 것 ' + A.length + '건** (앞 단종 목록의 번호 그대로)\n\n' + (A.length ? A.map(function (o) { return '- **' + o.i + '번 ' + nm(o.x) + '** — ' + o.x.p + '\n  - ' + String(o.x.z).replace(/\s+/g, ' ').slice(0, 260); }).join('\n') : '- 없음') + (rest ? '\n\n나머지 ' + rest + '건은 앞 목록의 글에 대체품이 적혀 있지 않습니다. 다른 글에 있을 수는 있습니다.' : '') + '\n\n메일 문장을 그대로 옮긴 것입니다. 검토 중인 후보와 정해진 대체품을 앱이 가르지는 못합니다.\n이어서 "' + (A.length ? A[0].i : 1) + '번 쓰는 제품 뭐야".';
     };
     root._qaEolWhich9 = async function () { var E = root._qaEolLast9; if (!E || !E.L) return null; return '🔖 **몇 번 부품인지 번호로 말씀해 주세요.** 앞 목록에 ' + E.L.length + '가지가 있습니다.\n\n' + E.L.map(function (x, i) { return (i + 1) + '. ' + nm(x) + ' — ' + x.p; }).join('\n') + '\n\n예: "1번 쓰는 제품 뭐야".'; };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = eolNext9(q, lastA()); return k ? { direct: k === 'alt' ? '_qaEolAlt9' : '_qaEolWhich9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
