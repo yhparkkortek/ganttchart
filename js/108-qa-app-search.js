@@ -48,9 +48,10 @@
         stop: /^(답해야|처리해야|회신해야|확인해야|검토해야|해야|하는|거야|거지|지금|누구|누가|차례|차례야|차례지|얼마에|대야|개야|이야|건|확인|확인해|확인해줘|알려|알려줘|알려주세요|찾아|찾아줘|검색|검색해줘|보여줘|뭐|뭐야|얼마|얼마야|몇|어떻게|돼|되나|됐어|있어|있나|있는지|해줘|줘|좀|주세요|해주세요|전체|결과|사항|현황|그리고|및|또는|이|그|저|것|거|관련|관련된|프로젝트|플젝|앱|에서|데이터|정보|내용|자료|의|은|는|이랑|랑|하고|와|과)$/,
         // [2026-12-10 사용자 결정] "Summary 는 계획 컨셉 — gantt chart 가 메일 분석으로 모인 최신 정보, 종합 검색하되 gantt 가 신뢰도가 있다"
         //   출처 앞 글자(이모지) → 점수 가산. 간트 업무 > 메일 원문 > 고객 사양·의뢰서 > 개요(계획)
-        weight: { '📊': 1, '📧': 0.5, '📋': 0.2, '📝': 0.2, '📘': 0 },
+        weight: { '📊': 1, '📧': 0.5, '📥': 0.5, '📋': 0.2, '📝': 0.2, '📘': 0 },
         recentDays: 14,                               // 최근 이 날 수 안의 간트·메일 문장에 0.3 — 같은 내용이면 최신을 위로
         maxRows: 30,
+        boxRows: 6,
         segMax: 180,
         directRe: /언제|몇\s*(대|개|ea|set|세트|pcs|월|일)?|얼마|며칠|when|how\s+(many|much)/i   // 이 말이면 첫 줄에 한 줄 답
     };
@@ -251,7 +252,9 @@
         else {
             L.push('', '| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + T('어디', 'Where') + ' | ' + T('날짜', 'Date') + ' | ' + T('맞은 말', 'Matched') + ' | ' + T('문장', 'Sentence') + ' |',
                    '|' + '---|'.repeat(multi ? 5 : 4));
-            hits.slice(0, P.maxRows).forEach(function (h) {
+            // 배치 전 메일은 간트에 없는 소식이라, 순위에서 밀려도 몇 줄은 늘 싣는다
+            var bx = hits.slice(P.maxRows).filter(function (h) { return /^📥/.test(h.where) && h.n >= hits[0].n - 1.6; }).slice(0, P.boxRows);
+            bx.concat(hits.slice(0, P.maxRows)).forEach(function (h) {
                 L.push('| ' + (multi ? cell(h.src.label).slice(0, 24) + ' | ' : '') + cell(h.where).slice(0, 60) + (h.dup ? T(' (같은 글 +' + h.dup + ')', ' (+' + h.dup + ')') : '') + ' | ' + ymd(h.ts) + ' | '
                        + h.terms.join('·') + ' | ' + cell(h.ts && window._qaRelDates && /^(📧|📥|📊)/.test(h.where) ? window._qaRelDates(h.text, h.ts) : h.text).slice(0, P.segMax) + ' |');
             });
