@@ -242,7 +242,7 @@
     function attOf(b, A) { var s = attSay(b), n = attFiles(A); return s || n.length ? { s: cut(s, 90), n: n } : null; }
     function attLine(c) { return !c.att ? '' : c.att.n.length ? (c.att.s ? '첨부를 보고 답해야 합니다: ' : '붙어 온 파일이 있습니다: ') + c.att.n.slice(0, 3).map(function (n) { return cut(n, 46); }).join(', ') + (c.att.n.length > 3 ? ' 외 ' + (c.att.n.length - 3) + '개' : '') : '첨부를 보고 답해야 하는 메일입니다(파일 이름은 읽지 못했습니다)'; }
     // 상대가 스스로 적은 날 — "12/18 까지 회신드리겠습니다"·"차주 중 올리겠습니다". 끝난 일·부탁하는 말·60일 넘는 날은 아니다
-    /** 순수 함수 — "We will deliver … next Tuesday" 처럼 영어로 적은 약속. 'next Tue' 는 다음 주로 본다 */
+    /** 순수 함수 — "will send … next Tuesday" 처럼 영어로 적은 약속. 'next Tue' 는 다음 주로 본다 */
     function vowEn(b, t) {
         var L = String(b || '').slice(0, 1500).split(/(?<=[a-z\d)])[.!?](?=\s|$)|\n/), day = new Date(t).getDay() || 7, y = new Date(t).getFullYear(), W = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], MO = 'janfebmaraprmayjunjulaugsepoctnovdec', M = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})(?!\\d)', wd = '(mon|tue|wed|thu|fri|sat|sun)[a-z]*';
         for (var i = 0; i < L.length; i++) {
@@ -391,7 +391,7 @@
         var s = String(sj || '').replace(/^((re|fw|fwd|reminder|회신|전달)\s*[:：]\s*)+/i, ''); if (!/마감|등록|신청|접수|설문/.test(s) || !/공지|안내/.test(s)) return 0; var m = RXD.sj1.exec(s) || RXD.sj2.exec(s); if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return 0;
         var d = new Date(new Date(t).getFullYear(), m[1] - 1, +m[2]); if (d - t < -200 * DAY) d.setFullYear(d.getFullYear() + 1); return d - t > -DAY && d - t < 60 * DAY ? +d : 0;
     }
-    // 🕘 "1/4 부터의 근무계획을 미리 등록" — 인사 시스템이 나에게만 보낸다. 자동 발신 주소라 통째로 빠졌다(2026-12-30 실측). 등록했는지는 메일에 안 남는다
+    // 🕘 "○/○ 부터의 근무계획을 미리 등록" — 인사 시스템이 나에게만 보낸다. 자동 발신 주소라 통째로 빠졌다(2026-12-30 실측). 등록했는지는 메일에 안 남는다
     function regOf(y, id) { var T = emails(y.to), m = /근무\s*일자\s*[:：]?\s*(20\d\d)-(\d\d)-(\d\d)/.exec(y.c || ''); return m && /사전\s*등록\s*요청/.test(y.sj || '') && T.length === 1 && T[0].split('@')[0] === id ? { t: y.t, sj: md(+new Date(+m[1], m[2] - 1, +m[3])) + ' 부터의 근무계획 사전등록 — 이미 하셨으면 넘기세요', due: +new Date(+m[1], m[2] - 1, +m[3]), n: 1, notice: 1 } : null; }
     function notices(G, t0, M) {
         var O = {}; (G.reg || []).forEach(function (o) { var n = Math.round((o.due - t0) / DAY); if (n >= 0 && n <= 7 && !sysSeen9(M, o) && (!O['reg' + o.due] || O['reg' + o.due].t < o.t)) O['reg' + o.due] = o; }); Object.keys(G.T).forEach(function (k) { G.T[k].forEach(function (x) {
@@ -777,7 +777,7 @@
     function boxAsk(b) { b = String(b); return /(확인|검토|회신|의견|공유|작성|제출)\s*(요청|부탁|바랍|필요)|할지|주세요|주십시오|[까요나]\s*[?？]|please|could you/i.test(b) || /(처리|등록|발행|송부|전달|수정|준비|상신|입고|보완)\s*(요청|부탁|바랍|필요)/.test(b.split(/-{3,}\s*Original|\nFrom\s*:/)[0]); }
     // 5건 제한으로 자르지 않는 것 — 기한이 남은 요청·명단, 그리고 내 메일에 나에게만 부탁으로 답한 것("못 넣은 것 7" 에 숨어 이름도 안 보였다)
     function keepAll(c) { return !!c.news || c.kind === 'list' || !!c.direct || (c.kind === 'due' && c.dleft != null && c.dleft >= 0); }
-    /* 📅 "코드 │ … │ Pre-Assembly : 1/5 - Production : 1/6~7 90set, 1/14~15 180set" 꼴의 일정 메일(2026-12-30) — 옛 표만 읽던 것이 새 날짜를 두고 지난 날짜를 말했다.
+    /* 📅 "코드 │ … │ Pre-Assembly : 3/6 - Production : 3/9~10 70set, 3/20~21 140set" 꼴의 일정 메일(2026-12-30) — 옛 표만 읽던 것이 새 날짜를 두고 지난 날짜를 말했다.
        첫 물량의 날을 생산일로, 나눠 만드는 나머지는 비고로 */
     function schedRows(b) {
         var O = {}; String(b || '').split(/-{2,}\s*(?:Original|원본)|\n\s*(?:From|보낸\s*사람)\s*:/i)[0].split(/\r?\n/).forEach(function (l) {
@@ -820,7 +820,7 @@
             if (!hit || x.t > hit.t) hit = { t: x.t, d: +new Date(y, mo, +m[2]), w: x.w };
         }); }); return hit;
     }
-    // 달이 바뀐 비용 부탁 — 3주가 지나면 목록에서 말없이 사라졌다(2026-12-29, 날짜를 1/4 로 놓고 시험). 지난달 마감을 알린 분께 먼저 확인
+    // 달이 바뀐 비용 부탁 — 3주가 지나면 목록에서 말없이 사라졌다(2026-12-29). 지난달 마감을 알린 분께 먼저 확인
     var COST_RE = /전표|(비용|법인\s*카드|경비|출장비)\s*(처리|정산|마감)/;
     function costAsk(x) { return COST_RE.test(x.sj + ' ' + String(x.b || '').slice(0, 600)); }
     function costMails(G, now) { var L = []; Object.keys((G && G.T) || {}).forEach(function (k) { G.T[k].forEach(function (x) { if (!x.mine && now - x.t < 45 * DAY && x.t <= now && /마감/.test(x.sj) && /비용|경비|법인\s*카드/.test(x.sj + ' ' + x.b)) L.push(x); }); }); return L.sort(function (a, b) { return b.t - a.t; }); }
@@ -1114,7 +1114,7 @@
     function covJobs(G, now, M) {
         var a = t00(), O = []; try { coverOf(G, { a: a, b: a + 7 * DAY }, now).forEach(function (o) { o.R.forEach(function (r) { if (r.ans || hid(M.seen['w|' + Math.round(r.x.t / 6e4)], now)) return; O.push({ x: r.x, t: r.x.t, sj: r.x.sj, w: o.nm, when: coverWhen(o), days: o.days, due: o.last, L: o.L.map(function (z) { return { a: z.a, b: z.b }; }), att: /첨부/.test(r.x.b) }); }); }); } catch (e) { return []; } return O;
     }
-    // '1/10명 답함' 을 AI 가 '10명 답함' 으로 읽었다 → 풀어서 적는다
+    // '1/7명 답함' 을 AI 가 '7명 답함' 으로 읽었다 → 풀어서 적는다
     function ansSay(n, of) { return of + '명 가운데 ' + (n ? n + '명만 답함' : '아무도 답하지 않음'); }
     /* 🤝 곧 생산할 내 제품인데 우리 팀 동료에게 간 부탁 가운데 답이 없는 것 — 내가 할 일은 아니지만 생산이 걸린다.
        프로젝트 이름으로 맞추면 엉뚱한 것이 스무 건 넘게 섞여, 그 글이나 받은 분이 앞서 쓴 글에 생산할 제품 번호가 적힌 것만(2026-12-29, 60일치 실측 2건) */
@@ -1288,7 +1288,7 @@
         if (n < 0 || n > 12) return null; if (m && n < d.getMonth()) y++; var a = new Date(y, n, 1), gap = (a.getFullYear() - d.getFullYear()) * 12 + a.getMonth() - d.getMonth(); return gap > 6 ? null : { a: +a, z: +new Date(y, n + 1, 1), n: a.getMonth() + 1, y: a.getFullYear() };
     }
     function normQ9(q) { try { return window._qaNorm ? String(window._qaNorm(String(q || ''))) : String(q || ''); } catch (e) { return String(q || ''); } }
-    // 제품·사람 이름은 떼어 거르는 데 쓴다 — "셔플러에서 내가 답 못 받은 거", "김견본 님한테 답 못 받은 거"
+    // 제품·사람 이름은 떼어 거르는 데 쓴다 — "화분에서 내가 답 못 받은 거", "김견본 님한테 답 못 받은 거"
     function waitScope(q) {
         var s = normQ9(q), P9 = {}, who = '', A = Object.assign({}, window.QA_PROJ_KO_ALIAS || {}, (window.QA_NORM || {}).names || {}); Object.keys(A).forEach(function (k) { String(A[k]).toUpperCase().split(/[^A-Z]+/).forEach(function (w) { if (w.length > 3) P9[w] = 1; }); });
         var prod = []; s = s.replace(/([A-Za-z]{4,})\s*(\d{1,2}(?:\.\d)?)?(?:에서|에|의|은|는|쪽|건|\s*중에?)?(?=\s|$)/g, function (z, w, n) { if (!P9[w.toUpperCase()]) return z; prod.push(w.toUpperCase()); return ' '; });
@@ -1375,7 +1375,7 @@
     function dutyQ(q, now) {
         var by9 = byeQ(q, now); if (by9) return by9;
         var hi9 = /^(?:(?:좋은\s*아침|안녕)\S*[\s,.!]*)?(?:(?:나|방금|이제|지금|막)\s*)*(?:(?:출근|복귀)\s*(?:했어|했다|했음|했습니다|완료|함)|회사\s*왔어)\S*[\s,.!]*/.exec(String(q || '')); if (hi9) q = String(q).slice(hi9[0].length).trim() || '오늘 뭐부터 해야 해';   // "출근했어 오늘 뭐부터 해" — 앞의 인사 한마디 때문에 일반 AI 로 갔다
-        // "오늘 뭐부터"·"아침에 뭐부터 봐" — 뒤의 "해야 해" 가 없다고 간트를 뒤지는 AI 로 갔다(시계를 1/4 아침으로 돌려 보고 찾음). 저녁에 묻는 "출근하면" 은 다음 근무일이다
+        // "오늘 뭐부터"·"아침에 뭐부터 봐" — 뒤의 "해야 해" 가 없다고 간트를 뒤지는 AI 로 갔다. 저녁에 묻는 "출근하면" 은 다음 근무일이다
         if (/^\s*(오늘은?|지금|아침에?|오늘\s*아침에?|출근\s*(하면|해서|하고))\s*(제일\s*|가장\s*|맨\s*)?(뭐|뭘|무엇|무엇을|일)?\s*(부터|먼저)\s*(해|하지|하나|할까|봐|봐야\s*해|하면\s*돼|보면\s*돼)?\s*[?？.!]*\s*$/.test(String(q || ''))) q = /출근|아침/.test(q) && !/오늘/.test(q) && (off9(now) || new Date(now).getHours() >= 15) ? md(nextWork(+new Date(now).setHours(0, 0, 0, 0))) + ' 출근하면 뭐부터 해야 해' : '오늘 뭐부터 해야 해';
         var on9 = dutyOn(q, now); if (on9) return on9;
         q = String(q || '').replace(/(^|\s)(담\s?주|차주)(?=\s|에|부터|까지|$)/g, '$1다음주').replace(/(^|\s)(금주|요번\s?주)(?=\s|에|부터|까지|$)/g, '$1이번주'); // "담주 뭐 해야 하지" — 줄인 말과 "해·하지" 한 글자 때문에 옛 답으로 갔다(2026-12-30)
@@ -1426,7 +1426,7 @@
         var y = new Date(now).getFullYear(), t9 = new Date(now); t9.setHours(0, 0, 0, 0); t9 = +t9; return ck.map(function (p) { var m = /^(\d+)\/(\d+) 생산 전 확인/.exec(p.x.short || ''); if (!m) return null; var d = +new Date(y, m[1] - 1, +m[2]); if (d < now - 60 * DAY) d = +new Date(y + 1, m[1] - 1, +m[2]);
             var n = 1 + wdays(now, d - DAY) - (off || []).filter(function (o) { return o.d < d && !/시간/.test(o.w); }).length; return d === t9 ? { x: p.x, n: 0, d: d } : d > now && n <= 4 ? { x: p.x, n: Math.max(1, n), d: d } : null; }).filter(Boolean).sort(function (a, b) { return a.d - b.d; });
     }
-    /** 순수 함수 — 생산보다 먼저 오는 사전 조립 날. 주간 답은 "1/5 전" 인데 오늘 답은 "1/6 전" 이라고 했다 */
+    /** 순수 함수 — 생산보다 먼저 오는 사전 조립 날. 주간 답과 오늘 답이 다른 날을 했다 */
     function prepNote9(D, due, day) { var m = null; (D || []).some(function (p) { if (p.x.kind !== 'plan' || p.d !== due) return false; m = /사전 조립\S*\s*(\d{1,2})\/(\d{1,2})/.exec(p.x.line || ''); return !!m; }); if (!m) return ''; var a = new Date(new Date(due).getFullYear(), m[1] - 1, +m[2]); return +a >= day && +a < due ? '. 사전 조립은 ' + md(+a) + ' 이라 그 전에 끝나야 합니다' : ''; }
     function lineDay9(o) { return ' — **' + (o.real ? '그날이' : '오늘이') + ' 생산 날입니다.** 끝났는지 먼저 확인하세요'; }
     function asmWhen9(x, t) { var m = /(\d+\/\d+) 조립·생산 앞둔/.exec(x.line || ''); return m ? ' · ' + m[1] + (asm9({ x: x }, t) < t ? ' 조립 전에 필요했던 답' : ' 조립 전에') : /조립·생산 앞둔/.test(x.line || '') ? ' · 곧 조립 전에' : ''; }
@@ -1764,7 +1764,7 @@
     function decShip(nm) { return (mem().dec || []).filter(function (r) { return r.ship && (r.no || []).some(function (n) { return String(nm || '').indexOf(n) >= 0; }); }).pop() || null; }
     function decLive() { var z = (window._ganttQaHistory || []).slice(-1)[0]; return !!(DEC9 && z && z === DEC9.msg && Date.now() - DEC9.at < 36e5); }
     function decOpen() { return (mem().dec || []).filter(function (r) { return !r.done; }); }
-    /** 순수 함수 — 적은 출하일을 고쳐 말한 것("아니야 1/22야", "1/20 말고 1/22") → 새 날짜 | 0 (2026-12-31) */
+    /** 순수 함수 — 적은 출하일을 고쳐 말한 것("아니야 3/22야", "3/20 말고 3/22") → 새 날짜 | 0 (2026-12-31) */
     function decFix(q, now) {
         q = String(q || '').trim(); if (q.length > 40 || /[?？]|메일|생산|조립|회의|지워|취소|지났|아직/.test(q)) return 0; var s = q.replace(/^.*?(말고|아니고|아니라)\s*/, ''), cue = s !== q || /^(아니|아냐|잘못|정정|다시|참[,\s]|아[,\s])/.test(q) || /(고쳐|바꿔|수정|정정)\S*\s*(줘|주세요)?[.!]*$/.test(q); if (!cue || !/\d{1,2}\s*(\/|월|일)/.test(s)) return 0;
         var d = memoDate(s.replace(/(\d일)\s*(이야|이에요|입니다|이었어|였어|로|이요|야|요)(?=\s|[.!]|$).*$/, '$1'), now); return d && d.t && !d.rel ? d.t : d && d.t && /\d일/.test(s) ? d.t : 0;
@@ -1778,7 +1778,7 @@
             if (/^\S+(\s\S+)?\s*까지\s*(야|요|로|로\s*해\s*줘|할게)?[.!]*$/.test(q) && q.length < 20) return 'due'; if (!/[?？]|뭐|알려\s*줘|보여\s*줘/.test(q) && !wr.test(q) && (st.test(q) || /^(내가|제가)\s/.test(q))) return 'add'; }
         if (/(했어|했다|했음|말했\S*|보냈\S*|알렸\S*|줬(어|다|음|습니다|어요)|끝냈\S*|끝났\S*)[.!]*$/.test(q) && q.length < 30 && !/기로/.test(q) && decHit(q, open || decOpen())) return 'done'; return '';
     }
-    /** "셔플러 출하일 1/22 로 정해졌어" — 적겠다고만 하고 적지 않아 다음 날에도 '정할 것' 으로 나왔다(2026-12-31) */
+    /** "화분 출하일 3/22 로 정해졌어" — 적겠다고만 하고 적지 않아 다음 날에도 '정할 것' 으로 나왔다(2026-12-31) */
     function decShipQ(q, now) { q = String(q || '').trim(); if (q.length > 60 || /[?？]|아직|안\s*(정|나)|생산일|납기|(메일|글)\S{0,2}\s*써|일정에\s*(추가|등록)/.test(q) || !/출하/.test(q) || !/(정해졌|정했|확정(됐|했|이야|임|함)|바뀌었|바꿨|미뤄졌|미뤘|로\s*(하기로|가기로)\s*했)/.test(q)) return 0; var d = memoDate(q, now); return d && d.t && !d.rel ? d.t : 0; }
     /** 말에 적힌 제품·수량과 맞는 어긋난 출하. 여럿이면 사람에게 묻는다 */
     function decShipPick(L, q) { var u = String(q).toUpperCase(), W = (u.match(/[A-Z]{4,}|(?<!\d)5\d{5}(?!\d)/g) || []), n = (/(\d+)\s*대/.exec(q) || [])[1]; return L.filter(function (x) { var t = String(x.nm).toUpperCase(); return W.every(function (w) { return t.indexOf(w) >= 0; }) && (!n || t.indexOf(' ' + n + '대') >= 0); }); }
@@ -3384,7 +3384,7 @@
             return (o.no.length ? o.no.some(function (n) { return z.indexOf(n) >= 0; }) : o.w.length && o.w.every(function (w) { return nm.indexOf(w.toLowerCase()) >= 0; }) && (o.sz || []).every(function (n) { return new RegExp('(^|[^\\d.])0*' + n.replace('.', '\\.') + '(\\.0)?(?![\\d.])').test(nm); })) ? { f: s.file, pm: pm } : null;
         }).filter(Boolean);
     }
-    /* 🔧 조립하는 날 현장에서 쓰는 말(2026-12-30) — "1/5 조립에서 확인할 거" 에 AI 가 남의 제품을 답했고, "문제 생기면 뭐부터" 는 누구에게 알릴지 없는 일반론이었다.
+    /* 🔧 조립하는 날 현장에서 쓰는 말(2026-12-30) — "3/5 조립에서 확인할 거" 에 AI 가 남의 제품을 답했고, "문제 생기면 뭐부터" 는 누구에게 알릴지 없는 일반론이었다.
        재료는 '생산 전에 남은 일' 과 같다. { asm: 'see' 볼 것 | 'trb' 문제가 났을 때 | 'res' 결과를 적지 않고 정리해 달라 } */
     function asmQ(q, now) {
         q = String(q || '').trim(); if (q.length > 60 || !/조립/.test(q) || /메일|써\s*줘|작성|왜|누가|지그|작업\s*지도|순서|영상|3D|도면|BOM|언제|며칠|몇\s*시|조립\s*전|준비/i.test(q)) return null;
@@ -4179,7 +4179,7 @@
         q = String(q || ''); if (q.length > 60 || !/생산/.test(q) || /메일|써\s*줘|작성|초안|답|회신|문제|이슈|[:：]|#G/.test(q)) return false; if (!/누가|누구|사람|분들?(이|은|\s)|동료|담당/.test(q)) return false;
         return /자리\S{0,2}\s*비|비우|비워|출장|휴가|연차|부재|없(어|는|나|을|지|냐)|안\s*계/.test(q) || (/비나|현장|베트남/.test(q) && /(있|가|계)\S{0,3}\s*[?？]?$/.test(q));
     }
-    /** 일정표 한 줄의 생산 날짜들 — "1/6~7", "90대 먼저 1/6~7, 180대 이어서 1/14~15". 옛 일정표의 줄(old)은 날짜로 안 본다 */
+    /** 일정표 한 줄의 생산 날짜들 — "3/9~10", "70대 먼저 3/9~10, 140대 이어서 3/20~21". 옛 일정표의 줄(old)은 날짜로 안 본다 */
     function pawaDays(r, now) {
         if (!r || r.old) return []; var O = [], re = /(\d{1,2})\/(\d{1,2})(?:\s*~\s*(?:(\d{1,2})\/)?(\d{1,2}))?/g, m, s = /\d\/\d/.test(r.note || '') && /대\s*(먼저|이어서|잔량)/.test(r.note) ? r.note : r.prod || '', y = new Date(r.t || now).getFullYear(), t0 = new Date(now); t0.setHours(0, 0, 0, 0);
         while ((m = re.exec(s))) { var a = new Date(y, m[1] - 1, +m[2]); if (a - (r.t || now) < -200 * DAY) a.setFullYear(y + 1); var b = m[4] ? new Date(a.getFullYear(), (m[3] || m[1]) - 1, +m[4]) : new Date(a); if (b < a) b.setFullYear(b.getFullYear() + 1); if (+b >= +t0) O.push({ a: +a, b: +b }); }
