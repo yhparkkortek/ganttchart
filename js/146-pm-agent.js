@@ -1570,7 +1570,7 @@
     function handText() {
         var A = RUN.L.filter(function (c) { return c.state !== 'skip' && c.state !== 'sent'; }), li = function (c, n) { var s = handSay(c), k = knows(RUN.G, c); return n + ' **' + cut(c.why || c.sj, 74) + '**\n   - 지금: ' + s[0] + '\n   - 맡길 말: ' + s[1] + (k.length ? '\n   - 이 일을 아는 분: ' + k.join(', ') : ''); };
         var sy = RUN.drop.sys || [], tn = RUN.G.turn || { L: [] };
-        return '🏖 **자리 비우실 때 넘길 일 ' + A.length + '건**' + (RUN.rest.length ? ' · 덜 급한 것 ' + RUN.rest.length + '건' : '') + '\n\n' + A.map(function (c) { return li(c, (RUN.L.indexOf(c) + 1) + '.'); }).join('\n') + (RUN.rest.length ? '\n\n**덜 급한 것**\n' + RUN.rest.map(function (c) { return li(c, '-'); }).join('\n') : '')
+        return '🏖 **자리 비우실 때 넘길 일 ' + A.length + '건**' + (RUN.rest.length ? ' · 덜 급한 것 ' + RUN.rest.length + '건' : '') + '\n\n' + A.map(function (c) { return li(c, (RUN.L.indexOf(c) + 1) + '.'); }).join('\n') + (RUN.rest.length ? '\n\n**덜 급한 것**\n' + RUN.rest.map(function (c) { return '- ' + cut(String(c.sj).replace(/^((re|fw|fwd|회신|전달)\s*[:：]\s*)+/i, ''), 70) + ' — ' + handSay(c)[0]; }).join('\n') : '')
             + (tn.L.length ? '\n\n**떠나기 전에 결재하실 것** ' + tn.L.length + '건\n' + tn.L.slice(0, 8).map(function (d) { return '- ' + turnSay(d); }).join('\n') : tn.err ? '\n\n내 차례인 결재는 그룹웨어를 읽지 못해 확인하지 못했습니다.' : '\n\n지금 내 차례인 결재는 없습니다.')
             + ((RUN.drop.boss || []).length ? '\n\n**팀장님이 맡기신 일** — 떠나기 전에 어떻게 할지 정해 주세요\n' + RUN.drop.boss.map(function (o) { return '- ' + bossLine(o); }).join('\n') : '')
             + (sy.length ? '\n\n**떠나기 전에 직접 하실 것**(시스템에 적는 일이라 넘길 수 없습니다)\n' + sy.map(function (x) { return '- ' + md(x.t) + ' ' + cut(x.sj, 60) + nthSay(x); }).join('\n') : '')
