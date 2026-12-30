@@ -2214,7 +2214,7 @@
     function monthText(x) {
         var sj = String(x.sj || '').replace(/^\s*((re|fw|fwd|답장|전달|회신)\s*[:：]\s*)+/i, '').trim(), nm = x.who + (/[가-힣]$/.test(x.who || '') ? ' 님' : '');
         if (x.kind === 'boss' && x.form) return x.form + ' 기안 올리기 (' + md(x.t) + ' 팀장님 지시)'; if (x.kind !== 'reply') return x.short;
-        return x.bye ? md(x.bye.a) + ' 전에 ' + nm + '께 답: ' + cut(sj, 36) + ' (' + x.bye.w + ' ' + md(x.bye.a) + '~' + md(x.bye.b) + ')' : x.at ? md(x.at) + ' 조립 전에 ' + nm + '께 답: ' + cut(sj, 40) : x.short;
+        return x.bye ? md(x.bye.a) + ' 전에 ' + nm + '(' + md(x.bye.a) + '~' + md(x.bye.b) + ' ' + x.bye.w + ')께 답: ' + cut(sj, 36) : x.at ? md(x.at) + ' 조립 전에 ' + nm + '께 답: ' + cut(sj, 40) : x.short;
     }
     /** 답할 분이 열흘 안에 떠나고, 그 전에 근무일이 있을 때만 { a, b, w } */
     function byeOf(G, c, now) {
