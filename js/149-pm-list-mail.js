@@ -1083,9 +1083,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             }
             var ph = P && P.tool && P.tool.id === 'gw_mail_send' && P.tool.confirmPhrase, bl = ph && q === ph && !root._qaPhraseStale9(ph) && !P._bl9 ? blanks9(P.args.body) : [];
             if (bl.length) { P._bl9 = 1; i.value = ''; say(q, '🛑 **아직 보내지 않았습니다.** 본문에 채우지 않은 자리가 있습니다: ' + bl.slice(0, 6).join(', ') + '\n\n채우시려면 "본문에서 [ ] 를 … 로 바꿔줘" 처럼 말씀해 주세요. 이대로 보내시려면 한 번 더 `' + ph + '` 를 입력해 주세요.\n\n' + root._qaWriteDraftText(P)); return; }
-            var K = !busy && mailP() && (mailFix9(q) || /^(받는|수신|참조|cc|제목|본문|내용|인사말|날짜|기한)/i.test(q)) ? P : null, a0 = K ? Object.assign({}, K.args) : null, n = H.length, sw = K && mailFix9(q) && shown9(K) ? fixAsk9(q, K) : '';   // 보고 메일은 앞 단계(업무 카드)가 '몇 번을 고칠까요' 로 받아 버린다 → 풀어 쓴 말로 보내고 화면엔 원래 말을 남긴다
-            if (sw) i.value = sw; var r = await s.apply(this, arguments);
-            if (sw) { (root._ganttQaHistory || []).slice(n).forEach(function (m) { if (m && m.role === 'user' && String(m.text).indexOf('메일 초안 고치기:') === 0) m.text = q; }); if (root._renderGanttQaMessages) root._renderGanttQaMessages(); }
+            var K = !busy && mailP() && (mailFix9(q) || /^(받는|수신|참조|cc|제목|본문|내용|인사말|날짜|기한)/i.test(q)) ? P : null, a0 = K ? Object.assign({}, K.args) : null, n = H.length, r = null; if (K && mailFix9(q)) root._qaMailEdit9 = Date.now();   // 지금 말은 발송을 기다리는 메일을 고치는 말이다 — 업무 카드(js/146)는 이 표시가 있으면 받지 않는다
+            try { r = await s.apply(this, arguments); } finally { root._qaMailEdit9 = 0; }
             try {
                 var B = root._qaPendingWrite; if (K && B && B !== K && B.ok && B.tool && B.tool.id === 'gw_mail_send') { var t0 = root._qaWriteDraftText(B), k = keepArgs9(q, a0, B.args); if (JSON.stringify(k) !== JSON.stringify(B.args)) { B.args = k; var t1 = root._qaWriteDraftText(B); (root._ganttQaHistory || []).slice(n).forEach(function (m) { if (m && typeof m.text === 'string' && m.text.indexOf(t0) >= 0) m.text = m.text.split(t0).join(t1); }); if (root._renderGanttQaMessages) root._renderGanttQaMessages(); } }
             } catch (e) { /* 초안은 그대로 */ } return r;
