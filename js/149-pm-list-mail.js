@@ -189,9 +189,9 @@
 /** 🧪 신뢰성 시험 현황(2026-12-30) — "지금 시험 들어가 있는 제품"·"의뢰서 올리고 결재 안 된 거"·"○○ 신뢰성 시험 언제 끝나".
  *  결재 문서의 의뢰서와 종합 결과 보고서를 제품 이름과 크기로 잇는다. AI 0회·읽기만. 챔버에 실제로 들어갔는지는 문서로 알 수 없어 그렇게 적는다. */
 (function (root) {
-    var DAY = 864e5, P = root.REL_TEST = root.REL_TEST || { days: 100, alias: { topper: 'tpr' }, req: /의뢰서/, rep: /결과\s*보고/, rel: /신뢰성/, review: /검토\s*의뢰서|문서\s*변경/, stop: /^(eco|the|and|for|new|bom|panel|main|issue|flicker|conv|multi|diode|pba|vina|lcm|ass|anemone|lavender|touch|controller|mvd|tvd|btn)$/ };
+    var DAY = 864e5, P = root.REL_TEST = root.REL_TEST || { days: 100, alias: { topper: 'tpr' }, test: /시험|신뢰성|일반\s*성능|ESD|환경|진동|고온|저온|pull/i, sym: /빛샘|황변|현상|불량|파손|깨짐|노이즈|얼룩|무너|변형|탄화|오류|dead/i, req: /의뢰서/, rep: /결과\s*보고/, rel: /신뢰성/, review: /검토\s*의뢰서|문서\s*변경/, stop: /^(eco|the|and|for|new|bom|panel|main|issue|flicker|conv|multi|diode|pba|vina|lcm|ass|anemone|lavender|touch|controller|mvd|tvd|btn)$/ };
     var kindOf = function (q) {
-        var s = String(q || '').trim(); if (s.length > 45 || /메일|써\s*줘|초안|방법|어떻게\s*해|규격|기준|#G|\d{6}|왜|원인|불합격|떨어진|실패/.test(s)) return '';
+        var s = String(q || '').trim(); if (s.length <= 45 && /시험|신뢰성/.test(s) && /대책|조치|해결/.test(s) && /안\s*(나온|나왔|된|됐)|없는|못|아직/.test(s) && !/회신|답장|보내|달라|써\s*줘|초안|메일|\d{6}|[A-Z]{3,}-\d/.test(s)) return 'fix'; if (s.length > 45 || /메일|써\s*줘|초안|방법|어떻게\s*해|규격|기준|#G|\d{6}|왜|원인|불합격|떨어진|실패/.test(s)) return '';
         if (/의뢰서/.test(s) && /신뢰성|시험/.test(s) && /결재|승인/.test(s) && /안\s*(된|끝|났)|못|아직|중인|대기|어디/.test(s)) return 'apv';
         if (/시험\s*(실|중|하고|돌|진행)|시험에\s*(들어|걸)|챔버/.test(s) && /제품|모델|뭐|어떤|무엇|있|목록/.test(s) && /지금|현재|요즘|들어가|돌고|돌아가|진행\s*중|시험\s*중/.test(s) && !/결과|일정/.test(s)) return 'run';
         if (/신뢰성/.test(s) && /언제\s*(끝|나와|나오)|끝났|결과\s*나왔|어디까지/.test(s) && prod(s).length) return 'one';
@@ -217,9 +217,31 @@
     /** run 지금 시험 중 · soon 시작 전 · over 기간은 지났는데 보고서 없음 · none 기간이 안 적힘 */
     var stOf = function (p, now) { return !p ? 'none' : now < p.a ? 'soon' : now < p.b + DAY ? 'run' : 'over'; };
     if (typeof module !== 'undefined' && module.exports) { module.exports.rel.perOf = perOf; module.exports.rel.stOf = stOf; }
+    var myN = function () { var me = String(root._appUserKey || root._nasAccount || '').toLowerCase(); try { return ((JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []).filter(function (p) { return me && String(p.email || '').toLowerCase().indexOf(me + '@') === 0; })[0] || {}).name || ''; } catch (e) { return ''; } };
     var BODY = {}, pl = function (v) { return String(v || '').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim(); }, G = 'http://127.0.0.1:5000/gw/approval/';
+    /** 저장된 JIRA 알림을 이슈마다 모으기 — 닫힘·담당자·마지막 댓글(글자 그대로) */
+    var issOf = function (M) {
+        var K = {}; M.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (m) {
+            var h = /\(([A-Z]{3,7}-\d{1,5})\)\s*(.*)$/.exec(m.sj); if (!h || !/JIRA/i.test(m.sj + m.f)) return; var j = K[h[1]] = K[h[1]] || { k: h[1], title: h[2].trim(), t0: m.t, c: null, done: false, own: '', pj: '', lb: '' }, x = pl(String(m.x)).replace(/\s+/g, ' ').replace(/This message is automatically.*$/, ''), z;
+            j.t = m.t; j.lb += ' ' + (m.lb || ''); if ((z = /담당자:\s*│?\s*([가-힣]{2,4})/.exec(x))) j.own = z[1]; if ((z = /프로젝트:\s*│?\s*(.{2,60}?)\s+우선순위/.exec(x))) j.pj = z[1];
+            if (/님이\s*\S+\s*.{2,20}?(으)?로\s*닫았습니다/.test(x)) j.done = true; if (/다시\s*열었습니다/.test(x)) j.done = false;
+            if ((z = /^(.{2,20}?)\s*님이\s*\S+에\s*댓글을\s*달았습니다\.?\s*(.*)$/.exec(x))) j.c = { t: m.t, who: z[1], x: z[2].replace(j.title, '').trim() };
+        }); return Object.keys(K).map(function (k) { return K[k]; }).filter(function (j) { return !j.done; });
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports.rel.issOf = issOf;
+    var fixAns = async function (q, my) {
+        var g = null; try { g = await Promise.race([root._qaAllSourcesFor('모든 프로젝트'), new Promise(function (r) { setTimeout(function () { r(null); }, 15000); })]); } catch (e) { g = null; } if (!g || !g.srcs) return null;
+        var M = [], S = {}; g.srcs.forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m) return; var sj = String(m.subject || ''), id = sj + m.date; if (S[id]) { S[id].lb += ' ' + s.label; return; } M.push(S[id] = { t: Date.parse(String(m.date).replace(' ', 'T')) || 0, sj: sj, f: String(m.from || ''), x: m.body2000 || m.body || '', lb: s.label || '' }); }); });
+        var now = Date.now(), W = prod(q), on = function (s) { s = String(s).toLowerCase(); return W.every(function (w) { return s.indexOf(w) >= 0; }); }, one = function (s, n) { s = String(s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+        var J = issOf(M).filter(function (j) { return now - j.t < 90 * DAY && P.test.test(j.title) && on(j.title + ' ' + j.pj + ' ' + j.lb); }), mf = function (a, b) { return (b.own === my) - (a.own === my) || b.t - a.t; }, no = J.filter(function (j) { return !j.c; }).sort(mf), yes = J.filter(function (j) { return j.c; }).sort(mf);
+        /* 이슈로 안 올라간 것 — 시험 이야기에 현상 이름이 적힌 메일 */
+        var T = {}; M.forEach(function (m) { if (now - m.t > 45 * DAY || /JIRA|의뢰서|결과\]?\s*보고/i.test(m.sj) || !P.test.test(m.sj) || !P.sym.test(m.sj) || !on(m.sj + ' ' + m.lb)) return; var k = m.sj.replace(/^(\s*(re|fw|fwd|회신|전달)\s*:|\s*\[[^\]]*\])+/gi, '').replace(/\s/g, '').toLowerCase(); if (!T[k] || T[k].t < m.t) T[k] = m; });
+        var L = Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 8), who = function (j) { return j.own === my ? '**나**' : j.own || '안 적힘'; }, pn = function (j) { return j.pj ? one(j.pj, 40) + ' · ' : ''; };
+        if (!J.length && !L.length) return null;
+        return '🔖 🧯 **시험에서 나온 문제 가운데 아직 안 닫힌 것 ' + J.length + '건** (최근 90일)' + (no.length ? '\n\n**답이 안 보이는 것 ' + no.length + '건**\n| 이슈 | 문제 | 담당 | 마지막 알림 |\n|---|---|---|---|\n' + no.slice(0, 15).map(function (j) { return '| ' + j.k + ' | ' + pn(j) + one(j.title, 60) + ' | ' + who(j) + ' | ' + md(j.t) + ' |'; }).join('\n') : '') + (yes.length ? '\n\n**답은 있지만 안 닫힌 것 ' + yes.length + '건**\n| 이슈 | 문제 | 담당 | 마지막 글 |\n|---|---|---|---|\n' + yes.slice(0, 15).map(function (j) { return '| ' + j.k + ' | ' + pn(j) + one(j.title, 60) + ' | ' + who(j) + ' | ' + md(j.c.t) + ' ' + j.c.who + ': ' + one(j.c.x, 130) + ' |'; }).join('\n') : '') + (L.length ? '\n\n**이슈 번호 없이 메일로 오간 것**\n' + L.map(function (m) { return '- ' + md(m.t) + ' ' + one(m.sj, 90); }).join('\n') : '') + '\n\nJIRA 에서 온 알림 메일로 봤습니다. 알림이 오지 않은 댓글이나 닫힘은 빠질 수 있습니다. 대책이 충분한지는 마지막 글을 보고 판단해 주세요.';
+    };
     root._qaRelAns9 = async function (q) {
-        var k = kindOf(q), D = [], ok = 0, get = async function (u) { return await (await fetch(G + u)).json(); }; if (!k) return null;
+        var k = kindOf(q), D = [], ok = 0, get = async function (u) { return await (await fetch(G + u)).json(); }; if (!k) return null; if (k === 'fix') return await fixAns(q, myN());
         var mail = Promise.race([Promise.resolve().then(function () { return root._qaAllSourcesFor('모든 프로젝트'); }), new Promise(function (r) { setTimeout(function () { r(null); }, 12000); })]).catch(function () { return null; });
         await Promise.all(['신뢰성', '완료 결과'].map(async function (w) { try { var j = await get('doclist?box=all&duration=6&limit=100&keyword=' + encodeURIComponent(w)); if (j && j.docs) { D = D.concat(j.docs); ok++; } } catch (e) { /* 아래에서 알린다 */ } }));
         /* 내 문서함에 없는 남의 의뢰서는 검색에만 나온다 */
@@ -227,7 +249,7 @@
         if (!ok) return null;
         /* 완료 보고서는 결재 알림 메일에만 남아 있기도 하다 */
         var M = await mail; ((M && M.srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw, t = m && String(m.subject || ''); if (t && P.rel.test(t) && /완료\s*결과\]?\s*보고/.test(t)) D.push({ id: 'm' + t.replace(/\s/g, ''), draftedAt: m.date, formName: '신뢰성 시험 결과 보고서', title: t, drafterName: '', status: '완료' }); }); });
-        var now = Date.now(), B = build(D, now), me = String(root._appUserKey || root._nasAccount || '').toLowerCase(), my = ''; try { my = ((JSON.parse(root.localStorage.getItem('gantt_address_book_shared') || '[]') || []).filter(function (p) { return me && String(p.email || '').toLowerCase().indexOf(me + '@') === 0; })[0] || {}).name || ''; } catch (e) { my = ''; }
+        var now = Date.now(), B = build(D, now), my = myN();
         var who = function (d) { return d.drafterName === my ? '**나**' : d.drafterName; }, cur = function (d) { return [].concat(d.currentUsers || []).map(function (u) { return u && u.name || u; }).join(', ').trim(); }, apv = function (d) { return d.wait ? '결재 중' + (cur(d) ? ' (' + cur(d) + ' 님 차례)' : '') : ''; }, mineF = function (a, b) { return (b.drafterName === my) - (a.drafterName === my) || b.t - a.t; };
         if (k === 'apv') { var W = B.req.filter(function (d) { return d.wait; }).sort(mineF); return '🔖 🧪 **결재가 안 끝난 신뢰성 의뢰서 — ' + (W.length ? W.length + '건**\n\n| 의뢰한 날 | 제품과 까닭 | 의뢰한 분 | 결재 |\n|---|---|---|---|\n' + W.map(function (d) { return '| ' + md(d.t) + ' | ' + cl(d.title) + ' | ' + who(d) + ' | ' + apv(d) + ' |'; }).join('\n') : '없습니다**') + '\n\n최근 6개월, 나에게 보이는 결재 문서에서 봤습니다.'; }
         var L, A = null;
@@ -246,5 +268,5 @@
         var fin = (A ? A.filter(function (d) { return d.done; }) : B.req.filter(function (d) { return d.done && now - d.done.t < P.days * DAY; })); if (fin.length) out.push('**완료 보고서가 올라온 것**\n' + fin.map(function (d) { return '- ' + md(d.t) + ' ' + cl(d.title) + ' → ' + md(d.done.t) + ' 결과 보고' + (d.done.drafterName ? ' (' + d.done.drafterName + ' 님)' : ''); }).join('\n'));
         out.push('시험 기간은 제품보증팀이 의뢰서에 적은 것입니다. 기간이 지난 것은 시험이 길어졌는지, 보고서만 남았는지 문서로는 알 수 없습니다.' + (M ? '' : ' 저장된 메일을 다 읽지 못해 완료 보고서가 빠졌을 수 있습니다.')); return out.join('\n\n');
     };
-    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = ''; try { k = kindOf(q); } catch (e) { k = ''; } if (k) return { direct: '_qaRelAns9', q: String(q) }; var r = o.apply(this, arguments); /* 한글 제품 이름은 앞 길이 영문으로 바꿔 준다 */ if (r && r.q && r.q !== q && !r.agent && kindOf(r.q) === 'one') return { direct: '_qaRelAns9', q: r.q }; return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var k = ''; try { k = kindOf(q); } catch (e) { k = ''; } if (k) return { direct: '_qaRelAns9', q: String(q) }; var r = o.apply(this, arguments); /* 한글 제품 이름은 앞 길이 영문으로 바꿔 준다 */ if (r && r.q && r.q !== q && !r.agent && /^(one|fix)$/.test(kindOf(r.q))) return { direct: '_qaRelAns9', q: r.q }; return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
