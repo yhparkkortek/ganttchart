@@ -1926,7 +1926,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             var q = inp ? inp.value.trim() : '';
             window._qaUserAsked = q ? { q: q, at: Date.now() } : null;   // [2026-12-27] 여기서 바로 답하면 안쪽 입구를 안 지나 앞 질문이 AI 자료에 섞였다
             // 🧑‍💼 [2026-12-28] 할 일 목록(js/146)을 띄운 뒤 "1번 문의 메일 써줘" 를 여기서 먼저 받아 목록이 없다고 했다 → 그 목록의 번호를 가리키는 말이면 그대로 넘긴다
-            try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q)) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
+            try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q) && !(/결재/.test(q) && /메일/.test(q) && /써\s*줘|써줘|작성해/.test(q) && window._qaPersonNm9 && window._qaPersonNm9(q)) /* 결재 부탁 메일은 문서 본문을 읽고 쓴다 */) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
             if (q && window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q) && !window._qaSynthRule9(q) && await workAsk9(q, null)) return;
