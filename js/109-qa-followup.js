@@ -2230,7 +2230,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     // ⚠️ [2026-12-16 실측] 앱 파일 하나가 안 내려와 다른 프로젝트를 하나도 못 읽었는데 "0건" 이라고 자신 있게 답했다 → 못 읽은 수를 남겨 답에 붙이고, 많이 못 읽었으면 기억해 두지 않는다
     if (typeof window._qaSourcesFor === 'function' && !window._qaSourcesFor._noted) { var _sf0 = window._qaSourcesFor; window._qaSourcesFor = async function (q) { var g = await _sf0(q); if (g && /^⚠️/.test(String(g.note || ''))) window._qaScanNote = String(g.note); return g; }; window._qaSourcesFor._noted = 1; }
     function missed(errs, got) { if (errs && errs.length) window._qaScanMiss = { n: errs.length, got: got, e: String(errs[0] || '').slice(0, 90) }; }
-    window.QA_SCAN_SRC9 = window.QA_SCAN_SRC9 || /^qa:(?:(reply5|topicall):|rawmail\d+$)/;
+    window.QA_SCAN_SRC9 = window.QA_SCAN_SRC9 || /^qa:(?:(reply5|topicall):|rawmail\d+$|meetdo$)/;
     /** 읽어 둔 자료로 훑기 — 하나뿐이거나 못 읽은 것이 있으면 null(예전 길로) */
     window._qaScanSrc9 = function (g, on, fn) { var L = g && g.srcs || []; if (L.length < 5 || window._qaScanMiss || (g.errs && g.errs.length) || (g.miss && (g.miss.length || g.miss > 0))) return null; try { return L.filter(function (s) { return !s.open && bare(s.file) !== on; }).map(function (s) { return fn({ project: bare(s.file), rows: s.gd || [], ci: s.ci || {}, meta: s.meta || {}, members3: s.members3 || [], open: false, jiraKeys: [] }); }); } catch (e) { return null; } };
     async function scan(tag, fn, mineOnly) {
@@ -2730,6 +2730,11 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         var A = [], O = [], sn = {}; s.list.forEach(function (x) { A = A.concat(x.A || []); O = O.concat(x.O || []); }); A.sort(function (a, b) { return a.d < b.d ? 1 : -1; }); var all = 0; A = A.filter(function (x) { if (sn[x.k]) return false; sn[x.k] = 1; all++; return !O.some(function (o) { return o.k === x.k && o.d > x.d; }); }); var ask = A.filter(function (x) { return /요청|부탁|회신|확인|문의|검토|필요/.test(x.t); });
         return '📨 **' + (pr.me ? '내가' : nm + ' 님이') + ' 보낸 메일 중 그 뒤로 답이 안 보이는 것** (최근 30일) — 보낸 제목 ' + all + '개 중 **' + A.length + '개**, 그중 상대에게 요청이 있는 것 **' + ask.length + '개**' + (ask.length ? '\n' + ask.slice(0, 10).map(function (x) { return '- **' + cut(x.s, 70) + '** (' + x.d.slice(5, 16).replace('T', ' ') + (x.to ? ' · 받는 사람 ' + cut(x.to, 40) : '') + ' · ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + x.p + ')\n  - ' + cut(x.t, 150); }).join('\n') + (ask.length > 10 ? '\n- 외 ' + (ask.length - 10) + '개' : '') : '') + '\n\n간트에 들어온 메일끼리 제목으로 맞춘 것입니다. 말이나 다른 제목으로 답했거나 답장이 간트에 안 들어왔으면 여기 남습니다.\n\n_(AI 호출 0회)_';
     };
+    /** 제목에 다른 프로젝트의 이름만 있고 물은 프로젝트의 이름은 없는가 — 이름은 프로젝트 목록에서 */
+    window._qaOtherProd9 = function (sj, names, list) {
+        var IX = (window._projectIndexCache || {}).data, P = list || ((Array.isArray(IX) ? IX : (IX && IX.projects) || []).map(function (e) { return String(e.file_name || ''); })), tk = function (f) { return (String(f).replace(/\.json$/i, '').toLowerCase().match(/[a-z]{5,}/g) || []).filter(function (w) { return !/^(upright|landscape|curved|narrow|button|profile|content|developers|console|display|scaler|jackpot|wheel|marquee|crystal|kortek|gamestation|mediatek|realtek|illusion|violet|prime|deluxe|ideck|series)$/.test(w); }); }, z = String(sj).toLowerCase(), my = {}; names.forEach(function (n) { tk(n).forEach(function (w) { my[w] = 1; }); });
+        if (!Object.keys(my).length || Object.keys(my).some(function (w) { return z.indexOf(w) >= 0; })) return false; return P.some(function (f) { return tk(f).some(function (w) { return !my[w] && new RegExp('(^|[^a-z])' + w + '(?![a-z])').test(z); }); });
+    };
     // 🗓 "신뢰성 시험 언제 해" — 간트 단계와 최근 메일
     window._qaStageWhen = async function (q) {
         var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length) ns = [bare(window.currentDriveFileName)]; var T = [['신뢰성 시험', /신뢰성/, /RELIAB|신뢰성/i], ['인증', /인증/, /CERTIF|인증/i], ['금형', /금형|툴링/, /TOOL|금형/i], ['설계', /설계|디자인/, /DESIGN|설계/i], ['개선', /개선/, /IMPROV|개선/i], ['프로토 DR', /프로토\s*DR|proto\s*dr/i, /PROTO DR/i], ['샘플(시제품)', /샘플|시제품/, /PROTO [A-Z](?![A-Za-z])|SPL|SAMPLE|샘플|시제품/i], ['__alias', /\b(EVT|DVT|PVT)\b/i, /./]].filter(function (x) { return x[1].test(q); })[0]; if (!T) return null;
@@ -2745,6 +2750,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         }
         // 간트 틀의 단계 날짜만 말하고 메일 뒷부분의 출고일을 놓쳤다(2026-12-30 실측) → 전문에서 뽑은 날짜를 맨 위에
         var D9 = []; if (T[0] === '샘플(시제품)' && ns.length <= 3) { try { D9 = await window._qaEndNews9('', ns); } catch (e) { D9 = []; } D9 = Array.isArray(D9) ? D9 : []; }
+        /* 간트에 잘못 들어온 다른 제품의 메일 한 통이 그 줄기를 통째로 끌고 왔다 */ D9 = D9.filter(function (l) { return !window._qaOtherProd9((/"([^"]*)/.exec(String(l).replace(/(\d)"/g, '$1″')) || [])[1] || '', ns); });
         if (D9.length) out.unshift('📌 **메일에 적힌 출고·작업 날짜** (새 것부터 — 간트 단계 날짜보다 이것이 실제에 가깝습니다)\n' + D9.slice(0, 6).join('\n'));
         return (/금형|tool/i.test(String(q)) ? '⚠️ **금형 일정 날짜가 적힌 글은 찾지 못했습니다.** 아래 TOOLING 날짜는 간트 틀에 처음부터 있던 단계 날짜라 실제 금형 일정이 아닙니다. 맨 아래 메일과 결재를 보세요.\n\n' : '') + out.join('\n\n') + (L.length ? '\n\n**최근 메일**' + (ns.length > 1 ? ' (' + nm + ')' : '') + '\n' + L.map(function (x) { return '- ' + md(x.t) + ' ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + cut(x.n, 40) + ' — ' + cut(x.c, 130); }).join('\n') : '') + '\n\n간트 날짜는 표준 일정이라 실제 시험·인증은 메일 쪽이 더 정확할 수 있습니다.\n\n_(AI 호출 0회)_';
     };
