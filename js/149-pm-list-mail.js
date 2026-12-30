@@ -876,3 +876,75 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var AW = 0, w = function (q) { if (root._qaAwayBook9 && Date.now() - AW > 6e5 && /메일/.test(String(q).slice(0, 80)) && /써\s*(줘|주)|작성/.test(String(q).slice(0, 120))) { AW = Date.now(); root._qaAwayBook9(true).catch(function () { AW = 0; }); /* 받는 분 부재 — 초안이 될 때까지 읽어 둔다 */ } return nightAsk9(q) ? { direct: '_qaNightBox9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return nightAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🛠 "해 줘" 부탁 — 앱에 이미 있는 기능인데 AI 가 "못 합니다" 로 끝냈다(2026-12-30 열여섯 가지 실측).
+ *  간트 업무 추가는 초안과 단추로, 알람과 공지 예약은 등록 창을 채워 열기까지, 인사 신청서와 출장 신청은 어디서 하는지 바르게.
+ *  저장·등록·상신은 모두 사람이 누른다. AI 0회. 끄기 gantt_doit_off=1 */
+(function (root) {
+    'use strict';
+    var DO = '(?:해\\s*)?(?:줘|주세요|주라|줄래|놔|놓아|라)';
+    /** 말 → {k: 'cal'|'add'|'ok'|'alarm'|'notice'|'card'|'shift'|'trip'} | null */
+    var doKind9 = function (q, pend) {
+        var s = String(q || '').trim().replace(/[.!~]+$/, ''); if (!s || s.length > 140 || /#G\d|\?|？|어떻게|방법|했어|했나|됐|목록|내역\s*보/.test(s)) return null;
+        if (pend && /^(네|응|예|그래|이대로|그대로)?[,\s]*추가\s*해?\s*(줘|주세요)$/.test(s)) return { k: 'ok' };
+        if (/카드\s*(누락|미\s*체크|안\s*찍)/.test(s) && /사유서|작성|신청|써|올려/.test(s)) return { k: 'card' };
+        if (/근무\s*변동계/.test(s) && /작성|신청|써|올려/.test(s) && !/승인/.test(s)) return { k: 'shift' };
+        if (/출장\s*(신청서?|품의서?)/.test(s) && /작성|신청|써|올려|기안/.test(s) && !/보고서|메일|정산/.test(s)) return { k: 'trip' };
+        if (!new RegExp('(등록|추가|예약|잡아|넣어|올려|걸어|맞춰|만들어|설정|알람)\\s*' + DO + '$').test(s) || /게시판|주소록|메일\s*키워드|이슈\s*카드|일일\s*(노트|보고|업무)|회의실|jira|지라/i.test(s)) return null;
+        var when = /\d{1,2}\s*시|\d{1,2}:\d{2}|오늘|내일|모레|\d{1,2}\s*월\s*\d{1,2}|\d{1,2}\/\d{1,2}|요일|다음\s*주|이번\s*주/.test(s);
+        if (/공지/.test(s)) return { k: 'notice' };
+        if (/알람|리마인더|리마인드/.test(s)) return when && !/핀셋|간트|결재|메일\s*알람|꺼/.test(s) ? { k: 'alarm' } : null;
+        if (/(간트(\s*차트)?\s*에|업무(를|로|\s*하나)?\s*(새로\s*)?(추가|등록))/.test(s) && !/캘린더|달력/.test(s)) return { k: 'add' };
+        if (/일정|회의|미팅|캘린더|달력/.test(s) && when) return { k: 'cal' }; return null;
+    };
+    /** 간트에 넣을 이름만 남긴다. words = 프로젝트 이름 낱말 */
+    var addName9 = function (q, words) {
+        var s = ' ' + String(q || '').trim().replace(/[.!~]+$/, '') + ' '; (words || []).forEach(function (w) { if (w.length > 2) s = s.replace(new RegExp('\\s' + w.replace(/[^\w가-힣]/g, '.') + '(\\s*\\d+(\\.\\d+)?(인치|")?)?\\s*(프로젝트)?(에|의|에다)?(?=\\s)', 'ig'), ' '); });
+        s = s.replace(/\s간트(\s*차트)?\s*에(다가?|도)?\s/g, ' ').replace(/,?\s*담당(자)?\s*(은|는|:|이)?\s*[가-힣]{2,4}(\s*(책임|선임|매니저|팀장|님))*(\s*(으로|로))?/g, ' ').replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)\s*(까지|부터|에|로)?(?=\s)/g, ' ')
+            .replace(new RegExp('\\s*(이라는|라는|이라고|라고)?\\s*(업무|할\\s*일)?(을|를|로|으로|도)?\\s*(하나|한\\s*줄)?\\s*(새로)?\\s*(추가|등록|넣어|만들어|올려)\\s*' + DO + '\\s*$'), ' '); return s.replace(/["'“”]/g, '').replace(/\s+/g, ' ').trim();
+    };
+    /** 알람·공지에 적을 말만 */
+    var sayCore9 = function (q) {
+        var s = ' ' + String(q || '').trim().replace(/[.!~]+$/, '') + ' '; s = s.replace(/\s((20\d\d\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|오늘|내일|모레)(에)?(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁|밤)?\s*\d{1,2}(시(\s*(반|\d{1,2}\s*분))?|:\d{2})(에|쯤)*(?=\s)/g, ' ').replace(/\s(오전|오후|아침|저녁)(에)?(?=\s)/g, ' ').replace(/\s(나(에게|한테)|팀(에|원들?에게)?)(?=\s)/g, ' ')
+            .replace(new RegExp('\\s*(하라고|라고|으?로|을|를)?\\s*(업무\\s*)?(알람|리마인드|리마인더|공지(\\s*메일)?)(을|를|으?로)?\\s*(하나|좀)?\\s*(등록|추가|예약|넣어|올려|걸어|맞춰|만들어|설정)?\\s*' + DO + '\\s*$'), ' '); return s.replace(/["'“”]/g, '').replace(/\s+/g, ' ').trim();
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.doKind9 = doKind9; module.exports.addName9 = addName9; module.exports.sayCore9 = sayCore9; return; }
+    var put = function (q, t, x) { var H = root._ganttQaHistory = root._ganttQaHistory || []; H.push({ role: 'user', text: q }); H.push(Object.assign({ role: 'ai', text: t, uid: 'qamsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), question: q, route: { cls: 'project', local: true } }, x || {})); if (root._renderGanttQaMessages) { try { root._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } };
+    var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, dayOf = function (q) { var x = root._insaGuideDateOf ? root._insaGuideDateOf(q) : ''; return x && x < iso(new Date(Date.now() - 60 * 864e5)) ? (+x.slice(0, 4) + 1) + x.slice(4) : x; }, md = function (x) { return +x.slice(5, 7) + '/' + +x.slice(8, 10); };
+    var timeOf = function (q) { var t = root._insaGuideTimeOf ? root._insaGuideTimeOf(q) : '', m = /(오전|아침|오후|저녁|밤)?\s*(\d{1,2})\s*(?:시(?:\s*(반|(\d{1,2})\s*분))?|:(\d{2}))/.exec(q); if (!m) return t || ''; var h = +m[2], n = m[3] === '반' ? 30 : +(m[4] || m[5] || 0); if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12; return h > 23 || n > 59 ? '' : ('0' + h).slice(-2) + ':' + ('0' + n).slice(-2); };
+    var form = async function (q, alarm) {
+        var c = sayCore9(q), d = dayOf(q) || iso(new Date()), t = timeOf(q), nm = alarm ? '알람' : '공지'; if (c.length < 2) return '📌 무엇을 ' + (alarm ? '알려 드릴지' : '공지할지') + ' 한 줄로 적어 주세요. 예: "내일 오전 10시에 도면 보내라고 알람 해줘"';
+        if (root._tgqaRemote) return '📌 ' + nm + ' 등록 창은 PC 앱에서만 열립니다. PC 에서 같은 말을 해 주세요.\n\n- 내용: ' + c + '\n- 날짜: ' + md(d) + (t ? ' ' + t : '');
+        var set = function (id, v) { var e = document.getElementById(id); if (e) { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); } };
+        if (alarm) await root.openTaskReminder(c, c); else { await root.openNoticeModal(); set('nm-title', c); set('nm-body', c); var r = document.getElementById('nm-mode-recur'); if (r) { r.checked = true; root._nmToggleMode(); } var g = document.getElementById('nm-datemode-range'); if (g) { g.checked = true; root._nmToggleDateMode(); } }
+        set('nm-recur-start', d); set('nm-recur-end', d); if (t) set('nm-recur-send-time', t);
+        return '📌 **' + nm + ' 등록 창을 채워 열었습니다.** 아직 등록하지 않았습니다.\n\n- 내용: ' + c + '\n- 날짜: ' + md(d) + '\n- 시각: ' + (t || '적지 않으셔서 창의 기본 시각 그대로') + '\n- 받는 분: ' + (alarm ? '나' : '창에서 골라 주세요') + '\n\n창에서 확인하고 **직접 저장**해 주세요. ' + (alarm ? '설정의 "업무 알람" 이 켜져 있어야 나갑니다.' : '설정의 "공지 메일" 이 켜져 있어야 나갑니다.');
+    };
+    var addRow = async function (q) {
+        var g = root._qaGanttSourcesFor ? await root._qaGanttSourcesFor(q) : null, men = root._qaProjMentioned ? await root._qaProjMentioned(q) : null, src = ((g && g.srcs) || []), open = src.filter(function (x) { return x.open; })[0], here = document.title || '';
+        if (men && src.length === 1 && !src[0].open) return { t: '➕ **' + src[0].file + '** 프로젝트에 넣으려면 먼저 그 프로젝트를 열어야 합니다. "' + src[0].file + ' 열어줘" 라고 하신 뒤 같은 말을 다시 해 주세요.' };
+        if (!(root.globalData || (typeof globalData !== 'undefined' && globalData) || []).length || !root._parseGanttAddDraftBlock) return { t: '➕ 열린 프로젝트가 없습니다. 프로젝트를 먼저 열어 주세요.' };
+        var f = String((open && open.file) || (src[0] && src[0].file) || ''), nq = root._qaNorm ? root._qaNorm(q) : q, nm = addName9(nq, men ? (f.match(/[A-Za-z]{3,}|[가-힣]{2,}/g) || []) : []); if (nm.length < 2) return { t: '➕ 어떤 업무를 넣을지 이름을 적어 주세요. 예: "간트에 포장 도면 확인 업무 추가해줘, 1/5까지"' };
+        var d = dayOf(q), td = iso(new Date()), who = (/담당(?:자)?\s*(?:은|는|:|이)?\s*([가-힣]{2,4}?)(?:\s*(?:책임|선임|매니저|팀장|님|으로|로)|[\s,.]|$)/.exec(q) || [])[1] || '';
+        var D = Object.assign({ ok: true, id: 'ganttAdd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) }, root._parseGanttAddDraftBlock('업무명: ' + nm + '\n레벨: 1\n' + (who ? '담당: ' + who + '\n' : '') + '시작일: ' + (d && !/까지/.test(q) ? d : td) + '\n완료일: ' + (d || td) + '\n상태: 진행')); if (root._qaRowPin9) D._pin = root._qaRowPin9([]); root._ganttQaPendingAddDraft = D;
+        return { t: '프로젝트: **' + (f || here) + '**\n\n' + root._aiGanttAddDraftPreviewMd(D), x: { ganttAddDraftId: D.id } };
+    };
+    var trip = async function () {
+        var L = []; try { var j = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?box=draft&duration=24&searchtype=formName&keyword=' + encodeURIComponent('출장') + '&limit=20')).json(); L = ((j || {}).docs || []).filter(function (x) { return /출장\s*신청/.test(String(x.formName || '') + String(x.title || '')); }); } catch (e) { L = []; }
+        return '🧳 **출장 신청은 그룹웨어 전자결재에서 합니다.** 양식은 "국내 출장 신청서" 와 "해외 출장 신청서" 두 가지입니다. 앱은 아직 이 양식의 칸을 채우지 못합니다.' + (L.length ? '\n\n**지난번에 올리신 것** (그대로 복사해 고치시면 빠릅니다)\n' + L.slice(0, 3).map(function (x) { return '- ' + String(x.draftedAt || '').slice(0, 10) + ' ' + String(x.title || x.formName).slice(0, 80); }).join('\n') : '') + '\n\n**하실 곳:** 그룹웨어 ▸ 전자결재에서 "출장 신청서" 양식을 찾아 여시면 됩니다';
+    };
+    root._qaDoIt9 = async function (q) {
+        if (localStorage.getItem('gantt_doit_off') === '1') return false; var K = doKind9(q, root._ganttQaPendingAddDraft); if (!K || K.k === 'cal') return false;
+        if (K.k === 'ok') { (root._ganttQaHistory = root._ganttQaHistory || []).push({ role: 'user', text: q }); root._aiApplyPendingGanttAddDraft(root._ganttQaPendingAddDraft.id); return true; }
+        if (K.k === 'add') { var a = await addRow(q); put(q, a.t, a.x); return true; }
+        if (K.k === 'alarm' || K.k === 'notice') { put(q, await form(q, K.k === 'alarm')); return true; }
+        if (K.k === 'trip') { put(q, await trip()); return true; }
+        put(q, K.k === 'card' ? '🧑‍💼 **카드누락 사유서는 인사관리에서 씁니다.** 앱은 아직 이 신청서의 칸을 채우지 못합니다.\n\n**하실 곳:** 인사관리 ▸ 카드누락사유서 내역 메뉴\n**미리 정할 것:** 빠진 날짜, 출근인지 퇴근인지, 실제 시각, 사유\n\n"카드누락사유서 내역 보여줘" 라고 하시면 지금까지 쓴 것을 읽어 드립니다.' : '🧑‍💼 **근무변동계는 인사관리에서 씁니다.** 앱은 아직 이 신청서의 칸을 채우지 못합니다.\n\n**하실 곳:** 인사관리 ▸ 근무변동계 작성내역 메뉴\n\n출퇴근 시각만 바꾸시는 것이면 "근무계획 수정 신청해줘", 늦게까지 일하신 것이면 "연장근무 신청해줘" 는 앱이 칸을 채워 드립니다.'); return true;
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { try { var k = doKind9(q, null); if (k && k.k === 'cal') return null;   /* 제품 이름이 든 회의를 등록하라는 말을 "그 업무가 언제냐" 로 답해 초안이 화면에서 사라졌다 */ } catch (e) { /* 그대로 */ } return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var hook = function () {
+        var s = root.sendGanttQaMessage; if (typeof s !== 'function') { setTimeout(hook, 400); return; } if (s._doit9) return;
+        var f = async function () { var i = document.getElementById('gantt-qa-input'), q = i ? i.value.trim() : '', done = false; try { done = await root._qaDoIt9(q); } catch (e) { done = false; if (root._issueLog) { try { root._issueLog('doit-fail', String(e && e.message || e)); } catch (e2) { /* 무시 */ } } } if (done) { if (i && i.value.trim() === q) i.value = ''; return; } return s.apply(this, arguments); };
+        Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._doit9 = true; root.sendGanttQaMessage = f;
+    }; hook();
+})(typeof window !== 'undefined' ? window : globalThis);
