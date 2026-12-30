@@ -61,6 +61,8 @@
     };
     var P = window.PM_AGENT, DAY = 864e5, LS = 'gantt_pm_agent_v1', RUN = null, INST = 0, PENDSTYLE = null, SENT = {};
     // 개인 예약·결제 알림(여행사·항공사·숙소·결제 대행)은 업무 자료가 아니다 — 보낸 사람으로만 가른다(제목의 '항공 운임' 은 업무다). 편지함 목록은 주소 없이 이름만 온다
+    /* 급여·평가·개인 카드처럼 남에게 보이면 안 되는 제목 — 규칙은 js/04a 한 곳(_isPrivMail). 보관함뿐 아니라 간트 메일·편지함에서 온 것도 같이 거른다(2026-12-30) */
+    function privSj9(s) { return !!(window._isPrivMail && window._isPrivMail(s)); }
     function privSe(s) { s = String(s || ''); return P.priv.test(s) || !!(window.QA_PRIVATE_SENDER && window.QA_PRIVATE_SENDER.test(s)); }
     var BOT = /no-?reply|\(JIRA\)|mailer-daemon|^admin@/i, KIND = { reply: '✉️ 답장', nudge: '⏰ 회신 요청', apv: '📋 결재 문의', list: '📑 명단', due: '📌 기한 요청' }; function kindOf(c) { return c.apw ? '🔏 고객 승인 확인' : c.shipc ? '🚢 출하일 확인' : KIND[c.kind]; } function shipWhen(c) { return '출하 약속 ' + md(c.shipDue) + ' 까지 ' + Math.max(0, Math.round((c.shipDue - t00()) / DAY)) + '일, 생산이 더 늦음'; }
     function on() { try { return localStorage.getItem('gantt_pm_agent_off') !== '1'; } catch (e) { return true; } }
@@ -261,7 +263,7 @@
     // 보관함과 간트에 들어온 결재 문서
     function apvDocs(S) {
         var O = [], put = function (m, b) { if (m && m.approval) O.push({ t: +new Date(String(m.date || '').replace(' ', 'T')), w: m.approval.drafter || m.sender || '', sj: String(m.subject || ''), b: String(m.body2000 || '') + ' ' + (b || '') }); };
-        try { var L = window.TaskInbox ? window.TaskInbox.load() : []; (Array.isArray(L) ? L : L.items || []).forEach(function (c) { if (c) put(c.mailRaw, (c.task || {})['상세내용']); }); } catch (e) { /* 보관함을 못 읽으면 간트 것만 */ }
+        try { var L = window.TaskInbox ? (window._qaCards ? window._qaCards() : window.TaskInbox.load()) : []; (Array.isArray(L) ? L : L.items || []).forEach(function (c) { if (c) put(c.mailRaw, (c.task || {})['상세내용']); }); } catch (e) { /* 보관함을 못 읽으면 간트 것만 */ }
         (S || []).forEach(function (s) { (s.gd || []).forEach(function (r) { if (Array.isArray(r) && r._mailRaw) put(r._mailRaw, r[(s.ci || {}).content]); }); }); return O;
     }
     function wdays(a, b) {
@@ -441,7 +443,7 @@
         for (var si = 0; si < S.length; si++) { await breath(); eatS(S[si]); }
         function eatS(s) {
             (s.gd || []).forEach(function (r) {
-                var m = Array.isArray(r) && r._mailRaw; if (!m || m.approval || BOT.test(m.sender) || privSe(m.sender)) return; var t = +new Date(String(m.date || '').replace(' ', 'T')); if (!t || t > now + DAY || t < now - 120 * DAY) return;
+                var m = Array.isArray(r) && r._mailRaw; if (!m || m.approval || BOT.test(m.sender) || privSe(m.sender) || privSj9(m.subject)) return; var t = +new Date(String(m.date || '').replace(' ', 'T')); if (!t || t > now + DAY || t < now - 120 * DAY) return;
                 addrs(m.sender + ',' + (m.to || '') + ',' + (m.cc || '')).forEach(function (x) { var e = emails(x)[0]; if (e) addr(x, e); });
                 if (t < now - 75 * DAY) return; lm = Math.max(lm, t);
                 var k = key(m.subject), q = T[k] = T[k] || [], h = q.filter(function (x) { return Math.abs(x.t - t) < 6e4 && x.se === m.sender; })[0];
@@ -451,8 +453,8 @@
         }
         // 📥 업무 보관함의 대기 메일 — 프로젝트에 아직 안 들어간 메일. 여기에 끝난 답이 들어 있을 때가 많다
         try {
-            ((window.TaskInbox && window.TaskInbox.load()) || []).forEach(function (c) {
-                var m = c && c.mailRaw; if (!m || m.approval || BOT.test(m.sender) || privSe(m.sender)) return; var t = +new Date(String(m.date || '').replace(' ', 'T')); if (!t || t < now - 75 * DAY || t > now + DAY) return;
+            ((window.TaskInbox && (window._qaCards ? window._qaCards() : window.TaskInbox.load())) || []).forEach(function (c) {
+                var m = c && c.mailRaw; if (!m || m.approval || BOT.test(m.sender) || privSe(m.sender) || privSj9(m.subject)) return; var t = +new Date(String(m.date || '').replace(' ', 'T')); if (!t || t < now - 75 * DAY || t > now + DAY) return;
                 addrs(m.sender + ',' + (m.to || '')).forEach(function (x) { var e = emails(x)[0]; if (e) addr(x, e); });
                 var k = key(m.subject), q = T[k] = T[k] || []; if (q.some(function (x) { return Math.abs(x.t - t) < 6e4 && x.se === m.sender; })) return; var C = ((c.matchedProject || {}).candidates || []).map(function (x) { return String(x.file_name || '').replace(/\.json$/, ''); });
                 q.push({ t: t, k: k, sj: String(m.subject || ''), se: String(m.sender || ''), to: String(m.to || ''), cc: String(m.cc || ''), w: nmOf(m.sender), mine: isMe(m.sender), ps: [], guess: C.length === 1 ? C[0] : '', m: m, b: ownOf(m), card: 1 });
@@ -464,7 +466,7 @@
         try { covJobs({ S: S, T: T, R: {}, F: {}, AD: AD, id: id, my: my, isMe: isMe, reg: [] }, now, mem()).forEach(function (o) { helpRead(o.x).catch(function () { }); }); } catch (e) { /* 뒤에서 다시 읽는다 */ }
         var RG9 = [], box = await bp;
         ((box || {}).L || []).forEach(function (y) {
-            var rg9 = regOf(y, id); if (rg9) RG9.push(rg9); if (BOT.test(y.f) || privSe(y.f)) return;
+            var rg9 = regOf(y, id); if (rg9) RG9.push(rg9); if (BOT.test(y.f) || privSe(y.f) || privSj9(y.sj)) return;
             var k = key(y.sj), q = T[k] = T[k] || []; if (q.some(function (x) { return Math.abs(x.t - y.t) < 6e5; })) return;
             q.push({ t: y.t, k: k, sj: y.sj, se: y.f, to: y.to, cc: '', w: nmOf(y.f), mine: y.sent || isMe(y.f) || (!!my && nmOf(y.f).indexOf(my) >= 0), ps: [], m: null, b: own(y.c), part: 1 });
         });
@@ -767,7 +769,7 @@
     var SCH9 = null;
     /** 앱에 있는 생산 일정 메일(회신 아닌 것) — [{ t, w, sj, R, nos }] 옛것부터. 본문이 잘렸으면 전문을 받는다 */
     async function schedNew(S) {
-        if (SCH9 && Date.now() - SCH9.at < 6e5) return SCH9.L; var U = {}, A = []; try { A = window.TaskInbox && window.TaskInbox.load ? window.TaskInbox.load() || [] : []; A = Array.isArray(A) ? A : A.items || []; } catch (e) { A = []; }
+        if (SCH9 && Date.now() - SCH9.at < 6e5) return SCH9.L; var U = {}, A = []; try { A = window.TaskInbox && window.TaskInbox.load ? (window._qaCards ? window._qaCards() : window.TaskInbox.load()) || [] : []; A = Array.isArray(A) ? A : A.items || []; } catch (e) { A = []; }
         A.map(function (c) { return c && c.mailRaw; }).concat([].concat.apply([], (S || []).map(function (s) { return (s.gd || []).map(function (x) { return x && x._mailRaw; }); }))).forEach(function (m) { var sj = String((m && m.subject) || ''), t = m ? +new Date(String(m.date || '').replace(' ', 'T')) : 0; if (t && Date.now() - t < 45 * DAY && /(생산|양산)\s*일정/.test(sj) && !/^\s*(re|fw|fwd|회신|전달)\s*[:：]/i.test(sj)) U[t + sj] = { t: t, sj: sj, m: m }; });
         var L = Object.keys(U).map(function (k) { return U[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 6);
         await Promise.all(L.map(async function (x) { var b = String(x.m.body2000 || ''); if (b.length >= 1990 && window._mbFullBody && /Pre-?\s*Assembly|Production\s*:/i.test(b)) { try { var f = await Promise.race([window._mbFullBody(x.m), new Promise(function (z) { setTimeout(z, 6000, null); })]); if (f && f.body) b = f.body; } catch (e) { /* 앞부분만 */ } } x.R = schedRows(b); x.nos = b.match(/(?:^|\D)5\d{5}(?!\d)/g) ? 1 : 0; x.w = nmOf(x.m.sender || ''); delete x.m; }));
