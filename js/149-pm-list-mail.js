@@ -1279,3 +1279,29 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { var a = mailOfAsk9(q); return a && !(root._qaIsProjWord && root._qaIsProjWord(a.n)) ? true : sy.apply(this, arguments); };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var a = null; try { a = mailOfAsk9(q); if (a && (a.r || root._qaIsProjWord && root._qaIsProjWord(a.n))) a = null; } catch (e) { a = null; } if (a) return { agent: 1, q: String(q).trim() }; return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🗣 "앞으로 답은 세 줄로만 해줘"(2026-12-31) — AI 가 "그러겠습니다" 라고만 하고 적어 두는 곳이 없어 다음 대화에서 잊었다.
+ *  말한 사람의 이 PC 에만 적어 AI 가 쓰는 답에 늘 붙인다(팀 교훈이 아니다). 보기와 지우기도 말로. 앞 답이 앱이 직접 한 일이면 그것도 알린다 */
+(function (root) {
+    /** → {k:'add', t} | {k:'list'} | {k:'del', n} | null */
+    var styleAsk9 = function (q) {
+        var s = String(q || '').trim(), m; if (!s || s.length > 70 || /#G/.test(s)) return null;
+        if (/^답(하는|변)?\s*(방식|스타일|규칙)\s*(좀\s*)?(보여|뭐|목록|알려)/.test(s)) return { k: 'list' }; if ((m = /^답(하는|변)?\s*(방식|스타일|규칙)\s*(\d)?\s*번?\s*(전부|모두|다)?\s*(지워|없애|취소|원래대로)/.exec(s))) return { k: 'del', n: +m[3] || 0 };
+        if (!/^(앞으로|이제부터|항상|늘|매번|다음부터)(는|은|도)?\s/.test(s) || !/(줘|주세요|해라|하자|마|말고|부탁해|좋겠어)\s*[.!]*$/.test(s)) return null;
+        if (/메일|알람|알림|일정|마다|매일|매주|업무|회의|보고서|등록|기억|정리해|프로젝트|고객|초안/.test(s) || !/(답|대답|답변|설명|말투|존댓말|반말|한\s*줄|[두세네]\s*줄|\d\s*줄|짧게|길게|간단|자세|표로|영어로|한국어로|이모지|결론|숫자\s*먼저)/.test(s)) return null;
+        return { k: 'add', t: s.replace(/^(앞으로|이제부터|항상|늘|매번|다음부터)(는|은|도)?\s*/, '').slice(0, 60) };
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.styleAsk9 = styleAsk9; return; }
+    var K = 'gantt_qa_style_v1', get = function () { try { var a = JSON.parse(root.localStorage.getItem(K) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }, put = function (a) { root.localStorage.setItem(K, JSON.stringify(a.slice(-5))); }, ASK = null;
+    root._qaStyle9 = async function () {
+        var a = ASK; ASK = null; if (!a) return null; var L = get(), say = function (h) { L = get(); return '🔖 🗣 **' + h + '**' + (L.length ? '\n\n' + L.map(function (x, i) { return (i + 1) + '. ' + x.t; }).join('\n') + '\n\n이 PC 에서 AI 가 글로 쓰는 답에만 듣습니다. 앱이 표로 바로 보여 드리는 답은 그대로입니다. "답하는 방식 1번 지워줘" 로 지울 수 있습니다.' : ''); };
+        if (a.k === 'list') return L.length ? say('정해 두신 답하는 방식입니다') : '🔖 🗣 **정해 두신 답하는 방식이 없습니다.** "앞으로 답은 세 줄로만 해줘" 처럼 말씀하시면 적어 둡니다.';
+        try { if (a.k === 'del') { if (!L.length) return '🔖 🗣 **지울 것이 없습니다.** 정해 두신 답하는 방식이 없습니다.'; if (a.n > L.length) return say(a.n + '번은 없습니다'); put(a.n ? L.filter(function (x, i) { return i !== a.n - 1; }) : []); return say(a.n ? a.n + '번을 지웠습니다' : '모두 지웠습니다. 원래대로 답합니다'); } L = L.filter(function (x) { return x.t !== a.t; }); L.push({ t: a.t, at: new Date().toISOString() }); put(L); return say('적어 두었습니다. 다음 답부터 지킵니다'); } catch (e) { return '🔖 ⚠️ **적지 못했습니다.** 브라우저 저장 공간에 쓰지 못했습니다.'; }
+    };
+    root._qaStyleEv9 = function () {
+        var L = get(), o = ''; if (L.length) o += '\n\n[묻는 분이 정해 둔 답하는 방식 — 글의 모양에만 쓴다. 날짜·수량·주의할 것을 빼지는 마라. 서로 어긋나면 뒤의 것]\n' + L.map(function (x) { return '- ' + String(x.t).slice(0, 60); }).join('\n');
+        var H = root._ganttQaHistory || [], a = null; for (var i = H.length - 1; i >= 0 && !a; i--) if (H[i] && H[i].role === 'ai' && !H[i].pending && H[i].text) a = H[i]; if (a && /^\s*(🔖\s*)?(✅|📝|⏭|↩|🧹)/.test(String(a.text))) o += '\n\n[바로 앞 답] 앱이 직접 한 일을 알린 것이다. 거기 적힌 대로 실제로 적거나 바꿨으니, 하지 않았다고 말하지 마라. 네가 그 일을 더 하거나 되돌릴 수는 없다.'; return o;
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var a = null; try { a = styleAsk9(q); } catch (e) { a = null; } if (a) { ASK = a; return { direct: '_qaStyle9', q: String(q) }; } return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return styleAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);

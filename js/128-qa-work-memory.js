@@ -258,6 +258,7 @@
         if (/^(내가\s*)?(기억한|기억하고\s*있는|맡긴|기억해\s*둔)\s*(업무|일|거|것|목록)|^기억\s*(목록|보여)/.test(q)) { drop(); await showMem(q); return true; }
         if ((m = /^기억\s*(\d{1,2})\s*번\s*(?:은|는)?\s*(끝|완료|다\s*했|했어|처리|지워|그만)/.exec(q))) { drop(); await closeMem(q, +m[1]); return true; }
         if ((m = /^(?:이거|이것)?\s*기억해\s*(?:줘|둬|주세요)?\s*[:：,]\s*(.{2,200})$/.exec(q) || /^(.{4,200}?)\s*(?:을|를)?\s*(?:꼭\s*)?기억해\s*(?:줘|둬|주세요)\s*$/.exec(q)) && !/#G\d|규칙|앞으로/.test(q)) {
+            if (/^(이|그|저|위|방금|지금|앞)\s*(의\s*)?(순서|거|것|건|내용|말|답|목록|얘기|이야기)\s*(대로|들)?$/.test(m[1].trim())) { say(q, '무엇을 기억할지 글로 적어 주셔야 나중에 알아볼 수 있습니다. 아직 아무것도 적지 않았습니다.\n\n예: "기억해줘: 라벨 승인 확인 먼저, 그다음 포장 도면"'); return true; }
             var tx = m[1].trim(), it = { id: 'wm' + Date.now() + Math.random().toString(36).slice(2, 5), name: tx, project: '', who: '', dir: '', kind: '', ask: '', sub: '', t: 0, added: Date.now(), alarm: '', done: false };
             try { var d = await readMem(); d.items.push(it); await writeMem(d); } catch (e3) { say(q, '⚠️ 기억 목록에 저장하지 못했습니다: ' + cut(e3 && e3.message || e3, 120)); return true; }
             F = { sel: [it], title: '기억할 일', at: Date.now(), day: dayOf(tx) }; if (F.day && F.day < t00()) F.day = 0; F.time = timeOf(tx); ask(q); var H = window._ganttQaHistory, la = H[H.length - 1]; if (la && la.role === 'ai') la.text = '🧠 기억했습니다: **' + cut(tx, 80) + '**\n\n' + la.text; if (window._renderGanttQaMessages) window._renderGanttQaMessages(); return true;
