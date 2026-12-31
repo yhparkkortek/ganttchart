@@ -11294,7 +11294,7 @@ window._qaPromise9 = function (plan, talk) {
 window.QA_SAME_THING9 = window.QA_SAME_THING9 || [/레진|resin/i, /브라켓|브래킷|bracket/i, /가스켓|개스킷|gasket/i, /캐스팅|casting/i, /라벨|label/i];
 /** 고객이 부탁한 글 뒤에 같은 분이 같은 제목(끝 번호만 다름)으로 고맙다고 답했으면, 그 부탁 줄에 이미 답했다고 적는다 — AI 가 둘을 잇지 못했다(2026-12-31 실측) */
 window._qaThanked9 = function (B) {
-    var P = B.map(function (b) { var h = /■ (\d+)\/(\d+) (\d+):(\d+) (고객이|우리가) 보냄 \([^)]*\) (.*?) ?"((?:Re|RE|Fw|FW|Fwd)?[^"\n]*)"(: 받았다)?/.exec(b.split('\n')[0]); return h ? { d: +h[1] * 1e6 + +h[2] * 1e4 + +h[3] * 100 + +h[4], day: h[1] + '/' + h[2], us: h[5] === '우리가', who: h[6].replace(/[^A-Za-z가-힣]/g, '').toLowerCase(), sj: h[7].replace(/^((re|fw|fwd)\s*:\s*)+/i, '').replace(/[^A-Za-z가-힣]/g, '').toLowerCase().slice(0, 36), ty: !!h[8] } : null; });
+    var P = B.map(function (b) { var h = /■ (\d+)\/(\d+) (\d+):(\d+) (고객이|우리가) 보냄 \([^)]*\) (.*) "([^"\n]*)"(: 받았다[^"]*)?$/.exec(b.split('\n')[0]); return h ? { d: +h[1] * 1e6 + +h[2] * 1e4 + +h[3] * 100 + +h[4], day: h[1] + '/' + h[2], us: h[5] === '우리가', who: h[6].replace(/[^A-Za-z가-힣]/g, '').toLowerCase(), sj: h[7].replace(/^((re|fw|fwd)\s*:\s*)+/i, '').replace(/[^A-Za-z가-힣]/g, '').toLowerCase().slice(0, 36), ty: !!h[8] } : null; });
     return B.map(function (b, i) { var x = P[i]; if (!x || x.us || x.ty || !/\?|please/i.test(b) || x.sj.length < 8) return b; var t = P.filter(function (y) { return y && y.ty && y.who === x.who && y.sj === x.sj && y.d > x.d; })[0], u = t && P.filter(function (y) { return y && y.us && y.sj === x.sj && y.d > x.d && y.d < t.d; })[0]; return u ? b.replace(/\n?$/, '\n→ 이 부탁은 끝났다: ' + u.day + ' 우리가 답했고 ' + t.day + ' 이분이 고맙다고 했다. (1) 우리가 답할 것에 넣지 마라\n') : b; });
 };
 window._qaTalkPrune9 = function (talk) {
