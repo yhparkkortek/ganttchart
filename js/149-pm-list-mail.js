@@ -155,12 +155,26 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var s = String(q || '').trim(); if (s.length > 40 || !/물어|여쭤|여쭐/.test(s) || !/자료|준비/.test(s) || !/누구|팀원|팀|사람|뭐|무엇/.test(s)) return '';
         var z = s.replace(/(팀원|팀|사람|담당자|다른\s*분)(들)?(한테|에게|께)?|누구(누구)?(한테|에게|께)?|(뭐|무엇|뭘)(를|을)?|(물어|여쭤|여쭐)\S*|돼|되지|되나|해야|하지|거|것|좀|[?？.!]/g, ' ').replace(/\s+/g, ' ').trim(); return words(z).length ? z + ' 준비' : '';
     };
+    /** "그 자료에 이슈로 뭐 적으면 좋을까" → 자료를 가리키는 말만. 아니면 '' */
+    var issAsk9 = function (q) {
+        var s = String(q || '').trim(); if (s.length > 40 || !/이슈|안건|논의/.test(s) || !/뭐|무엇|뭘|추천|골라|적|넣|올릴|꺼낼/.test(s) || /카드|JIRA|지라|메일|회의록|몇\s*건/i.test(s)) return '';
+        var z = s.replace(/(주요\s*)?(이슈|안건|논의)\S*[\s\S]*$/, ' ').replace(/(에|에는|의|용|때)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim(); return words(z).length ? z + ' 준비' : '';
+    };
+    /** 재료 — 고객 회의록에서 내 제품 구역, 약속과 생산이 어긋난 것, 메일에 적힌 문제 */
+    root._qaPrepIss9 = async function () {
+        var lim = function (f, ms) { return Promise.race([Promise.resolve().then(f).catch(function () { return ''; }), new Promise(function (z) { setTimeout(function () { z(''); }, ms); })]); };
+        root._qaMa9 = { k: 'why', q: '' }; var A = await Promise.all([lim(function () { return root._qaMinAsk9(); }, 30000), lim(function () { return root._qaRisks('이번 달 제일 큰 리스크'); }, 35000), lim(function () { return root._qaSourcesFor('모든 프로젝트 업무'); }, 20000)]);
+        var me = root.getActiveUserName ? String(root.getActiveUserName() || '') : '', mb = root._qaMinBody9 || {}, H = {}, N = ((A[2] && A[2].srcs) || []).filter(function (s) { return me && String((s.meta || {})['프로젝트담당자'] || '').indexOf(me) >= 0; }).map(function (s) { return String(s.file).replace(/\.json$/i, ''); });
+        var sec = N.map(function (n) { var t = mb.b && root._qaMinSec9 ? String(root._qaMinSec9(mb.b, [n]) || '') : ''; if (!t || H[t]) return ''; H[t] = 1; return '## ' + n + '\n' + t.slice(-6500); }).filter(Boolean); if (!sec.length && !A[1]) return null;
+        return '[오늘] ' + md(Date.now()) + '\n[고객 회의록 ' + (mb.t ? md(mb.t) : '못 읽음') + ' 에서 내 제품 구역 — 지난 줄도 남아 있는 글이라 같은 일은 뒤쪽 줄이 새 것이다]\n' + (sec.join('\n\n') || '- 없음') + '\n\n[고객에게 말한 날과 생산이 어긋난 것, 메일에 적힌 문제]\n' + (String(A[1] || '').replace(/^🔖\s*/, '') || '- 못 찾음');
+    };
+    var issQ9 = function (q) { return String(q).trim() + ' — 고객과 여는 분기 회의 자료에 적을 이슈를 고르는 일이다. 아래 자료에서만 고르고 간트의 단계 날짜는 쓰지 마라. 첫 줄에 가장 먼저 적을 것 하나와 까닭. 그다음 **고객과 이야기할 것** 셋까지: 고객이 정하거나 답해야 풀리는 것만, 한 줄에 제품 · 무엇 · 고객에게 바라는 것. 그다음 **회사에서 먼저 정할 것** 셋까지: 고객에게 말한 날보다 생산이 늦는 것, 시험 불량처럼 우리가 아직 답을 못 낸 것 — 자료에 바로 적지 말고 경영진 보고 전에 영업과 정하라고 한다. 이미 끝났다고 적힌 것(shipped, delivered, approved, 완료)은 빼라. 까닭과 날짜는 자료에 있는 것만 쓰고 지어내지 마라. 모두 15줄 안으로, "~습니다" 로. 끝에 한 줄: 이미 닫혔는지는 확인하지 못했다.\n⟦바로답:_qaPrepIss9⟧'; };
     /** 정리한 답 글에서 물을 분·담당 없는 것·온 답만 */
     var askOf9 = function (t) {
         var S = String(t || ''), pick = function (re) { var m = re.exec(S); return m ? m[1].trim() : ''; }, due = pick(/\*\*기한은 ([^*]+)\*\*/), A = pick(/\*\*여쭤볼 것\*\*\n([\s\S]*?)(?:\n\n|$)/), re = pick(/- 팀에 부탁한 뒤 온 답: ([^\n]+)/), O = [], x, g = /\*\*([^*\n]+)\*\* \([^)\n]*쪽\) — 지난번에 날짜로만[^\n]*\n((?:- [^\n]+\n?)+)/g;
         while ((x = g.exec(S))) O.push({ n: x[1], L: x[2].trim().split('\n').map(function (l) { return l.replace(/^- /, '').split(':')[0]; }) }); return { due: due, ask: A ? A.split('\n') : [], re: re, open: O };
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.prep.askQ9 = askQ9; module.exports.prep.askOf9 = askOf9; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports.prep.askQ9 = askQ9; module.exports.prep.issAsk9 = issAsk9; module.exports.prep.askOf9 = askOf9; }
     root._qaPrepAsk9 = async function (q) {
         var z = askQ9(q), t = z ? await root._qaPrepAns9(z) : ''; if (!t) return null; var o = askOf9(t), P2 = o.ask.filter(function (l) { return / 님: /.test(l); }), NO = o.ask.filter(function (l) { return !/ 님: /.test(l); });
         return '🔖 🙋 **' + (P2.length ? '여쭤볼 분은 ' + P2.length + '명입니다' : '이름을 정해 여쭤볼 분은 찾지 못했습니다') + '**' + (o.due ? ' — 자료 기한 ' + o.due : '') + (P2.length ? '\n\n' + P2.join('\n') : '') + (NO.length ? '\n\n**누구에게 물을지 먼저 정할 것**\n' + NO.join('\n') : '') + o.open.map(function (x) { return '\n\n**' + x.n + '** — 제품마다 지금 상태를 물어야 하는데 담당이 자료에 적혀 있지 않습니다\n- ' + x.L.join(', '); }).join('') + (o.re ? '\n\n이미 팀에 부탁하셨고, 온 답: ' + o.re : '') + '\n\n지난 자료와 지금 일정을 견주어 날짜가 비거나 어긋난 것만 골랐습니다. 제품마다 지난번 날짜는 "' + (words(z)[0] || '') + ' 자료 준비해줘" 에 있습니다.';
@@ -207,7 +221,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var K = Object.keys(ask).filter(function (k) { return k !== '?'; }); if (K.length || ask['?']) h += '\n\n**여쭤볼 것**' + K.map(function (k) { return '\n- ' + k + ' 님: ' + ask[k].join(', ') + ' 날짜 확인'; }).join('') + (ask['?'] ? '\n- 담당을 앱에서 찾지 못한 제품: ' + ask['?'].join(', ') : '');
         return h + '\n\n생산 예정은 메일의 공장 일정입니다. 고객 자료의 양산 시작과 같은 뜻인지는 확인하고 적으세요. 발표자료 파일은 고치지 않았습니다.';
     };
-    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = null; try { r = root._deckPrep(q); } catch (e) { r = null; } if (!r) try { if (askQ9(q) && root._deckPrep(askQ9(q))) return { direct: '_qaPrepAsk9', q: String(q) }; } catch (e) { /* 원래 길 */ } return r ? { direct: '_qaPrepAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = null; try { r = root._deckPrep(q); } catch (e) { r = null; } if (!r) try { var is9 = issAsk9(q); if (is9 && root._deckPrep(is9)) return { agent: 1, q: issQ9(q) }; } catch (e) { /* 원래 길 */ } if (!r) try { if (askQ9(q) && root._deckPrep(askQ9(q))) return { direct: '_qaPrepAsk9', q: String(q) }; } catch (e) { /* 원래 길 */ } return r ? { direct: '_qaPrepAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /** 🧪 신뢰성 시험 현황(2026-12-30) — "지금 시험 들어가 있는 제품"·"의뢰서 올리고 결재 안 된 거"·"○○ 신뢰성 시험 언제 끝나".
