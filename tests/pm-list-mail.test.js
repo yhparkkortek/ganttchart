@@ -357,6 +357,7 @@ T(['1월에 시험 의뢰해야 할 거 있어', '신뢰성 시험 의뢰서 올
   T(r.length === 1 && r[0].code === '990002' && r[0].qty === '3' && r[0].src === '나', '라벨에 설계변경 얹기');
   const sp = (c) => ({ revisions: { R1: { labelItems: [{ code: c }] } } }), z = M.labSpec9({ 'label-spec#가': sp('990001'), 'label-spec@PROTO A#가': sp('990002'), 'label-spec@MP#가': sp('990003'), 'label-spec@MP#나': sp('990004') }, '가');
   T(z.n === 'MP R1' && z.codes.join() === '990003' && M.labSpec9({ 'label-spec#가': sp('990001') }, '가').codes[0] === '990001' && !M.labSpec9({}, '가'), '가장 뒤 회차 라벨사양서');
+  T(/^표의 2번은 TPR/.test(M.otherUnit9('| 1 | 화분 TVD |\n| 2 | 씨앗_TPR |\n| 3 | 흙 |', ['TVD', 'MVD'])) && !M.otherUnit9('| 1 | 화분 TVD |', ['TVD']) && !M.otherUnit9('| 1 | 씨앗 TPR |', []), '다른 모델의 시험 줄 알리기');
   T(((d) => M.makingNow9('3/6~7', d) && M.makingNow9('2/28~3/9', d) && !M.makingNow9('3/8~9', d) && !M.makingNow9('3/7', d))(+new Date(2030, 2, 7, 9)), '오늘 만드는 중인 날짜');
   T(M.nearAsk9('이번 생산에서 바뀐 부품 뭐 있어') === 'part' && M.nearAsk9('출하 전에 남은 시험 뭐 있어') === 'test' && !M.nearAsk9('HYACINTH 이번 생산에서 바뀐 부품 뭐 있어') && !M.nearAsk9('이번 생산 언제야') && !M.nearAsk9('바뀐 부품 뭐 있어'), '제품 없이 이번 생산을 물은 말');
   T(M.nextAsk9('결재 막혀 있는 설계변경 있어').f === '_qaEcoNow' && !M.nextAsk9('화분 막혀 있어'), '막힌 설계변경'); }
