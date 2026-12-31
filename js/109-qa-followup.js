@@ -10075,6 +10075,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     /** 글에 적힌 프로젝트 이름만 */
     window._qaProjStr9 = function (q) { try { return projStr(window._qaNorm ? window._qaNorm(String(q || '')) : String(q || '')).p; } catch (e) { return ''; } };
     /** 방금 이야기하던 프로젝트(20분) */
+    /** 대화를 지우면 앞 이야기의 제품·사람·표도 잊는다 */
+    window._qaCtxClear9 = function () { CTX = null; CTXN = null; LASTQ = null; PP9 = []; ['_qaMcLast', '_qaAgLast', '_qaHistAsk', '_qaHistParts', '_qaIsLast', '_qaWhoLast', '_qaSymLast', '_qaMailLast', '_qaMarginLast'].forEach(function (k) { window[k] = null; }); };
     window._qaCtxNow9 = function () { return CTX && Date.now() - CTX.at < 12e5 ? CTX.p : ''; };
     window._qaCtxFill = function (q) {
         try { var tt = tail10(q); if (tt && tt !== q) return tt; } catch (e) { /* 원래 꼬리 규칙으로 */ }
