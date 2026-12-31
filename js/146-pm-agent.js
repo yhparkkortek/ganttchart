@@ -910,7 +910,7 @@
     function wHits(txt, W) {
         var hits = [], low = txt.toLowerCase(), an = /[a-z0-9]/; Object.keys(W).forEach(function (w) { for (var i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) if (!an.test(low.charAt(i - 1)) && !an.test(low.charAt(i + w.length)) && !low.slice(low.lastIndexOf('\n', i) + 1, i).trim()) hits.push({ i: i, w: w, o: W[w] }); }); return hits.sort(function (a, b) { return a.i - b.i || b.w.length - a.w.length; });
     }
-    /* 📌 회의록 앞머리의 "○○ Schedule — Last parts due …, Production begins on …, ETD Kortek …" 줄(2026-12-31). 아래 출하표만 읽어, 고객에게 말한 생산 시작일이 공장 일정과 다른 것을 몰랐다.
+    /* 📌 회의록 앞머리의 자재·생산·출하 날짜 줄(2026-12-31). 아래 출하표만 읽어, 고객에게 말한 생산 시작일이 공장 일정과 다른 것을 몰랐다.
        어느 쪽이 맞는지는 정하지 않는다. [{ name, f: [파일], mp: { parts, prod, etd, note, src } }], 날짜는 없으면 0 */
     function mpIn(txt, W, t) {
         txt = String(txt || '').replace(/\u00a0/g, ' ').replace(/\r/g, ''); var H = wHits(txt, W), O = [], M = [], re = /([A-Z][\w\/]{2,20}) Schedule/g, m;
@@ -3548,7 +3548,7 @@
         if (/(출하|나가기|보내기|선적)/.test(q) && /(전에|전)\s/.test(q + ' ') && /(확인|챙|체크|볼|할|뭐|뭘)/.test(q)) return 'chk'; if (/(출하|납품|선적)/.test(q) && /(언제|며칠|날짜|몇\s*일|지켜|맞춰|맞출|괜찮|문제\s*없)/.test(q)) return 'ship';
         if (/(몇\s*(대|개)|수량|얼마나)/.test(q) && /(만들|생산|나왔|했|조립|완성|양품)/.test(q) && !/불량/.test(q)) return 'cnt'; if (/(불량|문제|이상|NG)/i.test(q) && /(있|없|나온|나왔|몇|생겼)/.test(q) && !/(누구|누가|어디|연락)/.test(q)) return 'bad'; return '';
     }
-    /* 🎙 음성으로 넣은 말투 — "비나에서 연락 왔는데 화분이 멈췄다던데", "화분이백육십대끝났대" (2026-12-31). 들은 말을 적는 길은 "…대" 로 끝나는 말만 받았다. 앞머리를 떼고 끝말과 숫자를 고른 뒤 그 길로 보낸다. 화면에는 하신 말 그대로 보인다 */
+    /* 🎙 음성으로 넣은 말투 — "비나에서 연락 왔는데 화분이 멈췄다던데", "화분삼십칠대끝났대" (2026-12-31). 들은 말을 적는 길은 "…대" 로 끝나는 말만 받았다. 앞머리를 떼고 끝말과 숫자를 고른 뒤 그 길로 보낸다. 화면에는 하신 말 그대로 보인다 */
     var VOXN9 = { 한: 1, 하나: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 스물: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 }, VOXE9 = /(?:다는데요?|다던데요?|다고\s*하(?:네요?|던데요?|더라고?요?|더라구요?|는데요?)|다고\s*(?:들었어요?|들었습니다|들었는데|그러(?:네|던데|더라고?)요?|해요|합니다|함|했어요?|연락\s*(?:왔|받았)\S*|전화\s*(?:왔|받았)\S*)|다더라(?:고|구)?요?|다고요?|단다|다네요?|답니다|답디다|대네요?|대요|대더라고?요?)$/;
     /** 순수 함수 — 한글 수 → 숫자. 아니면 0 */
     function hnum9(s) {
@@ -3567,7 +3567,7 @@
         return { s: s, ask: ask };
     }
     /** 들은 말을 적는 길이 받는 말이면 고른 말, 아니면 '' */
-    /* 모델 이름으로만 부른 말 — "ABC 90대 다 끝났대", "ABC는 어떻게 됐어"(2026-12-31). 세 글자 모델은 제품 이름으로 보지 않아 간트 업무를 물었다. 열린 프로젝트의 모델 이름만 제품 번호로 바꾼다 */
+    /* 모델 이름으로만 부른 말 — "ABC 23대 다 끝났대", "ABC는 어떻게 됐어"(2026-12-31). 세 글자 모델은 제품 이름으로 보지 않아 간트 업무를 물었다. 열린 프로젝트의 모델 이름만 제품 번호로 바꾼다 */
     var MDLW9 = null, VOXM9 = { 티브이디: 'TVD', 티비디: 'TVD', 엠브이디: 'MVD', 엠비디: 'MVD', 티피알: 'TPR' };
     /** 순수 함수 — U { 모델: 번호 } → { s, no, w, rest } | null */
     function mdl9(q, U) {
@@ -3586,7 +3586,7 @@
     }
     /** 순수 함수 — "화분 생산 끝났어" 처럼 제품 이름을 붙여 결과를 묻는 말. 일정표에 그 제품이 없으면 처리에서 넘긴다. nq 이름을 바꾼 말 */
     function pdnNmAsk(q, nq) { q = String(q || '').trim(); return q.length <= 36 && !/샘플|시제품|시험|메일|금형|부품|라벨|준비|#|[:：]|전에/.test(q) && /^\S.{0,18}?\s*(생산|양산)\S{0,2}\s*(다\s*|잘\s*|전부\s*|무사히\s*|이제\s*|벌써\s*)*(끝났|마쳤|됐|되었|완료\s*(됐|했)|어떻게\s*(됐|되었))(어|나|니|는지|나요|어요|습니까)\S?(\s*(알려|확인|알아)\S*)?(\s*줘)?\s*[?？.]*$/.test(q) && /[A-Z]{4,}|(^|\D)5\d{5}(?!\d)/.test(String(nq || '').toUpperCase()); }
-    /** 순수 함수 — "화분 260대 끝났대" 처럼 제품 이름을 붙여 들은 말. 되묻는 말(?)은 아니다 */
+    /** 순수 함수 — "화분 37대 끝났대" 처럼 제품 이름을 붙여 들은 말. 되묻는 말(?)은 아니다 */
     function pdnNmTold(q, nq) { q = String(q || '').trim(); return q.length <= 40 && !/[?？]|출하|선적|시험|샘플|시제품|메일|조립|결재|도면|금형|부품|라벨|#|[:：]/.test(q) && /생산|양산|\d\s*대/.test(q) && /(끝났|마쳤|완료됐|완료했|만들었|나왔)(대|대요|답니다|다네|다네요|다더라|다고\s*(해|하|함|했)\S*)\s*[.!]*$/.test(q) && /[A-Z]{4,}/.test(String(nq || '').toUpperCase()); }
     /** 순수 함수 — 들은 말이 불량이 났다는 것인지 · 끝났다는 것인지. "3대 불량 났대" 를 끝났다는 말로 세지 않는다 */
     function hrBad9(s) { return /불량|문제|이상|\bNG\b/i.test(s) && !/(불량|문제|이상)\S{0,2}\s*(없|0)/.test(s); }
@@ -4451,7 +4451,7 @@
     function rwMail9(q0) { push('user', q0); var r = RWK9.r; return draft9(RWK9, [RWK9.we, r.e].filter(Boolean).join(', '), '[확인 요청] ' + RWK9.p.no.join(', ') + ' 첫 생산에 들어가는 ' + r.nm, rwBody9(RWK9), '재작업 날짜를 여쭐'); }
     /** 들어올 날을 적은 글을 못 찾은 큰 부품 — 어휘는 데이터 */
     var MATK9 = [['패널', /패널|panel|LCM/i], ['AD 보드', /AD\s*(?:BD|B'?D|보드|board)/i], ['터치', /터치|TSP|touch/i]];
-    /** 순수 함수 — "차주에 입고될 예정" 이라고 적힌 부품 [{ to 적은 분, c 번호, q 개수, s 문장, t, lt 그 뒤 재고 이야기 }]. 들어왔다는 글이 있으면 뺀다 */
+    /** 순수 함수 — 언제 들어온다고 적힌 부품 [{ to 적은 분, c 번호, q 개수, s 문장, t, lt 그 뒤 재고 이야기 }]. 들어왔다는 글이 있으면 뺀다 */
     function arrN9(M, f, now) {
         var X = M.filter(function (x) { return now - x.t < 60 * DAY && x.t <= now && x.f.indexOf(f) >= 0; }).sort(function (a, b) { return a.t - b.t; }), S = {}, snt = function (b) { return String(b).replace(/\s+/g, ' ').match(/(?:[^.!?]|\.(?=\d))+[.!?]?/g) || []; };
         X.forEach(function (x) { snt(x.b).forEach(function (s) { var c = (/(?:^|\D)([13]\d{5})(?!\d)/.exec(s) || [])[1]; if (!c || /샘플|시료|계정/.test(s) || !/(차주|다음\s*주|금주|이번\s*주|\d{1,2}\s*(?:\/|월)\s*\d{1,2}일?)\S{0,3}\s*(?:\S{1,8}\s*)?(입고|도착)\S*\s*(예정|될|됩)/.test(s)) return; var q = /(\d{2,3}(?:,\d{3})|\d{2,6})\s*(?:ea|sets?|개|매|장|대)(?![a-z])/i.exec(s.replace(c, '')); S[c] = { to: x.w, e: x.fe || '', c: c, q: q ? +q[1].replace(/,/g, '') : 0, s: cut(s.trim(), 90), t: x.t }; }); });
