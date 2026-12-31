@@ -2530,6 +2530,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var ownFile9 = function (t, F) { var c = (String(t).match(/(?<!\d)5\d{5}(?!\d)/g) || []), H = c.length ? F.filter(function (f) { return f.codes.some(function (x) { return c.indexOf(x) >= 0; }); }) : []; return H.length ? H : F.filter(function (f) { return ofFile9(f.file, t); }); };
     if (typeof module !== 'undefined' && module.exports) { module.exports.regAsk9 = regAsk9; module.exports.nearName9 = nearName9; module.exports.ofFile9 = ofFile9; module.exports.ownFile9 = ownFile9; return; }
     var G = 'http://127.0.0.1:5000/gw/approval/', md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); };
+    root._qaOwnFile9 = ownFile9;
     root._qaDmsReg9 = async function (q) {
         var nq = root._qaNorm ? root._qaNorm(String(q)) : String(q), k = regAsk9(q) || regAsk9(nq); if (!k) return null; var R = await Promise.all([fetch(G + 'doclist?box=all&duration=12&limit=1000').then(function (r) { return r.json(); }).catch(function () { return null; }), root._qaAllSourcesFor('모든 프로젝트')]), D = R[0] && R[0].docs; if (!D) return '🔖 🗃 그룹웨어 결재 문서를 이번에 읽지 못했습니다. 로그인을 확인하고 다시 물어 주세요.';
         var sc = root._qaScope9(nq.replace(k[1], ' '), R[1]);
@@ -2581,4 +2582,31 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root._qaDmsWhy9 = async function (q) { var x = HIT || dmsWhy9(q, last9()); HIT = null; if (!x) return null; return '🔖 🗃 **' + x.miss.join(', ') + ' — ' + x.kind + ' 등록 신청서가 나에게 보이는 최근 1년 결재에 없습니다. 왜 없는지는 결재로 알 수 없습니다**\n\n있을 수 있는 경우\n- 아직 올리지 않았습니다\n- 다른 분이 올려 나에게 안 보입니다\n- 1년보다 전에 올렸습니다\n\nDMS 에서 품번으로 찾아보시면 바로 가려집니다.'; };
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var x = dmsWhy9(q, last9()); if (x) { HIT = x; return { direct: '_qaDmsWhy9', q: String(q) }; } return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return dmsWhy9(q, last9()) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+/* 🔩 "○○ 금형 언제 나와"(2027-01-01) — AI 가 다른 프로젝트 간트 날짜를 늘어놓았다. 금형을 정말 시작했는지는 금형 의뢰서 결재로,
+   언제인지는 그 제품 간트의 TOOLING 줄로만 답한다. AI 0회, 읽기만. 토퍼는 js/146 이 먼저 답한다 */
+(function (root) {
+    /** 금형이 언제인지, 시작했는지 묻는 말인가 */
+    var toolAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 34 && /(금형|툴링)\s*(은|이|제작)?\s*(다\s*)?(언제|시작\s*(했|됐)|어디까지|나왔)/.test(s) && !/금형비|견적|단가|메일|써\s*줘|수정|왜|누가|누구/.test(s); };
+    /** 간트에서 금형 단계와 그 아래 품목 → [{n, a, b, sub:[{n, a, b}]}] (날짜가 있는 것만) */
+    var toolRows9 = function (gd, ci) {
+        var O = [], cur = null, c = function (r, k) { return ci[k] >= 0 ? String(r[ci[k]] || '').slice(0, 10) : ''; };
+        (gd || []).forEach(function (r) { if (!r) return; var lv = +r._level || 0, dv = String(r._origDev || ''); if (lv === 0) { cur = /TOOL|금형/i.test(dv) && !/tooled/i.test(dv) && c(r, 'start') && c(r, 'plan') ? { n: dv.replace(/\*/g, ''), a: c(r, 'start'), b: c(r, 'plan'), sub: [] } : null; if (cur) O.push(cur); } else if (lv === 1 && cur && r._origT1 && c(r, 'plan')) cur.sub.push({ n: String(r._origT1).replace(/\*/g, ''), a: c(r, 'start'), b: c(r, 'plan') }); });
+        return O;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.toolAsk9 = toolAsk9; module.exports.toolRows9 = toolRows9; return; }
+    var G = 'http://127.0.0.1:5000/gw/approval/', md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, OLD = null;
+    root._qaToolWhen9 = async function (q) {
+        var od = OLD; OLD = null; var nq = root._qaNorm ? root._qaNorm(String(q)) : String(q), R = await Promise.all([fetch(G + 'doclist?box=all&duration=12&limit=1000&keyword=' + encodeURIComponent('금형')).then(function (r) { return r.json(); }).catch(function () { return null; }), root._qaAllSourcesFor('모든 프로젝트')]), sc = R[1] && root._qaScope9 ? root._qaScope9(nq.replace(/금형|툴링/g, ' '), R[1]) : null;
+        if (!sc || !sc.named || !sc.F.length || sc.F.length > 5 || !root._qaOwnFile9) return od && typeof root[od.direct] === 'function' ? root[od.direct](od.q || q) : null;
+        var bad = !(R[0] && R[0].docs), DC = bad ? [] : R[0].docs.filter(function (d) { return /금형/.test(d.title) && /의뢰|요청/.test(d.title) && !/출장|E\.C\.O/.test(d.formName); }), TD = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), any = 0, wait = 0, sh = function (x) { return x.slice(0, 4) === TD.slice(0, 4) ? md(x) : x.slice(0, 4) + '년 ' + md(x); };
+        var FC = sc.F.map(function (s) { var m = s.meta || {}; return { file: String(s.file || '').replace(/\.json$/i, ''), s: s, codes: (JSON.stringify([m.KTKPN, m.models]) || '').match(/(?<!\d)5\d{5}(?!\d)/g) || [] }; });
+        var tx = FC.map(function (f) {
+            var D = DC.filter(function (d) { return root._qaOwnFile9(d.title, [f]).length; }), T = toolRows9(f.s.gd, f.s.ci), n = T.filter(function (t) { return t.b >= TD; })[0]; any += D.length; if (n && n.a > TD) wait++;
+            return '**' + f.file + '**\n' + (D.length ? D.slice(0, 5).map(function (d) { return '- 의뢰서 ' + sh(String(d.draftedAt).slice(0, 10)) + ' — ' + d.title + ' (' + d.drafterName + ', ' + (/완료/.test(d.status) ? '결재 끝남' : '결재 중') + ')'; }).join('\n') : bad ? '- 결재 문서를 읽지 못해 의뢰서가 있는지 모릅니다' : '- 금형 의뢰서를 못 찾았습니다') + '\n' + (n ? '- 간트 계획 ' + n.n + ': **' + sh(n.a) + ' ~ ' + sh(n.b) + '**' + (n.a > TD ? ' (아직 시작 전)' : ' (지금 하는 때)') + n.sub.slice(0, 5).map(function (x) { return '\n   - ' + x.n + ' ' + sh(x.a) + ' ~ ' + sh(x.b); }).join('') : T.length ? '- 간트의 금형 계획은 모두 지났습니다 (마지막 ' + sh(T[T.length - 1].b) + ')' : '- 간트에 날짜가 적힌 금형 계획이 없습니다');
+        });
+        return '🔖 🔩 **' + (any ? '금형 의뢰서는 있습니다. 금형이 나온 날은 결재로 알 수 없습니다' : bad ? '결재 문서를 읽지 못해 간트 계획만 봤습니다' : wait ? '아직 금형을 시작했다는 문서가 없습니다. 아래는 간트에 적힌 계획입니다' : '금형을 시작했다는 문서를 못 찾았습니다') + '**\n\n' + tx.join('\n\n') + '\n\n간트 날짜는 표준 일정으로 잡은 계획이라 실제 발주와 다를 수 있습니다. 결재는 최근 1년, 나에게 보이는 것만 봤습니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var r = o.apply(this, arguments); if (toolAsk9(q) && (!r || !r.then && (!r.direct || /^_qa(WhenTopic|TaskAll|Hist5W|AnyTopic|DoneYet)$/.test(r.direct)))) { OLD = r && r.direct ? r : null; return { direct: '_qaToolWhen9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return toolAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
