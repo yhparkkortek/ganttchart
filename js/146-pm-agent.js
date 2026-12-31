@@ -3802,10 +3802,11 @@
         var W = deckMailQ(q0); if (!W) return false; var b = push('ai', '📊 답이 없는 분을 찾는 중…', { pending: true }), c = null, d = null, o = null, F = [], tx9 = '', LT = [];
         try { await todo({ max: 80, ms: 60000 }); d = await TODO9.p; F = d.C.filter(function (x) { return x.kind === 'due' && x.deleg && W.every(function (w) { return x.sj.toLowerCase().indexOf(w.toLowerCase()) >= 0; }); }); c = F.length === 1 ? F[0] : null; if (c && c.deleg.miss.length && window._qaPrepAns9) { tx9 = await window._qaPrepAns9(W.join(' ') + ' 자료 준비해줘'); o = deckWho(tx9); } if (c && o) LT = deckLate(c, o, deqRead(tx9), c.deleg.ans || [], d.G.my || '', hon, function (n) { return mailOf(d.G, n); }); } catch (e) { o = null; }
         var i = window._ganttQaHistory.indexOf(b); if (i >= 0) window._ganttQaHistory.splice(i, 1); if (!c) return false;
-        if (!c.deleg.miss.length && !LT.length) { push('user', q0); say('✅ 부탁한 분이 모두 답했습니다 — "' + cut(c.sj, 80) + '"'); return true; }
+        var lx9 = LT.length ? '\n' + LT.map(function (x) { return x.who; }).join(', ') + ' 님은 이미 답하셔서 뺐습니다. 지난 날짜가 남은 제품을 여쭈려면 자료를 정리한 뒤 "받을 분들께 한 통씩 메일 써줘" 라고 하세요.' : ''; LT = [];   // 안 낸 분께 쓰는 말이다
+        if (!c.deleg.miss.length && !LT.length) { push('user', q0); say('✅ 부탁한 분이 모두 답했습니다 — "' + cut(c.sj, 80) + '"' + lx9); return true; }
         var k = o && deckCut(c, o), rest = k ? c.deleg.miss.length - k.deleg.miss.length : 0;
-        if (o && !k && !LT.length) { push('user', q0); say('✅ 다시 여쭐 분이 없습니다. 지난 자료에 맡은 제품이 있는 분은 모두 답했습니다.' + (o.no ? '\n- 담당을 앱에서 찾지 못한 제품: ' + o.no : '')); return true; }
-        await pokeCards(q0, d.G, (k ? [k] : LT.length && o ? [] : [c]).concat(LT), LT.length ? '다시 여쭐 메일' : '답이 없는 분께 다시 여쭐 메일'); var lt9 = LT.length ? '\n' + LT.map(function (x) { return x.who + ' 님은 답을 주셨지만 날짜가 지난 제품이 있어, 그 제품만 확인하는 글을 따로 만들었습니다.'; }).join('\n') : ''; if (!k && o) { say('ℹ️ 답이 없는 분 가운데 다시 여쭐 분은 없습니다.' + lt9); return true; }
+        if (o && !k && !LT.length) { push('user', q0); say('✅ 다시 여쭐 분이 없습니다. 지난 자료에 맡은 제품이 있는 분은 모두 답했습니다.' + lx9 + (o.no ? '\n- 담당을 앱에서 찾지 못한 제품: ' + o.no : '')); return true; }
+        await pokeCards(q0, d.G, (k ? [k] : LT.length && o ? [] : [c]).concat(LT), LT.length ? '다시 여쭐 메일' : '답이 없는 분께 다시 여쭐 메일'); var lt9 = lx9; if (!k && o) { say('ℹ️ 답이 없는 분 가운데 다시 여쭐 분은 없습니다.' + lt9); return true; }
         say(k ? 'ℹ️ 답이 없는 ' + c.deleg.miss.length + '명 가운데 **' + k.who + ' 님께만** 씁니다.' + (rest ? ' 나머지 ' + rest + '명은 지난 자료에서 맡은 제품을 찾지 못해 뺐습니다.' : '') + lt9 + (o.no ? '\n- 담당을 앱에서 찾지 못한 제품: ' + o.no + ' — 누가 맡는지 확인해 주세요.' : '') : '⚠️ 지난 자료를 읽지 못해 누가 맡은 제품인지 좁히지 못했습니다. 답이 없는 분 모두에게 가는 글입니다.'); return true;
     }
     // 할 일의 '팀 자료 취합' 줄 끝에 — 그 말로 물으면 정말 답이 나올 때만
