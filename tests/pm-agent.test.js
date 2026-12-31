@@ -1374,4 +1374,8 @@ ok('불량을 들은 말', !!I.pdnBadTold('화분 3대 불량 났대', 'FLOWERPO
 ok('불량과 끝남', I.hrBad9('화분 3대 불량 났대') && !I.hrBad9('불량 없이 끝났대') && !I.hrEnd9('화분 3대 불량 났대') && I.hrEnd9('끝났는데 3대 불량이래') && I.hrEnd9('화분 다 됐대'));
 { const r = I.shoAsk('Flowerpot 출하 괜찮아', false, +new Date(2030, 2, 6)), n = s => (I.shoAsk(s, false, +new Date(2030, 2, 6)) || {}).ok; ok('제품 이름을 붙인 출하 괜찮아', r.ok && r.yn && r.nm === 'Flowerpot' && !!n('Flowerpot 출하 문제 없어') && !!n('Flowerpot 출하 예정대로 가능해?') && !n('Flowerpot 출하 언제 돼') && !n('이번 주 출하 괜찮아') && !n('Flowerpot 샘플 출하 괜찮아')); }
 ok('들은 불량 묻기', I.pdnBadAsk('불량 나온 거 있어') && I.pdnBadAsk('생산에서 불량 난 거 있어?') && !I.pdnBadAsk('화분 불량 어떻게 됐어') && !I.pdnBadAsk('불량 까닭 있어'));
+{ const S = [{ name: 'Vase Main', n: 9, f: ['ABC_FLOWERPOT_1.json'], due: 1000 }, { name: 'Jar', n: 5, f: ['ABC_JARBIG.json'], due: 1000 }], n = s => I.shoTok(S, s).map(x => x.name).join();
+  ok('우리 이름으로 고객 약속 찾기', n('Flowerpot') === 'Vase Main' && n('Vase') === 'Vase Main' && n('Tray big seed') === '');
+  const o = I.shoOld9(S, [{ no: ['590001'], due: 900, f: 'ABC_FLOWERPOT_1.json' }, { no: ['590001'], due: 1100, f: 'ABC_FLOWERPOT_1.json' }]); ok('오래 지난 생산', o[0].fit && o[0].fit.due === 900 && !o[1].fit);
+  ok('어느 제품인지 답', I.bdqPick('Vase 쪽이야', { q: 'a' }) === 'a' && I.bdqPick('590001', { q: 'a' }) === 'a' && !I.bdqPick('오늘 할 일', { q: 'a' }) && !I.bdqPick('Vase', null)); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
