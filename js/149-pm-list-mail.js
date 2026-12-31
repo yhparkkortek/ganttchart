@@ -2759,7 +2759,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         return (z.match(/(?:\d\)\s*)?[가-힣A-Z][가-힣A-Za-z0-9 .,()~%:\-]*[가-힣]\.?/g) || []).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 7; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' ').slice(0, 170);
     };
     var partChgAsk9 = function (q) {
-        var t = String(q || '').trim(); if (t.length > 40 || /설계\s*변경|\bECO\b|메일|써\s*줘|초안|고객|단가|가격|재고|발주|입고|언제|#G|\d{6}|부품표|BOM/i.test(t) || !/바뀌|바뀐|바꼈|바꾼|변경|달라진|어떻게\s*(되고|돼\s*가|진행)/.test(t)) return null;
+        var t = String(q || '').trim(); if (t.length > 40 || /설계\s*변경|\bECO\b|메일|써\s*줘|초안|고객|단가|가격|재고|발주|입고|언제|#G|\d{6}|부품표|BOM/i.test(t) || !/바뀌|바뀐|바꼈|바꾼|바꿨|바꾸(는|나|려|기로)|변경|달라진|어떻게\s*(되고|돼\s*가|진행)/.test(t)) return null;
         return (root.QA_PART_HEAD9 || []).filter(function (x) { return x[1].test(t); })[0] || null;
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.partNamed9 = partNamed9; module.exports.whyOf9 = whyOf9; module.exports.partChgAsk9 = partChgAsk9; return; }
@@ -2772,7 +2772,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     root._qaPartChg9 = async function (q) {
         var k = partChgAsk9(q), pre = PRE && PRE.at > Date.now() - 6e4 ? PRE : null, F = { k: k, H: [] }, R = await Promise.all([k ? Promise.resolve(root._qaBomChgOne9(q, F)).catch(function () { return null; }) : null, pre && pre.f && typeof root[pre.f] === 'function' ? Promise.resolve(root[pre.f](pre.q)).catch(function () { return null; }) : null]), t = R[0], old = typeof R[1] === 'string' ? R[1] : '';
-        if (!t || !F.H.length) return old || null; var H = F.H.slice().sort(function (a, b) { return b.d.t - a.d.t; }), W = H.filter(function (o) { return o.d.wait; }), o = W[0] || H[0], D = [], fin = !o.d.wait && root._qaOkDate9 ? root._qaOkDate9(o.d.b && o.d.b.html) : 0; H.forEach(function (x) { if (D.indexOf(x.d) < 0) D.push(x.d); });
+        if (!t || !F.H.length) return old || null; if (/찾지 못했습니다|못 찾았습니다|번호로 답해 주세요/.test(old.slice(0, 500))) old = ''; /* 고르라는 목록은 이 답 밑에 붙이지 않는다 */ var H = F.H.slice().sort(function (a, b) { return b.d.t - a.d.t; }), W = H.filter(function (o) { return o.d.wait; }), o = W[0] || H[0], D = [], fin = !o.d.wait && root._qaOkDate9 ? root._qaOkDate9(o.d.b && o.d.b.html) : 0; H.forEach(function (x) { if (D.indexOf(x.d) < 0) D.push(x.d); });
         var why = D.slice(0, 4).map(function (d) { var y = whyOf9(d.b && d.b.txt); return y ? '- ' + ((/ECO\d{4}[A-Z]{0,3}\d{2}/i.exec(d.title) || [''])[0]) + ': "' + y + '"' : ''; }).filter(Boolean);
         return '🔖 ' + (W.length ? '⏳ **' + k[0] + ' 변경은 아직 결재 중입니다** — ' + o.nm + ' (' + md(o.d.t) + ' 올림' + (o.d.turn ? ', 지금 ' + o.d.turn + ' 님 차례' : '') + ')' : '✅ **' + k[0] + ' 변경은 설계변경 결재가 끝났습니다** — 가장 새 것 ' + o.nm + ' (' + md(o.d.t) + ' 올림' + (fin ? ', ' + md(fin) + ' 끝남' : '') + ')') + (why.length ? '\n\n**문서에 적힌 까닭** (그 문서 전체의 까닭이라 다른 부품 것도 섞여 있을 수 있습니다)\n' + why.join('\n') : '\n\n문서에서 까닭을 읽지 못했습니다.') + '\n\n' + String(t).replace(/^🔖 🧱 /, '') + (old ? '\n\n---\n**메일과 JIRA 에서 찾은 이야기**\n' + old.replace(/^🔖\s*/, '') : '');
     };
