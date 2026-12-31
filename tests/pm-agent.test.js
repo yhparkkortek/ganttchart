@@ -1637,4 +1637,5 @@ ok('재촉할 거 = 답 안 온 거', ['재촉할 거 있어', '재촉할 거 �
   const T = I.tppTd9([{ t: 9, w: '나견본', f: ['p'], b: '거위 틀 T0 성적서 붙입니다.' }, { t: 8, w: '다견본', f: ['p'], b: 'T0 성적서 붙입니다.' }, { t: 7, w: '라견본', f: ['p'], b: '연못에서 FAI 측정 자료가 왔어요.' }], 'p', { 나견본: 'M', 라견본: 'D' });
   ok('금형이 나왔다는 근거', T.length === 2 && T[0].d === 'M' && T[1].d === 'D'); ok('제품 이름으로 묻는 금형', I.tppQ9b('GOOSE 금형 언제 나와').pj === 'GOOSE' && !I.tppQ9b('거위 금형 언제 나와') && !I.tppQ9b('GOOSE 금형비 언제 줘') && I.tppQ9b('토퍼 금형 언제 나와').k === 'tool' && !I.tppQ9b('토퍼 금형 언제 나와').pj); }
 { const t = +new Date(2030, 2, 4, 9), d = q => I.d5Ask(q, t) || {}; ok('내일 생산인데 빠진 것', d('내일 생산인데 빠진 거 없어').dq === '3/5 생산 전에 확인할 거 뭐야' && d('오늘 조립인데 놓친 거 있어?').dq === '3/4 조립 전에 확인할 거 뭐야' && d('내일 생산 뭐 빠진 거 없지').k === 'see' && !d('빠진 거 없어').k && !d('내일 회의인데 빠진 거 없어').k); }
+{ const P = [{ file_name: 'ABC_GEESE_10.json', units: ['MVD', 'TPR'] }, { file_name: 'ABC_KITES_20.json', units: ['MVD'] }]; ok('토퍼가 없는 제품의 금형은 잡지 않는다', I.tppPj9('GEESE', P) && !I.tppPj9('KITES', P) && !I.tppPj9('MARBLE', P) && I.tppPj9('KITES', null)); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
