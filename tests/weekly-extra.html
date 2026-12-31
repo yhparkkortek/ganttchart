@@ -24,7 +24,7 @@ f.onload = async function () {
     W._currentLang = 'ko';
     W.localStorage.removeItem('gantt_wr_extra_v1');
     Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
-    W.currentDriveFileName = 'LNW_ALPHA_27.0.json';
+    W.currentDriveFileName = 'ZED_ALPHA_27.0.json';
 
     var day = function (n) { var t = new Date(); t.setHours(0, 0, 0, 0); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); };
     var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -32,12 +32,12 @@ f.onload = async function () {
     var mon = ymd(day(1 - dow)), today = ymd(day(0)), lastWeek = ymd(day(-dow - 1));
     var docs = {};
     docs[mon] = { items: [
-      { name: '금형 협의', project: 'LNW_ALPHA_27.0', note: '도면 보냄', next: '단가 회신 확인', issue: '금형 일정 지연' },
+      { name: '금형 협의', project: 'ZED_ALPHA_27.0', note: '도면 보냄', next: '단가 회신 확인', issue: '금형 일정 지연' },
       { name: '다른 고객 검토', project: 'ZIT_BETA_32.0', note: '비밀 견적 전달', next: '', issue: '' },
       { name: '프로젝트 안 적은 일', project: '', note: '장비 점검', next: '', issue: '' }] };
     docs[today] = docs[today] || { items: [] };
-    docs[today].items.push({ name: '금형 협의', project: 'LNW_ALPHA_27.0', note: today === mon ? '도면 보냄' : '2차 도면 접수', next: '', issue: '' });
-    docs[lastWeek] = { items: [{ name: '지난주 일', project: 'LNW_ALPHA_27.0', note: '지난주 내용', next: '', issue: '' }] };
+    docs[today].items.push({ name: '금형 협의', project: 'ZED_ALPHA_27.0', note: today === mon ? '도면 보냄' : '2차 도면 접수', next: '', issue: '' });
+    docs[lastWeek] = { items: [{ name: '지난주 일', project: 'ZED_ALPHA_27.0', note: '지난주 내용', next: '', issue: '' }] };
     W.dailyEnsureIdentity = async function () { return true; };
     W.dailyLoadMonth = async function (d) { var by = { me1: {} }; Object.keys(docs).forEach(function (k) { if (k.slice(0, 7) === d.slice(0, 7)) by.me1[k] = 1; }); return by; };
     W.dailyLoad = async function (d) { return docs[d] ? { key: 'me1', date: d, items: JSON.parse(JSON.stringify(docs[d].items)) } : null; };
@@ -45,14 +45,14 @@ f.onload = async function () {
     // 카드 3장: ALPHA 의 막힌 카드, BETA 카드, 이번 주 해결한 ALPHA 카드 + 예전에 해결한 카드
     var head = ['No', '상태', '상세내용'], ci = { status: 1, content: 2, start: -1, plan: -1 };
     var row = function (name) { var r = ['', '진행', '']; r._level = 1; r._origT1 = name; r._calcStartTs = day(0).getTime(); r._calcPlanTs = day(0).getTime(); r._rowUid = 'u-' + name; return r; };
-    var proj = { 'LNW_ALPHA_27.0': [head, row('브라켓 금형'), row('끝낸 건')], 'ZIT_BETA_32.0': [head, row('베타 패널')] };
+    var proj = { 'ZED_ALPHA_27.0': [head, row('브라켓 금형'), row('끝낸 건')], 'ZIT_BETA_32.0': [head, row('베타 패널')] };
     W.dailyScanMyProjects = async function (tag, collect, onStep) {
       var res = [], names = Object.keys(proj);
       for (var i = 0; i < names.length; i++) { res.push(collect({ project: names[i], rows: proj[names[i]], ci: ci, meta: {}, members3: [] })); if (onStep) onStep({ done: i + 1, total: names.length }); }
       return { results: res, errs: [] };
     };
     var card = function (id, title, status, word, extra) {
-      return Object.assign({ id: id, title: title, status: status, statusAt: day(0).toISOString(), include: [], exclude: [], keys: [word], keyProjects: [id === 'c2' ? 'ZIT_BETA_32.0' : 'LNW_ALPHA_27.0'], rule: {} }, extra || {});
+      return Object.assign({ id: id, title: title, status: status, statusAt: day(0).toISOString(), include: [], exclude: [], keys: [word], keyProjects: [id === 'c2' ? 'ZIT_BETA_32.0' : 'ZED_ALPHA_27.0'], rule: {} }, extra || {});
     };
     var cardDoc = { v: 1, key: 'me1', bundles: [
       card('c1', '글래스 브라켓 금형 일정', '막힘', '브라켓 금형', { ask: '업체 회신이 없어 일정 재협의 요청', notes: [{ at: day(0).toISOString(), text: '업체 회신이 없어 일정 재협의 요청' }] }),
@@ -62,7 +62,7 @@ f.onload = async function () {
     W.nasAppFile = { get: async function (p) { return /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function () { return true; } };
     var opened = []; W.wbOpenBundle = function (id) { opened.push(id); };
     // 열린 프로젝트의 업무는 파일이 아니라 화면의 간트에서 읽는다(js/88) — 간트도 같은 줄로 채운다
-    W.__wxRows = proj['LNW_ALPHA_27.0']; W.eval('globalData = window.__wxRows; colIdx.status = 1; colIdx.content = 2; colIdx.start = -1; colIdx.plan = -1;');
+    W.__wxRows = proj['ZED_ALPHA_27.0']; W.eval('globalData = window.__wxRows; colIdx.status = 1; colIdx.content = 2; colIdx.start = -1; colIdx.plan = -1;');
 
     var $ = function (s) { return D.querySelector(s); };
     var txt = function (s) { var e = $(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
@@ -134,7 +134,7 @@ f.onload = async function () {
 
     // 노트가 많으면 장을 나눈다 — 빠지는 업무 없이
     var keep = docs[today].items.slice(), long = '업체에 도면 재송부 요청, 회신 기한 확인 필요. ';
-    for (var n = 1; n <= 24; n++) docs[today].items.push({ name: '긴업무' + n + '번', project: 'LNW_ALPHA_27.0', note: long + long + long, next: long, issue: n % 5 ? '' : long });
+    for (var n = 1; n <= 24; n++) docs[today].items.push({ name: '긴업무' + n + '번', project: 'ZED_ALPHA_27.0', note: long + long + long, next: long, issue: n % 5 ? '' : long });
     W.localStorage.removeItem('gantt_wr_extra_v1'); W._wrExtraInvalidate(); var rl = await exportOnce();   // 앞 시험이 끈 체크를 되돌린다
     var noteSlides = rl.slides.filter(function (s) { return /업무 노트 \(/.test(s.join(' ')); }).length, miss = [];
     for (var m = 1; m <= 24; m++) if (rl.all.indexOf('긴업무' + m + '번') < 0) miss.push(m);

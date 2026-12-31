@@ -55,20 +55,20 @@ window.fetch = async function (url, init) {
         window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6, devStage: -1 };
         window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
         var hdr = ['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용'];
-        var proj = { colIdx: window.colIdx, projectMeta: { 메일키워드: 'OLD1, OLD2', 모델명: 'STELLAR32' }, tabData: {},
+        var proj = { colIdx: window.colIdx, projectMeta: { 메일키워드: 'OLD1, OLD2', 모델명: 'NIMBUSA32' }, tabData: {},
             globalData: [{ data: hdr }, { data: [1, 0, 'Proto', '2026-11-01', '2026-12-31', '진행', ''], _level: 0 }] };
         STORE.P1 = { text: JSON.stringify(proj), mtime: 'm1' };
         var appended = [];
         window._msAppendProjectKeyword = async function (fid, k) { appended.push(fid + ':' + k); return true; };
-        var C = { drive_file_id: 'P1', file_name: 'P1.json', model: 'STELLAR32', customer: 'LNW>STELLAR32', keywords: ['STELLAR32', 'LNW'] };
+        var C = { drive_file_id: 'P1', file_name: 'P1.json', model: 'NIMBUSA32', customer: 'ZED>NIMBUSA32', keywords: ['NIMBUSA32', 'ZED'] };
         var card = function (uid, subj, src) { return { uid: uid, status: '대기', addedAt: new Date().toISOString(),
             task: { '업무명': subj, '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]' + src + '\n[핵심내용] 시험', '담당구분': 'FW', 'wbs레벨': 4 },
             mailRaw: { subject: subj, sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k_' + uid, body2000: 'x' },
             matchedProject: { status: 'matched', candidates: [C] } }; };
         localStorage.setItem('gantt_task_inbox', JSON.stringify([
-            card('c1', 'Re: LWN>Stellar 32" ADONIS Proto.B FW (ADLN320BS02_261202)', 'mail-c1'),
+            card('c1', 'Re: LWN>Nimbusa 32" ADONIS Proto.B FW (ADLN320BS02_261202)', 'mail-c1'),
             card('c2', '다른 메일 Spire 일정', 'mail-c2'),
-            card('c3', 'Re: LWN>Stellar 32" ADONIS Proto.B FW (ADLN320BS02_261202)', 'mail-c1')   // c1 과 같은 메일(이미 배치됨 경로)
+            card('c3', 'Re: LWN>Nimbusa 32" ADONIS Proto.B FW (ADLN320BS02_261202)', 'mail-c1')   // c1 과 같은 메일(이미 배치됨 경로)
         ]));
         window.TaskInbox.syncNow = async function () { return 'ok'; };
         window.renderTaskInbox({ force: true });
@@ -76,10 +76,10 @@ window.fetch = async function (url, init) {
         var rows = function () { return JSON.parse(STORE.P1.text).globalData.length; };
         var chips = function (uid) { return [].map.call(document.querySelectorAll('#inbox-kw-' + uid + ' [data-kw]'), function (e) { return e.getAttribute('data-kw'); }); };
 
-        // ① 칩 제안 — 제목 낱말, 흔한 말·이미 있는 키워드(STELLAR32·LNW)·짧은 숫자는 빠진다
+        // ① 칩 제안 — 제목 낱말, 흔한 말·이미 있는 키워드(NIMBUSA32·ZED)·짧은 숫자는 빠진다
         var s1 = chips('c1');
         ok(s1.indexOf('ADONIS') !== -1 && s1.indexOf('ADLN320BS02_261202') !== -1, '제안에 ADONIS·보드 코드: ' + s1.join(','));
-        ok(s1.indexOf('STELLAR32') === -1 && s1.indexOf('32') === -1 && !s1.some(function (k) { return /^re$/i.test(k); }), '이미 있는 키워드·짧은 숫자·RE 는 빠짐');
+        ok(s1.indexOf('NIMBUSA32') === -1 && s1.indexOf('32') === -1 && !s1.some(function (k) { return /^re$/i.test(k); }), '이미 있는 키워드·짧은 숫자·RE 는 빠짐');
         // ② 칩 누르기 + 직접 적기
         document.querySelector('#inbox-kw-c1 [data-kw="ADONIS"]').click();
         var inp = document.querySelector('#inbox-kw-c1 input');

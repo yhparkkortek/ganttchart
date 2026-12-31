@@ -21,13 +21,13 @@ f.onload = async function () {
     var body;
     if (url.indexOf('/sap-material-rows') !== -1) {
       body = /materials=999999/.test(url) ? { ok: false, error: 'SAP 로그인이 필요합니다' }
-           : { ok: true, materials: [{ MATNR: '000000502574', MAKTX: 'MAIN>KTS320DPS01,LNW' }] };
+           : { ok: true, materials: [{ MATNR: '000000502574', MAKTX: 'MAIN>KTS320DPS01,ZED' }] };
     } else if (url.indexOf('/sap-material-pattern') !== -1) {
       var pat = decodeURIComponent((url.split('pattern=')[1] || ''));
-      // 대소문자 재시도 시험용: 'OBSIDIAN'(대문자)은 0건, 'Obsidian'(원래 글자)은 1건
-      if (/OBSIDIAN/.test(pat)) body = { ok: true, materials: [] };
-      else if (/Obsidian/.test(pat)) body = { ok: true, materials: [{ MATNR: '502700', MAKTX: 'Obsidian 27 MAIN' }] };
-      else body = { ok: true, materials: [{ MATNR: '502574', MAKTX: 'MAIN>KTS320DPS01,LNW' }, { MATNR: '502573', MAKTX: 'UPPER>KTS320DGS01,LNW' }] };
+      // 대소문자 재시도 시험용: 'BASALTON'(대문자)은 0건, 'Basalton'(원래 글자)은 1건
+      if (/BASALTON/.test(pat)) body = { ok: true, materials: [] };
+      else if (/Basalton/.test(pat)) body = { ok: true, materials: [{ MATNR: '502700', MAKTX: 'Basalton 27 MAIN' }] };
+      else body = { ok: true, materials: [{ MATNR: '502574', MAKTX: 'MAIN>KTS320DPS01,ZED' }, { MATNR: '502573', MAKTX: 'UPPER>KTS320DGS01,ZED' }] };
     } else return Promise.reject(new Error('offline'));
     return Promise.resolve({ ok: true, json: function () { return Promise.resolve(body); } });
   };
@@ -35,11 +35,11 @@ f.onload = async function () {
     // 1) 마법사 4단계 — 🏭 버튼이 있고, 6자리 코드가 칸에 있으면 바로 조회하고 사람이 고르면 넣는다
     D.querySelectorAll('[id$="-overlay"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var host = D.createElement('div'); D.body.appendChild(host);
-    host.innerHTML = '<input id="npw-model" value="STELLAR32"><input id="npw-ktkpn" value="">';
+    host.innerHTML = '<input id="npw-model" value="NIMBUSA32"><input id="npw-ktkpn" value="">';
     var ktk = D.getElementById('npw-ktkpn'), inputs = 0;
     ktk.addEventListener('input', function () { inputs++; });
     ktk.value = '502574';
-    W._sapPnFind(ktk, 'STELLAR32');
+    W._sapPnFind(ktk, 'NIMBUSA32');
     await sleep(300);
     var ov = D.getElementById('sap-pn-find-overlay');
     chk(ov && ov.style.display === 'block', '창이 열린다');
@@ -48,7 +48,7 @@ f.onload = async function () {
     var row = D.querySelector('#sap-pn-find-list [data-i="0"]');
     chk(!!row && /502574/.test(row.textContent) && /KTS320DPS01/.test(row.textContent), '결과 줄에 코드(앞 0 뗌)·내역');
     row.click();
-    chk(ktk.value === '502574_MAIN>KTS320DPS01,LNW', '고르면 사내 형식 코드_내역으로 넣는다 — ' + ktk.value);
+    chk(ktk.value === '502574_MAIN>KTS320DPS01,ZED', '고르면 사내 형식 코드_내역으로 넣는다 — ' + ktk.value);
     chk(inputs >= 1 && ov.style.display === 'none', 'input 이벤트를 내고 창을 닫는다');
     // 2) 글자로 찾기 — 대문자로 바꿔 *글자* 패턴
     calls.length = 0; ktk.value = '';
@@ -60,7 +60,7 @@ f.onload = async function () {
     chk(calls.length === 1 && /sap-material-pattern\?pattern=\*KTS320\*/.test(decodeURIComponent(calls[0])), '글자는 대문자 *글자* 패턴으로 — ' + decodeURIComponent(calls[0] || ''));
     chk(D.querySelectorAll('#sap-pn-find-list [data-i]').length === 2 && ktk.value === '', '여러 건을 보여 주고 아무것도 넣지 않는다');
     D.querySelector('#sap-pn-find-list [data-i="1"]').click();
-    chk(ktk.value === '502573_UPPER>KTS320DGS01,LNW', '두 번째를 고르면 그 값 — ' + ktk.value);
+    chk(ktk.value === '502573_UPPER>KTS320DGS01,ZED', '두 번째를 고르면 그 값 — ' + ktk.value);
     // 3) SAP 오류는 그대로 보여 준다
     ktk.value = '999999'; W._sapPnFind(ktk, '');
     await sleep(300);
@@ -68,15 +68,15 @@ f.onload = async function () {
     D.getElementById('sap-pn-find-overlay').style.display = 'none';
     // 4) Summary 모델 카드 — 진짜 렌더 함수가 그린 🏭 버튼을 누른다(고객 모델명이 힌트)
     var card = D.createElement('div'); D.body.appendChild(card);
-    card.innerHTML = W._renderModelCardHtml({ 고객모델명: 'STELLAR32', KTK: '', unitId: '' }, 0);
+    card.innerHTML = W._renderModelCardHtml({ 고객모델명: 'NIMBUSA32', KTK: '', unitId: '' }, 0);
     var kin = card.querySelector('[data-model-field="KTK"]');
     var btn = kin && kin.nextElementSibling;
     chk(!!btn && btn.textContent.indexOf('🏭') !== -1, 'Summary 모델 카드 KTK 칸 옆에 🏭 버튼');
     calls.length = 0; btn.click(); await sleep(100);
-    chk(D.getElementById('sap-pn-find-q').value === 'STELLAR32', '카드의 고객 모델명이 검색어로 들어간다');
+    chk(D.getElementById('sap-pn-find-q').value === 'NIMBUSA32', '카드의 고객 모델명이 검색어로 들어간다');
     D.getElementById('sap-pn-find-go').click(); await sleep(300);
     D.querySelector('#sap-pn-find-list [data-i="0"]').click();
-    chk(kin.value === '502574_MAIN>KTS320DPS01,LNW', '고르면 그 카드의 KTK 칸에 — ' + kin.value);
+    chk(kin.value === '502574_MAIN>KTS320DPS01,ZED', '고르면 그 카드의 KTK 칸에 — ' + kin.value);
     chk(kin.getBoundingClientRect().height <= 34 && btn.getBoundingClientRect().height <= 34, '칸·버튼이 한 줄(두 줄로 안 깨짐)');
     card.remove();   // ⚠️ 남겨 두면 Summary 카드 수집기가 페이지 전체를 훑어 이 시험 카드까지 거둔다(가짜 실패가 났다)
     // 5) 내역으로 찾기 — 📝 버튼은 6자리가 섞여 있어도 내역 패턴, 낱말은 * 로, code_내역 은 코드 떼고
@@ -84,14 +84,14 @@ f.onload = async function () {
     W._sapPnFind(dkt, ''); await sleep(80);
     var qq = D.getElementById('sap-pn-find-q'), descBtn = D.getElementById('sap-pn-find-desc');
     chk(!!descBtn, '[내역] 📝 내역으로 버튼');
-    calls.length = 0; qq.value = 'MAIN KTS320 LNW'; descBtn.click(); await sleep(300);
-    chk(/pattern=\*MAIN\*KTS320\*LNW\*$/.test(decodeURIComponent(calls[0] || '')), '[내역] 띄어 쓴 낱말은 * 로 — ' + decodeURIComponent(calls[0] || ''));
+    calls.length = 0; qq.value = 'MAIN KTS320 ZED'; descBtn.click(); await sleep(300);
+    chk(/pattern=\*MAIN\*KTS320\*ZED\*$/.test(decodeURIComponent(calls[0] || '')), '[내역] 띄어 쓴 낱말은 * 로 — ' + decodeURIComponent(calls[0] || ''));
     calls.length = 0; qq.value = '502574_MAIN>KTS320'; descBtn.click(); await sleep(300);
     chk(/sap-material-pattern\?pattern=\*MAIN>KTS320\*$/.test(decodeURIComponent(calls[0] || '')), '[내역] code_내역 을 붙여 넣으면 코드 떼고 내역만 — ' + decodeURIComponent(calls[0] || ''));
     calls.length = 0; qq.value = 'PANEL 123456 ASSY'; descBtn.click(); await sleep(300);
     chk(calls.length === 1 && /sap-material-pattern/.test(calls[0]), '[내역] 6자리가 섞여 있어도 📝 는 내역으로(코드 조회 안 함)');
-    calls.length = 0; qq.value = 'Obsidian'; D.getElementById('sap-pn-find-go').click(); await sleep(400);
-    chk(calls.length === 2 && /OBSIDIAN/.test(decodeURIComponent(calls[0])) && /Obsidian/.test(decodeURIComponent(calls[1]))
+    calls.length = 0; qq.value = 'Basalton'; D.getElementById('sap-pn-find-go').click(); await sleep(400);
+    chk(calls.length === 2 && /BASALTON/.test(decodeURIComponent(calls[0])) && /Basalton/.test(decodeURIComponent(calls[1]))
         && D.querySelectorAll('#sap-pn-find-list [data-i]').length === 1, '[내역] 대문자로 0건이면 원래 글자로 한 번 더 찾는다');
     D.getElementById('sap-pn-find-overlay').style.display = 'none'; dkt.remove();
   } catch (e) { out.push('ERROR ' + e.message); }

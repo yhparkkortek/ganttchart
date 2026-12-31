@@ -20,12 +20,12 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
                         TVD:{sheets:[{id:'o2',title:'남 도면 T',cat:'photo',kind:'image',file:{folder:'DOCUMENT/OTHER/BOM 부품배치',name:'t.png'},page:1,marks:[]}],active:'o2',skip:{}},
                         XX:{sheets:[],active:'',skip:{}}}}};
   var otherBefore=JSON.stringify(other);
-  W._loadProjectIndexForModal=async function(){return [{drive_file_id:'cur',file_name:'MINE.json'},{drive_file_id:'oth',file_name:'LNW_OTHER_27.json',customer:'LNW',model:'K27',assignee:'홍길동'},{drive_file_id:'empty',file_name:'EMPTY_PROJ.json'},{drive_file_id:'cacheonly',file_name:'CACHE_ONLY.json'}];};
+  W._loadProjectIndexForModal=async function(){return [{drive_file_id:'cur',file_name:'MINE.json'},{drive_file_id:'oth',file_name:'ZED_OTHER_27.json',customer:'ZED',model:'N27',assignee:'홍길동'},{drive_file_id:'empty',file_name:'EMPTY_PROJ.json'},{drive_file_id:'cacheonly',file_name:'CACHE_ONLY.json'}];};
   var lists=[]; var rf=W.fetch; W.fetch=function(u){var su=decodeURIComponent(String(u)); if(su.indexOf('/doc/list?')>=0){ var fo=su.split('folder=')[1]; lists.push(fo); var J=function(o){return Promise.resolve(new W.Response(JSON.stringify(o),{status:200}));};
-    if(fo==='DOCUMENT') return J({ok:true,files:[],dirs:[{name:'LNW_OTHER_27'},{name:'EMPTY_PROJ'},{name:'CACHE_ONLY'},{name:'MINE'}]});
-    if(fo==='DOCUMENT/LNW_OTHER_27'||fo==='DOCUMENT/CACHE_ONLY'||fo==='DOCUMENT/MINE') return J({ok:true,files:[],dirs:[{name:'BOM 부품배치'}]});
+    if(fo==='DOCUMENT') return J({ok:true,files:[],dirs:[{name:'ZED_OTHER_27'},{name:'EMPTY_PROJ'},{name:'CACHE_ONLY'},{name:'MINE'}]});
+    if(fo==='DOCUMENT/ZED_OTHER_27'||fo==='DOCUMENT/CACHE_ONLY'||fo==='DOCUMENT/MINE') return J({ok:true,files:[],dirs:[{name:'BOM 부품배치'}]});
     if(fo==='DOCUMENT/EMPTY_PROJ') return J({ok:true,files:[],dirs:[{name:'SAMPLE REPORT'}]});
-    if(fo==='DOCUMENT/LNW_OTHER_27/BOM 부품배치') return J({ok:true,files:[{name:'m.png'},{name:'t.png'},{name:'x.stp.mesh.gz'}],dirs:[]});
+    if(fo==='DOCUMENT/ZED_OTHER_27/BOM 부품배치') return J({ok:true,files:[{name:'m.png'},{name:'t.png'},{name:'x.stp.mesh.gz'}],dirs:[]});
     if(fo==='DOCUMENT/CACHE_ONLY/BOM 부품배치') return J({ok:true,files:[{name:'y.stp.mesh.gz'}],dirs:[]});
     return J({ok:true,files:[],dirs:[]}); } return rf.apply(this,arguments);};
   W.currentDriveFileId='cur';
@@ -39,11 +39,11 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
   ok(/자료 2/.test(pop.textContent),'자료 수(캐시 파일은 안 셈)');
   ok(lists.indexOf('DOCUMENT/EMPTY_PROJ/BOM 부품배치')<0,'없는 폴더는 조회 안 함(만들지 않게)');
   var q=pop.querySelector('[data-bp-ext-q]'); q.value='없는말'; q.dispatchEvent(new W.Event('input')); ok(pop.querySelectorAll('[data-bp-ext-i]').length===0,'찾기로 거름');
-  q.value='LNW'; q.dispatchEvent(new W.Event('input'));
+  q.value='ZED'; q.dispatchEvent(new W.Event('input'));
   pop.querySelector('[data-bp-ext-i]').click(); await sleep(400);
   ok(reads[0]==='oth','그 프로젝트 파일을 읽음');
   ok(I.readOnly(),'보기 전용 상태');
-  ok(/LNW_OTHER_27/.test(D.getElementById('bomplace-title').textContent),'제목에 프로젝트 이름');
+  ok(/ZED_OTHER_27/.test(D.getElementById('bomplace-title').textContent),'제목에 프로젝트 이름');
   var bar=D.getElementById('bp-ro-bar'); ok(bar.style.display==='flex' && /보기 전용/.test(bar.textContent),'보기 전용 띠');
   var sel=bar.querySelector('[data-bp-extunit]'); ok(sel && sel.options.length===2 && sel.value==='TVD','모델 고르기(자료 있는 모델만, 그 프로젝트 순서)');
   ok(/OTHER-T/.test(D.getElementById('bp-left').textContent),'왼쪽 목록 = 그 프로젝트 BOM');

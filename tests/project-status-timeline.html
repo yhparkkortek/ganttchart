@@ -34,7 +34,7 @@ f.onload = async function () {
     d3._mailRaw = { fileName: 'slow', subject: '느린 메일', body2000: '느린 앞부분' };
     var ent = function (n, rows) { return { project: n, digest: W._projStatus.digest(rows, ci), owners: [], pm: '나', customer: '', meta: { HW담당자: '김회로' }, members3: [] }; };
     var went = [], page = D.getElementById('planner-board-page'), ctx = {
-      projects: [ent('LNW_ALPHA_27.0', A), ent('GMA_LATER_43.0', B), ent('ZIT_DONE_32.0', C), ent('NO_DATE', N)], cards: [], ready: true, group: 'pm', person: '',
+      projects: [ent('ZED_ALPHA_27.0', A), ent('GMA_LATER_43.0', B), ent('ZIT_DONE_32.0', C), ent('NO_DATE', N)], cards: [], ready: true, group: 'pm', person: '',
       range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, note: function (x) { went.push('n ' + x.name); }, noteDate: async function () { return '2026-12-14'; } };
     W.switchTab('planner'); await sleep(600);
     ctx.repaint = function () { W._projStatus.paint(page, ctx); };
@@ -43,24 +43,24 @@ f.onload = async function () {
     var row = function (n) { return D.querySelector('.pj-tl-row[data-pj="' + n + '"]'); }, tr = function (n) { return row(n).querySelector('.pj-tl-track'); };
     var R = function (e) { return e.getBoundingClientRect(); }, left = function (e, t) { return R(e).left - R(t).left; };
     var side = function (n) { return row(n).querySelector('.pj-tl-side').textContent.replace(/\s+/g, ' ').trim(); };
-    var a = tr('LNW_ALPHA_27.0'), bar = a.querySelector('.pj-tl-bar');
+    var a = tr('ZED_ALPHA_27.0'), bar = a.querySelector('.pj-tl-bar');
     chk(R(a).width > 400 && R(bar).width > R(a).width * 0.94, '막대가 그 프로젝트의 전체 일정으로 폭을 채움 — ' + Math.round(R(bar).width) + '/' + Math.round(R(a).width));
     var t0 = left(a.querySelector('.pj-tl-today'), bar) / R(bar).width;
-    chk(Math.abs(t0 - 300 / 400) < 0.01 && /^75%/.test(side('LNW_ALPHA_27.0')), '오늘 선은 전체의 75% 자리, 오른쪽에 75% — ' + t0.toFixed(3) + ' / ' + side('LNW_ALPHA_27.0'));
-    chk(/단계 3\/5/.test(side('LNW_ALPHA_27.0')) && /ES\(E3\) 진행 중/.test(side('LNW_ALPHA_27.0')), '단계 끝은 사람이 적은 날짜(하위 업무가 늦어도 PROTO B 는 끝난 단계) — 지금 ES');
+    chk(Math.abs(t0 - 300 / 400) < 0.01 && /^75%/.test(side('ZED_ALPHA_27.0')), '오늘 선은 전체의 75% 자리, 오른쪽에 75% — ' + t0.toFixed(3) + ' / ' + side('ZED_ALPHA_27.0'));
+    chk(/단계 3\/5/.test(side('ZED_ALPHA_27.0')) && /ES\(E3\) 진행 중/.test(side('ZED_ALPHA_27.0')), '단계 끝은 사람이 적은 날짜(하위 업무가 늦어도 PROTO B 는 끝난 단계) — 지금 ES');
     chk(!!a.querySelector('.pj-tl-cur') && /ES/.test(a.querySelector('.pj-tl-cur').title), '지금 단계 구간은 색 띠');
     chk(/^0%/.test(side('GMA_LATER_43.0')) && /^100%/.test(side('ZIT_DONE_32.0')) && /일정 끝남/.test(side('ZIT_DONE_32.0')) && !!tr('ZIT_DONE_32.0').querySelector('.pj-tl-today') && !!tr('GMA_LATER_43.0').querySelector('.pj-tl-today'), '시작 전 0% · 끝난 것 100%, 오늘 선은 늘 보임');
     chk(/단계 날짜를 넣으면/.test(tr('NO_DATE').textContent), '날짜 없는 프로젝트는 안내');
     var lbs = [].map.call(a.querySelectorAll('.pj-tl-lb'), R).sort(function (x, y) { return x.left - y.left; });
     chk(lbs.every(function (r, i) { return r.left >= R(a).left - 1 && r.right <= R(a).right + 1 && (!i || r.left >= lbs[i - 1].right); }), '단계 이름끼리 안 겹치고 막대 밖으로 안 나감 — ' + lbs.length);
-    chk(R(row('LNW_ALPHA_27.0')).height < (R(page).width > 760 ? 50 : 80), '한 줄 높이(좁으면 이름이 막대 위라 두 줄) — ' + R(row('LNW_ALPHA_27.0')).height);
+    chk(R(row('ZED_ALPHA_27.0')).height < (R(page).width > 760 ? 50 : 80), '한 줄 높이(좁으면 이름이 막대 위라 두 줄) — ' + R(row('ZED_ALPHA_27.0')).height);
 
     // 확대 · 끌기 · 전체
     var ev = function (el, type, x, o) { var C2 = /^pointer/.test(type) ? W.PointerEvent : type === 'wheel' ? W.WheelEvent : W.MouseEvent; el.dispatchEvent(new C2(type, Object.assign({ bubbles: true, cancelable: true, clientX: x, clientY: R(el).top + 5, button: 0, buttons: 1 }, o || {}))); };
     var todayX = function (n) { var e = tr(n).querySelector('.pj-tl-today'); return e ? left(e, tr(n)) : null; };
-    var x0 = todayX('LNW_ALPHA_27.0'), y0 = todayX('GMA_LATER_43.0'), bw = R(a.querySelector('.pj-tl-bar')).width;
+    var x0 = todayX('ZED_ALPHA_27.0'), y0 = todayX('GMA_LATER_43.0'), bw = R(a.querySelector('.pj-tl-bar')).width;
     ev(a, 'wheel', R(a).left + x0, { ctrlKey: true, deltaY: -100 }); await sleep(100);
-    chk(Math.abs(todayX('LNW_ALPHA_27.0') - x0) < 1.5 && a.querySelectorAll('.pj-tl-grid').length > 0 && Math.abs(todayX('GMA_LATER_43.0') - y0) < 1, 'Ctrl+휠 = 마우스 자리를 기준으로 그 막대만 확대');
+    chk(Math.abs(todayX('ZED_ALPHA_27.0') - x0) < 1.5 && a.querySelectorAll('.pj-tl-grid').length > 0 && Math.abs(todayX('GMA_LATER_43.0') - y0) < 1, 'Ctrl+휠 = 마우스 자리를 기준으로 그 막대만 확대');
     var wh = function (el, dy, o) { var e = new W.WheelEvent('wheel', Object.assign({ bubbles: true, cancelable: true, clientX: R(el).left + 100, clientY: R(el).top + 5, deltaY: dy }, o || {})); el.dispatchEvent(e); return e.defaultPrevented; };
     var gw = function () { var b = tr('GMA_LATER_43.0').querySelector('.pj-tl-bar'); return b ? R(b).width : 0; }, g = tr('GMA_LATER_43.0'), g0 = gw();
     await sleep(500);
@@ -75,26 +75,26 @@ f.onload = async function () {
     for (i9 = 0; i9 < 90; i9++) lim = wh(g, 100) && lim; await sleep(100);
     chk(lim && W._projStatus._view('GMA_LATER_43.0') === 1 && Math.abs(gw() - g0) < 1, '다 축소하면 전체 일정, 거기서도 안 움직임');
     ev(a, 'pointerdown', 600); ev(a, 'pointermove', 500); ev(a, 'pointerup', 500); ev(a, 'click', 500); await sleep(100);
-    chk(Math.abs(todayX('LNW_ALPHA_27.0') - (x0 - 100)) < 2 && !D.querySelector('.pj-tl-detail'), '왼쪽으로 100px 끌면 100px 움직이고, 놓아도 펼쳐지지 않음 — ' + Math.round(todayX('LNW_ALPHA_27.0') - x0));
+    chk(Math.abs(todayX('ZED_ALPHA_27.0') - (x0 - 100)) < 2 && !D.querySelector('.pj-tl-detail'), '왼쪽으로 100px 끌면 100px 움직이고, 놓아도 펼쳐지지 않음 — ' + Math.round(todayX('ZED_ALPHA_27.0') - x0));
     await sleep(120);
     D.querySelector('[data-zoom="today"]').click();
-    for (var k = 0; k < 20 && Math.abs(todayX('LNW_ALPHA_27.0') - R(a).width / 2) >= 3; k++) await sleep(50);   // 그리기는 다음 프레임 — 헤드리스는 프레임이 늦을 때가 있다
-    chk(Math.abs(todayX('LNW_ALPHA_27.0') - R(a).width / 2) < 3, '오늘로 = 오늘을 가운데로 — ' + Math.round(todayX('LNW_ALPHA_27.0')) + '/' + Math.round(R(a).width / 2));
+    for (var k = 0; k < 20 && Math.abs(todayX('ZED_ALPHA_27.0') - R(a).width / 2) >= 3; k++) await sleep(50);   // 그리기는 다음 프레임 — 헤드리스는 프레임이 늦을 때가 있다
+    chk(Math.abs(todayX('ZED_ALPHA_27.0') - R(a).width / 2) < 3, '오늘로 = 오늘을 가운데로 — ' + Math.round(todayX('ZED_ALPHA_27.0')) + '/' + Math.round(R(a).width / 2));
     D.querySelector('[data-zoom="in"]').click(); D.querySelector('[data-zoom="in"]').click(); await sleep(100);
     if (SHOT === 'zoom') { document.getElementById('out').style.display = 'none'; return; }
     for (var z = 0; z < 20; z++) D.querySelector('[data-zoom="in"]').click(); await sleep(100);
-    chk(todayX('LNW_ALPHA_27.0') != null && !/NaN/.test(a.innerHTML), '끝까지 확대해도 멀쩡');
+    chk(todayX('ZED_ALPHA_27.0') != null && !/NaN/.test(a.innerHTML), '끝까지 확대해도 멀쩡');
     D.querySelector('[data-zoom="all"]').click(); await sleep(100);
-    chk(Math.abs(todayX('LNW_ALPHA_27.0') - x0) < 1 && Math.abs(R(a.querySelector('.pj-tl-bar')).width - bw) < 1, '전체 일정 = 처음 모습으로');
+    chk(Math.abs(todayX('ZED_ALPHA_27.0') - x0) < 1 && Math.abs(R(a.querySelector('.pj-tl-bar')).width - bw) < 1, '전체 일정 = 처음 모습으로');
     W.__pjRepaint = ctx.repaint;
     if (SHOT === 'own') { document.getElementById('out').style.display = 'none'; return; }
 
     // 펼치면 항목 점
-    row('LNW_ALPHA_27.0').click(); await sleep(200);
-    var mk = function (l) { return [].slice.call(tr('LNW_ALPHA_27.0').querySelectorAll('.pj-tl-mk[data-lane="' + l + '"]')); }, items = function (l) { return [].slice.call(D.querySelectorAll('.pj-tl-detail .pj-item[data-lane="' + l + '"]')); };
+    row('ZED_ALPHA_27.0').click(); await sleep(200);
+    var mk = function (l) { return [].slice.call(tr('ZED_ALPHA_27.0').querySelectorAll('.pj-tl-mk[data-lane="' + l + '"]')); }, items = function (l) { return [].slice.call(D.querySelectorAll('.pj-tl-detail .pj-item[data-lane="' + l + '"]')); };
     var cnt = function (l) { return mk(l).reduce(function (n, m) { return n + m.getAttribute('data-ns').split(',').length; }, 0); };
     chk(cnt('blocked') === 1 && cnt('decide') === 5 && cnt('left') >= 2 && items('decide').length === 3, '항목마다 점 — 막힘 1·결정 5(목록은 3)·남은 일 ' + cnt('left'));
-    var b0 = mk('blocked')[0], bb = tr('LNW_ALPHA_27.0').querySelector('.pj-tl-bar');
+    var b0 = mk('blocked')[0], bb = tr('ZED_ALPHA_27.0').querySelector('.pj-tl-bar');
     chk(Math.abs((R(b0).left + R(b0).width / 2 - R(bb).left) / R(bb).width - 290 / 400) < 0.01, '점은 그 항목의 날짜 자리');
     ev(items('blocked')[0], 'mouseover', 10); await sleep(50);
     chk(mk('blocked')[0].classList.contains('pj-blink') && items('blocked')[0].classList.contains('pj-blink') && D.querySelectorAll('.pj-hot').length === 2, '항목에 마우스를 올리면 항목과 막대의 점이 같이 깜박임');
@@ -102,7 +102,7 @@ f.onload = async function () {
     ev(page, 'mouseover', 10); await sleep(50);
     chk(!D.querySelector('.pj-hot'), '벗어나면 꺼짐');
     var lm = mk('left')[0]; ev(lm, 'mouseover', 10); await sleep(50);
-    var colH = D.querySelector('.pj-tl-detail .pj-col-h'), nTip = D.querySelector('.pj-tl-detail .pj-n'), nmTip = (row('LNW_ALPHA_27.0').querySelector('.pj-tl-name') || {}).title || '';
+    var colH = D.querySelector('.pj-tl-detail .pj-col-h'), nTip = D.querySelector('.pj-tl-detail .pj-n'), nmTip = (row('ZED_ALPHA_27.0').querySelector('.pj-tl-name') || {}).title || '';
     chk(/지금 막힌 것 =/.test(colH && colH.title || '') && /막힌 것 =|막힘/.test(nTip && nTip.title || '') && /상태등/.test(nmTip) && /회색 판단 못 함/.test(nmTip), '말풍선 — 세 칸 머리·숫자 칩·프로젝트 이름(상태등)');
     chk(lm.classList.contains('pj-blink') && D.querySelectorAll('.pj-tl-detail .pj-item.pj-blink').length >= 1, '점에 올려도 아래 항목이 깜박임');
     var far = mk('decide').filter(function (m) { return m.getAttribute('data-ns').split(',').some(function (n) { return +n >= 3; }); })[0];
@@ -116,7 +116,7 @@ f.onload = async function () {
     chk(!went.length && W._projDetail.isOpen() && !!D.querySelector('.pj-tl-detail') && /결정/.test($('pjd-body').querySelector('.pjd-name').textContent), '줄을 누르면 이동 없이 상세 창이 열리고 카드는 펼쳐진 채');
     var db = R($('pjd-box')), wr = R(D.querySelector('#tab-planner > .concept-tab-wrap'));
     chk(db.width >= 420 && db.right <= D.documentElement.clientWidth && wr.right <= db.left + 1, '오른쪽 여백에 붙고 현황과 안 겹침 — 현황 ' + Math.round(wr.width) + ' + 창 ' + Math.round(db.width));
-    chk(R(tr('LNW_ALPHA_27.0')).width > wr.width * 0.8 && R(row('LNW_ALPHA_27.0').querySelector('.pj-tl-side')).bottom <= R(tr('LNW_ALPHA_27.0')).top + 4, '좁아지면 이름·% 가 막대 위로 — 막대 ' + Math.round(R(tr('LNW_ALPHA_27.0')).width));
+    chk(R(tr('ZED_ALPHA_27.0')).width > wr.width * 0.8 && R(row('ZED_ALPHA_27.0').querySelector('.pj-tl-side')).bottom <= R(tr('ZED_ALPHA_27.0')).top + 4, '좁아지면 이름·% 가 막대 위로 — 막대 ' + Math.round(R(tr('ZED_ALPHA_27.0')).width));
     chk(D.querySelectorAll('.pj-item.pj-cur').length === 1 && items('decide')[0].classList.contains('pj-cur') && D.querySelectorAll('.pj-tl-mk.pj-cur').length === 1, '누른 줄과 막대의 점에 표시');
     chk(/메일 원문/.test(txt()) && /보낸이@/.test(txt()) && /받는이@/.test(txt()) && /핵심 A/.test(txt()) && /할 일 B/.test(txt()) && /전문 m1 <b>태그<\/b>/.test($('pjd-mailbody').textContent) && !$('pjd-mailbody').querySelector('b') && /도면\.pdf/.test($('pjd-att').textContent), '메일 업무 — 핵심·할 일·보낸/받는 사람·전문(글자 그대로)·첨부');
     chk(/HW · 김회로/.test(txt()) && /PROTO B|ES\(E3\)/.test(txt()), '담당·위치 — ' + [].map.call($('pjd-body').querySelectorAll('.pjd-name + dl dd'), function (d) { return d.textContent; }).join(' / '));
@@ -144,7 +144,7 @@ f.onload = async function () {
     btn('gantt').click(); btn('note').click();
     chk(went.join('|') === 'go 결정 3|n 결정 3', '간트·노트는 창의 단추로 — ' + went.join('|'));
     W.nasAppFile = { get: async function () { return null; }, list: async function () { return []; }, put: async function () { return {}; }, del: async function () { return {}; } };
-    W._projDetail.close(); W.openProjectStatus(); await sleep(400); ctx.repaint(); await sleep(50); if (!D.querySelector('.pj-tl-detail')) row('LNW_ALPHA_27.0').click(); await sleep(100); items('decide')[0].click();
+    W._projDetail.close(); W.openProjectStatus(); await sleep(400); ctx.repaint(); await sleep(50); if (!D.querySelector('.pj-tl-detail')) row('ZED_ALPHA_27.0').click(); await sleep(100); items('decide')[0].click();
     W.switchTab('gantt'); await sleep(100); var hid = W.getComputedStyle($('pjd-modal')).display; W.switchTab('planner'); await sleep(200);
     chk(hid === 'none' && W.getComputedStyle($('pjd-modal')).display !== 'none', '다른 페이지로 가면 숨고 돌아오면 다시');
     W._projStatus.paint(page, ctx); await sleep(80);
@@ -152,15 +152,15 @@ f.onload = async function () {
     chk(!D.querySelector('.pj-cur') && !W._projDetail.isOpen(), '닫으면 표시도 꺼짐');
     ctx.repaint(); await sleep(50); went.length = 0; items('blocked')[0].querySelector('.pb-g').click();
     chk(went.join('|') === 'n 막힌 업무' && !W._projDetail.isOpen(), 'N 은 바로 노트');
-    row('LNW_ALPHA_27.0').click(); await sleep(150);
+    row('ZED_ALPHA_27.0').click(); await sleep(150);
     chk(!D.querySelector('.pj-tl-detail') && !D.querySelector('.pj-tl-mk'), '접으면 점도 사라짐');
 
     // 같은 날짜축
     D.querySelector('.pj-axis button[data-mode="common"]').click(); await sleep(150);
-    var ts = ['LNW_ALPHA_27.0', 'GMA_LATER_43.0', 'ZIT_DONE_32.0'].map(todayX);
+    var ts = ['ZED_ALPHA_27.0', 'GMA_LATER_43.0', 'ZIT_DONE_32.0'].map(todayX);
     chk(Math.max.apply(null, ts) - Math.min.apply(null, ts) < 0.5 && D.querySelectorAll('.pj-tl-axis .pj-tl-month').length > 3 && W.localStorage.getItem('gantt_pj_axis_v1') === 'common', '같은 날짜축 — 오늘 선이 한 줄로, 머리 눈금, 기억');
     a = tr('GMA_LATER_43.0'); ev(a, 'pointerdown', 600); ev(a, 'pointermove', 640); ev(a, 'pointerup', 640); await sleep(150);
-    chk(Math.abs(todayX('LNW_ALPHA_27.0') - ts[0] - 40) < 2, '같은 날짜축에선 하나를 끌면 모두 같이');
+    chk(Math.abs(todayX('ZED_ALPHA_27.0') - ts[0] - 40) < 2, '같은 날짜축에선 하나를 끌면 모두 같이');
     if (SHOT === 'common') { D.querySelector('[data-zoom="all"]').click(); document.getElementById('out').style.display = 'none'; return; }
     // 화면 폭 전부 — 여백 창이 열리면 그만큼 줄고, 닫으면 다시 전부(폭 차이는 ?w=1920 에서)
     W.nasAppFile = { get: async function () { return null; }, list: async function () { return []; }, put: async function () { return {}; }, del: async function () { return {}; } };

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><title>업무 보관함 — 단서 부족 카드가 첫 후보(STELLAR32)로 묶이지 않는지 (js/14c)</title></head>
+<html lang="ko"><head><meta charset="utf-8"><title>업무 보관함 — 단서 부족 카드가 첫 후보(NIMBUSA32)로 묶이지 않는지 (js/14c)</title></head>
 <body>
-<!-- ❓ [2026-12-07 사용자 지적 "왜 모르는 프로젝트는 STELLAR 로 엮이는거야"] 판정기가 customer_only·conflict·size_mismatch 로 대기시킨 카드는
-     후보가 "고를 거리" 다 — 요약 칩·[➡️ 분석 Proj 전송] 이 첫 후보(목록 순서라 늘 STELLAR32)를 답처럼 쓰면 안 된다.
+<!-- ❓ [2026-12-07 사용자 지적 "왜 모르는 프로젝트는 NIMBUSA 로 엮이는거야"] 판정기가 customer_only·conflict·size_mismatch 로 대기시킨 카드는
+     후보가 "고를 거리" 다 — 요약 칩·[➡️ 분석 Proj 전송] 이 첫 후보(목록 순서라 늘 NIMBUSA32)를 답처럼 쓰면 안 된다.
      진짜 js/14c renderTaskInbox 를 그리고 실제로 그려진 칩·버튼·체크박스를 본다. 가짜는 경계뿐: 배분 함수(_ibDistributeToTargets)·바깥 요청.
      실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///.../tests/inbox-unsure-chip.html -->
 <div id="inbox-drag-handle" style="display:flex; justify-content:space-between; align-items:center; padding:8px;"><span>📦 AI 업무 보관함</span><div style="display:flex; gap:6px; align-items:center;"><button id="inbox-close-btn">🧹 저장공간 정리</button><button>✕</button></div></div>
@@ -31,18 +31,18 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6 };
         window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
         var P = function (id, cust, model) { return { drive_file_id: id, file_name: id + '.json', model: model, customer: cust }; };
-        var S = P('fS', 'LNW>STELLAR32', 'STELLAR32'), H = P('fH', 'LNW>SHUFFLER 4.3', 'SHUFFLER 4.3'), L = P('fL', 'LNW>L7 Jackpot Wheel', 'L7');
-        var K = P('fK', 'KGI', 'KGI 75'), Z = P('fZ', 'ZITRO>Fantasy', 'Fantasy'), G = P('fG', 'KORTEK>개발업무', '개발업무');
+        var S = P('fS', 'ZED>NIMBUSA32', 'NIMBUSA32'), H = P('fH', 'ZED>SPRINKLE 4.3', 'SPRINKLE 4.3'), L = P('fL', 'ZED>L7 Harvest Gauge', 'L7');
+        var K = P('fK', 'TBX', 'TBX 75'), Z = P('fZ', 'ZITRO>Fantasy', 'Fantasy'), G = P('fG', 'KORTEK>개발업무', '개발업무');
         var card = function (uid, subj, mp) { return { uid: uid, status: '대기', addedAt: new Date().toISOString(),
             task: { '업무명': subj, '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]' + subj },
             mailRaw: { subject: subj, sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k_' + uid, body2000: '' }, matchedProject: mp }; };
         var R_ = function (basis) { return { basis: basis, v: 'test' }; };
         localStorage.setItem('gantt_task_inbox', JSON.stringify([
-            card('u1', 'Kortek Weekly call minutes', { status: 'ambiguous', confidence: '', candidates: [S, H, L], matchBasis: '🧭 고객(LNW)은 확실한데 어느 제품인지 단서가 없음', routing: R_('customer_only') }),
+            card('u1', 'Kortek Weekly call minutes', { status: 'ambiguous', confidence: '', candidates: [S, H, L], matchBasis: '🧭 고객(ZED)은 확실한데 어느 제품인지 단서가 없음', routing: R_('customer_only') }),
             card('u2', 'CCC > Kortek6(Cost)', { status: 'ambiguous', confidence: '중', candidates: [H, Z], matchBasis: '🧭 서로 다른 프로젝트의 식별자가 함께 있음', routing: R_('conflict') }),
-            card('u3', 'KGI>32TPR (502579)', { status: 'ambiguous', confidence: '', candidates: [K], matchBasis: '🧭 제목의 크기(32")가 KGI_75 와 다름', routing: R_('size_mismatch') }),
+            card('u3', 'TBX>32TPR (502579)', { status: 'ambiguous', confidence: '', candidates: [K], matchBasis: '🧭 제목의 크기(32")가 TBX_75 와 다름', routing: R_('size_mismatch') }),
             card('u4', '3팀 주간업무보고', { status: 'ambiguous', confidence: '중', candidates: [G], matchBasis: '🧭 AI 판단 신뢰도 중', routing: R_('ai_low') }),
-            card('u5', 'STELLAR32 PWR JIG', { status: 'ambiguous', confidence: '중', candidates: [S], matchBasis: 'AI 중', routing: R_('ai_low') })
+            card('u5', 'NIMBUSA32 PWR JIG', { status: 'ambiguous', confidence: '중', candidates: [S], matchBasis: 'AI 중', routing: R_('ai_low') })
         ]));
         var dist = [];
         window._ibDistributeToTargets = function (uid, targets) { dist.push(uid + '>' + targets.map(function (t) { return t.drive_file_id; }).join(',')); };
@@ -50,14 +50,14 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         window._tiFilter = { status: '대기', project: null };   // 프로젝트별 칩은 상태 칩(대기)을 골랐을 때만 펼쳐진다
         window.renderTaskInbox({ force: true });
         var sum = document.getElementById('inbox-summary').textContent;
-        ok(!/STELLAR32 \(?[2-9]/.test(sum), 'STELLAR32 칩이 단서 없는 카드까지 세지 않음: ' + (sum.match(/STELLAR32[^❓]{0,8}/) || [''])[0]);
-        ok(/❓ LNW · 제품 미상/.test(sum), '요약 칩에 "❓ LNW · 제품 미상" 묶음');
-        ok(/❓ KGI · 제품 미상/.test(sum), '크기 불일치 KGI 카드 → "❓ KGI · 제품 미상"');
+        ok(!/NIMBUSA32 \(?[2-9]/.test(sum), 'NIMBUSA32 칩이 단서 없는 카드까지 세지 않음: ' + (sum.match(/NIMBUSA32[^❓]{0,8}/) || [''])[0]);
+        ok(/❓ ZED · 제품 미상/.test(sum), '요약 칩에 "❓ ZED · 제품 미상" 묶음');
+        ok(/❓ TBX · 제품 미상/.test(sum), '크기 불일치 TBX 카드 → "❓ TBX · 제품 미상"');
         ok(/❓ 정보 부족/.test(sum), '고객이 둘로 갈린 충돌 카드 → "❓ 정보 부족"');
-        // STELLAR32 칩은 근거 있는 u5 하나뿐이어야 한다
-        ok(window._tiUnsure(window.TaskInbox.load()[0]).label === '❓ LNW · 제품 미상', '_tiUnsure(u1) 라벨');
-        var stellarCount = window.TaskInbox.load().filter(function (x) { return !window._tiUnsure(x) && (x.matchedProject.candidates[0] || {}).model === 'STELLAR32'; }).length;
-        ok(stellarCount === 1, 'STELLAR32 로 보이는 카드는 AI 가 직접 고른 u5 하나: ' + stellarCount);
+        // NIMBUSA32 칩은 근거 있는 u5 하나뿐이어야 한다
+        ok(window._tiUnsure(window.TaskInbox.load()[0]).label === '❓ ZED · 제품 미상', '_tiUnsure(u1) 라벨');
+        var stellarCount = window.TaskInbox.load().filter(function (x) { return !window._tiUnsure(x) && (x.matchedProject.candidates[0] || {}).model === 'NIMBUSA32'; }).length;
+        ok(stellarCount === 1, 'NIMBUSA32 로 보이는 카드는 AI 가 직접 고른 u5 하나: ' + stellarCount);
 
         var cardEl = function (uid) { return document.getElementById('inbox-detail-' + uid).parentElement; };
         var btnTxt = function (uid) { return [].map.call(cardEl(uid).querySelectorAll('button'), function (b) { return b.textContent.trim(); }).join(' | '); };
@@ -76,7 +76,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         // 하나 골라 배분 → 그 하나만
         cardEl('u1').querySelector('#inbox-multi-u1 input[data-idx="1"]').checked = true;
         window.inboxDistributeToMultiCandidates('u1');
-        ok(dist.join(' ') === 'u1>fH', '고른 SHUFFLER 4.3 하나만 보냄: ' + dist.join(' '));
+        ok(dist.join(' ') === 'u1>fH', '고른 SPRINKLE 4.3 하나만 보냄: ' + dist.join(' '));
         // 전체 선택 버튼
         var tog = cardEl('u2').querySelector('#inbox-multi-u2 span[onclick*="inboxMultiToggleAll"]');
         ok(tog && tog.textContent.trim() === '전체 선택', '단서 부족 카드의 토글 글자 = 전체 선택');
