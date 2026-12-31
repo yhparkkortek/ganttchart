@@ -2648,3 +2648,9 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return meetWeekAsk9(q) != null ? { direct: '_qaMeetWeek9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return meetWeekAsk9(q) != null ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 📅 그날(0시) 바로 앞의 근무일(2027-01-01) — 월요일이면 사흘 전으로 못 박아 두면 연휴 앞날에 온 글이 빠졌다. 열흘까지만 거슬러 간다 */
+(function (root) {
+    var lastDuty9 = function (t, hol) { var d = new Date(t); for (var i = 0; i < 10; i++) { d.setDate(d.getDate() - 1); var w = d.getDay(), s = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); if (w && w !== 6 && !hol(s)) break; } return d.getTime(); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.lastDuty9 = lastDuty9; return; }
+    root._qaLastDuty9 = function (t) { return lastDuty9(t, function (s) { return root.isHoliday ? !!root.isHoliday(s) : false; }); };
+})(typeof window !== 'undefined' ? window : globalThis);
