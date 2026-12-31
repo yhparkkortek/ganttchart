@@ -50,4 +50,8 @@ T(sm.indexOf('1. **High**') >= 0 && sm.indexOf('Low') < 0 && /나머지 1개/.te
 T(V.many('내 프로젝트 전부 값 점검해줘') && V.asks('내 프로젝트 전부 값 점검해줘') && !V.many('ZZ32 값 점검'), '전체 모드 가름');
 const r4 = V.check({ td: { bomByUnit: { AAA: { rows: bomA } }, briefSpecByUnit: { AAA: spec({ Panel: 'ZZ315QAM-N41' }), BBB: spec({ Panel: 'ZZ315QAM-N41' }), CCC: spec({ Panel: '' }) } } });
 T(r4.seen.units === 2 && r4.seen.compared === 1 && /2개 중 1개만/.test(V.text('x', r4)), '견준 모델 수(빈 모델은 안 셈): ' + V.text('x', r4));
+// 설계변경 수량 ↔ 부품표 수량 (지어낸 값)
+const r5 = V.check({ td: { bomByUnit: { AAA: { rows: bomA } } }, qty: { AAA: [{ code: '199001', eco: 0.028, bom: 0.28, x: 10, big: 'bom' }] } });
+T(has(r5.ask, '부품 수량', 'AAA', /199001 .*0\.028 .*0\.28 \(부품표가 10배\)/) && r5.ask[0].item === '부품 수량' && !r5.bad.length, '수량 어긋남은 확인할 것 맨 위: ' + all(r5.ask));
+T(/부품 수량은 견주지 못했습니다/.test(V.text('x', V.check({ td: {}, qty: { AAA: null } }))), '못 읽으면 못 읽었다고');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

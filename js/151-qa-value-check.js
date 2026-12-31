@@ -41,7 +41,7 @@
         var w = String(name || '').split(/[-.]/)[0].toUpperCase(); if (w.length < 4) return false;
         return (mails || []).some(function (t) { var u = String(t).toUpperCase(), i = u.indexOf(w); while (i >= 0) { if (P.alt.test(t.slice(Math.max(0, i - P.altNear), i + P.altNear))) return true; i = u.indexOf(w, i + 1); } return false; });
     }
-    /** 순수 함수 — {td, mails:[글]} → {bad:[줄], ask:[줄], seen:{units, bomUnits}} */
+    /** 순수 함수 — {td, mails:[글], qty:{모델: [수량 어긋남]|null}} → {bad:[줄], ask:[줄], seen:{units, bomUnits}} */
     function check(d) {
         var td = d.td || {}, bad = [], ask = [], boms = td.bomByUnit || {}, specs = td.briefSpecByUnit || {};
         var rowsOf = function (u) { var b = boms[u] || (Object.keys(boms).length === 1 && Object.keys(specs).length <= 1 ? boms[Object.keys(boms)[0]] : null); return (b && b.rows) || []; };
@@ -102,8 +102,12 @@
                 if (a && b && b < a) add(k[2], '', '마일스톤', k[1] + ' 칸: ' + p[0] + ' ' + a + ' 인데 ' + p[1] + ' ' + b, '끝이 시작보다 앞 — 고칠 곳: 개요 ▸ 마일스톤');
             });
         });
+        // 결재 끝난 설계변경의 수량 ↔ 저장된 부품표의 수량(비교는 js/149 가 한다). 어느 쪽이 맞는지는 모르므로 '확인할 것' 맨 위
+        var qty = d.qty || {}, noQty = Object.keys(qty).filter(function (u) { return qty[u] === null; }), Q = [];
+        Object.keys(qty).forEach(function (u) { (qty[u] || []).forEach(function (z) { add(Q, u, '부품 수량', z.code + ' — 결재 끝난 설계변경 ' + z.eco + ' ↔ 저장된 부품표 ' + z.bom + (z.x ? ' (' + (z.big === 'bom' ? '부품표가 ' : '문서가 ') + z.x + '배)' : ''), '어느 쪽이 맞는지 SAP 에서 지금 값을 확인'); }); });
+        ask = Q.concat(ask);
         var got = Object.keys(boms).map(function (k) { return boms[k] && boms[k].rows && boms[k].rows.length ? String(boms[k].fetchedAt || '') : ''; }).filter(Boolean).sort()[0] || '';
-        return { bad: merge(bad), ask: merge(ask), seen: { units: units.length, compared: compared, bomAt: got } };
+        return { bad: merge(bad), ask: merge(ask), seen: { units: units.length, compared: compared, bomAt: got, noQty: noQty.length } };
     }
     /** 같은 말이 모델마다 되풀이되면 한 줄로(모델 이름을 모은다) */
     function merge(L) {
@@ -116,6 +120,7 @@
         var L = ['### ' + label];
         if (r.seen.units > r.seen.compared) L.push('_고객 사양 모델 ' + r.seen.units + '개 중 ' + r.seen.compared + '개만 부품표와 견줬습니다. 걸린 것이 없어도 모두 맞다는 뜻은 아닙니다._');
         if (r.seen.bomAt) { var t = new Date(r.seen.bomAt), days = Math.floor((Date.now() - t) / 864e5); if (!isNaN(days)) L.push('_부품표 받은 날 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' (' + days + '일 전) — 그 뒤 설계변경은 빠져 있을 수 있습니다._'); }
+        if (r.seen.noQty) L.push('_설계변경 문서를 읽지 못해 부품 수량은 견주지 못했습니다(어긋난 것이 없다는 뜻은 아닙니다)._');
         if (r.bad.length) L.push('**어긋난 것 ' + r.bad.length + '건**', r.bad.map(line).join('\n'));
         if (r.ask.length) L.push('**사람이 확인할 것 ' + r.ask.length + '건**', r.ask.map(line).join('\n'));
         if (!r.bad.length && !r.ask.length) L.push(r.seen.compared ? '비교한 값에서는 어긋난 것을 찾지 못했습니다.' : '고객 사양과 견줄 부품표가 없어 부품 비교는 하지 못했습니다. 다른 항목에서도 어긋난 것은 없었습니다.');
@@ -139,12 +144,14 @@
 
     root._qaValueAns = async function (q) {
         var many = MANY.test(String(q || '')), g = await (many && root._qaMineSourcesFor ? root._qaMineSourcesFor(q) : root._qaSourcesFor(q)), S = ((g && g.srcs) || []), out = [], all = [];
-        S.slice(0, many ? S.length : P.maxProjects).forEach(function (s) {
-            var td = s.td || (s.open ? (root.tabData || {}) : null); if (!td) return;
+        for (var s of S.slice(0, many ? S.length : P.maxProjects)) {
+            var td = s.td || (s.open ? (root.tabData || {}) : null); if (!td) continue;
+            var qty = {}, boms = td.bomByUnit || {};
+            if (root._qaQtyCheck9) for (var u of Object.keys(boms)) { var b = boms[u] || {}; if (!b.material || !(b.rows || []).length) continue; try { qty[u] = await root._qaQtyCheck9(String(b.material), b); } catch (e) { qty[u] = null; } }
             var mails = (s.gd || []).map(function (r) { var m = r && r._mailRaw; return m ? (m.subject || '') + ' ' + (m.body2000 || '') : ''; });
-            var label = s.label || String(s.file || '').replace(/\.json$/i, ''), res = check({ td: td, mails: mails });
+            var label = s.label || String(s.file || '').replace(/\.json$/i, ''), res = check({ td: td, mails: mails, qty: qty });
             if (many) all.push({ label: label, r: res }); else out.push(text(label, res));
-        });
+        }
         if (many && all.length) return '🧮 **값 점검 — ' + all.length + '개 프로젝트** (읽기만, AI 0회)\n\n' + summary(all) + (g.note ? '\n' + g.note : '') + '\n\n값은 고치지 않았습니다.';
         if (!out.length) return '🧮 점검할 프로젝트 자료를 읽지 못했습니다. 프로젝트 이름을 넣어 다시 물어 주세요.';
         return '🧮 **값 점검** — 고객 사양·주요자재·모델명·마일스톤을 부품표·메일과 견줬습니다(읽기만, AI 0회).\n\n' + out.join('\n\n')
