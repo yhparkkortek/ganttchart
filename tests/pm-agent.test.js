@@ -1277,4 +1277,7 @@ ok('결재 차례는 할 일과 같은 자료로', ['라벨 결재 누구 차례
   const r = I.d5Rep([X(d(4), true), X(d(5), false, { b: '네 그대로입니다' }), X(d(4), true, { k: 'b', sj: 'lids' }), X(d(1), true, { k: 'c' })], +new Date(2030, 2, 4), +new Date(2030, 2, 5));
   const an = I.d5Rep([X(d(3), false), X(d(4), true, { b: '일부 바뀌었습니다. 확인 부탁드립니다' })], d(1), d(9), []); ok('상대 물음에 답한 글은 물은 것이 아니다', !an.yes.length && !an.no.length && I.d5Rep([X(d(3), false), X(d(4), true)], d(1), d(9), ['a']).no.length === 1);
   ok('어제 물은 것과 답', r.yes.length === 1 && r.no.length === 1 && r.no[0].x.sj === 'lids' && I.d5When('어제 물어본 거', d(5)).a === +new Date(2030, 2, 4) && /답이 온 것 1건/.test(I.d5RepSay(r, '어제', () => '', true))); }
+{ const r = { nm: 'Pot Topper', nos: [], t: +new Date(2030, 2, 1), mp: { prod: +new Date(2030, 2, 15) }, ship: [] }, R = [{ t: +new Date(2030, 2, 5), sj: 'RE: [생산 일정 확인 요청] Pot Topper', w: '나견본', b: '그날 시작합니다' }], b = I.mpdTellLet('sales', [r], {}, '홍길동', '', R).bd;
+  ok('받은 답 메일도 전한다', /답 메일\(3\/5\): "그날 시작합니다"/.test(b) && /메일로 받은 답입니다/.test(b) && !/말로 들은/.test(b));
+  const nm = e => ({ 'a@x.com': '가견본 님', 'b@x.com': '나견본 님', 'c@x.com': '라견본 님' })[e]; ok('이름을 부른 분만', I.d5To({ to: 'a@x.com, b@x.com, c@x.com', b: '가견본 책임님 ! 봐 주세요. 라견본책임님 ! 점검 부탁' }, nm) === '가견본 님, 라견본 님' && I.d5To({ to: 'a@x.com, b@x.com, c@x.com', b: '확인 부탁' }, nm) === '가견본 님, 나견본 님'); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
