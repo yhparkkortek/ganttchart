@@ -2058,7 +2058,7 @@
     function qtrOff(e, off) { if (!/^(🏭|🗣|🚢|⚠️)/.test(e.tx)) return ''; var b = /초/.test(e.v || '') ? e.d + 9 * DAY : e.d, h = off.filter(function (o) { return o.a <= b && o.b >= e.d; })[0]; return h ? ' · 🏝 ' + (b > e.d ? pawaRg(h) + ' ' : '') + (h.v ? 'VINA 연휴' + (b > e.d ? '와 겹칠 수 있음' : '(' + pawaRg(h) + ')') : h.n + (b > e.d ? '와 겹칠 수 있음' : '')) : ''; }
     /** 순수 함수 — 회의록 구역에 날짜로 적힌 고객 쪽 단계 [{ s, d }] */
     function qtrStage(sec) { var O = [], re = /(ECO release|FA submission|Pilot|MP Launch|Product launch)\s*:?\s*(\d{1,2})\/(\d{1,2})\/(20\d\d)/gi, m; sec = String(sec || ''); while ((m = re.exec(sec))) { if (/complete|done|released\b/i.test(sec.slice(re.lastIndex).split(/\n|FA submission|Pilot\s*:|MP Launch|Product launch/)[0])) continue; O.push({ s: m[1], d: +new Date(+m[4], m[2] - 1, +m[3]) }); } return O; }
-    /** 순수 함수 — "2월 초"·"1월말 ~ 2월 1주" 처럼 어림잡은 말의 첫 날 */
+    /** 순수 함수 — "2월 초"·"4월말 ~ 5월 1주" 처럼 어림잡은 말의 첫 날 */
     function vagD(v, now) { var m = /(\d{1,2})\s*월\s*(초|중순|중|말|(\d)\s*주)?/.exec(String(v || '')); if (!m) return 0; var d = new Date(now), y = d.getFullYear() + (m[1] - 1 < d.getMonth() - 5 ? 1 : 0); return +new Date(y, m[1] - 1, m[3] ? m[3] * 7 - 6 : /중/.test(m[2] || '') ? 15 : m[2] === '말' ? 25 : 1); }
     /** 순수 함수 — 한 달이 길면 생산·출하·고객 약속·생산 전 확인을 먼저 남긴다 */
     function qtrTop(L, n) { var big = L.filter(function (e) { return /^(🏭|🚢|🗣|⚠️|생산 전 확인|.{2,8} 결재 확인)/.test(e.tx); }), K = big.concat(L.filter(function (e) { return big.indexOf(e) < 0; })).slice(0, n); return L.filter(function (e) { return K.indexOf(e) >= 0; }); }
@@ -5018,7 +5018,7 @@
             + ((turn || []).length ? '\n\n**내가 결재할 것**(남이 올린 것)\n' + turn.slice(0, 5).map(function (x) { return '- ' + cut(x.sj, 80) + (x.w ? ' (' + x.w + ' 님)' : ''); }).join('\n') : '')
             + '\n\n' + (D ? '' : '⚠️ 결재 문서함을 읽지 못해 이미 올렸는지는 모릅니다. ') + '메일 없이 정한 기안은 여기에 없습니다.';
     }
-    /** 부탁한 문장에서 무엇을 기안하라는지 — "별도 전용 PC 기안하시고" → "PC" */
+    /** 부탁한 문장에서 무엇을 기안하라는지 — "새 나비집 기안하시고" → "나비집" */
     function prepItem(s) { var m = /([가-힣A-Za-z0-9][가-힣A-Za-z0-9 ]{0,28}?)\s*(?:을|를)?\s*(?:구매\s*)?(?:기안|품의)\s*(?:서\s*)?(?:상신\s*)?하/.exec(String(s || '')); if (!m) return ''; var W = m[1].trim().split(/\s+/).filter(function (w) { return !/^(별도|전용|신규|추가|따로|새|필요한?|바로|구매|제작|책임|매니저|님)$/.test(w); }); return W.length ? W.slice(-2).join(' ') : ''; }
     /** 사람에게 보일 이름은 "전용 PC" 처럼 꾸밈말까지 */
     function prepName(s) { var it = prepItem(s); return it && new RegExp('전용\\s+' + it.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(String(s)) ? '전용 ' + it : it; }
