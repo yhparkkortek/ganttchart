@@ -2556,7 +2556,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var w = function (q) {
         var r = o.apply(this, arguments), n = openW9(root.currentDriveFileName), h = shipWhen9(q);
         if (relEnd9(q) && n && root._relAsk9 && root._relAsk9(n + ' ' + q) === 'one' && (!r || !r.then && !/^_qaRelAns9$/.test(r.direct || ''))) return { direct: '_qaRelAns9', q: n + ' ' + q };
-        if (h != null && (h || n) && (!r || !r.then && !r.direct)) return { direct: '_qaShipNotice', q: h ? String(q) : n + ' ' + q };
+        if (h != null && (h || n) && (!r || !r.then && (!r.direct || !h /* 이름 없이 물으면 단계 일정이 아니라 보낸 기록 */))) return { direct: '_qaShipNotice', q: h ? String(q) : n + ' ' + q };
         return r;
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ask(q) ? false : sy.apply(this, arguments); };
