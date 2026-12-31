@@ -2733,15 +2733,15 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 글 첫머리에서 부른 이름(내가 아니고, 내 이름이 앞부분에 없을 때만) | '' */
     var callTo9 = function (x, my) { var t = String(x || '').replace(/\s+/g, ' ').trim(), m = /^(?:안녕하\S*\s*[.,!]?\s*|수신\s*:\s*)?([가-힣]{2,4}?)\s*(책임매니저|책임|선임|매니저|팀장|수석|그룹장|부장|차장|과장)\s*님/.exec(t); return m && my && m[1] !== my && t.slice(0, 400).indexOf(my) < 0 && t.slice(0, 400).indexOf(my.slice(1) + ' ') < 0 ? m[1] : ''; };
     /** JIRA 알림에서 그분이 한 일 — [{key, title, t, did}] 이슈마다 하나, 새것부터 */
-    var jiraDone9 = function (L, name) {
+    var jiraBy9 = function (L, name) {
         var K = {}; (L || []).slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (r) {
             var tx = String((r.mr && r.mr.body2000) || r.b || '').replace(/\s+/g, ' ').trim(), k = (/\(([A-Z][A-Z0-9]{2,9}-\d+)\)/.exec(r.sj) || [])[1]; if (!k || !/JIRA/i.test(r.sj) || tx.indexOf(name) !== 0) return; var h = tx.slice(0, 90), v = /만들었/.test(h) ? '만듦' : /닫았/.test(h) ? '닫음' : /다시\s*열/.test(h) ? '다시 엶' : /댓글/.test(h) ? '댓글' : /해결/.test(h) ? '해결로 바꿈' : '고침', o = K[k] = K[k] || { key: k, title: r.sj.replace(/^.*?\)\s*/, ''), D: [] };
             o.t = r.t; if (o.D[o.D.length - 1] !== v) o.D.push(v);
         });
         return Object.keys(K).map(function (k) { var o = K[k], D = o.D.filter(function (v) { return v !== '고침'; }); o.did = (D.length ? D : o.D).slice(-2).join(' → '); return o; }).sort(function (a, b) { return b.t - a.t; });
     };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.callTo9 = callTo9; module.exports.jiraDone9 = jiraDone9; return; }
-    root._qaCallTo9 = callTo9; root._qaJiraDone9 = jiraDone9;
+    if (typeof module !== 'undefined' && module.exports) { module.exports.callTo9 = callTo9; module.exports.jiraBy9 = jiraBy9; return; }
+    root._qaCallTo9 = callTo9; root._qaJiraBy9 = jiraBy9;
     var as = root._qaAsked; if (typeof as === 'function') root._qaAsked = async function (q) {
         var r = await as.apply(this, arguments); if (typeof r !== 'string' || !root._qaQuoteL9 || !/quot|견적/i.test(r.slice(0, 1500))) return r;
         try { var L = (await root._qaQuoteL9(60) || []).filter(function (x) { return r.indexOf('(' + x.dom + ')') >= 0; }).slice(0, 3), md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, i = r.indexOf('\n\n'); if (!L.length || i < 0) return r; return r.slice(0, i) + '\n\n💱 **이 고객에게 낸 견적**: ' + L.map(function (x) { return md(x.t) + ' ' + x.base.slice(0, 60); }).join(' · ') + r.slice(i); } catch (e) { return r; }
