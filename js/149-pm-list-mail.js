@@ -2603,7 +2603,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var FC = sc.F.map(function (s) { var m = s.meta || {}; return { file: String(s.file || '').replace(/\.json$/i, ''), s: s, codes: (JSON.stringify([m.KTKPN, m.models]) || '').match(/(?<!\d)5\d{5}(?!\d)/g) || [] }; });
         var tx = FC.map(function (f) {
             var D = DC.filter(function (d) { return root._qaOwnFile9(d.title, [f]).length; }), T = toolRows9(f.s.gd, f.s.ci), n = T.filter(function (t) { return t.b >= TD; })[0]; any += D.length; if (n && n.a > TD) wait++;
-            return '**' + f.file + '**\n' + (D.length ? D.slice(0, 5).map(function (d) { return '- 의뢰서 ' + sh(String(d.draftedAt).slice(0, 10)) + ' — ' + d.title + ' (' + d.drafterName + ', ' + (/완료/.test(d.status) ? '결재 끝남' : '결재 중') + ')'; }).join('\n') : bad ? '- 결재 문서를 읽지 못해 의뢰서가 있는지 모릅니다' : '- 금형 의뢰서를 못 찾았습니다') + '\n' + (n ? '- 간트 계획 ' + n.n + ': **' + sh(n.a) + ' ~ ' + sh(n.b) + '**' + (n.a > TD ? ' (아직 시작 전)' : ' (지금 하는 때)') + n.sub.slice(0, 5).map(function (x) { return '\n   - ' + x.n + ' ' + sh(x.a) + ' ~ ' + sh(x.b); }).join('') : T.length ? '- 간트의 금형 계획은 모두 지났습니다 (마지막 ' + sh(T[T.length - 1].b) + ')' : '- 간트에 날짜가 적힌 금형 계획이 없습니다');
+            return '**' + f.file + '**\n' + (D.length ? D.slice(0, 5).map(function (d) { return '- 의뢰서 ' + sh(String(d.draftedAt).slice(0, 10)) + ' — ' + d.title + ' (' + d.drafterName + ', ' + (/완료/.test(d.status) ? '결재 끝남' : '결재 중') + ')'; }).join('\n') : bad ? '- 결재 문서를 읽지 못해 의뢰서가 있는지 모릅니다' : '- 금형 의뢰서를 못 찾았습니다') + '\n' + (n ? '- 간트 계획 ' + n.n + ': **' + sh(n.a) + ' ~ ' + sh(n.b) + '**' + (D.length && n.a > TD ? ' (의뢰서보다 뒤 날짜입니다. 간트가 실제와 안 맞을 수 있습니다)' : n.a > TD ? ' (아직 시작 전)' : ' (지금 하는 때)') + n.sub.slice(0, 5).map(function (x) { return '\n   - ' + x.n + ' ' + sh(x.a) + ' ~ ' + sh(x.b); }).join('') : T.length ? '- 간트의 금형 계획은 모두 지났습니다 (마지막 ' + sh(T[T.length - 1].b) + ')' : '- 간트에 날짜가 적힌 금형 계획이 없습니다');
         });
         return '🔖 🔩 **' + (any ? '금형 의뢰서는 있습니다. 금형이 나온 날은 결재로 알 수 없습니다' : bad ? '결재 문서를 읽지 못해 간트 계획만 봤습니다' : wait ? '아직 금형을 시작했다는 문서가 없습니다. 아래는 간트에 적힌 계획입니다' : '금형을 시작했다는 문서를 못 찾았습니다') + '**\n\n' + tx.join('\n\n') + '\n\n간트 날짜는 표준 일정으로 잡은 계획이라 실제 발주와 다를 수 있습니다. 결재는 최근 1년, 나에게 보이는 것만 봤습니다.';
     };
@@ -2622,4 +2622,25 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.meetLines9 = meetLines9; return; }
     root._qaMeetLines9 = meetLines9;
+})(typeof window !== 'undefined' ? window : globalThis);
+/* 🗓 "이번 주 회의 뭐 있어" · "다음 주 회의"(2027-01-01) — AI 가 답해 메일로만 잡은 회의를 빠뜨렸다. 그룹웨어 일정과 메일 글을 날마다 본다. AI 0회, 읽기만 */
+(function (root) {
+    /** 어느 주 회의를 묻는가 → 0(이번 주) · 1(다음 주) · null */
+    var meetWeekAsk9 = function (q) { var s = String(q || '').trim(), m = /^(이번\s*주|금주|다음\s*주|차주)\s*(에|의)?\s*(회의|미팅)\s*(은|는|이|가|들)?\s*(뭐|무슨|언제|있|몇|일정|알려|정리|다\s|$)/.exec(s); return !m || s.length > 26 || /준비|회의록|써\s*줘|잡아|예약|실\s/.test(s) ? null : /다음|차주/.test(m[1]) ? 1 : 0; };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.meetWeekAsk9 = meetWeekAsk9; return; }
+    var DAY = 864e5, p2 = function (n) { return ('0' + n).slice(-2); }, ymd = function (t) { var d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }, WD = '일월화수목금토', cut = function (x, n) { x = String(x || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n) + '…' : x; };
+    root._qaMeetWeek9 = async function (q) {
+        var wk = meetWeekAsk9(q); if (wk == null) return null; var n = new Date(), t0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), mon = t0 - ((n.getDay() + 6) % 7) * DAY + wk * 7 * DAY, from = wk ? mon : t0, to = mon + 6 * DAY;
+        var R = await Promise.all([(root._gwEnsureLogin ? Promise.resolve(root._gwEnsureLogin(function () {})).catch(function () { return null; }) : Promise.resolve(null)).then(function (l) { return l && l.ok === false ? null : fetch('http://127.0.0.1:5000/gw/events?from=' + ymd(from) + '&to=' + ymd(to)).then(function (r) { return r.json(); }); }).catch(function () { return null; }), root._qaWorkL9 ? root._qaWorkL9(from - 35 * DAY).catch(function () { return null; }) : null]);
+        var E = R[0] && R[0].ok ? (R[0].events || []).filter(function (e) { return /회의|미팅|meeting|리뷰|review|QBR|DR\b|세미나|교육/i.test(e.title) && !/휴일/.test(e.calendar || ''); }) : null, M = R[1], out = [], cnt = 0, SQ = {};
+        for (var d = from; d <= to; d += DAY) {
+            var x = new Date(d), L = []; (E || []).forEach(function (e) { var a = new Date(e.start), b = new Date(e.end || e.start); if (a.getTime() < d + DAY && (b.getTime() > d || a.getTime() >= d)) L.push('- ' + (e.allDay ? '종일' : p2(a.getHours()) + ':' + p2(a.getMinutes())) + ' **' + cut(e.title, 80) + '**' + (e.location ? ' · ' + cut(e.location, 30) : '') + ' (그룹웨어, ' + (e.creator || e.calendar || '') + ')'); });
+            (M || []).forEach(function (o) { if (o.t >= d + DAY) return; root._qaMeetLines9(String(o.rb || '') + '\n' + String(o.x || ''), x.getMonth() + 1, x.getDate()).forEach(function (z) { var k = ymd(d) + z.replace(/\s/g, '').slice(-40); if (SQ[k]) return; SQ[k] = 1; var a = new Date(o.t); L.push('- **' + cut(String(o.sj).replace(/^((re|fw|fwd|회신|전달)\s*:\s*)+/i, ''), 60) + '** (메일 ' + (a.getMonth() + 1) + '/' + a.getDate() + ' ' + cut(String(o.f).replace(/<[^>]*>/g, '').replace(/["']/g, ''), 20) + ')\n   - "' + cut(z, 170) + '"'); }); });
+            if (L.length) { cnt += L.length; out.push('**' + (x.getMonth() + 1) + '/' + x.getDate() + '(' + WD[x.getDay()] + ')**' + (d === t0 ? ' 오늘' : '') + '\n' + L.join('\n')); }
+        }
+        var sp = (new Date(from).getMonth() + 1) + '/' + new Date(from).getDate() + '~' + (new Date(to).getMonth() + 1) + '/' + new Date(to).getDate();
+        return '🔖 🗓 **' + (wk ? '다음 주' : '이번 주') + '(' + sp + ') 회의 ' + (cnt ? cnt + '건' : '는 못 찾았습니다') + '**' + (out.length ? '\n\n' + out.join('\n\n') : '') + '\n\n' + (E === null ? '**그룹웨어 일정은 읽지 못했습니다.** ' : '') + (M === null ? '**메일은 읽지 못했습니다.** ' : '') + '그룹웨어 일정과 메일 글(35일 치)을 봤습니다. 메일로만 잡은 회의는 그대로 하는지 확인하세요. 말로만 잡은 회의와 회의실 예약만 한 것은 안 나옵니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return meetWeekAsk9(q) != null ? { direct: '_qaMeetWeek9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return meetWeekAsk9(q) != null ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
