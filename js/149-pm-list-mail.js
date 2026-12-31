@@ -711,6 +711,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     /** 한 분의 이름과 통화·만남·물어볼 말이 함께 있을 때만 이름을 돌려준다 */
     var callAsk = function (q) {
+        if (/전화(가|를)?\s*(왔|와서|와\s*있|받았|받는)/.test(String(q || '')) && /언제|출하|나가|납기/.test(String(q || ''))) return ''; /* 걸려 온 전화에 날짜로 답하는 일 — 내가 걸 전화의 준비가 아니다(js/146 이 답한다) */
         var s = String(q || '').trim(), N = []; if (s.length > 50 || /메일\s*(써|작성|보내)|초안|글로|써\s*(줘|주)|언제\s*(통화|전화|만나)|예약|약속|번호|일정\s*잡/.test(s)) return ''; s.replace(/([가-힣]{2,4}?)\s*(?:책임|매니저|팀장|파트장|선임|수석|부장|과장)?\s*님/g, function (z, n) { if (!/^(고객|팀장|책임|담당|선생|사장|매니저|부장|대표)$/.test(n) && N.indexOf(n) < 0) N.push(n); return z; }); if (!N.length) { var vn = /(?:^|\s)((?:[가-힣]{1,3}\s){2,3}[가-힣]{1,3})\s*님/.exec(s), en = /(?:^|\s)([A-Za-z][a-z]{1,}\s+[A-Z][A-Za-z]{1,})\s*(?:님|씨|이랑|랑|하고|한테|께|에게|과|와)/.exec(s); if (vn && vn[1].split(' ').some(function (w) { return w.length === 1; }) && !/우리|저희|이번|다음/.test(vn[1])) N.push(vn[1]); else if (en) { N.push(en[1]); s = s.replace(en[1], en[1] + '님').replace('님님', '님').replace('님 님', '님'); } } if (N.length !== 1) return '';
         return /통화|전화|콜\s|만나|미팅|얘기하|이야기하/.test(s) && /뭐|걸린|알아야|챙길|할\s*말|못\s*준|물어/.test(s) || /님\s*(한테|께|에게)\s*(뭐\s*)?(물어\s*볼|여쭤\s*볼|여쭐|확인할)\s*(거|것|게|일|내용)?/.test(s) || /님\s*(한테|께|에게)\s*(뭐|뭘|무엇을?)\s*(를\s*)?(확인해야|물어\s*봐야|여쭤\s*봐야|확인하면|물어보면|여쭤보면)/.test(s) ? N[0] : '';
     };
