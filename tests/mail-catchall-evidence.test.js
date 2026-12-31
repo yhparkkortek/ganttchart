@@ -4,7 +4,7 @@
        node tests/mail-catchall-evidence.test.js
 
    실사고: UL 'Draft 성적서 전달 건'(NIMBUSA32 건)이 옛 규칙('kortek' 낱말)으로 KORTEK_개발업무에 자동 배치됐고,
-   같은 발신자의 다음 메일 'UL Draft report 확인 요청의 건' 이 그 기록을 근거로 삼을 수 있었다.
+   같은 발신자의 다음 메일 '거위 초안 보고 보기' 이 그 기록을 근거로 삼을 수 있었다.
    검사 대상은 진짜 js/61 · js/74. 가짜는 경계(localStorage·nasAppFile·타이머)뿐.
    ============================================================================ */
 'use strict';
@@ -41,24 +41,24 @@ ok('보통 프로젝트는 아니다', ctx._mailRouteIsCatchAllRecord('ST', 'ZED
 console.log('\n[2] js/61 발신자 근거 — 잡무로 간 기록은 세지 않는다');
 const P = ctx.MAIL_EVIDENCE_POLICY;
 for (let i = 0; i < Math.max(3, P.senderMin || 3); i++) ctx.mailEvidenceRecord('CA', CA.file_name, { subject: 'UL 건 ' + i, sender: UL, fileName: 'ca' + i }, 'auto');
-let ev = ctx.mailEvidenceFor({ subject: 'UL Draft report 확인 요청의 건', sender: UL, body: '' }, C);
+let ev = ctx.mailEvidenceFor({ subject: '거위 초안 보고 보기', sender: UL, body: '' }, C);
 ok('잡무 후보의 발신자 근거 0', ev.per[1].sender === 0 && !ev.per[1].senderStrong, ev.per[1]);
 ok('발신자 기록 총수에서도 빠진다', ev.per[0].senderTotal === 0, ev.per[0]);
 ok('강한 근거가 하나도 없다', ev.strongIdx.length === 0, ev.strongIdx);
 for (let i = 0; i < Math.max(3, P.senderMin || 3); i++) ctx.mailEvidenceRecord('ST', ST.file_name, { subject: 'UL 성적서 ' + i, sender: UL, fileName: 'st' + i }, 'auto');
-ev = ctx.mailEvidenceFor({ subject: 'UL Draft report 확인 요청의 건', sender: UL, body: '' }, C);
+ev = ctx.mailEvidenceFor({ subject: '거위 초안 보고 보기', sender: UL, body: '' }, C);
 ok('보통 프로젝트로 간 기록은 그대로 센다(NIMBUSA32 강함)', ev.per[0].senderStrong === true && ev.per[0].senderShare === 1, ev.per[0]);
 
 console.log('\n[3] js/61 스레드 근거 — 잡무 자동 배치는 빼고, 사람이 넣은 것은 센다');
-ctx.mailEvidenceRecord('CA', CA.file_name, { subject: 'EMC 3m chamber 사용 협조', sender: 'a@kortek.co.kr', fileName: 't1' }, 'auto');
-ev = ctx.mailEvidenceFor({ subject: 'RE: EMC 3m chamber 사용 협조', sender: 'b@kortek.co.kr', body: '' }, C);
+ctx.mailEvidenceRecord('CA', CA.file_name, { subject: '온실 큰 방 빌리기', sender: 'a@kortek.co.kr', fileName: 't1' }, 'auto');
+ev = ctx.mailEvidenceFor({ subject: 'RE: 온실 큰 방 빌리기', sender: 'b@kortek.co.kr', body: '' }, C);
 ok('자동 배치 스레드는 근거 아님', ev.per[1].thread === 0, ev.per[1]);
-ctx.mailEvidenceRecord('CA', CA.file_name, { subject: 'EMC 3m chamber 사용 협조', sender: 'a@kortek.co.kr', fileName: 't2' }, 'human');
-ev = ctx.mailEvidenceFor({ subject: 'RE: EMC 3m chamber 사용 협조', sender: 'b@kortek.co.kr', body: '' }, C);
+ctx.mailEvidenceRecord('CA', CA.file_name, { subject: '온실 큰 방 빌리기', sender: 'a@kortek.co.kr', fileName: 't2' }, 'human');
+ev = ctx.mailEvidenceFor({ subject: 'RE: 온실 큰 방 빌리기', sender: 'b@kortek.co.kr', body: '' }, C);
 ok('사람이 넣은 스레드는 근거', ev.per[1].thread === 1, ev.per[1]);
 
 console.log('\n[4] js/74 스레드 규칙(threadTarget) — 팀 공용 기록');
-const S1 = 'Draft 성적서 전달 건 32반제품 모니터';
+const S1 = '초안 성적표 건네기 32화분 반죽';
 ctx._mailRoutePlaced('CA', CA.file_name, { _routing: { basis: 'family', decision: 'auto' } }, { subject: S1, sender: UL, key: 'k1' }, 'auto');
 let j = ctx.mailRouteJudge({ subject: 'RE: ' + S1, sender: UL, body: '', refs: [] }, C, null);
 ok('잡무 자동 배치는 스레드로 따라가지 않는다', !(j.basis === 'thread' && j.target && j.target.drive_file_id === 'CA'), j);
@@ -78,9 +78,9 @@ const CU = { drive_file_id: 'CU', file_name: 'ZED_Nimbrel_Upright Profile_49.0.j
 const C5 = [ST, UN, CI, CU];
 j = ctx.mailRouteJudge({ subject: 'RE: Zed Wonder Sustainability Data Request', sender: 'naraeo@kortek.co.kr', body: 'Dual MVD, TOPPER, BTN 3종 재활용률 BOM 정리', refs: [] }, C5, null);
 ok('본문의 BTN 으로 ORDELSA>BTN 에 안 간다', !(j.target && j.target.drive_file_id === 'UN'), j);
-j = ctx.mailRouteJudge({ subject: "[환경 대응 의뢰서] Nimbrel Dual Main Top Cover Assy'", sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
+j = ctx.mailRouteJudge({ subject: "[온실 돌봄 부탁] Nimbrel Dual Main Top Cover Assy'", sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
 ok('"환경 대응" 하나로 Nimbrel iDeck 에 안 간다', !(j.target && j.target.drive_file_id === 'CI'), j);
-j = ctx.mailRouteJudge({ subject: '[환경 대응 의뢰서] ZED _Nimbrel 18.5" iDeck', sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
+j = ctx.mailRouteJudge({ subject: '[온실 돌봄 부탁] ZED _Nimbrel 18.5" iDeck', sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
 ok('모델(Nimbrel 18.5)이 적힌 건 그대로 간다', !!(j.target && j.target.drive_file_id === 'CI'), j);
 
 console.log('\n[6] 보관함 대기 재점검 (2026-11-25 2차 실측) — 부품 코드·형태 낱말·크기');

@@ -5,7 +5,7 @@
 
    왜 — 반복회의 일정이 바뀔 때마다 Outlook/Exchange가 스스로 보내는 "자동 업데이트"
    알림 메일(실행할 내용 없음)이 올 때마다 새 업무로 등록돼 같은 회의가 계속 새 리프로
-   쌓였다(실측: ZED_NIMBUSA32_32.0 "SL-1 Proto B topper status" 한 건이 10/22·10/29
+   쌓였다(실측: ZED_NIMBUSA32_32.0 "화분 B 뚜껑 모임" 한 건이 10/22·10/29
    두 번의 일정 변경만으로 벌써 4건). AI가 매번 다른 말로 요약하는 [핵심내용] 문장이
    아니라 **Exchange가 보내는 원문(mailRaw.body2000)의 고정 문구**로 건너뛴다.
 
@@ -45,7 +45,7 @@ console.log('\n■ _mailIsAutoNotice — Exchange 원문 고정 문구로 판정
     ok('"has been automatically updated" 한 문구만 있어도 → true',
         win._mailIsAutoNotice({ body2000: 'Your meeting has been automatically updated.' }) === true);
     ok('평범한 업무 메일 본문 → false',
-        win._mailIsAutoNotice({ body2000: 'SL-1 Proto B topper status 관련 정기 회의 일정 공유드립니다.' }) === false);
+        win._mailIsAutoNotice({ body2000: '화분 B 뚜껑 모임 관련 정기 회의 일정 공유드립니다.' }) === false);
     ok('mailRaw 자체가 없어도 안 던진다(false)', win._mailIsAutoNotice(null) === false && win._mailIsAutoNotice(undefined) === false);
     ok('body2000 이 빈 문자열이어도 false', win._mailIsAutoNotice({ body2000: '' }) === false);
 }
