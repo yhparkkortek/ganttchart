@@ -1623,4 +1623,8 @@ ok('재촉할 거 = 답 안 온 거', ['재촉할 거 있어', '재촉할 거 �
   ok('발주 뒤에 이어진 글', Q[0].af.length === 1 && Q[0].af[0].re && !P[0].af.length && /들어올 날짜가 아직 안 정해졌습니다\. 4\/5/.test(q) && /솜털 재질/.test(q));
   const o = { nm: 'x', no: '590002', my: '김견본', R: [], PO: P }, s = I.tppSay9(o, { g: 1, k: 'order' }), b = I.tppSay9(o, { g: 0, k: 'order' }), a = I.tppSay9(o, { g: -1, k: 'order' });
   ok('토퍼 발주 답', /양산 37세트 발주는 나갔습니다/.test(s) && /193002 74개/.test(s) && !/193003/.test(s) && !/라견본/.test(s) && /발주했다는 글은 못 찾았습니다/.test(b) && /샘플 몫 1건/.test(a) && /193001/.test(a) && /4\/9 비나 납품/.test(a)); }
+{ const N = ['나견본', '다견본'], C = I.chf9, H = I.chHot9([{ kind: 'nudge', who: '나견본' }, { kind: 'nudge', prom: 1 }, { kind: 'nudge', soon: 9 }, { kind: 'apv', eco9: 5 }]), E = [{ d: 'Dave Goose', n: '라견본' }, { d: 'Ann', n: '마견본' }];
+  ok('답 안 온 목록 이어 묻기', ['그중에 급한 거', '제일 급한 건 뭐야?', '먼저 재촉할 거'].every(q => (C(q, N) || {}).k === 'hot') && ['다 써줘', '전부 재촉해줘'].every(q => (C(q, N) || {}).k === 'all') && C('나견본 님 것만', N).nm === '나견본' && C('다견본 님은?', N).nm === '다견본' && !C('가견본 님 것만', N) && !C('급한 업무 정리해줘', N) && !C('다 됐어', N));
+  ok('급한 것 고르기', H.A.map(c => c.eco9 || c.soon).join() === '5,9' && H.B.length === 1 && H.n === 1);
+  ok('견적 물어볼 분', I.qteWho9({ mn: 1, s: 'Dave to bring the kite quote' }, E) === '라견본' && I.qteWho9({ mn: 1, s: 'Joe to bring the kite quote' }, E) === '' && I.qteWho9({ w: '가견본', to: '나견본', s: '연' }, E) === '나견본' && I.qteAsk9('그럼 누구한테 물어봐', true) === 'who' && I.qteAsk9('1번 금형비 얼마야', true) === 'tool' && I.qteAsk9('금형비 얼마야', false) === ''); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
