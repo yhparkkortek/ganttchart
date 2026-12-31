@@ -2552,11 +2552,13 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 파일 이름에서 제품 이름 한 낱말 */
     var openW9 = function (f) { return (String(f || '').match(/[A-Za-z]{5,}/g) || [])[0] || ''; };
     if (typeof module !== 'undefined' && module.exports) { module.exports.relEnd9 = relEnd9; module.exports.shipWhen9 = shipWhen9; module.exports.openW9 = openW9; return; }
+    /** 발송 안내가 있으면 그것, 없으면 예전 답(단계 일정) */
+    root._qaShipWhen9 = async function (q) { var t = null; try { t = root._qaShipNotice ? await root._qaShipNotice(q) : null; } catch (e) { t = null; } return typeof t === 'string' && /🛫 \*\*/.test(t) && /\n- \*\*\d{1,2}\/\d{1,2} /.test(t) ? t : root._qaStageWhen ? root._qaStageWhen(q) : t; };
     var ask = function (q) { return relEnd9(q) || shipWhen9(q) != null; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
         var r = o.apply(this, arguments), n = openW9(root.currentDriveFileName), h = shipWhen9(q);
         if (relEnd9(q) && n && root._relAsk9 && root._relAsk9(n + ' ' + q) === 'one' && (!r || !r.then && !/^_qaRelAns9$/.test(r.direct || ''))) return { direct: '_qaRelAns9', q: n + ' ' + q };
-        if (h != null && (h || n) && (!r || !r.then && (!r.direct || !h /* 이름 없이 물으면 단계 일정이 아니라 보낸 기록 */))) return { direct: '_qaShipNotice', q: h ? String(q) : n + ' ' + q };
+        if (h != null && (h || n) && (!r || !r.then && (!r.direct || !h || /^_qa(StageWhen|ShipNotice)$/.test(r.direct)))) return { direct: '_qaShipWhen9', q: h ? (r && r.q) || String(q) : n + ' ' + q };
         return r;
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ask(q) ? false : sy.apply(this, arguments); };
