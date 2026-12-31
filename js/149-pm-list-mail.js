@@ -2059,3 +2059,32 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return quickAsk9(q) && !(r && r.direct) ? { direct: '_qaQuick9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return quickAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🧳 "3/6 생산에 누가 가 있어" · "이번 주 비나 현장에 누구 있어" (2026-12-31) — 출장 기간은 메일에만 있어 모른다고 했다. 본인이 적은 출장 기간과 그날 만드는 내 제품을 잇는다. 읽기만, AI 0회 */
+(function (root) {
+    var DAY = 864e5;
+    /** → {a, b, say} | null */
+    var siteAsk9 = function (q, now) {
+        var s = String(q || '').trim(); if (s.length > 40 || !/생산|비나|VINA|베트남|현장|공장/i.test(s) || !/(누가|누구|누군가)\s*(가\s*있|나가\s*있|있|가\b|가나|가\s*\??$|와\s*있|남)/.test(s) || /메일|초안|문의|담당|물어|연락|전화|언제/.test(s)) return null;
+        var n = new Date(now), t0 = +new Date(n.getFullYear(), n.getMonth(), n.getDate()), mo = +new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 6) % 7), m = /(?:^|[^\d\/])(1[0-2]|0?[1-9])\s*(?:\/|월)\s*(3[01]|[12]\d|0?[1-9])(?!\d)/.exec(s); if (m) { var t = +new Date(n.getFullYear(), m[1] - 1, +m[2]); if (t < t0 - 150 * DAY) t = +new Date(n.getFullYear() + 1, m[1] - 1, +m[2]); return { a: t, b: t, say: +m[1] + '/' + +m[2] }; }
+        return /다음\s*주/.test(s) ? { a: mo + 7 * DAY, b: mo + 11 * DAY, say: '다음 주' } : /이번\s*주/.test(s) ? { a: mo, b: mo + 4 * DAY, say: '이번 주' } : /내일/.test(s) ? { a: t0 + DAY, b: t0 + DAY, say: '내일' } : { a: t0, b: t0, say: '오늘' };
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.siteAsk9 = siteAsk9; return; }
+    root._qaOnSite9 = async function (q) {
+        var A = siteAsk9(q, Date.now()) || siteAsk9('오늘 비나에 누가 있어', Date.now()), md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, X = await Promise.all([root._qaAwayBook9(false).catch(function () { return null; }), root._qaPlanTbl9 ? root._qaPlanTbl9().catch(function () { return null; }) : null, root._qaMyCodes9(), root._qaSourcesFor('모든 프로젝트 업무').catch(function () { return null; })]); if (!X[0]) return '🔖 🧳 출장 메일을 읽지 못했습니다. 잠시 뒤 다시 물어 주세요.';
+        var bk = []; try { bk = root.AddressBook.load() || []; } catch (e) { bk = []; } var VN = /VINA|비나|베트남|vietnam/i, T = X[0].filter(function (o) { return /출장/.test(o.w) && o.a <= A.b && o.b >= A.a; }), S = T.filter(function (o) { return VN.test([o.sj, o.s, o.tx].join(' ')); }), E = T.filter(function (o) { return S.indexOf(o) < 0; }), M = [], add = function (m) { if (m && !m.approval && m.date) M.push(m); };
+        ((X[3] && X[3].srcs) || []).forEach(function (s) { (s.gd || []).forEach(function (r) { if (r) add(r._mailRaw); }); }); try { (root._qaCards() || []).forEach(function (c) { if (c) add(c.mailRaw); }); } catch (e) { /* 보관함 없이 */ }
+        var why = function (o) { var L = M.filter(function (m) { var t = +new Date(String(m.date).replace(' ', 'T')); return t > o.a - 40 * DAY && t < o.b + DAY && String(m.sender || '').toLowerCase().indexOf(o.e) >= 0 && /출장/.test(m.subject || '') && /지원|대응|생산/.test(m.subject || ''); }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); })[0]; return L ? String(L.subject).replace(/^(\s*(re|fw|fwd)\s*:\s*)+/i, '').slice(0, 90) : ''; }, li = function (o) { var h = bk.filter(function (p) { return p && p.name !== p.dept && String(p.email || '').toLowerCase() === o.e; })[0], w = why(o); return '- **' + (h ? h.name : o.n) + ' 님** ' + md(o.a) + '~' + md(o.b) + (h && (h.mobile || h.phone) ? ' · ' + (h.mobile || h.phone) : '') + (w ? '\n  - 출장 메일: "' + w + '"' : ''); };
+        var R = (X[1] && X[1].R) || {}, C = X[2] || {}, inn = function (v) { var hit = false; String(v || '').replace(/(\d{1,2})\/(\d{1,2})(?:\s*~\s*(?:(\d{1,2})\/)?(\d{1,2}))?/g, function (z, m, d, m2, d2) { var y = new Date(A.a).getFullYear(), a = +new Date(y, m - 1, +d), b = d2 ? +new Date(y, (m2 || m) - 1, +d2) : a; if (a <= A.b && b >= A.a) hit = true; return z; }); return hit; }, P = Object.keys(R).filter(function (k) { return C[k] && !R[k].old && (inn(R[k].prod) || inn(R[k].note)); });
+        return '🔖 🧳 **' + A.say + ' 비나에 가 계신 분은 ' + (S.length ? S.length + '명입니다' : '메일에서 찾지 못했습니다') + '**' + (S.length ? '\n\n' + S.map(li).join('\n') : '') + (P.length ? '\n\n**그때 만드는 내 제품**\n' + P.map(function (k) { return '- ' + k + ' ' + R[k].name + ' · ' + (R[k].note || R[k].prod); }).join('\n') : '') + (E.length ? '\n\n**어디로 가는지 안 적힌 출장**\n' + E.slice(0, 5).map(li).join('\n') : '') + '\n\n메일에 본인이 적은 출장만입니다. 비나 현지 직원과, 메일로 안 알린 출장은 앱이 모릅니다. 그 제품을 맡아 가신 것인지도 확인해 주세요.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return siteAsk9(q, Date.now()) && (!r || r.agent || !r.direct || r.direct === '_qaTripWhen') ? { direct: '_qaOnSite9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return siteAsk9(q, Date.now()) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🗂 "○○ 지금까지 불량 뭐 있었어" (2026-12-31) — 같은 뜻의 "불량 이력 정리해줘" 는 번호를 고르는 짧은 표인데 이 말만 긴 글로 답했다 → 같은 길로 */
+(function (root) {
+    var badSay9 = function (q) { var m = /^(.{2,24}?)\s*(지금까지|그동안|여태(까지)?|이제까지|최근에?)?\s*(에|에서|의|은|는)?\s*(불량|이슈|품질\s*문제|문제)(는|은|가|이)?\s*(뭐|뭐뭐|어떤\s*(거|게)|무슨\s*일)\s*(가\s*)?(있었|나왔|생겼|났었)\S*\s*[?？.]*$/.exec(String(q || '').trim()); if (!m || /오늘|어제|이번|지난|고객|현장|비나|메일/.test(m[1])) return ''; return m[1].replace(/\s*(지금까지|그동안|여태까지|여태|이제까지|최근)\s*$/, '').trim() + ' 불량 이력 정리해줘'; };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.badSay9 = badSay9; return; }
+    var nq = root._qaNorm; if (typeof nq === 'function') { var w = function (q) { var z = badSay9(q); return nq.call(this, z || q); }; Object.keys(nq).forEach(function (k) { w[k] = nq[k]; }); root._qaNorm = w; }
+})(typeof window !== 'undefined' ? window : globalThis);
