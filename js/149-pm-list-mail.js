@@ -150,6 +150,21 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
     var ts = function (s) { return Date.parse(String(s || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d)/, '$1T$2')) || 0; };
     var mails = function () { var L = []; try { L = (root.TaskInbox && (root._qaCards ? root._qaCards() : root.TaskInbox.load())) || []; } catch (e) { L = []; } L = Array.isArray(L) ? L : L.items || []; var R = L.map(function (c) { return c && c.mailRaw; }).concat((root.globalData || []).map(function (r) { return r && r._mailRaw; })), S = {}; return R.filter(function (m) { return m && m.subject && !m.approval; }).map(function (m) { return { t: ts(m.date), sj: String(m.subject), se: String(m.sender || ''), raw: m }; }).filter(function (m) { var k = m.t + m.se; if (S[k]) return false; S[k] = 1; return true; }); };
+    /** "그 자료 팀원들한테 뭐 물어봐야 돼" → 묻는 말을 뗀 나머지. 묻는 말이 아니면 '' */
+    var askQ9 = function (q) {
+        var s = String(q || '').trim(); if (s.length > 40 || !/물어|여쭤|여쭐/.test(s) || !/자료|준비/.test(s) || !/누구|팀원|팀|사람|뭐|무엇/.test(s)) return '';
+        var z = s.replace(/(팀원|팀|사람|담당자|다른\s*분)(들)?(한테|에게|께)?|누구(누구)?(한테|에게|께)?|(뭐|무엇|뭘)(를|을)?|(물어|여쭤|여쭐)\S*|돼|되지|되나|해야|하지|거|것|좀|[?？.!]/g, ' ').replace(/\s+/g, ' ').trim(); return words(z).length ? z + ' 준비' : '';
+    };
+    /** 정리한 답 글에서 물을 분·담당 없는 것·온 답만 */
+    var askOf9 = function (t) {
+        var S = String(t || ''), pick = function (re) { var m = re.exec(S); return m ? m[1].trim() : ''; }, due = pick(/\*\*기한은 ([^*]+)\*\*/), A = pick(/\*\*여쭤볼 것\*\*\n([\s\S]*?)(?:\n\n|$)/), re = pick(/- 팀에 부탁한 뒤 온 답: ([^\n]+)/), O = [], x, g = /\*\*([^*\n]+)\*\* \([^)\n]*쪽\) — 지난번에 날짜로만[^\n]*\n((?:- [^\n]+\n?)+)/g;
+        while ((x = g.exec(S))) O.push({ n: x[1], L: x[2].trim().split('\n').map(function (l) { return l.replace(/^- /, '').split(':')[0]; }) }); return { due: due, ask: A ? A.split('\n') : [], re: re, open: O };
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.prep.askQ9 = askQ9; module.exports.prep.askOf9 = askOf9; }
+    root._qaPrepAsk9 = async function (q) {
+        var z = askQ9(q), t = z ? await root._qaPrepAns9(z) : ''; if (!t) return null; var o = askOf9(t), P2 = o.ask.filter(function (l) { return / 님: /.test(l); }), NO = o.ask.filter(function (l) { return !/ 님: /.test(l); });
+        return '🔖 🙋 **' + (P2.length ? '여쭤볼 분은 ' + P2.length + '명입니다' : '이름을 정해 여쭤볼 분은 찾지 못했습니다') + '**' + (o.due ? ' — 자료 기한 ' + o.due : '') + (P2.length ? '\n\n' + P2.join('\n') : '') + (NO.length ? '\n\n**누구에게 물을지 먼저 정할 것**\n' + NO.join('\n') : '') + o.open.map(function (x) { return '\n\n**' + x.n + '** — 제품마다 지금 상태를 물어야 하는데 담당이 자료에 적혀 있지 않습니다\n- ' + x.L.join(', '); }).join('') + (o.re ? '\n\n이미 팀에 부탁하셨고, 온 답: ' + o.re : '') + '\n\n지난 자료와 지금 일정을 견주어 날짜가 비거나 어긋난 것만 골랐습니다. 제품마다 지난번 날짜는 "' + (words(z)[0] || '') + ' 자료 준비해줘" 에 있습니다.';
+    };
     root._deckPrep = function (q) { var F = find(String(q || '').trim(), mails(), Date.now()); return F.length ? F : null; };
     var zipOf = async function () { if (root.JSZip) return root.JSZip; var m = await import('https://esm.sh/jszip@3.10.1'); return m.default || m; };
     /** .pptx → [{no, x(모든 글), boxes, rows}] */
@@ -192,7 +207,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var K = Object.keys(ask).filter(function (k) { return k !== '?'; }); if (K.length || ask['?']) h += '\n\n**여쭤볼 것**' + K.map(function (k) { return '\n- ' + k + ' 님: ' + ask[k].join(', ') + ' 날짜 확인'; }).join('') + (ask['?'] ? '\n- 담당을 앱에서 찾지 못한 제품: ' + ask['?'].join(', ') : '');
         return h + '\n\n생산 예정은 메일의 공장 일정입니다. 고객 자료의 양산 시작과 같은 뜻인지는 확인하고 적으세요. 발표자료 파일은 고치지 않았습니다.';
     };
-    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = null; try { r = root._deckPrep(q); } catch (e) { r = null; } return r ? { direct: '_qaPrepAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = null; try { r = root._deckPrep(q); } catch (e) { r = null; } if (!r) try { if (askQ9(q) && root._deckPrep(askQ9(q))) return { direct: '_qaPrepAsk9', q: String(q) }; } catch (e) { /* 원래 길 */ } return r ? { direct: '_qaPrepAns9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /** 🧪 신뢰성 시험 현황(2026-12-30) — "지금 시험 들어가 있는 제품"·"의뢰서 올리고 결재 안 된 거"·"○○ 신뢰성 시험 언제 끝나".

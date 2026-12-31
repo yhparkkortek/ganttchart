@@ -1342,7 +1342,7 @@
                 + '</tr>';
         });
         html += '</tbody></table></div>';
-        return html;
+        return window._maskCardNo(html);   // 💳 목록 표의 미리보기 글에 카드번호가 그대로 나왔다(2026-12-31)
     };
 
     /**
@@ -1503,7 +1503,7 @@
                 + (TG.length > P9.topThreads ? '\n- ' + window._t('그 밖 ' + (TG.length - P9.topThreads) + '개 이야기', (TG.length - P9.topThreads) + ' more') : '')
                 + '\n\n' + window._t('궁금한 이야기를 말해 주세요 — 예: "라벨 생산 적용 건 지금 어디까지 왔어", "3번 자세히"', 'Ask about a thread, e.g. "3번 자세히"');
         }
-        var md = window._qaMailMarkdownTable(mails);
+        var md = window._maskCardNo(window._qaMailMarkdownTable(mails));
         var html = window._qaBuildRowChipTable ? window._qaBuildRowChipTable('gwmail', mails) : '';
         if (html && fold9) html = '<details style="margin-top:4px;"><summary style="cursor:pointer; color:var(--ui-accent, #00707d); font-size:12px;">📋 ' + window._t('메일 ' + mails.length + '통 전체 표 펼치기', 'Show all ' + mails.length + ' mails') + '</summary>' + html + '</details>';
         if (!html) {                       // 칩 표를 못 만들면 마크다운 표로 — 렌더러가 표로 그린다

@@ -769,8 +769,12 @@ window.PRIV_SJ = window.PRIV_SJ || /인사\s*(평가|고과)|평가\s*(결과|�
 window.PRIV_BODY = window.PRIV_BODY || /(혼자|님|본인)\s*만\s*(알고|아시고|알아)/;
 window._isPrivMail = function (subject, body) { var h = window.PRIV_SJ.test(String(subject || '')) || !!body && window.PRIV_BODY.test(String(body)); try { return localStorage.getItem('gantt_priv_mail_off') !== '1' && h; } catch (e) { return h; } };
 /** 🔒 [2026-12-31] 메일에 평문으로 적힌 비밀번호는 AI 로 보내기 직전에 가린다. 화면과 저장된 메일은 그대로다 */
+/** 💳 16자리 카드번호 — 네 자리씩 끊은 것, 또는 '카드번호' 뒤에 붙여 쓴 것 */
+window._maskCardNo = function (t) {
+    return String(t == null ? '' : t).replace(/(^|[^\d])[3-9]\d{3}([- \u00a0])\d{4}\2\d{4}\2\d{4}(?!\d)/g, '$1(카드번호라 가림)').replace(/(카드\s*(?:번호)?\s*[:：]?\s*)[3-9]\d{15}(?!\d)/g, '$1(카드번호라 가림)');
+};
 window._qaMaskSecret = function (t) {
-    return String(t == null ? '' : t).replace(/((?:비밀\s*번호|패스\s*워드|비번|\bpass\s?word\b|\bpasswd\b|\bP\/?W\b)\s*[)\]]?\s*)([:：=]\s*|(?:는|은)\s+|\s)([^\s가-힣,()\[\]{}<>"']{4,60})/ig, function (a, k, sep, v) {
+    return window._maskCardNo(t).replace(/((?:비밀\s*번호|패스\s*워드|비번|\bpass\s?word\b|\bpasswd\b|\bP\/?W\b)\s*[)\]]?\s*)([:：=]\s*|(?:는|은)\s+|\s)([^\s가-힣,()\[\]{}<>"']{4,60})/ig, function (a, k, sep, v) {
         var word = /^[a-z]+[.,!?]?$/i.test(v), en = !/[가-힣]/.test(k); if (en && word && !/[:：=]/.test(sep)) return a;   // "password reset" 같은 보통 말
         return k + sep + '(비밀번호라 가림)';
     });

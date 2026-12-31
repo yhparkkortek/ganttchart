@@ -2755,8 +2755,15 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         // 간트 틀의 단계 날짜만 말하고 메일 뒷부분의 출고일을 놓쳤다(2026-12-30 실측) → 전문에서 뽑은 날짜를 맨 위에
         var D9 = []; if (T[0] === '샘플(시제품)' && ns.length <= 3) { try { D9 = await window._qaEndNews9('', ns); } catch (e) { D9 = []; } D9 = Array.isArray(D9) ? D9 : []; }
         /* 간트에 잘못 들어온 다른 제품의 메일 한 통이 그 줄기를 통째로 끌고 왔다 */ D9 = D9.filter(function (l) { return !window._qaOtherProd9((/"([^"]*)/.exec(String(l).replace(/(\d)"/g, '$1″')) || [])[1] || '', ns); });
+        if (T[0] === '샘플(시제품)' && ns.length <= 2 && /준대|온대|준다|준댔|들어오|들어와|언제\s*(와|오|줘|받)|받(을|기로|나)/.test(q)) { var SY9 = []; try { SY9 = window._qaSmpSay9((await rawMails9(130)).filter(function (r) { return (r.ps || []).some(function (p) { return ns.indexOf(bare(p)) >= 0; }) && !window._qaOtherProd9(r.sj, ns); })); } catch (e) { SY9 = []; } if (SY9.length) out.unshift('📌 **샘플을 언제 받는지 메일에 적힌 말** (새 것부터 — 받을 샘플은 간트 단계가 아니라 이것을 보세요)\n' + SY9.map(function (x) { return '- ' + md(x.t) + ' ' + who9(x.se) + ' 님: "' + cut(x.s, 220) + '"'; }).join('\n')); }
         if (D9.length) out.unshift('📌 **메일에 적힌 출고·작업 날짜** (새 것부터 — 간트 단계 날짜보다 이것이 실제에 가깝습니다)\n' + D9.slice(0, 6).join('\n'));
         return (/금형|tool/i.test(String(q)) ? '⚠️ **금형 일정 날짜가 적힌 글은 찾지 못했습니다.** 아래 TOOLING 날짜는 간트 틀에 처음부터 있던 단계 날짜라 실제 금형 일정이 아닙니다. 맨 아래 메일과 결재를 보세요.\n\n' : '') + out.join('\n\n') + (L.length ? '\n\n**최근 메일**' + (ns.length > 1 ? ' (' + nm + ')' : '') + '\n' + L.map(function (x) { return '- ' + md(x.t) + ' ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + cut(x.n, 40) + ' — ' + cut(x.c, 130); }).join('\n') : '') + '\n\n간트 날짜는 표준 일정이라 실제 시험·인증은 메일 쪽이 더 정확할 수 있습니다.\n\n_(AI 호출 0회)_';
+    };
+    /** 샘플이 언제 되는지 적은 문장 — 보낸 이가 쓴 글에서만, 달이나 때가 같이 적힌 것. 새 것부터 셋 */
+    window._qaSmpSay9 = function (M) {
+        var R = [], H = {}; (M || []).slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (r) {
+            String(r.b || '').split(/\bFrom\s*:|-{2,}\s*Original|보낸\s*사람\s*:/i)[0].replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).forEach(function (s) { s = s.trim(); var k = s.slice(0, 50); if (H[k] || s.length > 400 || /[│|]/.test(s) || !/샘플|시료|sample/i.test(s) || !/(1[0-2]|[1-9])\s*월|내년|내달|다음\s*달|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(s) || !/공급|가능|입고|도착|수령|받|예정|receive|available|arriv|share|schedule/i.test(s)) return; H[k] = 1; R.push({ t: r.t, se: r.se, s: s }); });
+        }); return R.slice(0, 3);
     };
     // 🏁 JIRA 를 많이 닫은 사람
     window._qaJiraCloser = async function (q) {

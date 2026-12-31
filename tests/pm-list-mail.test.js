@@ -17,6 +17,13 @@ T(M.askOf('팀별로 상신 요청드립니다.\n1. 차이가 10% 이상인 경�
 const amt = { t: t('2026-12-07T08:00'), sj: '금액 업데이트 요청', from: '가', body: [row('연도', '코드', '금액', '담당자'), row('2026', '500001', '300000', '홍길동'), row('2026', '500002', '101750', '김철수')].join('\n') };
 p = M.pick([amt], [{ t: t('2026-12-10T10:00'), title: '승인원[300000]' }], [], '홍길동'); T(p[0].open.length === 1 && p[0].open[0].codes.join() === '500001', '금액은 코드가 아님');
 // 자료 요청 메일 → 우리 팀 몫 준비
+// 자료를 만들며 팀에 물을 것 — 묻는 말이 아니면 받지 않는다(지어낸 글)
+{ const D = M.prep; T(D.askQ9('GARDEN 자료 팀원들한테 뭐 물어봐야 돼') === 'GARDEN 자료 준비' && D.askQ9('GARDEN 자료 누구한테 뭐 여쭤봐') === 'GARDEN 자료 준비', '팀에 물을 것을 묻는 말'); T(['GARDEN 자료 준비해줘', '화분 색 누구한테 물어봐', '자료 누구한테 물어봐'].every(x => !D.askQ9(x)), '다른 말은 받지 않는다');
+  const o = D.askOf9('머리\n\n**기한은 2/3, 온실에 회신** (4일 남음)\n- 팀에 부탁한 뒤 온 답: 나래 님(2/1) "없음"\n\n**흙 표** (7쪽) — 지난번에 날짜로만 적어 둔 것, 고쳐야 합니다\n- 큰 화분: 흙 봄\n- 작은 화분: 흙 가을\n\n**여쭤볼 것**\n- 달구 님: 큰 화분 날짜 확인\n- 담당을 앱에서 찾지 못한 제품: 긴 화분\n\n끝');
+  T(o.due === '2/3, 온실에 회신' && o.ask.length === 2 && /나래/.test(o.re) && o.open[0].L.join() === '큰 화분,작은 화분', '물을 분과 담당 없는 것'); }
+// 샘플이 언제 되는지 적은 문장(지어낸 글)
+{ const x = require('fs').readFileSync(require('path').join(__dirname, '../js/109-qa-followup.js'), 'utf8'), i = x.indexOf('    window._qaSmpSay9 = '), w = {}; new Function('window', x.slice(i, x.indexOf('    // 🏁 JIRA 를 많이 닫은 사람', i)))(w);
+  const r = w._qaSmpSay9([{ t: 1, se: 'a', b: '씨앗 샘플은 4월에 받습니다. 흙은 5월에 옵니다.' }, { t: 2, se: 'b', b: 'Pot samples arrive in March. Thanks.\nFrom: x\n샘플 6월 입고' }, { t: 3, se: 'c', b: '샘플 사진을 봤습니다.' }]); T(r.length === 2 && r[0].t === 2 && !r.some(z => /6월|5월/.test(z.s)), '샘플 때를 적은 문장만, 인용은 빼고'); }
 { const D = M.prep, n = t('2026-12-20T10:00'), F = [{ t: t('2026-12-18T09:00'), sj: '[자료 요청] 화분 GARDEN 준비 및 제출 일정' }, { t: t('2026-12-18T09:00'), sj: 'GARDEN 화분 배송' }];
   T(D.find('GARDEN 자료 준비해줘', F, n).length === 1 && D.find('GARDEN 언제까지야', F, n).length === 1, '요청 메일이 있을 때만 받음'); T(!D.find('씨앗 자료 준비해줘', F, n).length && !D.find('GARDEN 메일 써줘', F, n).length && !D.find('자료 준비해줘', F, n).length, '다른 물음은 안 받음');
   const R = D.parse('담당 항목을 적어 1월 9일(토)까지 꽃밭3팀으로 회신 부탁드립니다. 1. 작성 항목 및 담당(안)\nOpening: 꽃밭3팀물 문제(1~2장): 이구름 책임Seed(흙, 물 등): 화분2팀·꽃밭3팀Growing Plan Table: 화분2팀상기 항목 외에 있으면 적어 주세요. 2. 추진 일정(안)\n1/9(토):취합1/11(월):보고 1/20(수): 발표 감사합니다.');
