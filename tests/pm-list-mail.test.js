@@ -355,5 +355,7 @@ T(['1월에 시험 의뢰해야 할 거 있어', '신뢰성 시험 의뢰서 올
 { const f = M.labUseAsk9, L = 'LABEL>화분', r = M.labMix9([{ IDNRK: '990001', OJTXP: L, MENGE: '1' }, { IDNRK: '990009', OJTXP: 'POT>흙' }], [{ n: '가', R: [{ kind: 'del', code: '990001', desc: L }, { kind: 'add', code: '990002', desc: L + '2', a: '2' }] }, { n: '나', R: [{ kind: 'qty', code: '990002', desc: L + '2', b: '2', a: '3' }] }]);
   T(f('화분에 들어가는 라벨 뭐야') && f('씨앗에 붙는 라벨 알려줘') && !f('라벨에 펌웨어 뭐라고 적어') && !f('라벨 뭐 바뀌었어') && !f('라벨 붙이는 위치 알려줘'), '들어가는 라벨 묻는 말');
   T(r.length === 1 && r[0].code === '990002' && r[0].qty === '3' && r[0].src === '나', '라벨에 설계변경 얹기');
+  const sp = (c) => ({ revisions: { R1: { labelItems: [{ code: c }] } } }), z = M.labSpec9({ 'label-spec#가': sp('990001'), 'label-spec@PROTO A#가': sp('990002'), 'label-spec@MP#가': sp('990003'), 'label-spec@MP#나': sp('990004') }, '가');
+  T(z.n === 'MP R1' && z.codes.join() === '990003' && M.labSpec9({ 'label-spec#가': sp('990001') }, '가').codes[0] === '990001' && !M.labSpec9({}, '가'), '가장 뒤 회차 라벨사양서');
   T(M.nextAsk9('결재 막혀 있는 설계변경 있어').f === '_qaEcoNow' && !M.nextAsk9('화분 막혀 있어'), '막힌 설계변경'); }
 Promise.all(PEND).then(() => { console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0); }, e => { console.log('❌ ' + e.message); process.exit(1); });
