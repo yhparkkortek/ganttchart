@@ -6648,7 +6648,7 @@
     }
     var LIVE9 = false;
     async function handle(q0) {
-        if (foldQ9(q0)) { push('user', q0); say(FOLD9.t); return true; } var cu9 = cusQ9(q0); if (cu9 && await cusGo9(q0, cu9)) return true; var tp9m = tppNow9(q0); if (tp9m && tp9m.k === 'mail' && await tppGo9(q0, tp9m)) return true; var mw0 = mwdK9(q0); if (mw0 && await mwdGo9(q0, mw0)) return true;
+        if (foldQ9(q0)) { push('user', q0); say(FOLD9.t); if (LASTDU9 && LASTDU9.full9) { LASTDU9.msg = SAID; LIST9 = LASTDU9; } return true; } var cu9 = cusQ9(q0); if (cu9 && await cusGo9(q0, cu9)) return true; var tp9m = tppNow9(q0); if (tp9m && tp9m.k === 'mail' && await tppGo9(q0, tp9m)) return true; var mw0 = mwdK9(q0); if (mw0 && await mwdGo9(q0, mw0)) return true;
         if (rwQ9(q0)) return rwMail9(q0); if (rwA9(q0) && await rwAsk9(q0)) return true; var le9 = lefQ9(q0, Date.now()); if (le9 && await lefGo9(q0, le9)) return true; var eu9 = ecuQ9(q0); if (eu9 && await ecuGo9(q0, eu9)) return true; var rt0 = rwIn9(q0); if (rt0 && await rwTold9(q0, rt0)) return true; var tp0q = tppNow9(q0); if (tp0q && await tppGo9(q0, tp0q)) return true; var mt0q = matNow9(q0); if (mt0q && await matRun9(q0, mt0q)) return true; if (befRdy(q0) && /(?:^|\D)5\d{5}(?!\d)/.test(q0) && await befAns(q0)) return true;
         var eo0 = eolQ(q0); if (eo0) return await eol(q0, eo0);
         var id9 = itDid9(q0), it0 = id9 ? tickQ(id9 + '번 했어') : null; if (it0) return await tick(q0, it0);
