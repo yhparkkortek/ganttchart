@@ -54,4 +54,8 @@ T(r4.seen.units === 2 && r4.seen.compared === 1 && /2개 중 1개만/.test(V.tex
 const r5 = V.check({ td: { bomByUnit: { AAA: { rows: bomA } } }, qty: { AAA: [{ code: '199001', eco: 0.028, bom: 0.28, x: 10, big: 'bom' }] } });
 T(has(r5.ask, '부품 수량', 'AAA', /199001 .*0\.028 .*0\.28 \(부품표가 10배\)/) && r5.ask[0].item === '부품 수량' && !r5.bad.length, '수량 어긋남은 확인할 것 맨 위: ' + all(r5.ask));
 T(/부품 수량은 견주지 못했습니다/.test(V.text('x', V.check({ td: {}, qty: { AAA: null } }))), '못 읽으면 못 읽었다고');
+// "부품표 수량 이상한 거" 길
+['셔틀 부품표 수량 이상한 거 있어', 'BOM 수량 안 맞는 거', '부품표 수량 틀린 데 있어', 'BOM 수량이 다른 거 있어'].forEach(q => T(V.asks(q) && V.qtyAsk(q), '수량 물음: ' + q));
+['단가 이상한 거 있어', '부품표 단가 틀린 거', '패널 몇 개 필요해', 'BOM 수량 몇 개야', 'MVD랑 TVD 부품표 수량 다른 거', '부품표 수량 이상한 거 메일 보내', '발주 수량 이상한 거'].forEach(q => T(!V.asks(q), '안 받는 물음: ' + q));
+T(/다른 부품 1건[\s\S]*199001/.test(V.qtyText([{ label: 'x', qty: { AAA: [{ code: '199001', eco: 1, bom: 2 }] } }])) && /찾지 못했습니다/.test(V.qtyText([{ label: 'x', qty: { AAA: [] } }])) && /읽지 못해/.test(V.qtyText([{ label: 'x', qty: { AAA: null } }])) && /저장되어 있지 않아/.test(V.qtyText([{ label: 'x', qty: {} }])), '수량만 답하는 글');
 console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);

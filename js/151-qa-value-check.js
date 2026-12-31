@@ -137,21 +137,39 @@
     var MANY = /(내|우리|모든|전체)\s*(가\s*)?(맡은\s*)?(프로젝트|플젝)|(프로젝트|플젝)\s*(전부|전체|모두|다\s)/;
     var ASK = /(값|사양|스펙|데이터).{0,10}(어긋|안\s*맞|서로\s*다른|불일치|틀린\s*(데|곳|것|거))|(고객\s*사양|사양서?|스펙).{0,8}(부품표|BOM).{0,10}(맞|같|다르|비교|대조)|(사양|스펙|값)\s*(점검|대조)/i;
     var NOT = /메일|jira|지라|이슈|기안|결재|EDID|해상도|체크\s*섬|주요\s*자재|개요|엑셀|파일|첨부|초안|보내|번역|다른\s*프로젝트|#G/i;
-    function asks(q) { q = one(q); return q.length < 45 && ASK.test(q) && !NOT.test(q); }
-    var API = { check: check, summary: summary, many: function (q) { return MANY.test(one(q)); }, asks: asks, partName: partName, modelToken: modelToken, text: text, P: P };
+    // "부품표 수량 이상한 거" — 수량만 답한다. 일반 AI 는 설계변경 문서와 견주지 않고 "없다" 고 했다(2026-12-31). 모델끼리의 비교는 받지 않는다
+    var QTY = /(부품표|BOM|비오엠).{0,8}수량.{0,8}(이상|안\s*맞|틀린|틀렸|틀리|다른|다르|어긋)/i, QTYNOT = /(MVD|TVD|TPR|PTD|BTN)\S{0,3}\s*(랑|와|과|하고)/i;
+    function qtyAsk(q) { q = one(q); return q.length < 45 && QTY.test(q) && !QTYNOT.test(q) && !NOT.test(q); }
+    function asks(q) { q = one(q); return qtyAsk(q) || q.length < 45 && ASK.test(q) && !NOT.test(q); }
+    /** 수량만 물었을 때 — list: [{label, qty: {모델: [어긋남]|null}}] */
+    function qtyText(list) {
+        var L = [], hit = 0, fail = 0, seen = 0;
+        list.forEach(function (x) {
+            var r = check({ td: {}, qty: x.qty }); seen += Object.keys(x.qty).length; fail += r.seen.noQty;
+            if (r.ask.length) { hit += r.ask.length; L.push('### ' + x.label, r.ask.map(function (y, i) { return (i + 1) + '. ' + (y.units.length ? '(' + y.units.join(' · ') + ') ' : '') + y.where; }).join('\n')); }
+        });
+        var head = !seen ? '견줄 부품표가 앱에 저장되어 있지 않아 수량을 견주지 못했습니다.' : hit ? '**설계변경 문서와 수량이 다른 부품 ' + hit + '건** — 어느 쪽이 맞는지 SAP 에서 지금 값을 확인해 주세요.' : fail === seen ? '설계변경 문서를 읽지 못해 수량을 견주지 못했습니다(이상이 없다는 뜻이 아닙니다).' : '견준 부품에서는 수량이 다른 것을 찾지 못했습니다.';
+        return '🧮 ' + head + (L.length ? '\n\n' + L.join('\n\n') : '') + (fail && fail < seen ? '\n\n설계변경 문서를 못 읽어 빠진 부품표가 있습니다.' : '')
+            + '\n\n견준 범위: 최근 넉 달의 결재 끝난 설계변경 중 부품표를 받기 전 것, 제품 바로 아래 부품만. 값은 고치지 않았습니다.';
+    }
+    var API = { qtyAsk: qtyAsk, qtyText: qtyText, check: check, summary: summary, many: function (q) { return MANY.test(one(q)); }, asks: asks, partName: partName, modelToken: modelToken, text: text, P: P };
     if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
     root._valueCheck = API;
 
     root._qaValueAns = async function (q) {
-        var many = MANY.test(String(q || '')), g = await (many && root._qaMineSourcesFor ? root._qaMineSourcesFor(q) : root._qaSourcesFor(q)), S = ((g && g.srcs) || []), out = [], all = [];
+        var many = MANY.test(String(q || '')), g = await (many && root._qaMineSourcesFor ? root._qaMineSourcesFor(q) : root._qaSourcesFor(q)), S = ((g && g.srcs) || []), out = [], all = [], only = qtyAsk(q), Q = [];
         for (var s of S.slice(0, many ? S.length : P.maxProjects)) {
             var td = s.td || (s.open ? (root.tabData || {}) : null); if (!td) continue;
             var qty = {}, boms = td.bomByUnit || {};
+            if (only && !root._qaQtyCheck9) return '🧮 수량 비교 기능을 아직 불러오지 못했습니다. 새로고침 뒤 다시 물어 주세요.';
             if (root._qaQtyCheck9) for (var u of Object.keys(boms)) { var b = boms[u] || {}; if (!b.material || !(b.rows || []).length) continue; try { qty[u] = await root._qaQtyCheck9(String(b.material), b); } catch (e) { qty[u] = null; } }
             var mails = (s.gd || []).map(function (r) { var m = r && r._mailRaw; return m ? (m.subject || '') + ' ' + (m.body2000 || '') : ''; });
-            var label = s.label || String(s.file || '').replace(/\.json$/i, ''), res = check({ td: td, mails: mails, qty: qty });
+            var label = s.label || String(s.file || '').replace(/\.json$/i, '');
+            if (only) { Q.push({ label: label, qty: qty }); continue; }
+            var res = check({ td: td, mails: mails, qty: qty });
             if (many) all.push({ label: label, r: res }); else out.push(text(label, res));
         }
+        if (only && Q.length) return qtyText(Q) + (g.note ? '\n' + g.note : '');
         if (many && all.length) return '🧮 **값 점검 — ' + all.length + '개 프로젝트** (읽기만, AI 0회)\n\n' + summary(all) + (g.note ? '\n' + g.note : '') + '\n\n값은 고치지 않았습니다.';
         if (!out.length) return '🧮 점검할 프로젝트 자료를 읽지 못했습니다. 프로젝트 이름을 넣어 다시 물어 주세요.';
         return '🧮 **값 점검** — 고객 사양·주요자재·모델명·마일스톤을 부품표·메일과 견줬습니다(읽기만, AI 0회).\n\n' + out.join('\n\n')
@@ -165,6 +183,7 @@
         if (o._valueRoute) return;
         root._qaFollowupResolve = function (q) { return asks(q) ? { direct: '_qaValueAns' } : o.apply(this, arguments); };
         Object.keys(o).forEach(function (k) { root._qaFollowupResolve[k] = o[k]; });
+        var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return qtyAsk(q) ? false : sy.apply(this, arguments); };
         root._qaFollowupResolve._valueRoute = true;
     })(40);
 })(typeof window !== 'undefined' ? window : globalThis);
