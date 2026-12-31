@@ -11,15 +11,15 @@ const d=JSON.parse(fs.readFileSync(file,'utf8'));
 window._deserializeGlobalDataForMerge=g=>g.map(r=>{ if(!r||typeof r!=='object'||!Array.isArray(r.data)) return r; const a=r.data.slice(); for(const k in r) if(k!=='data') a[k]=r[k]; return a;});
 // 열린 프로젝트 = 빈 다른 프로젝트
 window.currentDriveFileId='OPEN_ID'; window.projectMeta={프로젝트명:'열린 다른 프로젝트'}; window.globalData=[]; window.colIdx={}; window.tabData={summary:{volume:'열린 프로젝트 값 999대'}};
-window._msLoadProjectIndex=async()=>[{drive_file_id:'OPEN_ID',file_name:'OPEN.json',team:'T'},{drive_file_id:'S32_ID',file_name:'LNW_STELLAR32_32.0.json',team:'개발3팀',model:'STELLAR32'}];
-let reads=[]; window.nasAppFile={get:async(rel)=>{reads.push(rel); return rel.indexOf('STELLAR32')>=0?d:null;}};
+window._msLoadProjectIndex=async()=>[{drive_file_id:'OPEN_ID',file_name:'OPEN.json',team:'T'},{drive_file_id:'S32_ID',file_name:'ZED_NIMBUSA32_32.0.json',team:'개발3팀',model:'NIMBUSA32'}];
+let reads=[]; window.nasAppFile={get:async(rel)=>{reads.push(rel); return rel.indexOf('NIMBUSA32')>=0?d:null;}};
 window.sendGanttQaMessage=async()=>{};
 eval(fs.readFileSync(path.join(repo,'js/99-qa-gantt-dates.js'),'utf8'));
 eval(fs.readFileSync(path.join(repo,'js/108-qa-app-search.js'),'utf8'));
 (async()=>{
   let r=await window._qaAppSearchTool({q:'1월 양산 수량 알려줘'}); console.log('[대상 없음]', r.summary.split('\n')[0]);
-  window._ganttQaTargetProject={drive_file_id:'S32_ID',file_name:'LNW_STELLAR32_32.0.json',label:'STELLAR32'};
-  r=await window._qaAppSearchTool({q:'1월 양산 수량 알려줘'}); console.log('[대상 STELLAR]', r.summary.split('\n')[0], '| 읽음', reads.join(','));
+  window._ganttQaTargetProject={drive_file_id:'S32_ID',file_name:'ZED_NIMBUSA32_32.0.json',label:'NIMBUSA32'};
+  r=await window._qaAppSearchTool({q:'1월 양산 수량 알려줘'}); console.log('[대상 NIMBUSA]', r.summary.split('\n')[0], '| 읽음', reads.join(','));
   console.log(r.summary.split('\n').slice(4,6).join('\n').slice(0,300));
   const s=await window._qaGanttSourcesFor('이번 주 마감 업무'); console.log('[sourcesFor]', s.srcs.map(x=>x.label+(x.open?'(열림)':'(파일)')).join(','));
   window._ganttQaTargetProject={drive_file_id:'OPEN_ID',file_name:'OPEN.json',label:'열린것'};

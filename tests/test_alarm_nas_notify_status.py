@@ -58,7 +58,7 @@ class FakeNas(object):
         return {'ok': self.ok, 'reason': '' if self.ok else 'no-session'}
 
     def load_config(self):
-        return {'user': 'yhpark'}
+        return {'user': 'saessak'}
 
 
 NAS = FakeNas()
@@ -90,7 +90,7 @@ for p in (B.DAILY_TG_STATE, B.SCHEDULE_FILE, B.MAIL_WATCH_FILE):
 B._nas_address_book_cache['data'] = None
 B._nas_address_book_cache['loadedAt'] = 0.0
 # `_daily_is_notifier` 는 `import nas_dsm` 을 직접 한다(`_nas()` 가 아니라) — 브리핑 하네스와 같은 방식으로 모듈을 갈아 끼운다
-B.nas_dsm = type('X', (), {'load_config': staticmethod(lambda: {'user': 'yhpark'})})
+B.nas_dsm = type('X', (), {'load_config': staticmethod(lambda: {'user': 'saessak'})})
 sys.modules['nas_dsm'] = B.nas_dsm
 
 TODAY = datetime.now(B.KST).date()
@@ -103,7 +103,7 @@ def ms(d):
     return int(datetime(d.year, d.month, d.day, tzinfo=B.KST).timestamp() * 1000)
 
 
-def project(due_in_days=2, assignee='박용훈'):
+def project(due_in_days=2, assignee='김새싹'):
     cols = ['no', 'devStage', 'taskType1', 'content', 'start', 'plan', 'status', 'assignee']
     ci = {c: i for i, c in enumerate(cols)}
     due = TODAY + timedelta(days=due_in_days)
@@ -112,27 +112,27 @@ def project(due_in_days=2, assignee='박용훈'):
         {'data': [2, '', '회로 검토', '[%s→김검토] 검토 요청' % assignee, YMD(TODAY), YMD(due), '진행', assignee],
          '_level': 1, '_origT1': '회로 검토', '_알림': True, '_calcPlanTs': ms(due)},
     ]
-    return {'globalData': rows, 'colIdx': ci, 'projectMeta': {'고객사': 'LNW', '고객모델명': 'TESTMODEL'}}
+    return {'globalData': rows, 'colIdx': ci, 'projectMeta': {'고객사': 'ZED', '고객모델명': 'TESTMODEL'}}
 
 
 ADDR = {'addressBook': [
-    {'name': '박용훈', 'email': 'yhpark@kortek.co.kr', 'telegramId': '111'},
+    {'name': '김새싹', 'email': 'saessak@kortek.co.kr', 'telegramId': '111'},
     {'name': '김검토', 'email': 'kim@kortek.co.kr', 'telegramId': '222'},
 ]}
 FID_OLD = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789'          # 옛 Drive id(별칭) — 지도에 있다
-FID_NAS = 'nas_f_' + __import__('base64').urlsafe_b64encode('개발3팀/LNW_TEST_32.0.json'.encode()).decode().rstrip('=')
+FID_NAS = 'nas_f_' + __import__('base64').urlsafe_b64encode('개발3팀/ZED_TEST_32.0.json'.encode()).decode().rstrip('=')
 
 
 def reset_nas():
     NAS.files = {
-        'App_Config/nas_id_map.json': json.dumps({'map': {FID_OLD: '개발3팀/LNW_TEST_32.0.json'}}),
+        'App_Config/nas_id_map.json': json.dumps({'map': {FID_OLD: '개발3팀/ZED_TEST_32.0.json'}}),
         'App_Config/project_index.json': json.dumps({'projects': [
-            {'drive_file_id': 'IDX_ONLY_ID', 'file_name': 'LNW_IDXONLY_27.0.json', 'team': '개발3팀'}]}),
+            {'drive_file_id': 'IDX_ONLY_ID', 'file_name': 'ZED_IDXONLY_27.0.json', 'team': '개발3팀'}]}),
         'App_Config/AddressBook_Shared.json': json.dumps(ADDR),
-        '개발3팀/LNW_TEST_32.0.json': json.dumps(project()),
-        '개발3팀/LNW_IDXONLY_27.0.json': json.dumps(project(assignee='김검토')),
+        '개발3팀/ZED_TEST_32.0.json': json.dumps(project()),
+        '개발3팀/ZED_IDXONLY_27.0.json': json.dumps(project(assignee='김검토')),
         'App_Config/DailyReport/_roster.json': json.dumps({'members': [
-            {'key': 'yhpark', 'name': '박용훈', 'tgChatId': '111', 'notifier': True},
+            {'key': 'saessak', 'name': '김새싹', 'tgChatId': '111', 'notifier': True},
             {'key': 'kim', 'name': '김검토', 'tgChatId': '222'}]}),
     }
     NAS.downloads = []
@@ -180,11 +180,11 @@ B.SCHEDULE_RULES[:] = [rule(FID_OLD)]
 res = B._scheduler_tick()
 ok('규칙이 지금 시각에 울린다', res.get('sent') == 1 and res.get('fired') == ['회로 검토'], res)
 ok('담당자(발신)와 수신인 둘 다 텔레그램을 받는다', sorted(c for c, _ in SENT) == ['111', '222'], SENT)
-ok('메일도 나간다(담당자+수신인)', len(MAILS) == 1 and 'yhpark@kortek.co.kr' in MAILS[0][0] and 'kim@kortek.co.kr' in MAILS[0][0], MAILS)
+ok('메일도 나간다(담당자+수신인)', len(MAILS) == 1 and 'saessak@kortek.co.kr' in MAILS[0][0] and 'kim@kortek.co.kr' in MAILS[0][0], MAILS)
 r0 = B.SCHEDULE_RULES[0]
 ok('규칙에 lastResult 가 적힌다(텔레그램 2·메일 1·source nas)',
    (r0.get('lastResult') or {}).get('telegram') == 2 and r0['lastResult'].get('email') == 1 and r0['lastResult'].get('source') == 'nas', r0.get('lastResult'))
-ok('텔레그램 본문에 프로젝트·업무·기한이 있다', all(s in SENT[0][1] for s in ('LNW', '회로 검토', 'D-2')), SENT[0][1])
+ok('텔레그램 본문에 프로젝트·업무·기한이 있다', all(s in SENT[0][1] for s in ('ZED', '회로 검토', 'D-2')), SENT[0][1])
 res2 = B._scheduler_tick()
 ok('같은 분에 다시 돌려도 중복 발송 없음(lastFiredBucket)', res2.get('sent') == 0 and len(SENT) == 2, res2)
 
@@ -208,7 +208,7 @@ B._notify_record('brief', {'ok': True, 'skipped': 'not-notifier'})
 st = B.NOTIFY_STATUS['brief']
 ok('skipped 사유가 lastResult 에 남는다', st['lastResult'].get('skipped') == 'not-notifier' and st['runs'] >= 1, st)
 ok('보낸 게 없으면 lastSentAt 은 비어 있다', st['lastSentAt'] == '')
-B._notify_record('brief', {'ok': True, 'sent': ['yhpark']})
+B._notify_record('brief', {'ok': True, 'sent': ['saessak']})
 ok('sent 목록이 있으면 lastSentAt 이 찍힌다', B.NOTIFY_STATUS['brief']['lastSentAt'] != '')
 B._notify_record('mailWatch', {'ok': False, 'message': '그룹웨어 로그인 안 됨'})
 ok('ok:false 는 lastError 로', '그룹웨어' in B.NOTIFY_STATUS['mailWatch']['lastError'])
@@ -226,7 +226,7 @@ j = c.get('/notify/status').get_json()
 ok('ok 와 채널 5개', j.get('ok') and len(j.get('channels') or []) == 5, j.get('channels') and [x['key'] for x in j['channels']])
 pc = j.get('pc') or {}
 ok('이 PC 가 📣 담당인지·명단 수·텔레그램 토큰이 보인다', pc.get('isNotifier') is True and pc.get('rosterCount') == 2 and pc.get('telegramToken') is True, pc)
-ok('📣 담당자 이름 목록', pc.get('notifiers') == ['박용훈'], pc.get('notifiers'))
+ok('📣 담당자 이름 목록', pc.get('notifiers') == ['김새싹'], pc.get('notifiers'))
 sch = next(x for x in j['channels'] if x['key'] == 'schedule')
 ok('예약 채널에 규칙 수·오늘 활성·최근 결과가 실린다',
    sch['config']['rules'] == 1 and sch['config']['activeToday'] == 1 and sch['config']['recent'][0]['lastResult']['telegram'] == 2, sch['config'])

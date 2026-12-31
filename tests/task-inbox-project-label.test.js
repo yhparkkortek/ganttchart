@@ -3,8 +3,8 @@
 // 🔎 업무 보관함(js/14c) 그룹 라벨 — `_tiProjectOf`가 매칭 당시 스냅샷이 아니라
 //    지금 캐시된 project_index의 최신 model을 쓰는지 검증.
 //
-// 배경(2026-11-12, 사용자 제보): 멀티모델 프로젝트(LNW>STELLAR32)의 대표 라벨을
-// 모델#1 번호("1641445-ALT1") 대신 고객사>프로젝트명("STELLAR32")으로 바꿨는데,
+// 배경(2026-11-12, 사용자 제보): 멀티모델 프로젝트(ZED>NIMBUSA32)의 대표 라벨을
+// 모델#1 번호("1641445-ALT1") 대신 고객사>프로젝트명("NIMBUSA32")으로 바꿨는데,
 // 업무 보관함 그룹 칩은 계속 옛 라벨을 보여줬다 — `it.matchedProject.candidates[0].model`이
 // "그 메일을 매칭한 시점"에 찍힌 스냅샷이라, 그 뒤 project_index.json의 model이 바뀌어도
 // 안 따라갔다(같은 시간 토픽 프로파일 뷰어는 project_index를 직접 읽어서 바로 바뀐 것과 대조).
@@ -45,8 +45,8 @@ const itOldOnly = { matchedProject: { candidates: [{ drive_file_id: 'fid1', mode
 eq('캐시 없음 → 스냅샷 모델', _tiProjectOf(itOldOnly, '미분류'), '1641445-ALT1');
 
 console.log('[3] 캐시에 같은 파일의 최신 model이 있으면 그걸 우선한다(이번에 고친 부분)');
-mockWin._projectIndexCache = { data: [{ drive_file_id: 'fid1', model: 'STELLAR32' }] };
-eq('캐시의 최신 모델(STELLAR32)을 쓴다', _tiProjectOf(itOldOnly, '미분류'), 'STELLAR32');
+mockWin._projectIndexCache = { data: [{ drive_file_id: 'fid1', model: 'NIMBUSA32' }] };
+eq('캐시의 최신 모델(NIMBUSA32)을 쓴다', _tiProjectOf(itOldOnly, '미분류'), 'NIMBUSA32');
 
 console.log('[4] 캐시에 그 파일이 없으면(삭제됨 등) 스냅샷으로 안전하게 폴백');
 mockWin._projectIndexCache.data = [{ drive_file_id: 'other', model: 'OTHER' }];
@@ -54,8 +54,8 @@ eq('캐시에 없음 → 스냅샷 폴백', _tiProjectOf(itOldOnly, '미분류')
 
 console.log('[5] model도 customer도 없는 후보는 noMatchLabel로 떨어지지 않고 customer라도 쓴다');
 mockWin._projectIndexCache.data = [];
-const itCustomerOnly = { matchedProject: { candidates: [{ drive_file_id: 'fid2', customer: 'LNW>FOO' }] } };
-eq('customer 폴백', _tiProjectOf(itCustomerOnly, '미분류'), 'LNW>FOO');
+const itCustomerOnly = { matchedProject: { candidates: [{ drive_file_id: 'fid2', customer: 'ZED>FOO' }] } };
+eq('customer 폴백', _tiProjectOf(itCustomerOnly, '미분류'), 'ZED>FOO');
 
 console.log('\n' + (fail ? ('❌ ' + fail + ' 건 실패') : '✅ 전부 통과') + ' (' + pass + '/' + (pass + fail) + ')');
 process.exit(fail ? 1 : 0);

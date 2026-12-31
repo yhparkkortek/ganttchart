@@ -39,7 +39,7 @@ if not live:
         if 'property=' in path:
             raise RuntimeError('HTTP 500 (property 금지)')
         doc = {'documentId': 9001, 'docNum': 'RD3-2612-001', 'formName': 'E.C.O', 'title': '[ECO] 합성 문서',
-               'docStatusName': '진행중', 'drafterName': '홍길동', 'currentActivityUsers': '박용훈'}
+               'docStatusName': '진행중', 'drafterName': '홍길동', 'currentActivityUsers': '김새싹'}
         return {'data': [doc], 'page': {'total': 1}}
     gw_bridge.gw_get = fake_gw_get
 

@@ -64,7 +64,7 @@ B.send_telegram_msg = lambda msg, chat_id=None: (SENT.append((chat_id, msg)) or 
 B.TELEGRAM_TOKEN = 'fake-token'
 STATE = os.path.join(os.path.dirname(B.DAILY_TG_STATE), '_test_brief_state.json')
 B.DAILY_TG_STATE = STATE
-ME = 'yhpark'
+ME = 'saessak'
 B.nas_dsm = type('X', (), {'load_config': staticmethod(lambda: {'user': ME})})
 sys.modules['nas_dsm'] = B.nas_dsm
 NONWORK = [False]
@@ -80,7 +80,7 @@ def ms(d):
 
 
 ROSTER = [
-    {'key': 'yhpark', 'name': '박용훈', 'team': '개발3팀', 'tgChatId': '111', 'notifier': True, 'aliases': ['Y.Park']},
+    {'key': 'saessak', 'name': '김새싹', 'team': '개발3팀', 'tgChatId': '111', 'notifier': True, 'aliases': ['Y.Park']},
     {'key': 'kim', 'name': '김팀원', 'team': '개발3팀', 'tgChatId': '222'},
     {'key': 'nobot', 'name': '봇없음', 'team': '개발3팀'},
 ]
@@ -134,7 +134,7 @@ def my_msg():
     return [m for c, m in SENT if c == '111']
 
 
-META = {'프로젝트담당자': '박용훈', 'HW담당자': '김팀원', 'FW담당자': '조익현,Y.Park', '기구담당자': '남'}
+META = {'프로젝트담당자': '김새싹', 'HW담당자': '김팀원', 'FW담당자': '문씨앗,Y.Park', '기구담당자': '남'}
 P1 = project_doc([
     row(0, 'NIMBUSA32', '', D(-30), D(30)),                        # 부모(리프 아님)
     row(1, '회로 설계 지연', 'HW', D(-10), D(-2)),                   # 김팀원 — 지연
@@ -150,7 +150,7 @@ P1 = project_doc([
 print('\n[1] 내 업무만 · 섹션 분류(지연/오늘 마감/오늘 시작/이번 주) · 리프·완료·날짜없음 제외')
 reset([('ZED_NIMBUSA32.json', P1, None)])
 r = B._daily_brief_tick(force=True)
-ok('두 사람에게 발송(봇 없는 사람 제외)', sorted(r.get('sent') or []) == ['kim', 'yhpark'], r)
+ok('두 사람에게 발송(봇 없는 사람 제외)', sorted(r.get('sent') or []) == ['kim', 'saessak'], r)
 m = my_msg()[0] if my_msg() else ''
 ok('오늘 마감 — PM 오늘 마감', '오늘 마감' in m and 'PM 오늘 마감' in m, m)
 ok('이번 주 — FW 이번 주(별칭 Y.Park, 쉼표 다중으로 잡힘)', 'FW 이번 주' in m, m)
@@ -174,18 +174,18 @@ print('\n[2] 어제 보고 여부 — 없으면 한 줄, 있으면 없다')
 ok('어제 보고 없음 → 안내 줄', '어제 일일보고가 <b>없습니다</b>' in m, m)
 yday = YMD(D(-1))
 reset([('ZED_NIMBUSA32.json', P1, None)])
-NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'items': [{'name': 'x'}]})
+NAS.files[B._daily_rel(yday, 'saessak')] = json.dumps({'items': [{'name': 'x'}]})
 B._daily_brief_tick(force=True)
 ok('어제 보고 있음 → 그 줄 없음', '어제 일일보고' not in my_msg()[0], my_msg())
 
 print('\n[3] 볼 게 없고 어제 보고도 있으면 안 보낸다(sendIfEmpty=False) · 어제 보고가 없으면 그것만이라도 보낸다')
 EMPTY = project_doc([row(1, '남의 일', 'HW', D(0), D(0))], META)
 reset([('X.json', EMPTY, None)])
-NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'items': [{'name': 'x'}]})
-r = B._daily_brief_tick(force=True, only_key='yhpark')
-ok('발송 0 · empty 에 기록', not my_msg() and r.get('empty') == ['yhpark'], r)
+NAS.files[B._daily_rel(yday, 'saessak')] = json.dumps({'items': [{'name': 'x'}]})
+r = B._daily_brief_tick(force=True, only_key='saessak')
+ok('발송 0 · empty 에 기록', not my_msg() and r.get('empty') == ['saessak'], r)
 reset([('X.json', EMPTY, None)])
-r = B._daily_brief_tick(force=True, only_key='yhpark')
+r = B._daily_brief_tick(force=True, only_key='saessak')
 ok('어제 보고 없음 → "마감·지연 없음" + 보고 안내로 보낸다', len(my_msg()) == 1 and '없습니다' in my_msg()[0] and '마감·지연 업무는 없습니다' in my_msg()[0], my_msg())
 
 print('\n[4] 모르면 안 보낸다 — 색인 실패 0건 · 파일 하나 실패는 본문에 밝힌다')
@@ -194,7 +194,7 @@ NAS.fail_read.add('App_Config/project_index.json')
 r = B._daily_brief_tick(force=True)
 ok('색인 실패 → ok False · 발송 0', r.get('ok') is False and not SENT, r)
 reset([('ZED_NIMBUSA32.json', P1, None), ('BROKEN.json', None, None)])
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 ok('읽지 못한 프로젝트 1개를 본문에 적는다', len(my_msg()) == 1 and '프로젝트 1개를 읽지 못해' in my_msg()[0], my_msg())
 
 print('\n[5] 관문 — 담당 PC·켜짐·근무일·시각·하루 한 번')
@@ -208,41 +208,41 @@ ok('비근무일 건너뜀', B._daily_brief_tick().get('skipped') == 'non-workda
 NONWORK[0] = False
 r1 = B._daily_brief_tick()
 r2 = B._daily_brief_tick()
-ok('자동 틱 — 보내고, 같은 날 두 번째는 대상 없음', sorted(r1.get('sent') or []) == ['kim', 'yhpark'] and r2.get('skipped') == 'no-targets', (r1, r2))
+ok('자동 틱 — 보내고, 같은 날 두 번째는 대상 없음', sorted(r1.get('sent') or []) == ['kim', 'saessak'] and r2.get('skipped') == 'no-targets', (r1, r2))
 with open(STATE, 'r', encoding='utf-8') as f:
     st = json.load(f)
-ok('lastFired 에 오늘 날짜', (st.get('briefLastFired') or {}).get('yhpark') == YMD(TODAY), st)
+ok('lastFired 에 오늘 날짜', (st.get('briefLastFired') or {}).get('saessak') == YMD(TODAY), st)
 other = [dict(m) for m in ROSTER]
 other[0] = dict(other[0], notifier=False)
 reset([('ZED_NIMBUSA32.json', P1, None)], state={'briefAt': '00:00'}, roster=other)
 ok('담당 PC 가 아니면 자동 틱은 안 돈다', B._daily_brief_tick().get('skipped') == 'not-notifier')
-ok('미리보기(force+only_key) 는 담당이 아니어도 나에게만', B._daily_brief_tick(force=True, only_key='yhpark').get('sent') == ['yhpark'] and len(SENT) == 1)
+ok('미리보기(force+only_key) 는 담당이 아니어도 나에게만', B._daily_brief_tick(force=True, only_key='saessak').get('sent') == ['saessak'] and len(SENT) == 1)
 
 print('\n[6] 캐시 — updated_at 이 같으면 프로젝트 파일을 다시 안 내려받는다 · 완료 프로젝트는 안 읽는다')
 reset([('ZED_NIMBUSA32.json', P1, None), ('DONE.json', P1, {'completed': True})])
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 n1 = NAS.downloads.count('개발3팀/ZED_NIMBUSA32.json')
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 n2 = NAS.downloads.count('개발3팀/ZED_NIMBUSA32.json')
 ok('두 번째 틱은 내려받기 0', n1 == 1 and n2 == 1, (n1, n2))
 ok('완료 프로젝트는 안 읽었다', 'DONE.json' not in ' '.join(NAS.downloads))
 
 print('\n[7] 돌연변이 — 별칭표를 비우면 "기구" 담당이 빗나간다(하네스가 그 차이를 본다)')
-META2 = {'기구담당자': '박용훈'}
+META2 = {'기구담당자': '김새싹'}
 P2 = project_doc([row(1, '기구 오늘 마감', '기구', D(-1), D(0))], META2)
 reset([('P2.json', P2, None)])
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 ok('정상: 기구 → ME → 기구담당자 로 잡힌다', my_msg() and '기구 오늘 마감' in my_msg()[0], my_msg())
 saved = dict(B.BRIEF_DISC_ALIAS)
 B.BRIEF_DISC_ALIAS.clear()
 reset([('P2.json', P2, None)])
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 ok('(돌연변이) 별칭 없이도 "기구" 는 BRIEF_ROLE_FIELD 에 직접 있어 잡힌다 — 표 두 개가 서로 보완', my_msg() and '기구 오늘 마감' in my_msg()[0], my_msg())
 B.BRIEF_DISC_ALIAS.update(saved)
 saved_rf = dict(B.BRIEF_ROLE_FIELD)
 B.BRIEF_ROLE_FIELD.clear()
 reset([('P2.json', P2, None)])
-r = B._daily_brief_tick(force=True, only_key='yhpark')
+r = B._daily_brief_tick(force=True, only_key='saessak')
 ok('(돌연변이) 역할표를 비우면 그 업무가 내 것으로 안 잡힌다(어제 보고 없음 안내만 간다)',
    my_msg() and '기구 오늘 마감' not in my_msg()[0] and '마감·지연 업무는 없습니다' in my_msg()[0], (r, my_msg()))
 # ══ 🔴 메일에서 들어온 행은 '지연' 으로 안 센다 (2026-11-09) ════════════════
@@ -252,7 +252,7 @@ ok('(돌연변이) 역할표를 비우면 그 업무가 내 것으로 안 잡힌
 #    여기서 내 업무가 하나도 안 잡혀 **가짜 실패**가 난다(실제로 한 번 틀렸다).
 B.BRIEF_ROLE_FIELD.update(saved_rf)
 print('\n[9] 메일에서 들어온 행은 지연으로 세지 않는다')
-MAIL = '[요청/문의] [고객 \u2192 박용훈]\n[핵심내용]단가 회신 요청\n[출처]x_2026-08-24_a@b.c'
+MAIL = '[요청/문의] [고객 \u2192 김새싹]\n[핵심내용]단가 회신 요청\n[출처]x_2026-08-24_a@b.c'
 PMAIL = project_doc([
     row(1, '밀린 메일 건', 'PM', D(-30), D(-20), '진행', MAIL),   # 메일 행 · 날짜 지남
     row(1, '밀린 내 업무', 'PM', D(-30), D(-20), '진행'),          # 사람이 적은 업무 · 날짜 지남
@@ -296,7 +296,7 @@ PLONG = project_doc([
 ], META)
 B.DAILY_BRIEF['showStartAndProgress'] = True     # [2026-11-26] 기본 OFF — 켰을 때 예전처럼 도는지만 본다
 reset([('LONG.json', PLONG, None)])
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 m10b = my_msg()[0] if my_msg() else ''
 B.DAILY_BRIEF['showStartAndProgress'] = False
 ok('긴 기간 업무가 "진행 중" 에 뜬다', '진행 중' in m10b and 'PM 긴 진행 업무' in m10b, m10b)
@@ -308,7 +308,7 @@ PNONE = project_doc([
     row(1, '오늘 마감 하나는 있어야 발송된다', 'PM', D(-1), D(0)),   # 메시지가 실제로 가게만 둔다
 ], META)
 reset([('FUTURE.json', PNONE, None)])
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 m10c = my_msg()[0] if my_msg() else ''
 ok('메시지는 간다(아래 부재 확인이 "발송 자체가 없어서"가 아니게)', bool(m10c), m10c)
 ok('아직 시작 안 한 업무는 "진행 중" 에 안 든다(오늘이 기간 밖)', '진행 중' not in m10c, m10c)
@@ -328,7 +328,7 @@ idx['projects'].append({'file_name': 'OLD_NAME.json', 'team': '개발3팀',
                          'drive_file_id': 'nas_f_renamed'})
 NAS.files['App_Config/project_index.json'] = json.dumps(idx, ensure_ascii=False)
 NAS.files['App_Config/nas_id_map.json'] = json.dumps({'map': {'nas_f_renamed': '개발3팀/NEW_NAME.json'}}, ensure_ascii=False)
-r11 = B._daily_brief_tick(force=True, only_key='yhpark')
+r11 = B._daily_brief_tick(force=True, only_key='saessak')
 m11 = my_msg()[-1] if my_msg() else ''
 ok('옛 이름으로는 못 읽어도 id 로 다시 찾아 업무를 담는다', 'PM 이사간 업무 오늘 마감' in m11, m11)
 ok('errors 로 세지 않는다(다시 찾아 읽었으니 실패가 아니다)', r11.get('projectsFailed', 0) == 0, r11)
@@ -337,39 +337,39 @@ ok('errors 로 세지 않는다(다시 찾아 읽었으니 실패가 아니다)'
 _r1 = row(1, '직접 지정 업무', 'FW', TODAY, TODAY)
 _r1['_담당자'] = '홍길동, 김철수'
 _r2 = row(1, '역할 업무', 'FW', TODAY, TODAY)
-_items = B._brief_scan_project(project_doc([_r1, _r2], meta={'FW담당자': '박용훈'}), 'P')
+_items = B._brief_scan_project(project_doc([_r1, _r2], meta={'FW담당자': '김새싹'}), 'P')
 _by = {it['name']: it['who'] for it in _items}
 ok('직접 지정이 있으면 그 이름만(역할 담당자는 빠진다)', _by.get('직접 지정 업무') == {'홍길동', '김철수'}, _by)
-ok('직접 지정이 없으면 예전처럼 역할로', _by.get('역할 업무') == {'박용훈'}, _by)
+ok('직접 지정이 없으면 예전처럼 역할로', _by.get('역할 업무') == {'김새싹'}, _by)
 
 # 📧 [2026-11-24] 상세내용 `[요청][보낸이 → 받는이]` 의 받는이(사내)가 역할보다 먼저 — js/59 `_mailContentOwner` 사본.
 #    가짜는 주소록 경계(_load_address_book) 하나.
 _real_book = B._load_address_book
 B._load_address_book = lambda force=False: [
-    {'name': '김종진', 'email': 'jj@kortek.co.kr'},
+    {'name': '한물뿌', 'email': 'jj@kortek.co.kr'},
     {'name': 'Mike', 'nameEn': 'Mike', 'email': 'mike@customer.com'},
 ]
 try:
     NL = chr(10)
-    _c1 = row(1, '검토요청 업무', 'HW', TODAY, TODAY, content='[검토요청][박용훈 → 김종진, 박예빈책임] 2026-11-23' + NL + '[핵심내용]x' + NL + '[출처]y')
-    _c2 = row(1, '고객에게 회신', 'HW', TODAY, TODAY, content='[회신][박용훈 → Mike]' + NL + '[핵심내용]x')
+    _c1 = row(1, '검토요청 업무', 'HW', TODAY, TODAY, content='[검토요청][김새싹 → 한물뿌, 윤떡잎책임] 2026-11-23' + NL + '[핵심내용]x' + NL + '[출처]y')
+    _c2 = row(1, '고객에게 회신', 'HW', TODAY, TODAY, content='[회신][김새싹 → Mike]' + NL + '[핵심내용]x')
     _c3 = row(1, '고객만 적힌 줄', 'HW', TODAY, TODAY, content='[문의][고객 → Mike]' + NL + '[핵심내용]x')
-    _c4 = row(1, '직접 지정이 이김', 'HW', TODAY, TODAY, content='[검토요청][박용훈 → 김종진]' + NL + '[핵심내용]x')
+    _c4 = row(1, '직접 지정이 이김', 'HW', TODAY, TODAY, content='[검토요청][김새싹 → 한물뿌]' + NL + '[핵심내용]x')
     _c4['_담당자'] = '홍길동'
-    _items2 = B._brief_scan_project(project_doc([_c1, _c2, _c3, _c4], meta={'HW담당자': '조익현,조재준'}), 'P')
+    _items2 = B._brief_scan_project(project_doc([_c1, _c2, _c3, _c4], meta={'HW담당자': '문씨앗,강덩굴'}), 'P')
     _by2 = {it['name']: it['who'] for it in _items2}
-    ok('상세내용 받는이(사내, 직함 뗌)가 담당자 — 역할 담당자는 빠진다', _by2.get('검토요청 업무') == {'김종진', '박예빈'}, _by2)
-    ok('받는이가 외부면 보낸이(사내)', _by2.get('고객에게 회신') == {'박용훈'}, _by2)
-    ok('사람이 안 잡히면 예전처럼 역할로', _by2.get('고객만 적힌 줄') == {'조익현', '조재준'}, _by2)
+    ok('상세내용 받는이(사내, 직함 뗌)가 담당자 — 역할 담당자는 빠진다', _by2.get('검토요청 업무') == {'한물뿌', '윤떡잎'}, _by2)
+    ok('받는이가 외부면 보낸이(사내)', _by2.get('고객에게 회신') == {'김새싹'}, _by2)
+    ok('사람이 안 잡히면 예전처럼 역할로', _by2.get('고객만 적힌 줄') == {'문씨앗', '강덩굴'}, _by2)
     ok('직접 지정이 상세내용보다 먼저', _by2.get('직접 지정이 이김') == {'홍길동'}, _by2)
 finally:
     B._load_address_book = _real_book
 
 # ══ ☀️ [2026-11-26] 새 구성 — 어제 보고·팀 막힌 일·새 메일(발송일 기준)·마감(메일 행 제외) ════════
 print('\n[13] 새 구성 — 📔 어제 보고 · 👥 팀 막힌 일 · 📨 새 메일 · 진짜 마감')
-SRC_NEW = '[요청/문의] [고객 \u2192 박용훈]\n[핵심내용]샘플 수량 확인 요청\n[To do]수량 회신\n[출처]x_%s_a@b.c' % YMD(D(-1))
-SRC_WKD = '[공유] [고객 \u2192 박용훈]\n[핵심내용]일정 공유\n[출처]x_%s 09:12_a@b.c' % D(-1).strftime('%d %b %Y')
-SRC_OLD = '[요청/문의] [고객 \u2192 박용훈]\n[핵심내용]옛 건\n[To do]옛 할 일\n[출처]x_%s_a@b.c' % YMD(D(-20))
+SRC_NEW = '[요청/문의] [고객 \u2192 김새싹]\n[핵심내용]샘플 수량 확인 요청\n[To do]수량 회신\n[출처]x_%s_a@b.c' % YMD(D(-1))
+SRC_WKD = '[공유] [고객 \u2192 김새싹]\n[핵심내용]일정 공유\n[출처]x_%s 09:12_a@b.c' % D(-1).strftime('%d %b %Y')
+SRC_OLD = '[요청/문의] [고객 \u2192 김새싹]\n[핵심내용]옛 건\n[To do]옛 할 일\n[출처]x_%s_a@b.c' % YMD(D(-20))
 PNEW = project_doc([
     row(1, '샘플 수량 메일', 'PM', D(-1), D(5), '진행', SRC_NEW),     # 어제 온 메일 · 마감은 이번 주
     row(1, '영문 날짜 메일', 'PM', D(-1), D(0), '진행', SRC_WKD),     # 어제 온 메일([출처] 영문 날짜) · 마감 오늘
@@ -379,7 +379,7 @@ PNEW = project_doc([
 ROSTER2 = [dict(ROSTER[0], briefTeam=True), ROSTER[1], ROSTER[2],
            {'key': 'other', 'name': '타팀원', 'team': '개발1팀', 'tgChatId': '333'}]
 reset([('NEW.json', PNEW, None)], roster=ROSTER2)
-NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'items': [
+NAS.files[B._daily_rel(yday, 'saessak')] = json.dumps({'items': [
     {'name': '승인원 정리', 'project': 'ZED_NIMBUSA32.json', 'note': '정리함', 'next': '고객 회신 확인', 'issue': ''},
     {'name': '샘플 출하', 'project': 'ZED_BASALTON', 'next': '', 'issue': '포장재 입고 지연'}]}, ensure_ascii=False)
 NAS.files[B._daily_rel(yday, 'kim')] = json.dumps({'items': [
@@ -407,19 +407,19 @@ ok('타팀원 — 자기 막힌 일만', om and '다른 팀 막힘' in om[0] and
 # 팀원 보고 읽기가 실패하면(권한 등) 그 사람 몫만 빠지고 브리핑은 간다
 reset([('NEW.json', PNEW, None)], roster=ROSTER2)
 NAS.fail_read.add(B._daily_rel(yday, 'kim'))
-B._daily_brief_tick(force=True, only_key='yhpark')
+B._daily_brief_tick(force=True, only_key='saessak')
 m13b = my_msg()[0] if my_msg() else ''
 ok('팀원 보고 읽기 실패 → 그 사람만 빠지고 발송', bool(m13b) and '부품 단종' not in m13b, m13b)
 
 # 볼 게 어제 보고뿐이어도 보낸다(할 일이 있으니까)
 reset([('X.json', EMPTY, None)])
-NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'items': [{'name': 'a', 'next': '이어서 할 것'}]}, ensure_ascii=False)
-B._daily_brief_tick(force=True, only_key='yhpark')
+NAS.files[B._daily_rel(yday, 'saessak')] = json.dumps({'items': [{'name': 'a', 'next': '이어서 할 것'}]}, ensure_ascii=False)
+B._daily_brief_tick(force=True, only_key='saessak')
 ok('어제 적은 할 일만 있어도 발송', len(my_msg()) == 1 and '이어서 할 것' in my_msg()[0], my_msg())
 # 옛 보고-단위 next/issue 도 읽는다
 reset([('X.json', EMPTY, None)])
-NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'next': '옛 서식 할 일', 'issue': '옛 서식 막힘'}, ensure_ascii=False)
-B._daily_brief_tick(force=True, only_key='yhpark')
+NAS.files[B._daily_rel(yday, 'saessak')] = json.dumps({'next': '옛 서식 할 일', 'issue': '옛 서식 막힘'}, ensure_ascii=False)
+B._daily_brief_tick(force=True, only_key='saessak')
 ok('옛 서식(보고-단위 next/issue)도 읽는다', my_msg() and '옛 서식 할 일' in my_msg()[0] and '옛 서식 막힘' in my_msg()[0], my_msg())
 
 try:
