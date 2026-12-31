@@ -2610,3 +2610,16 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var r = o.apply(this, arguments); if (toolAsk9(q) && (!r || !r.then && (!r.direct || /^_qa(WhenTopic|TaskAll|Hist5W|AnyTopic|DoneYet)$/.test(r.direct)))) { OLD = r && r.direct ? r : null; return { direct: '_qaToolWhen9', q: String(q) }; } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return toolAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🗓 그날 회의를 적은 줄(2027-01-01) — 띄어쓰기 없이 붙은 글과 날짜 둘을 빗금으로 이은 글, 답장 안에 인용된 글에서도 찾는다.
+   제목 줄은 뺀다(지난 회의 날짜가 제목에 남아 있다). 순수 함수, js/109 의 오늘 회의 답이 부른다 */
+(function (root) {
+    var meetLines9 = function (body, m, d) {
+        var R = new RegExp('(?<!\\d)(?<!\\d[/.])0?' + m + '\\s*(?:/|월\\s*|\\.)\\s*0?' + d + '(?![\\d.]|\\s*일?\\s*주차|\\s*(?:대|개|EA)(?![가-힣]))', 'i'), H = {};
+        return String(body || '').replace(/<[^>]{1,200}>/g, ' ').replace(/&nbsp;/g, ' ').split(/\r?\n|(?<=[다요]\.)\s*/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) {
+            if (x.length < 8 || x.length > 400 || /^(subject|제목|sent|date|from|to|cc|보낸|받는)\s*[:：]/i.test(x) || !/회의|미팅|meeting|컨콜|conference\s*call|화상/i.test(x) || !R.test(x) || /취소|연기|cancel|postpone/i.test(x)) return false;
+            var k = x.replace(/\s/g, '').slice(0, 60); if (H[k]) return false; H[k] = 1; return true;
+        });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.meetLines9 = meetLines9; return; }
+    root._qaMeetLines9 = meetLines9;
+})(typeof window !== 'undefined' ? window : globalThis);
