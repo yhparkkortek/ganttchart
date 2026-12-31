@@ -352,4 +352,8 @@ T(['1월에 시험 의뢰해야 할 거 있어', '신뢰성 시험 의뢰서 올
 { const f = M.ecoEndAsk9, g = (q) => { const r = M.ecoEndSpan9(q, +new Date(2030, 0, 9, 9)); return [r.a, r.b].map((t) => new Date(t).toLocaleDateString('sv')).join(); };
   T(f('11월에 끝난 설계변경 뭐 있어') && f('지난달에 결재 끝난 ECO 뭐야') && !f('아직 안 끝난 설계변경 뭐 있어') && !f('설계변경 언제 끝났어') && !f('화분 시험 끝난 거 뭐 있어'), '끝난 설계변경 묻는 말');
   T(g('11월에') === '2029-11-01,2029-12-01' && g('1월에') === '2030-01-01,2030-02-01' && g('지난달') === '2029-12-01,2030-01-01' && g('지난주') === '2029-12-31,2030-01-07' && g('') === '2029-12-10,2030-01-10', '끝난 날의 기간'); }
+{ const f = M.labUseAsk9, L = 'LABEL>화분', r = M.labMix9([{ IDNRK: '990001', OJTXP: L, MENGE: '1' }, { IDNRK: '990009', OJTXP: 'POT>흙' }], [{ n: '가', R: [{ kind: 'del', code: '990001', desc: L }, { kind: 'add', code: '990002', desc: L + '2', a: '2' }] }, { n: '나', R: [{ kind: 'qty', code: '990002', desc: L + '2', b: '2', a: '3' }] }]);
+  T(f('화분에 들어가는 라벨 뭐야') && f('씨앗에 붙는 라벨 알려줘') && !f('라벨에 펌웨어 뭐라고 적어') && !f('라벨 뭐 바뀌었어') && !f('라벨 붙이는 위치 알려줘'), '들어가는 라벨 묻는 말');
+  T(r.length === 1 && r[0].code === '990002' && r[0].qty === '3' && r[0].src === '나', '라벨에 설계변경 얹기');
+  T(M.nextAsk9('결재 막혀 있는 설계변경 있어').f === '_qaEcoNow' && !M.nextAsk9('화분 막혀 있어'), '막힌 설계변경'); }
 Promise.all(PEND).then(() => { console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0); }, e => { console.log('❌ ' + e.message); process.exit(1); });

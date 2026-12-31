@@ -537,6 +537,18 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root.QA_ECO_SEE9 = root.QA_ECO_SEE9 || [['라벨', /라벨|label|명판/i], ['패널', /패널|panel|LCM|O\/C/i], ['터치·유리', /터치|touch|TSP|glass|유리/i], ['펌웨어·EDID', /펌웨어|firmware|F\/W|EDID/i], ['인증 부품', /인증|안전|전원|power|CNV|converter|컨버터|fuse/i], ['겉모양', /외관|cover|커버|bezel|trim|색상|color/i]];
     var ecoSee9 = function (t) { return root.QA_ECO_SEE9.filter(function (x) { return x[1].test(String(t || '')); }).map(function (x) { return x[0]; }).join(', '); };
     if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.unitOnly9 = unitOnly9; module.exports.rel.partEcoAsk9 = partEcoAsk9; module.exports.rel.okDate9 = okDate9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
+    /** 🏷 "이번에 나가는 제품에 들어가는 라벨 뭐야" — 저장된 부품표에 끝난 설계변경을 날짜순으로 얹고, 결재 중인 변경은 따로 적는다. 제품을 안 적으면 생산이 가장 가까운 내 제품. AI 0회 */
+    root._qaLabUse9 = async function (q) {
+        try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 그대로 */ } var A = await Promise.all([root._qaAllSourcesFor('모든 프로젝트'), ecoDocs(6)]), sc = scopeOf(q, A[0]), codes = sc.named ? sc.codes.slice() : [], why = '', one = sc.named ? unitOnly9(q, [].concat.apply([], sc.F.map(function (s) { return ((s.open ? root.tabData : s.td) || {}).projectModels || []; }))) : ''; if (one) codes = [one];
+        if (!codes.length && !sc.named && root._pmAgent && root._pmAgent.todo) { var td = null; try { td = await root._pmAgent.todo(); } catch (e) { td = null; } var d0 = new Date(), t0 = +new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()), P = ((td && td.items) || []).filter(function (x) { return x.kind === 'plan' && x.due >= t0 && x.due < t0 + 21 * 864e5; }).sort(function (a, b) { return a.due - b.due; }); if (P.length) P.filter(function (x) { return x.due < P[0].due + 3 * 864e5; }).forEach(function (x) { (String(x.sj).match(/(?<!\d)5\d{5}(?!\d)/g) || []).forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); why = '생산이 가장 가까운 내 제품으로 봤습니다.'; }); }); if (codes.length) sc = scopeOf(codes[0], A[0]); }
+        if (!codes.length || codes.length > 6) return null; if (!A[1]) return '🔖 🏷 그룹웨어 결재함을 읽지 못해 라벨이 바뀌었는지 볼 수 없습니다. 로그인을 확인하고 다시 물어 주세요.';
+        await ecoFill(A[1].L); var isL = function (d) { return /^\s*LABEL/i.test(String(d || '')); }, BM = {}; A[0].srcs.forEach(function (s) { var B = ((s.open ? root.tabData : s.td) || {}).bomByUnit || {}; Object.keys(B).forEach(function (u) { var c = String((B[u] || {}).material || ''); if (codes.indexOf(c) >= 0) BM[c] = B[u]; }); }); var any = false;
+        var T = codes.map(function (c) {
+            var bm = BM[c], at = Date.parse((bm || {}).fetchedAt || '') || 0, E = A[1].L.map(function (d) { return { d: d, k: fin9(d), R: bomOf(d).filter(function (x) { return x.top === c && isL(x.desc); }) }; }).filter(function (x) { return x.R.length; }), r = root._qaLabMix9((bm || {}).rows || [], E.filter(function (x) { return !x.d.wait && !(at && x.k && x.k + 864e5 <= at); }).sort(function (a, b) { return a.k - b.k; }).map(function (x) { return { R: x.R, n: noT(x.d.title) + ' ' + (x.k ? md(x.k) + ' 끝남' : md(x.d.t) + ' 올림') }; })), W = E.filter(function (x) { return x.d.wait; }); if (r.length || W.length) any = true;
+            return '**' + c + '**' + (at ? ' (부품표는 ' + md(at) + ' 에 받은 것)' : ' (저장된 부품표 없음)') + (r.length ? '\n\n| 라벨 | 내역 | 수량 | 근거 |\n|---|---|---|---|\n' + r.map(function (x) { return '| ' + x.code + ' | ' + x.desc.replace(/\|/g, '/').slice(0, 70) + ' | ' + (x.qty || '-') + ' | ' + x.src + ' |'; }).join('\n') : '\n\n- 결재가 끝난 라벨은 못 찾았습니다.') + W.map(function (x) { return '\n\n⚠️ **결재 중인 라벨 변경** ' + noT(x.d.title) + ' (' + md(x.d.t) + ' 올림' + (x.d.turn ? ', 지금 ' + x.d.turn + ' 님 차례' : '') + ')\n' + bomPair(x.R).map(function (o) { return '- ' + (o.same ? o.same.code + ' ' + o.same.desc.slice(0, 50) + (o.same.b || o.same.a ? ' 수량 ' + o.same.b + ' → ' + o.same.a : ' 변경') : o.from && o.to ? o.from.code + ' → **' + o.to.code + '** ' + o.to.desc.slice(0, 60) : o.to ? '**' + o.to.code + '** 추가 ' + o.to.desc.slice(0, 60) : o.from.code + ' 삭제'); }).join('\n'); }).join('');
+        }); if (!any) return null;
+        return '🔖 🏷 **' + codes.join(', ') + '에 들어가는 라벨**' + (why ? ' — ' + why : '') + '\n\n' + T.join('\n\n') + '\n\n저장된 부품표와 나에게 보이는 최근 6개월 설계변경으로 셌습니다. SAP 의 지금 부품표가 최종입니다.';
+    };
     /** ✅ "12월에 끝난 설계변경 뭐 있어" — 결재가 끝난 날(문서의 마지막 결재 날짜)로 센다. 올린 달로 세면 두 달 전에 올려 이번 달에 끝난 것이 빠진다. AI 0회 */
     root._qaEcoEnd9 = async function (q) {
         try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 그대로 */ } var w = root._qaEcoEndSpan9(q, Date.now()), E = await ecoDocs(6); if (!E) return '🔖 ✅ 그룹웨어 결재함을 읽지 못했습니다. 그룹웨어 로그인을 확인하고 다시 물어 주세요.';
@@ -893,6 +905,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 물음, 앞 물음, 앞 답 → {f: 함수} | {q: 이어 붙인 물음} | null */
     var nextAsk9 = function (q, q0, a0) {
         var s = String(q || '').trim().replace(/[?？!.]+$/, '');
+        if (s.length <= 30 && /(설계\s*변경|\bECO\b)/i.test(s) && /결재|승인/.test(s) && /(막혀|막힌|멈춰|멈춘|걸려|걸린)/.test(s) && /있|뭐|알려|보여/.test(s) && !/[A-Za-z]{4,}|\d{6}|왜|언제|메일|써\s*줘/.test(s)) return { f: '_qaEcoNow' };
         /* 제품을 안 적은 설계변경 상황은 결재 문서함으로 — 메일 요약만 보고 끝난 것을 아직이라고 했다 */
         if (s.length <= 26 && /^((지금|요즘|우리|내가\s*올린)\s*)?(ECO|이씨오|설계\s*변경)\S*\s*(승인|결재|상신|진행|상황|현황|건|들)*\S{0,2}\s*(다\s*)?(어디까지|어디쯤|어떻게\s*됐|어떻게\s*돼|끝났|됐|상황|현황)/i.test(s) && !/^내가/.test(s)) return { f: '_qaEcoNow' };
         if (s.length <= 24 && /^(ECO|이씨오|설계\s*변경)\s*(결재|승인|진행)?\s*(상황|현황)(\s*(알려|보여)\s*줘)?$/i.test(s)) return { f: '_qaEcoNow' };
@@ -2865,4 +2878,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root._qaEcoEndSpan9 = ecoEndSpan9;
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return ecoEndAsk9(q) ? { direct: '_qaEcoEnd9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ecoEndAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+/* 🏷 "○○에 들어가는 라벨 뭐야"(2027-01-01 원문 대조) — 라벨 목록이 자료에 없다며 다른 모델의 라벨사양서를 보여 주고 39초 걸렸다. 묻는 말과 얹는 셈만 여기서 */
+(function (root) {
+    var labUseAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 42 && /라벨/.test(s) && /(들어가|들어간|붙는|붙이|쓰는|쓰나|써\??$|사용)/.test(s) && /(뭐|어떤|무슨|알려|보여|목록|종류|몇)/.test(s) && !/펌웨어|F\/?W|버전|도안|도면|위치|어디|사양서|누구|언제|왜|바뀌|바뀐|변경|써\s*줘|메일|재고|단가|얼마|#G|적어|문구|내용/i.test(s); };
+    /** 부품표 줄 rows 와 날짜순 설계변경 E[{R, n}] → 지금 라벨 [{code, desc, qty, src}] */
+    var labMix9 = function (rows, E) {
+        var M = {}, K = []; var put = function (c, o) { if (!M[c]) K.push(c); M[c] = o; };
+        (rows || []).forEach(function (r) { var d = String(r.OJTXP || r.MAKTX || ''), c = String(r.IDNRK || '').trim(); if (/^\s*LABEL/i.test(d) && /^\d{6}$/.test(c)) put(c, { code: c, desc: d, qty: String(r.MENGE || '').trim(), src: '부품표' }); });
+        (E || []).forEach(function (e) { e.R.forEach(function (x) { if (x.kind === 'del') { delete M[x.code]; K = K.filter(function (c) { return c !== x.code; }); } }); e.R.forEach(function (x) { if (x.kind === 'del') return; put(x.code, { code: x.code, desc: String(x.desc || (M[x.code] || {}).desc || ''), qty: String(x.a || x.b || (M[x.code] || {}).qty || ''), src: e.n }); }); });
+        return K.map(function (c) { return M[c]; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.labUseAsk9 = labUseAsk9; module.exports.labMix9 = labMix9; return; }
+    root._qaLabMix9 = labMix9;
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return labUseAsk9(q) ? { direct: '_qaLabUse9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return labUseAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
