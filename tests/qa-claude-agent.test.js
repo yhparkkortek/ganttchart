@@ -204,6 +204,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
       const D = '초안입니다\n안녕하십니까', P = s => w._qaPreviewOnly9('두 번째 거 답장 써줘', D, s, '');
       ok(/^⚠️/.test(P([{ ok: true, id: 'gw_mail', count: 3 }])) && P([{ ok: true, id: 'gw_mail', count: 3 }, { ok: true, id: 'qa_mail_context', count: 1 }]) === D && /^⚠️/.test(P([])) && w._qaPreviewOnly9('#G12 답장 써줘', D, [], '') === D, '미리보기만 읽고 쓴 답장이면 맨 앞에 알린다'); { const G = '1) 화분\n번호로 골라 주시면 초안을 만들겠습니다.'; ok(w._qaPreviewOnly9('답장 써줘', G, [{ ok: true, id: 'gw_mail', count: 3 }], '') === G, '고르라고 묻는 답에는 경고를 붙이지 않는다'); } w._qaIsReplyAsk = o; w.QA_INBOX9 = C; }
     { const x = await w._qaReportMiss9('이관하려면 뭐가 남았어?', '- 흙 결과 없음. ⛔ 코드 판정. 담당 확인\n- 물 〔부탁받은 분 나무꽃 책임〕'); ok(!/코드 판정|〔/.test(x) && /담당 확인/.test(x) && /\(부탁받은 분 나무꽃 책임\)/.test(x), '재료의 꼬리표는 답에서 정리한다: ' + x); }
+    ok(/묻는 말/.test(w._qaAskNote9('흙 다 들어왔어')) && w._qaAskNote9('화분 심었다고 적어') === '', '요약에도 묻는 말이라고 알림');
     { const A = w._qaAskOnly9; ok(['흙 주문한 거 온실에 들어왔어', '화분 다 됐어?', '씨앗 보냈나'].every(A) && !['화분 심기 끝났어 한 일로 바꿔줘', '#G12 끝났어', '3번 됐어', '화분 심었다고 적어', '물 주기 닫아줘', '화분 다 심었대'].some(A), '묻는 말에는 업무 상태를 바꾸는 도구를 주지 않는다'); }
     console.log(fail ? '실패 ' + fail : '통과');
     process.exit(fail ? 1 : 0);

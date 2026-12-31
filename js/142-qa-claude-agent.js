@@ -235,6 +235,8 @@
 
     /** ❓ "부품 들어왔어" 는 묻는 말이다 — 물음표가 없어 업무를 '한 일' 로 바꾸는 초안을 만들었다(2026-12-31 실측). 바꾸라는 말이나 업무 번호가 있으면 아니다 */
     window._qaAskOnly9 = function (q) { var s = String(q || '').split(' — ')[0].trim(); return s.length < 60 && /(왔|됐|되었|났|있|했|갔|받았|보냈|끝났|올렸|샀|봤)(어|어요|나|나요|니|습니까|는지|을까|지)\s*[?？]?$/.test(s) && !/#G|\d\s*번|바꿔|닫아|닫을|완료(로|\s*처리)|처리해|표시|지워|삭제|옮겨|켜|꺼|등록|넣어|적어|기록|추가|해\s*줘|다고|대$/.test(s); };
+    /** 요약·깊은 답의 지시문에 붙이는 줄 — "자재 다 들어왔어" 를 들어왔다는 소식으로 읽고 완료 처리를 권했다(2026-12-31 실측) */
+    window._qaAskNote9 = function (q) { return window._qaAskOnly9(q) ? '\n[묻는 말] [질문]은 어떻게 됐는지 **묻는 말**이다(물음표가 없어도). 그렇게 됐다고 알려 준 소식으로 읽지 마라. 자료에 그렇게 됐다는 글이 없으면 첫 줄에 "확인되는 글은 없다" 고 쓰고, 완료 처리를 권하지 마라.' : ''; };
     // 공용 루프 — opts.provider('claude'|'gemini', 기본 claude) · opts.compare(초안을 대기 상태로 남기지 않음)
     window._qaAgentLoop = async function (question, opts) {
         opts = opts || {};
@@ -1044,7 +1046,7 @@
         var les = window._qaLessonsText ? await window._qaLessonsText(q) : ''; if (les) pack = les + '\n\n' + pack;   // 📘 사람이 가르친 교훈(js/145)
         var src = String(txt || '').slice(0, window.QA_POLISH.maxInput) + '\n\n' + pack;
         if (window._qaApvOld9) { txt = window._qaApvOld9(txt); pack = window._qaApvOld9(pack); }
-        var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS, messages: [{ role: 'user', content: window._qaTodayLine() + '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
+        var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS + window._qaAskNote9(q), messages: [{ role: 'user', content: window._qaTodayLine() + '[앱 자료]\n' + src + '\n\n[질문]\n' + q }] });
         if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';
         var G = window._qaDeepGround((r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim(), window._qaTodayLine() + src + '\n' + q);
         if (G.cut) { try { if (window._issueLog) window._issueLog('qa-deep-ungrounded', { q: String(q).slice(0, 80), cut: G.cut, all: !G.text }); } catch (e) { } }
@@ -1138,7 +1140,7 @@
                     + '- 첫 줄: 물은 것에 대한 답 한 줄을 **굵게**(예: 언제·몇·누구·있다/없다·얼마). 자료로 답할 수 없으면 "자료에 없다" 고 쓴다.\n'
                     + '- 그 아래 핵심 근거 2~4줄(글머리표). 판단이 필요한 질문이면 자료에 근거한 짧은 의견 한 줄을 "판단:" 으로.\n'
                     + '- 약어의 뜻을 짐작해 풀지 마라(예: LNW LV 는 나라 이름이 아니다). "판단:" 은 자료에 적힌 것끼리 견준 말만 — 무엇을 쓰면 된다·문제없다처럼 결정을 대신하지 마라.\n'
-                    + '- 자료에 없는 숫자·날짜·이름·번호를 쓰지 마라. 표·목록을 다시 옮기지 마라(자료는 아래에 그대로 붙는다). 머리말·인사 없이.',
+                    + '- 자료에 없는 숫자·날짜·이름·번호를 쓰지 마라. 표·목록을 다시 옮기지 마라(자료는 아래에 그대로 붙는다). 머리말·인사 없이.' + window._qaAskNote9(q),
                 messages: [{ role: 'user', content: window._qaTodayLine() + '[질문]\n' + qAll + '\n\n[앱 자료]\n' + txt.slice(0, P.maxInput) }] });
             var sum = (r && r.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
             if (!sum || r.stop_reason === 'refusal') return txt;
