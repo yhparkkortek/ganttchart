@@ -428,7 +428,7 @@ ok('이름을 댄 재촉 말', ['김견본 책임님한테 재촉 메일 써줘'
 {   // 카드 첫 줄과 묶음 — 지어낸 글
   const I = g._in, w = I.whatOf, n = Date.now(), D = 864e5, G = { away: { 'z@kortek.co.kr': [{ a: n + 5 * D, b: n + 9 * D, w: '출장' }] } }, b = (o) => I.bucket(Object.assign({ to: 'y@kortek.co.kr' }, o), G, n);
   ok('첫 줄은 누구께 무엇을', w({ kind: 'reply', who: '도견본', sj: 'Re: Fwd: [내부] (QWZX-77) 나사 길이 문의' }) === '도견본 님께 답장 — 나사 길이 문의' && /^팀원 3명에게 자료 다시 부탁/.test(w({ kind: 'due', deleg: {}, who: '가, 나, 다', sj: '견본 자료' })) && /^라견본 님께 결재 부탁 — \[견본 의뢰서\]/.test(w({ kind: 'apv', who: '라견본', sj: '[견본 의뢰서] QW' })) && /^sales 에 답장/.test(w({ kind: 'reply', who: 'sales', sj: '견본 가격 문의' })));
-  ok('언제까지인지 적는다', /^월말 .* 전에$/.test(I.whenOf({ kind: 'reply', cost: n, t: n })) && /조립 전에$/.test(I.whenOf({ kind: 'reply', soon: n, t: n })));
+  ok('언제까지인지 적는다', /^월말 .* 전에$/.test(I.whenOf({ kind: 'reply', cost: n, t: n })) && /조립 전에$/.test(I.whenOf({ kind: 'reply', soon: n + 3 * 864e5, t: n })) && /오늘 조립$/.test(I.whenOf({ kind: 'reply', soon: n, t: n })) && /조립 날이 지남$/.test(I.whenOf({ kind: 'reply', soon: n - 2 * 864e5, t: n })));
   ok('오늘·이번 주·다음 주로 가른다', b({ kind: 'nudge', shipc: 1 }) === 0 && b({ kind: 'nudge', apw: n + 15 * D }) === 0 && b({ kind: 'due', due: 1, dleft: 10, deleg: {} }) === 0 && b({ kind: 'due', due: 1, dleft: 10 }) === 2 && b({ kind: 'due', due: 1, dleft: 5 }) === 1 && b({ kind: 'reply', cost: 1 }) === 1 && b({ kind: 'reply', soon: n + 12 * D }) === 1 && b({ kind: 'reply', to: 'z@kortek.co.kr' }) === 1 && b({ kind: 'reply' }) === 2); }
 {   // 온 답 줄에 회사 주소 — 지어낸 글
   const L = g._in.cameLine, o = (se) => L({ t: Date.now(), who: 'sales', sj: '견본 문의', x: { se }, part: 1 });
@@ -1636,4 +1636,5 @@ ok('재촉할 거 = 답 안 온 거', ['재촉할 거 있어', '재촉할 거 �
 { const k = I.tprK9; ok('TPR 양산 준비는 토퍼 생산 전에 남은 일', ['TPR 양산 준비 어디까지 됐어', '토퍼 생산 준비 다 됐어?', 'TPR 양산 준비 됐어'].every(q => k(q) === '토퍼 생산 전에 남은 일 뭐야') && k('TPR 생산 전에 확인할 거') === '토퍼 생산 전에 확인할 거' && k('GOOSE TPR 양산 준비 됐어') === 'GOOSE TPR 양산 준비 됐어' && k('거위 양산 준비 됐어') === '거위 양산 준비 됐어');
   const T = I.tppTd9([{ t: 9, w: '나견본', f: ['p'], b: '거위 틀 T0 성적서 붙입니다.' }, { t: 8, w: '다견본', f: ['p'], b: 'T0 성적서 붙입니다.' }, { t: 7, w: '라견본', f: ['p'], b: '연못에서 FAI 측정 자료가 왔어요.' }], 'p', { 나견본: 'M', 라견본: 'D' });
   ok('금형이 나왔다는 근거', T.length === 2 && T[0].d === 'M' && T[1].d === 'D'); ok('제품 이름으로 묻는 금형', I.tppQ9b('GOOSE 금형 언제 나와').pj === 'GOOSE' && !I.tppQ9b('거위 금형 언제 나와') && !I.tppQ9b('GOOSE 금형비 언제 줘') && I.tppQ9b('토퍼 금형 언제 나와').k === 'tool' && !I.tppQ9b('토퍼 금형 언제 나와').pj); }
+{ const t = +new Date(2030, 2, 4, 9), d = q => I.d5Ask(q, t) || {}; ok('내일 생산인데 빠진 것', d('내일 생산인데 빠진 거 없어').dq === '3/5 생산 전에 확인할 거 뭐야' && d('오늘 조립인데 놓친 거 있어?').dq === '3/4 조립 전에 확인할 거 뭐야' && d('내일 생산 뭐 빠진 거 없지').k === 'see' && !d('빠진 거 없어').k && !d('내일 회의인데 빠진 거 없어').k); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
