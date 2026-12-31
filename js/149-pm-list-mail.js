@@ -1416,7 +1416,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         s = s.replace(/(^|\s)([가-힣]{3,14}?)(?=(?:은|는|이|가|을|를|의|에|도|랑|하고)?(?:\s|$))/g, function (m, h, w) { var z = spell9(w, K); return z ? h + z : m; });
         return s.replace(/(\d+(?:대|개|장|일))(?=(?:언제|만들|생산|몇|총|다\s|합))/g, '$1 ').replace(/ {2,}/g, ' ').replace(/^ /, '');
     };
-    /** "○○ (260대) 언제 만들어" → "○○ 생산 언제야" — 간트에서 찾다가 옛 목표일을 냈다. 일정표로 답하는 말로 바꾼다 */
+    /** "○○ (○대) 언제 만들어" → "○○ 생산 언제야" — 간트에서 찾다가 옛 목표일을 냈다. 일정표로 답하는 말로 바꾼다 */
     var makeWhen9 = function (q) { var m = /^(.{2,30}?)\s*(?:\d+\s*대)?\s*(?:은|는|이|가)?\s*(?:생산\s*)?언제\s*(?:부터\s*)?(?:만들(?:어|지|까|거야|기로)|만드(?:는|나|니|노)|생산(?:해|하|돼|되|할))\S{0,5}\s*[?？]?$/.exec(String(q || '').trim()); return m && !/샘플|시료|도면|문서|자료|메일|초안|지그|금형|라벨|패널|보드|하네스|부품/.test(m[1]) ? m[1].trim() + ' 생산 언제야' : ''; };
     /** 'A12' 처럼 줄여 부른 이름 → 목록에 하나뿐인 'APPLE 12'. 여럿이거나 그대로 쓰는 이름이면 안 바꾼다 */
     var short9 = function (q, F) { return String(q).replace(/(^|\s)([A-Z])(\d{2})(?=\s|$|[은는이가의도])/g, function (m, h, l, n) { var C = {}, U = (F || []).map(function (f) { return String(f).toUpperCase(); }); if (U.some(function (f) { return new RegExp('(^|[^A-Z0-9])' + l + n + '(?![0-9])').test(f); })) return m; U.forEach(function (f) { var x = new RegExp('(^|[^A-Z])(' + l + '[A-Z]{2,})[\\s_]*' + n + '(?![0-9])').exec(f); if (x) C[x[2]] = 1; }); C = Object.keys(C); return C.length === 1 ? h + C[0] + ' ' + n : m; }); };

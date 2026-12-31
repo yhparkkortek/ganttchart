@@ -132,7 +132,7 @@
         // [2026-12-23 실측 938] "AMUSNET 55J 다음 주 마감" — '업무' 말이 없어 AI 로 갔다. 기간 + 마감·시작 으로 끝나면 업무를 묻는 것
         if (/(이번|다음|지난|저번)\s*(주|달)|오늘|내일|이번\s*분기/.test(s) && /(마감|시작)\s*(인\s*거|되는\s*거|뭐야|있어|알려\s*줘)?\s*[?？]?\s*$/.test(s) && !/업무|일정|할\s*일|작업/.test(s)) s = s + ' 업무';
         if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정\s*해야|결정할\s*(것|거|일|업무)/i.test(s)) || P.judge.test(s)) return null;
-        // 📔 [2026-12-11 실측] "박용훈이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
+        // 📔 [2026-12-11 실측] "달구이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
         if (/일일\s*(업무\s*)?보고|데일리\s*리포트|daily\s*report/i.test(s)) return null;
         // 📔 [2026-12-15 실측] "어제 내가 한 일 정리해줘" — 하루치 '한 일' 은 일일 노트 도구로(간트 진행 업무를 늘어놓지 않게)
         if (/(어제|오늘|그제|그저께|금일)\s*(내가\s*)?(한\s*일|했던\s*일|처리한\s*일|한\s*업무)/.test(s)) return null;
@@ -1384,7 +1384,7 @@
     async function mineSourcesFor(q, person) {
         // [2026-12-14 실측] "내 프로젝트 전부 단계별 일정 현황" — '프로젝트 전부' 가 전체 모드로 가서 40개를 읽었다. '내 프로젝트' 면 전부 = 내 것 전부
         var myAll = !person && /내\s*(가\s*)?(맡은\s*)?(프로젝트|플젝)|나의\s*프로젝트/.test(q) && !/(전체|모든)\s*프로젝트/.test(q);
-        if (window._qaIsAllProjects(q) && !myAll) return allSourcesFor(q);   // "전체 프로젝트에서 박용훈 업무" — 전부 읽고 사람으로 거른다
+        if (window._qaIsAllProjects(q) && !myAll) return allSourcesFor(q);   // "전체 프로젝트에서 달구 업무" — 전부 읽고 사람으로 거른다
         var men = await window._qaProjMentioned(q);
         if (men || window._ganttQaTargetProject) return sourcesFor(q);   // 질문 대상을 골랐으면 그 프로젝트
         var names = person ? (function () { var o = {}; o[String(person).toLowerCase()] = 1; return o; })() : (window._dailyMyNames ? window._dailyMyNames() : {});
@@ -1447,10 +1447,10 @@
 
     window._qaRowNameOf = rowName;   // js/109 이어지는 질문(업무 자세히·표 요약)이 같은 이름 규칙을 쓴다
     /** 한 프로젝트 간트에서 고른다 — { rows:[{g,name,who,start,end,status,done}], mailSkipped, range } */
-    /** 업무 한 줄의 담당 이름 — 담당 열 → 구분(→ 그 프로젝트 멤버 이름 "HW(박용훈)") → 직접 지정 → 빈 구분은 PM */
+    /** 업무 한 줄의 담당 이름 — 담당 열 → 구분(→ 그 프로젝트 멤버 이름 "HW(달구)") → 직접 지정 → 빈 구분은 PM */
     function whoOf(row, ci, src) {
         var who = (ci.assignee >= 0 && row[ci.assignee]) ? row[ci.assignee] : (row._담당구분 || '');
-        // 👤 [2026-12-08 실측] 역할(구분)만 있던 칸 → 그 프로젝트 멤버 이름으로("HW(박용훈)") — "담당자별로" 질문이 이름을 봐야 한다
+        // 👤 [2026-12-08 실측] 역할(구분)만 있던 칸 → 그 프로젝트 멤버 이름으로("HW(달구)") — "담당자별로" 질문이 이름을 봐야 한다
         if (!(ci.assignee >= 0 && row[ci.assignee]) && row._담당구분 && window._dailyCatAssignee) {
             var nmW = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []);
             if (nmW) who = row._담당구분 + '(' + nmW + ')';
@@ -1462,7 +1462,7 @@
     }
 
     window._qaWhoOf = whoOf;
-    /** "PM(임희철)"·"HW(조익현,이기준)"·"박용훈" → 사람 이름들(여러 프로젝트를 사람 단위로 합칠 때) */
+    /** "PM(도담)"·"HW(다솜,이든)"·"달구" → 사람 이름들(여러 프로젝트를 사람 단위로 합칠 때) */
     function whoNames(w) {
         w = String(w || '').trim(); if (!w) return [];
         var m = w.match(/\(([^)]*)\)\s*$/), body = m ? m[1] : w;
@@ -1795,7 +1795,7 @@
         };
         var side = function (s) {   // 여러 이름 중 하나라도 정해지면 그 쪽
             var ns = String(s || '').split(/[,，/·&]|\s및\s/).map(function (x) { return x.trim(); }).filter(Boolean), r = null;
-            // 한 사람이라도 우리 쪽이면 우리 쪽('박용훈/개발3팀', '임서준, Kim Athena') — 외부로만 된 줄만 외부
+            // 한 사람이라도 우리 쪽이면 우리 쪽('달구/개발3팀', '라온, Kim Nara') — 외부로만 된 줄만 외부
             ns.forEach(function (x) { var v = intl(x); if (v === true) r = true; else if (v === false && r === null) r = false; });
             return r;
         };
@@ -1805,7 +1805,7 @@
             var own = function (d) { return selfOrg.some(function (w) { return d.indexOf(w) >= 0; }); };
             return A.every(own) ? true : A.every(function (d) { return !own(d); }) ? false : null;
         };
-        // 글의 '→ David Kim' 을 메일 머리의 이름·주소 짝에서 찾는다 — 받는 사람에 고객 동료가 같이 있으면 주소만으로는 못 가르고, 주소록엔 영문 이름이 없다
+        // 글의 '→ Nara Kim' 을 메일 머리의 이름·주소 짝에서 찾는다 — 받는 사람에 고객 동료가 같이 있으면 주소만으로는 못 가르고, 주소록엔 영문 이름이 없다
         var namedSide = function (names, header) {
             var H = (String(header || '').match(/(?:"[^"]*"|'[^']*'|[^,<>]*)\s*<[^<>]+>/g) || []).map(function (x) { return { n: x.replace(/<[^>]*>/, '').toLowerCase(), a: (/<([^>]+)>/.exec(x) || [])[1] || '' }; }), r = null;
             String(names || '').split(/[,，/·&]|\s및\s|\s외/).forEach(function (n) {
@@ -1834,7 +1834,7 @@
         var wantW = P.waitRe.test(q), wantO = P.oweRe.test(q);
         if (wantW && wantO && /(우리가|내가|우리)[^.?]{0,10}(요청|부탁)/.test(q) && !/줘야|드려야|보내야|해야/.test(q)) wantO = false;   // '우리가 요청한 것' 의 '우리가' 때문에 줘야 할 것까지 실어 정작 물은 목록이 잘렸다
         var topics = args && args._allTopics ? [] : (q.match(P.topicRe) || []).map(function (w) { return w.toLowerCase(); }).filter(function (w) { return !lq9 || lq9.toLowerCase().indexOf(w) >= 0; });   // AI 가 '회신·자료' 라고 덧붙인 말로 거르면 3건만 남아 "하나도 없다" 고 했다 — 사람이 쓴 말로만 거른다
-        // 사람 이름("장연철 부장한테 요청한 거") — 주소록에 있는 낱말이면 그 사람이 상대인 업무만
+        // 사람 이름("솔비 부장한테 요청한 거") — 주소록에 있는 낱말이면 그 사람이 상대인 업무만
         var persons = q.replace(/[?？!.,~]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(부장|과장|차장|대리|책임|선임|매니저|님|한테|에게|께|이|가|은|는|의|와|과|랑)+$/, ''); })
             .filter(function (w) { return /^[가-힣]{2,4}$/.test(w) && window._addrFindByName && window._addrFindByName(w); });
         if (!wantW && !wantO) { wantW = true; wantO = true; }
@@ -2228,7 +2228,7 @@
         if (parsed.kind.id === 'done') L.push('', T('ℹ️ 간트에서 상태를 **완료(한 일)** 로 닫은 업무만 셉니다(완료 날짜 칸이 없어 마감일로 기간을 봅니다). 일일보고에 적은 한 일은 "지난주 내 일일보고" 로 물어 주세요.',
                                                   'ℹ️ Counts only tasks closed as Done in the Gantt.'));
         var pmN = all.filter(function (x) { return x.viaPm; }).length;
-        // [2026-12-15 실측] "다음 주 마감인데 담당자 없는 업무" 에 PM(박용훈) 으로 보이는 줄이 섞여 헷갈렸다 — 담당 구분이 비어 화면이 PM 으로 보여 주는 것이라고 밝힌다
+        // [2026-12-15 실측] "다음 주 마감인데 담당자 없는 업무" 에 PM(달구) 으로 보이는 줄이 섞여 헷갈렸다 — 담당 구분이 비어 화면이 PM 으로 보여 주는 것이라고 밝힌다
         if (parsed.noOwner) L.push('', T('ℹ️ 담당자 없음 = 담당 구분·담당자가 비었거나, 구분(영업 등)만 있고 프로젝트 개요 ▸ 멤버에 그 사람이 안 적힌 업무입니다. 표의 \'PM(이름)\' 은 구분이 비어 PM 몫으로 보여 주는 것뿐 — 실제로 정해진 담당이 아닙니다.', 'ℹ️ No owner = blank role/assignee; "PM(name)" is only the default display.'));
         if (pmN) L.push('', T('ℹ️ 그중 ' + pmN + '건은 그 역할(영업 등)에 담당자가 안 정해져 PM 인 나의 몫으로 넣었습니다 — 프로젝트 개요 ▸ 멤버에 담당자를 적으면 빠집니다.', 'ℹ️ ' + pmN + ' task(s) counted as yours because the role has no owner (you are the PM).'));
         if (note) L.push('', note);
