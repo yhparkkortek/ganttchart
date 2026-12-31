@@ -1377,10 +1377,15 @@ ok('들은 불량 묻기', I.pdnBadAsk('불량 나온 거 있어') && I.pdnBadAs
 { const S = [{ name: 'Vase Main', n: 9, f: ['ABC_FLOWERPOT_1.json'], due: 1000 }, { name: 'Jar', n: 5, f: ['ABC_JARBIG.json'], due: 1000 }], n = s => I.shoTok(S, s).map(x => x.name).join();
   ok('우리 이름으로 고객 약속 찾기', n('Flowerpot') === 'Vase Main' && n('Vase') === 'Vase Main' && n('Tray big seed') === '');
   const o = I.shoOld9(S, [{ no: ['590001'], due: 900, f: 'ABC_FLOWERPOT_1.json' }, { no: ['590001'], due: 1100, f: 'ABC_FLOWERPOT_1.json' }]); ok('오래 지난 생산', o[0].fit && o[0].fit.due === 900 && !o[1].fit);
-  ok('어느 제품인지 답', I.bdqPick('Vase 쪽이야', { q: 'a' }) === 'a' && I.bdqPick('590001', { q: 'a' }) === 'a' && !I.bdqPick('오늘 할 일', { q: 'a' }) && !I.bdqPick('Vase', null)); }
+  ok('어느 제품인지 답', I.bdqPick('Vase 쪽이야', { q: 'a' }) === 'a' && I.bdqPick('590001', { q: 'a' }) === 'a' && I.bdqPick('둘 다', { q: 'a' }) === 'a' && !I.bdqPick('오늘 할 일', { q: 'a' }) && !I.bdqPick('Vase', null)); }
 { const D = 864e5, t = +new Date(2030, 2, 4), M = { pdn9: { 590001: [{ at: t + D, s: '화분 끝났대' }], 590002: [{ at: t + D, s: '화분 끝났대' }] }, seen: { a: { at: t + 2 * D, how: 'done', hs: 'Vase 9대(3/2 약속)' }, b: { at: t - D, how: 'done', hs: 'Jar 1대' } }, dec: [{ k: 'dec', t: t + 3 * D, s: 'Vase 출하 3/9 로 정함' }] }, s = I.hrdWk9(M, t, t + 7 * D);
   ok('말로 적은 것은 따로', /메일로 확인된 것이 아닙니다/.test(s) && s.match(/화분 끝났대/g).length === 1 && /590001, 590002/.test(s) && /Vase 9대\(3\/2 약속\) 나갔다고 들음/.test(s) && /Vase 출하 3\/9 로 정함/.test(s) && !/정함: /.test(s) && !/Jar/.test(s) && I.hrdWk9({}, t, t + D) === '');
   const q = s => I.shoAsk(s, false, t) || {}; ok('이름과 대수로 나갔대', q('Flowerpot 180대 나갔대').out && q('Flowerpot 180대 나갔대').num === 180 && q('Flowerpot 나갔대').out && !q('Flowerpot 180대 나갔대?').out && !q('Flowerpot 샘플 5대 나갔대').out && !q('1번 나갔대').out); }
 { const R = { 590001: { name: 'Pot TOP' }, 590002: { name: 'Pot Topper' } }, f = I.tpFix9([{ name: 'Pot Topper', fit: { no: ['590001'] } }, { name: 'Pot Topper', fit: { no: ['590001', '590002'] } }, { name: 'Pot Main', plan: { no: ['590001'] } }, { name: 'Pot Topper', fit: { no: ['590009'] } }], R);
   ok('토퍼와 본체', f[0].fit === null && f[0].nodt && f[1].fit.no.join() === '590002' && f[2].plan.no[0] === '590001' && f[3].fit && I.shoTok([{ name: 'Flowerpot', n: 1, f: ['ABC_FLOWERPOT_04.3.json'] }], 'FLOWERPOT 3.0').length === 0 && I.shoTok([{ name: 'Flowerpot', n: 1, f: ['ABC_FLOWERPOT_04.3.json'] }], 'FLOWERPOT 4.3').length === 1); }
+{ const E = I.hrEv9, T = s => I.pdnEvTold(s, s.replace('화분', 'FLOWERPOT'), false);
+  ok('도중에 들은 말', E('화분 10대 만들고 멈췄대') === 'stop' && E('화분 다시 시작했대') === 'go' && E('화분 부품이 모자란대') === 'short' && E('화분 생산 내일로 밀렸대') === 'late' && E('화분 생산 시작했대') === 'on' && E('화분 끝났대') === '' && E('3대 불량 났대') === '');
+  ok('멈춘 것은 끝난 것이 아니다', !I.hrEnd9('화분 10대 만들고 멈췄대') && !I.hrEnd9('화분 생산 밀렸대') && I.hrEnd9('화분 끝났대'));
+  ok('받는 말', T('화분 10대 만들고 멈췄대') && T('생산 멈췄대') && !T('멈췄대') && !T('화분 고객이 밀렸대') && !T('화분 생산 밀렸어?') && !T('화분 시험 멈췄대') && I.pdnEvTold('다시 시작했대', '', true));
+  const h = (a, s) => ({ at: a, s }); ok('풀린 멈춤', I.trb9([h(1, '멈췄대')]).at === 1 && I.trb9([h(1, '멈췄대'), h(2, '다시 시작했대')]) === null && I.trb9([h(1, '3대 불량 났대'), h(2, '나머지 끝났대')]).at === 1); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
