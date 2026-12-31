@@ -11,7 +11,7 @@ window._msLoadProjectIndex = async () => [
   { drive_file_id: 'S30', file_name: 'ZED_SPRINKLE_03.0.json', model: 'SPRINKLE', customer: 'ZED>SPRINKLE', inch: '3' },
   { drive_file_id: 'ST', file_name: 'ZED_NIMBUSA32_32.0.json', model: 'NIMBUSA32', customer: 'ZED', inch: '32' },
   { drive_file_id: 'OB27', file_name: 'ZED_BASALTON_27.0.json', model: 'BASALTON', customer: 'ZED', inch: '27' },
-  { drive_file_id: 'OB55', file_name: 'LnW_Basalton_55.0.json', model: 'BASALTON', customer: 'ZED', inch: '55' },
+  { drive_file_id: 'OB55', file_name: 'Zed_Basalton_55.0.json', model: 'BASALTON', customer: 'ZED', inch: '55' },
   { drive_file_id: 'X1', file_name: 'A.json' }, { drive_file_id: 'X2', file_name: 'B.json' }, { drive_file_id: 'X3', file_name: 'C.json' }
 ];
 eval(fs.readFileSync(path.join(__dirname, '..', 'js/99-qa-gantt-dates.js'), 'utf8'));

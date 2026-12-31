@@ -26,7 +26,7 @@ const oldFind = function (name) {
 };
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; if (fail < 6) console.log('❌', m); } };
-const KO = ['박용훈', '김시윤', '임희철', '윤재권', '장영일', ' 박용훈 '], EN = ['Tom Adams', 'tom adams', 'Ada', 'Drew Kim', ' Lee '];
+const KO = ['김새싹', '오새순', '이모종', '남흙손', '장영일', ' 김새싹 '], EN = ['Tom Adams', 'tom adams', 'Ada', 'Drew Kim', ' Lee '];
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const SUF = ['', ' 팀장님', '님', ' 책임', ' Mr.', '팀장 ', ' 매니저', ' 씨'];
 for (let t = 0; t < 4000; t++) {

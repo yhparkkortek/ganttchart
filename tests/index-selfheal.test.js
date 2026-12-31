@@ -85,18 +85,18 @@ function mkEnv(opts) {
 
 const F = function (id, name) { return { id: id, name: name }; };
 const ENT = function (id, name, who) {
-    return { drive_file_id: id, file_name: name, assignee: who || '박용훈', team: '개발3팀',
+    return { drive_file_id: id, file_name: name, assignee: who || '김새싹', team: '개발3팀',
              themeColor: '#2c5f8a', keywords: ['k1', 'k2'], topicKeywords: ['t1', 't2', 't3'] };
 };
 const DOC = function (who) {
-    return { projectMeta: { 모델명: 'POLED', 고객사: 'LNW', 프로젝트담당자: who, 팀: '개발3팀' },
+    return { projectMeta: { 모델명: 'POLED', 고객사: 'ZED', 프로젝트담당자: who, 팀: '개발3팀' },
              tabData: { themeColor: '#2c5f8a', projectMaterials: [{ ktkPn: 'X' }] } };
 };
 
 (async function () {
     console.log('\n=== 1) 스냅샷이 있으면 그걸로 되살린다 (키워드·토픽까지) ===');
     {
-        const snap = {}; snap['rel:개발3팀/B.json'] = ENT('bOld', 'B.json', '임희철');
+        const snap = {}; snap['rel:개발3팀/B.json'] = ENT('bOld', 'B.json', '이모종');
         const env = mkEnv({
             relMap: { a: '개발3팀/A.json', b: '개발3팀/B.json', bOld: '개발3팀/B.json' },
             localStorage: { gantt_index_entry_cache_v1: JSON.stringify(snap) },
@@ -108,7 +108,7 @@ const DOC = function (who) {
         check('항목이 색인에 들어갔다', added.length === 1, env.state.patched.projects.map(p => p.file_name));
         check('keywords 가 그대로', JSON.stringify(added[0].keywords) === '["k1","k2"]', added[0].keywords);
         check('topicKeywords 가 그대로', (added[0].topicKeywords || []).length === 3, added[0].topicKeywords);
-        check('담당자·색 그대로', added[0].assignee === '임희철' && added[0].themeColor === '#2c5f8a');
+        check('담당자·색 그대로', added[0].assignee === '이모종' && added[0].themeColor === '#2c5f8a');
         check('id 는 지금 목록이 내놓는 것으로 교정', added[0].drive_file_id === 'b', added[0].drive_file_id);
         check('프로젝트 파일은 읽지 않았다(싸다)', env.state.fileReads.length === 0, env.state.fileReads);
         check('기존 항목은 그대로', (env.state.patched.projects || []).length === 2);
@@ -121,14 +121,14 @@ const DOC = function (who) {
     {
         const env = mkEnv({
             relMap: { b: '개발3팀/B.json' },
-            files: { b: DOC('김시윤') },
+            files: { b: DOC('오새순') },
             indexOnDisk: [ENT('a', 'A.json')]
         });
         const n = await env.heal([F('a', 'A.json'), F('b', 'B.json')], [ENT('a', 'A.json')]);
         check('1건 되살렸다', n === 1, n);
         check('파일을 읽었다', env.state.fileReads.length === 1, env.state.fileReads);
         const added = env.state.patched.projects.filter(function (p) { return p.file_name === 'B.json'; })[0];
-        check('담당자를 파일에서 가져왔다', added && added.assignee === '김시윤', added);
+        check('담당자를 파일에서 가져왔다', added && added.assignee === '오새순', added);
         check('테마색도 채운다', added && added.themeColor === '#2c5f8a', added);
     }
 

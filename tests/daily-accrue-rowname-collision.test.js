@@ -58,11 +58,11 @@ function freshGlobals(opts) {
     global.globalData = opts.rows;
     global.colIdx = opts.colIdx;
     global.changeLogs = [];
-    global.currentUserName = '박용훈';
+    global.currentUserName = '김새싹';
     global.document = { querySelector: opts.querySelector || function () { return null; } };
     // scanOne 이 바깥에서 쓰는 보조 함수 — 이 시나리오에서 쓰는 건 이 넷뿐이다(실제 js/59 의
     // myNames/rowName/catOf/isMine 과 같은 신호를 내지만, 명단·간트 전역을 끌어오지 않게 최소로 둔다).
-    global.myNames = function () { return { '박용훈': 1 }; };
+    global.myNames = function () { return { '김새싹': 1 }; };
     global.rowName = function (row) { return row[opts.nameCol == null ? 1 : opts.nameCol]; };
     global.catOf = function () { return ''; };
     global.isMine = function () { return false; };

@@ -35,8 +35,8 @@ win._t = (ko) => ko;
 win.escapeHtml = (s) => String(s == null ? '' : s);
 win.showToast = () => {};
 win._storageMode = () => 'nas';
-win._nasAccount = 'yhpark';          // 🪪 파일 이름의 근거는 **NAS 계정**(js/57 이 드러낸다)
-win.currentUserName = '박용훈';       // 표시용 이름 — 파일 이름에 쓰면 안 된다(아래 시험)
+win._nasAccount = 'saessak';          // 🪪 파일 이름의 근거는 **NAS 계정**(js/57 이 드러낸다)
+win.currentUserName = '김새싹';       // 표시용 이름 — 파일 이름에 쓰면 안 된다(아래 시험)
 win.currentDriveFileName = 'ZED_NIMBUSA32_32.0.json';
 
 // js/20 의 진짜 파서를 쓴다고 설계했으므로, 그 전역이 있는 상태를 재현한다.
@@ -65,8 +65,8 @@ win._MS_CATEGORY_FIELD_MAP = {
     'BLU': { name: 'Module담당자',   email: 'Module담당자이메일' }
 };
 // ⚠️ 진짜 카탈로그엔 `ME`·`SAL` 키가 **없다** — 그 역할은 '프로젝트 멤버-3' 의 role 로만 풀린다.
-win.projectMeta = { 프로젝트담당자: '박용훈', HW담당자: '조익현,조재준' };
-win.tabData = { projectMembers3: [{ role: 'ME 기구', name: '박지웅' }, { role: 'SAL 영업', name: '장영익' }] };
+win.projectMeta = { 프로젝트담당자: '김새싹', HW담당자: '문씨앗,강덩굴' };
+win.tabData = { projectMembers3: [{ role: 'ME 기구', name: '최거름' }, { role: 'SAL 영업', name: '정화분' }] };
 
 // 저장 파일의 행 복원 — js/14d `_deserializeGlobalDataForMerge` 와 **같은 구현**(그 파일은
 // 딸린 게 많아 통째로 못 싣는다). 모양이 어긋나면 여기 먼저 의심할 것.
@@ -110,19 +110,19 @@ const ok = (n, c, d) => { if (c) { pass++; console.log('  ✅ ' + n); } else { f
 
 // ══ 1. 메일 내용 파서 — 표식이 아니라 내용으로 판정한다 ══════════════════════
 console.log('\n■ _mailContentParse (칸 내용으로 판정)');
-const MAIL = '[검토요청][Andy → 박용훈] 2026-11-03\n'
-    + '[핵심내용]55FLAT 인증비용 확인 요청. EMC/ESD 포함 견적이 필요하다.\n'
-    + '[To do]박용훈이 11/10까지 인증기관 견적 회신\n'
-    + '[문제점]인증기관 일정이 2주 밀렸다\n[대책]대체 기관 병행 문의\n'
-    + '[출처]인증비용문의_20261103_Andy';
+const MAIL = '[검토요청][Fern → 김새싹] 2026-11-03\n'
+    + '[핵심내용]55POT 흙값 확인 요청. 비료 포함 견적이 필요하다.\n'
+    + '[To do]김새싹이 11/10까지 화원 견적 회신\n'
+    + '[문제점]화원 일정이 2주 밀렸다\n[대책]대체 기관 병행 문의\n'
+    + '[출처]흙값문의_20261103_Fern';
 const p1 = win._mailContentParse(MAIL);
 ok('메일 유래로 본다', p1.isMail === true);
-ok('[핵심내용] 추출', p1.core.indexOf('55FLAT 인증비용') === 0, JSON.stringify(p1.core));
-ok('[To do] 추출', p1.todo.indexOf('박용훈이 11/10') === 0, JSON.stringify(p1.todo));
-ok('[출처] 추출', p1.source === '인증비용문의_20261103_Andy', p1.source);
-ok('발신→수신 추출', p1.from === 'Andy' && p1.to === '박용훈', p1.from + '/' + p1.to);
+ok('[핵심내용] 추출', p1.core.indexOf('55POT 흙값') === 0, JSON.stringify(p1.core));
+ok('[To do] 추출', p1.todo.indexOf('김새싹이 11/10') === 0, JSON.stringify(p1.todo));
+ok('[출처] 추출', p1.source === '흙값문의_20261103_Fern', p1.source);
+ok('발신→수신 추출', p1.from === 'Fern' && p1.to === '김새싹', p1.from + '/' + p1.to);
 ok('업무유형 추출', p1.type === '검토요청', p1.type);
-ok('[문제점]은 js/20 함수로 위임', p1.issue === '인증기관 일정이 2주 밀렸다', p1.issue);
+ok('[문제점]은 js/20 함수로 위임', p1.issue === '화원 일정이 2주 밀렸다', p1.issue);
 ok('[대책]도 같이', p1.fix === '대체 기관 병행 문의', p1.fix);
 const p2 = win._mailContentParse('그냥 사람이 쓴 메모');
 ok('메일 아닌 글은 isMail=false', p2.isMail === false);
@@ -130,21 +130,21 @@ ok('빈 값에도 안 터진다', win._mailContentParse('').isMail === false && 
 
 // ══ 2. 경로 규칙 ════════════════════════════════════════════════════════════
 console.log('\n■ DAILY_PATHS');
-ok('파일 경로(월 폴더는 밑줄 — DSM 이 숫자+하이픈 이름을 거부한다)', win.DAILY_PATHS.file('2026-11-04', 'yhpark') === 'App_Config/DailyReport/2026_11/2026-11-04__yhpark.json',
-   win.DAILY_PATHS.file('2026-11-04', 'yhpark'));
+ok('파일 경로(월 폴더는 밑줄 — DSM 이 숫자+하이픈 이름을 거부한다)', win.DAILY_PATHS.file('2026-11-04', 'saessak') === 'App_Config/DailyReport/2026_11/2026-11-04__saessak.json',
+   win.DAILY_PATHS.file('2026-11-04', 'saessak'));
 ok('월 폴더', win.DAILY_PATHS.month('2026-11-04') === 'App_Config/DailyReport/2026_11', win.DAILY_PATHS.month('2026-11-04'));
-const pr = win.DAILY_PATHS.parse('2026-11-04__yhpark.json');
-ok('파일명 역파싱', pr && pr.ymd === '2026-11-04' && pr.key === 'yhpark');
+const pr = win.DAILY_PATHS.parse('2026-11-04__saessak.json');
+ok('파일명 역파싱', pr && pr.ymd === '2026-11-04' && pr.key === 'saessak');
 ok('엉뚱한 이름은 null', win.DAILY_PATHS.parse('_roster.json') === null);
 // 🪪 [2026-11-05 실측 사고 회귀] 파일 이름의 근거는 **NAS 계정** 하나다.
 //    예전엔 `currentUserName`(표시용)을 썼다 — 한글 실명·'비로그인 (로컬)' 이 ascii 치환에서
 //    전부 깎여 `'unknown'` 이 되고, 그 결과 **팀원 전원이 한 파일을 함께 썼다.**
-ok('키는 NAS 계정에서 온다(표시용 한글 이름을 쓰지 않는다)', win._dailyMyKey() === 'yhpark', win._dailyMyKey());
+ok('키는 NAS 계정에서 온다(표시용 한글 이름을 쓰지 않는다)', win._dailyMyKey() === 'saessak', win._dailyMyKey());
 ok('계정을 모르면 키가 빈 값이다 — unknown 으로 떨어지지 않는다', (function () {
     const a = win._nasAccount; win._nasAccount = '';
     win.currentUserName = '비로그인 (로컬)';
     const k = win._dailyMyKey();
-    win._nasAccount = a; win.currentUserName = '박용훈';
+    win._nasAccount = a; win.currentUserName = '김새싹';
     return k === '';
 })(), '키=' + (function () {
     const a = win._nasAccount; win._nasAccount = ''; const k = win._dailyMyKey(); win._nasAccount = a; return JSON.stringify(k);
@@ -176,12 +176,12 @@ function row(lvl, name, content, startTs, planTs, disc) {
 const hdr = ['NO', 'LEVEL(WBS)', '시작', '완료', '소요일', '상태', '개발업무 (WBS)', '업무 상세내용', '현황'];
 win.globalData = [
     hdr,
-    row(3, '인증비용 문의 ＊AI📧', MAIL, t0, t0 + 86400000, 'PM'),          // 내 일(PM=박용훈)
+    row(3, '흙값 문의 ＊AI📧', MAIL, t0, t0 + 86400000, 'PM'),          // 내 일(PM=김새싹)
     // ⚠️ 전부 같은 레벨로 둔다 — 더 깊은 행이 뒤따르면 그 행은 **부모**가 되어 후보에서
     //    빠진다(리프만 본다, js/20 wrClassifyTasks 와 같은 규칙). 처음 이 하네스를 쓸 때
     //    lvl4 를 lvl3 뒤에 둬서 "업무가 하나 사라진다"고 오해했다 — 코드가 아니라 픽스처가 틀렸다.
-    row(3, '사출물 견적', '[자료제공][a → b] 2026-11-04\n[핵심내용]견적 접수\n[To do]검토\n[출처]x', t0, t0, 'HW'), // 남의 일
-    row(3, '영업 확인', '[핵심내용]가격 확인\n[출처]y', t0, t0, '영업'),     // 정규화되면 SAL=장영익 → 남의 일
+    row(3, '화분 받침 견적', '[자료제공][a → b] 2026-11-04\n[핵심내용]견적 접수\n[To do]검토\n[출처]x', t0, t0, 'HW'), // 남의 일
+    row(3, '영업 확인', '[핵심내용]가격 확인\n[출처]y', t0, t0, '영업'),     // 정규화되면 SAL=정화분 → 남의 일
     row(3, '지난 업무', '[핵심내용]옛것\n[출처]z', t0 - 86400000 * 9, t0 - 86400000 * 8, 'PM'), // 오늘 아님
     // 📅 [2026-11-26 사용자 요청 "시작일(메일 수신일)만"] 어제 시작해 오늘까지 **이어지는** 업무 — 기간만 걸쳤을 뿐 오늘 시작이 아니다
     row(3, '진행 중 장기 업무', '[핵심내용]어제 시작\n[출처]w', t0 - 86400000, t0 + 86400000 * 2, 'PM')
@@ -198,18 +198,18 @@ ok('오늘 걸린 업무만 후보에 든다', d0.mine.length + d0.others.length
 
 // 명단을 넣으면 역할로 내 일을 가린다
 nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
-    { key: 'yhpark', name: '박용훈', aliases: ['박PM'], team: '개발3팀', active: true },
-    { key: 'jschoi', name: '최종석', aliases: [], team: '개발3팀', active: true }
+    { key: 'saessak', name: '김새싹', aliases: ['박PM'], team: '개발3팀', active: true },
+    { key: 'kkotnun', name: '배꽃눈', aliases: [], team: '개발3팀', active: true }
 ] });
 
 (async function main() {
     await win.dailyLoadRoster(true);
     const d1 = win.dailyBuildDraft(today);
-    ok('역할(_담당구분)로 내 일을 가린다', d1.mine.length === 1 && d1.mine[0].name.indexOf('인증비용 문의') === 0,
+    ok('역할(_담당구분)로 내 일을 가린다', d1.mine.length === 1 && d1.mine[0].name.indexOf('흙값 문의') === 0,
        'mine=' + JSON.stringify(d1.mine.map((x) => x.name)));
     ok('남의 일은 others 로', d1.others.length === 2, 'others=' + d1.others.length);
-    ok('초안에 [핵심내용]이 실려 온다', (d1.mine[0].core || '').indexOf('55FLAT') === 0, d1.mine[0].core);
-    ok('초안에 [To do]가 실려 온다', (d1.mine[0].todo || '').indexOf('박용훈이') === 0, d1.mine[0].todo);
+    ok('초안에 [핵심내용]이 실려 온다', (d1.mine[0].core || '').indexOf('55POT') === 0, d1.mine[0].core);
+    ok('초안에 [To do]가 실려 온다', (d1.mine[0].todo || '').indexOf('김새싹이') === 0, d1.mine[0].todo);
     ok('＊AI📧 꼬리표는 업무명에서 뗀다', d1.mine[0].name.indexOf('AI📧') === -1, d1.mine[0].name);
     ok('메일 유래 표시', d1.mine[0].isMail === true);
 
@@ -219,23 +219,23 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         d1.mine[0].start === t0 && d1.mine[0].end === t0 + 86400000,
         JSON.stringify({ start: d1.mine[0].start, end: d1.mine[0].end }));
 
-    // `영업`(정규화 전) 도 SAL 로 풀려 장영익에게 간다 — 나와 안 섞인다
+    // `영업`(정규화 전) 도 SAL 로 풀려 정화분에게 간다 — 나와 안 섞인다
     ok('SAL/영업 정규화가 먹는다', !d1.mine.some((x) => x.name === '영업 확인'));
 
     // 📧 [2026-11-24] 상세내용 `[요청][보낸이 → 받는이]` 의 받는이(사내)가 역할보다 먼저 — js/62·브리핑과 같은 규칙.
     {
         const keep = win.globalData;
         win.globalData = keep.slice(0, 1).concat([
-            row(3, 'HW 행인데 나에게 온 검토요청', '[검토요청][조익현 → 박용훈] 2026-11-23\n[핵심내용]x\n[출처]q', t0, t0, 'HW'),
-            row(3, 'PM 행인데 남에게 넘긴 요청', '[검토요청][박용훈 → 김종진, 박예빈] 2026-11-23\n[핵심내용]x\n[출처]q', t0, t0, 'PM'),
-            row(3, '외부로 보낸 회신', '[회신][박용훈 → Mike] 2026-11-23\n[핵심내용]x\n[출처]q', t0, t0, 'HW')
+            row(3, 'HW 행인데 나에게 온 검토요청', '[검토요청][문씨앗 → 김새싹] 2026-11-23\n[핵심내용]x\n[출처]q', t0, t0, 'HW'),
+            row(3, 'PM 행인데 남에게 넘긴 요청', '[검토요청][김새싹 → 한물뿌, 윤떡잎] 2026-11-23\n[핵심내용]x\n[출처]q', t0, t0, 'PM'),
+            row(3, '외부로 보낸 회신', '[회신][김새싹 → Mike] 2026-11-23\n[핵심내용]x\n[출처]q', t0, t0, 'HW')
         ]);
         const dc = win.dailyBuildDraft(today);
         const mineN = dc.mine.map((x) => x.name);
         ok('상세내용 받는이가 나면 역할(HW)이 남이어도 내 일', mineN.indexOf('HW 행인데 나에게 온 검토요청') !== -1, JSON.stringify(mineN));
         ok('상세내용 받는이가 남이면 역할(PM)이 나여도 남의 일', mineN.indexOf('PM 행인데 남에게 넘긴 요청') === -1, JSON.stringify(mineN));
         ok('받는이가 외부면 보낸이(나)가 담당', mineN.indexOf('외부로 보낸 회신') !== -1, JSON.stringify(mineN));
-        ok('_mailContentOwner: 받는이 둘', win._mailContentOwner('[검토요청][박용훈 → 김종진, 박예빈] x') === '김종진, 박예빈', win._mailContentOwner('[검토요청][박용훈 → 김종진, 박예빈] x'));
+        ok('_mailContentOwner: 받는이 둘', win._mailContentOwner('[검토요청][김새싹 → 한물뿌, 윤떡잎] x') === '한물뿌, 윤떡잎', win._mailContentOwner('[검토요청][김새싹 → 한물뿌, 윤떡잎] x'));
         win.globalData = keep;
     }
 
@@ -245,21 +245,21 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     //    그걸 업무명으로 믿어서 보고에 `8` `851` `NO` `고객` 이 담겼다.
     const dd = new Date(today + 'T10:00:00');
     win.changeLogs = [
-        { time: dd.toLocaleString('ko-KR'), userName: 'yhpark', rowName: '2', colName: '상태' },
-        { time: dd.toLocaleString('ko-KR'), userName: 'yhpark', rowName: '851', colName: '상태' },   // 없는 번호
-        { time: dd.toLocaleString('ko-KR'), userName: 'yhpark', rowName: 'NO', colName: '상태' },    // 머리글 글자
-        { time: dd.toLocaleString('ko-KR'), userName: 'yhpark', rowName: '고객', colName: '상태' },  // 칸 이름
-        { time: dd.toLocaleString('ko-KR'), userName: 'yhpark', rowName: 1, colName: '행 조작' },    // 인덱스다
+        { time: dd.toLocaleString('ko-KR'), userName: 'saessak', rowName: '2', colName: '상태' },
+        { time: dd.toLocaleString('ko-KR'), userName: 'saessak', rowName: '851', colName: '상태' },   // 없는 번호
+        { time: dd.toLocaleString('ko-KR'), userName: 'saessak', rowName: 'NO', colName: '상태' },    // 머리글 글자
+        { time: dd.toLocaleString('ko-KR'), userName: 'saessak', rowName: '고객', colName: '상태' },  // 칸 이름
+        { time: dd.toLocaleString('ko-KR'), userName: 'saessak', rowName: 1, colName: '행 조작' },    // 인덱스다
         { time: dd.toLocaleString('ko-KR'), userName: '다른사람', rowName: '3', colName: '상태' }
     ];
     const d2 = win.dailyBuildDraft(today);
-    ok('번호를 업무명으로 되찾는다', d2.touched.length === 1 && d2.touched[0].name === '사출물 견적',
+    ok('번호를 업무명으로 되찾는다', d2.touched.length === 1 && d2.touched[0].name === '화분 받침 견적',
        JSON.stringify(d2.touched));
     ok('없는 번호·머리글 글자·칸 이름은 담지 않는다(8·851·NO·고객 사고)',
         !d2.touched.some((x) => ['851', 'NO', '고객'].indexOf(x.name) >= 0),
         d2.touched.map((x) => x.name).join(','));
     ok('행 조작 기록은 건너뛴다(rowName 이 인덱스라 엉뚱한 업무가 된다)',
-        !d2.touched.some((x) => x.name === '인증비용 문의'), d2.touched.map((x) => x.name).join(','));
+        !d2.touched.some((x) => x.name === '흙값 문의'), d2.touched.map((x) => x.name).join(','));
     ok('되찾은 업무에 구분이 따라온다', d2.touched[0] && d2.touched[0].cat === 'HW',
         d2.touched[0] && d2.touched[0].cat);
 
@@ -272,9 +272,9 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         d3.mine.concat(d3.others).some((x) => x.name === '지난 업무'),
         JSON.stringify(d3.mine.concat(d3.others).map((x) => x.name)));
     ok('기간 모드에서도 오늘 걸린 업무는 그대로 포함된다',
-        d3.mine.concat(d3.others).some((x) => x.name.indexOf('인증비용 문의') === 0));
+        d3.mine.concat(d3.others).some((x) => x.name.indexOf('흙값 문의') === 0));
     ok('기간이 오늘까지 걸치면 "손댄 업무"(changeLogs)도 그대로 잡힌다',
-        d3.touched.length === 1 && d3.touched[0].name === '사출물 견적', JSON.stringify(d3.touched));
+        d3.touched.length === 1 && d3.touched[0].name === '화분 받침 견적', JSON.stringify(d3.touched));
     // 📅 [2026-11-26] 후보 기준은 **시작일**(DAILY_SCAN.matchBy) — 기간이 걸치기만 한 업무는 안 든다
     ok('어제 시작해 오늘까지 이어지는 업무는 오늘 후보에 안 든다(시작일만)',
         !win.dailyBuildDraft(today).mine.concat(win.dailyBuildDraft(today).others).some((x) => x.name === '진행 중 장기 업무'));
@@ -303,8 +303,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         win.globalData = [hdr, grp, kid];
         const stamp = new Date(today + 'T11:00:00').toLocaleString('ko-KR');
         win.changeLogs = [
-            { time: stamp, userName: 'yhpark', rowName: kid[0], colName: '상태' },
-            { time: stamp, userName: 'yhpark', rowName: grp[0], colName: '상태' }
+            { time: stamp, userName: 'saessak', rowName: kid[0], colName: '상태' },
+            { time: stamp, userName: 'saessak', rowName: grp[0], colName: '상태' }
         ];
         const dg = win.dailyBuildDraft(today);
         ok('하위가 있는 그룹 머리글은 "손댄 업무"로 안 담긴다',
@@ -312,7 +312,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         ok('그 안의 실제(리프) 업무는 그대로 담긴다',
             dg.touched.length === 1 && dg.touched[0].name === '그룹 안 실제 업무', JSON.stringify(dg.touched));
 
-        const relMe = win.DAILY_PATHS.file(today, 'yhpark');
+        const relMe = win.DAILY_PATHS.file(today, 'saessak');
         delete nas[relMe];
         localStorage.removeItem('gantt_daily_dismissed_v1');
         await win.dailyAccrueTouched(true);
@@ -396,11 +396,11 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
 
     // ══ 4. 저장 가드 ════════════════════════════════════════════════════════
     console.log('\n■ dailySave 가드');
-    const doc = { date: today, key: 'yhpark', dayType: 'work',
-                  items: [{ name: '인증비용 문의', note: '견적 회신' }], next: '검토', issue: '', rev: 0 };
+    const doc = { date: today, key: 'saessak', dayType: 'work',
+                  items: [{ name: '흙값 문의', note: '견적 회신' }], next: '검토', issue: '', rev: 0 };
     const saved = await win.dailySave(JSON.parse(JSON.stringify(doc)));
     ok('처음 저장되고 rev 가 올라간다', saved.rev === 1, 'rev=' + saved.rev);
-    ok('NAS 에 사람×날짜 파일로 들어간다', !!nas[win.DAILY_PATHS.file(today, 'yhpark')]);
+    ok('NAS 에 사람×날짜 파일로 들어간다', !!nas[win.DAILY_PATHS.file(today, 'saessak')]);
 
     // rev 충돌 — 다른 창이 먼저 저장한 상황
     let conflicted = false;
@@ -412,14 +412,14 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     // ⚠️ 문구가 아니라 **동작**으로 본다 — 예전엔 `/비어 있어/` 로 글자를 박아 둬서, 안내를 고치면
     //    고장이 아닌데도 시험이 깨졌다(2026-11-09 에 실제로 그랬다).
     let blocked = false;
-    try { await win.dailySave({ date: today, key: 'yhpark', dayType: 'work', items: [], next: '', issue: '', rev: 1 }); }
+    try { await win.dailySave({ date: today, key: 'saessak', dayType: 'work', items: [], next: '', issue: '', rev: 1 }); }
     catch (e) { blocked = true; }
-    ok('내용 있는 날을 빈 것으로 덮지 않는다', blocked && (win.DAILY_PATHS.file(today, 'yhpark') in nas));
+    ok('내용 있는 날을 빈 것으로 덮지 않는다', blocked && (win.DAILY_PATHS.file(today, 'saessak') in nas));
 
     // 휴가는 비어 있어도 저장된다(그게 정상 상태다)
     let leaveOk = false;
     try {
-        const r = await win.dailySave({ date: today, key: 'yhpark', dayType: 'leave', items: [], next: '', issue: '', rev: 1 });
+        const r = await win.dailySave({ date: today, key: 'saessak', dayType: 'leave', items: [], next: '', issue: '', rev: 1 });
         leaveOk = r.rev === 2;
     } catch (e) { leaveOk = false; }
     ok('휴가는 빈 내용으로도 저장된다', leaveOk);
@@ -428,19 +428,19 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     const realGet = win.nasAppFile.get;
     win.nasAppFile.get = async () => { throw new Error('NAS 읽기 실패(HTTP 403)'); };
     let refused = false;
-    try { await win.dailySave({ date: today, key: 'yhpark', dayType: 'work', items: [{ name: 'x' }], rev: 2 }); }
+    try { await win.dailySave({ date: today, key: 'saessak', dayType: 'work', items: [{ name: 'x' }], rev: 2 }); }
     catch (e) { refused = /읽지 못해/.test(e.message); }
     win.nasAppFile.get = realGet;
     ok('지금 저장본을 못 읽으면 저장을 멈춘다', refused);
 
     // ══ 5. 하루 집계 ════════════════════════════════════════════════════════
     console.log('\n■ dailyLoadDay (목록 1콜 + 필요한 파일만)');
-    nas[win.DAILY_PATHS.file(today, 'jschoi')] = JSON.stringify(
-        { date: today, key: 'jschoi', name: '최종석', dayType: 'work', items: [{ name: 'BOM 검토' }], rev: 1 });
+    nas[win.DAILY_PATHS.file(today, 'kkotnun')] = JSON.stringify(
+        { date: today, key: 'kkotnun', name: '배꽃눈', dayType: 'work', items: [{ name: '씨앗 목록 검토' }], rev: 1 });
     const day = await win.dailyLoadDay(today);
     ok('그 날짜 파일만 모은다', day.length === 2, '모인 수 ' + day.length);
     ok('다른 날짜는 안 섞인다', (function () {
-        nas[win.DAILY_PATHS.file('2026-10-01', 'yhpark')] = JSON.stringify({ date: '2026-10-01', key: 'yhpark', items: [] });
+        nas[win.DAILY_PATHS.file('2026-10-01', 'saessak')] = JSON.stringify({ date: '2026-10-01', key: 'saessak', items: [] });
         return true;
     })());
     const day2 = await win.dailyLoadDay(today);
@@ -466,9 +466,9 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     })());
     ok('한글 이름은 그대로', win.DAILY_PATHS.safeName('현장 사진.JPG') === '현장 사진.JPG');
 
-    const frel = win.DAILY_PATHS.fileRel('2026-11-05', 'yhpark', '현장.jpg');
+    const frel = win.DAILY_PATHS.fileRel('2026-11-05', 'saessak', '현장.jpg');
     ok('첨부 폴더는 글자로 시작한다(files)', frel.split('/')[2] === '2026_11' && frel.indexOf('/files/') > 0, frel);
-    ok('첨부 이름에 날짜·계정이 들어간다', /2026-11-05__yhpark__현장\.jpg$/.test(frel), frel);
+    ok('첨부 이름에 날짜·계정이 들어간다', /2026-11-05__saessak__현장\.jpg$/.test(frel), frel);
 
     console.log('\n■ 📎 올리기 — 바이트는 NAS, 보고엔 참조만');
     // 바깥 경계 셋: 파일 읽기(FileReader) · 종류 판정(js/42) · NAS 이진 왕복
@@ -491,13 +491,13 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
 
     // 모달을 거쳐야 `_doc` 이 선다 — 사람이 지나는 입구 그대로 쓴다.
     const attachDate = today;
-    delete nas[win.DAILY_PATHS.file(attachDate, 'yhpark')];
+    delete nas[win.DAILY_PATHS.file(attachDate, 'saessak')];
     await win.dailyOpenModal(attachDate);
     await win.dailyAttachFiles([mkFile('사양서.pdf', 1234, 'QUJD')]);
-    const relPdf = win.DAILY_PATHS.fileRel(attachDate, 'yhpark', '사양서.pdf');
+    const relPdf = win.DAILY_PATHS.fileRel(attachDate, 'saessak', '사양서.pdf');
     ok('바이트가 NAS 로 갔다', bytes[relPdf] === 'QUJD', Object.keys(bytes));
     await win._dailySave();
-    const saved0 = JSON.parse(nas[win.DAILY_PATHS.file(attachDate, 'yhpark')]);
+    const saved0 = JSON.parse(nas[win.DAILY_PATHS.file(attachDate, 'saessak')]);
     ok('보고엔 참조만 남는다(바이트가 안 들어간다)',
         (saved0.files || []).length === 1 && saved0.files[0].rel === relPdf
         && JSON.stringify(saved0).indexOf('QUJD') < 0, JSON.stringify(saved0.files));
@@ -505,7 +505,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         saved0.files[0].via === 'app' && saved0.files[0].size === 1234, saved0.files[0]);
 
     await win.dailyAttachFiles([mkFile('사양서.pdf', 50, 'WFla')]);
-    const saved1 = (function () { return win.DAILY_PATHS.fileRel(attachDate, 'yhpark', '사양서-2.pdf'); })();
+    const saved1 = (function () { return win.DAILY_PATHS.fileRel(attachDate, 'saessak', '사양서-2.pdf'); })();
     ok('같은 이름은 번호가 붙는다(먼저 올린 게 안 덮인다)',
         bytes[saved1] === 'WFla' && bytes[relPdf] === 'QUJD', Object.keys(bytes));
 
@@ -521,37 +521,37 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     await win.dailyDropFile(0);
     await win._dailySave();
     ok('바이트를 못 지우면 참조도 그대로 둔다(지웠다고 거짓말하지 않는다)',
-        (JSON.parse(nas[win.DAILY_PATHS.file(attachDate, 'yhpark')]).files || []).length === nBefore,
-        JSON.parse(nas[win.DAILY_PATHS.file(attachDate, 'yhpark')]).files);
+        (JSON.parse(nas[win.DAILY_PATHS.file(attachDate, 'saessak')]).files || []).length === nBefore,
+        JSON.parse(nas[win.DAILY_PATHS.file(attachDate, 'saessak')]).files);
     win.nasAppFile.del = async (rel) => { deleted.push(rel); delete bytes[rel]; delete nas[rel]; return { ok: true }; };
     await win.dailyDropFile(0);
     ok('지우면 NAS 바이트가 먼저 사라진다', deleted.indexOf(relPdf) >= 0 && !(relPdf in bytes), deleted);
 
     console.log('\n■ 📎 사진만 달린 보고를 "빈 것"으로 보지 않는다');
     const fdate = '2026-11-07';
-    nas[win.DAILY_PATHS.file(fdate, 'yhpark')] = JSON.stringify({
-        date: fdate, key: 'yhpark', items: [], files: [{ name: 'a.pdf', safe: 'a.pdf', rel: 'r', size: 1 }],
+    nas[win.DAILY_PATHS.file(fdate, 'saessak')] = JSON.stringify({
+        date: fdate, key: 'saessak', items: [], files: [{ name: 'a.pdf', safe: 'a.pdf', rel: 'r', size: 1 }],
         next: '', issue: '', rev: 2
     });
     let wiped = null;
     try {
-        await win.dailySave({ date: fdate, key: 'yhpark', items: [], files: [], next: '', issue: '', rev: 2 });
+        await win.dailySave({ date: fdate, key: 'saessak', items: [], files: [], next: '', issue: '', rev: 2 });
         wiped = 'saved';
     } catch (e) { wiped = e.message; }
     // ⚠️ 문구가 아니라 **동작**으로 — 안내를 고치면 고장이 아닌데도 깨진다(2026-11-09).
-    ok('첨부만 있던 보고를 빈 것으로 덮지 못한다', wiped !== 'saved' && (win.DAILY_PATHS.file(fdate, 'yhpark') in nas), wiped);
-    const keep = await win.dailySave({ date: fdate, key: 'yhpark', items: [],
+    ok('첨부만 있던 보고를 빈 것으로 덮지 못한다', wiped !== 'saved' && (win.DAILY_PATHS.file(fdate, 'saessak') in nas), wiped);
+    const keep = await win.dailySave({ date: fdate, key: 'saessak', items: [],
         files: [{ name: 'b.pdf', safe: 'b.pdf', rel: 'r2', size: 2 }], next: '', issue: '', rev: 2 });
     ok('첨부만 바꾸는 저장은 통과한다', keep && keep.rev === 3, keep && keep.rev);
 
     console.log('\n■ 📎 참조가 가리키는 파일이 없으면 화면에 드러낸다');
     // ⚠️ 모달이 열릴 때 부르는 그 함수를 그대로 부른다(`window.dailyMarkMissingFiles`).
     const mdate = '2026-11-08';
-    nas[win.DAILY_PATHS.fileRel(mdate, 'yhpark', '있다.pdf')] = '(binary)';
+    nas[win.DAILY_PATHS.fileRel(mdate, 'saessak', '있다.pdf')] = '(binary)';
     const mdoc = {
-        date: mdate, key: 'yhpark', items: [{ name: 'A' }], next: '', issue: '', rev: 1,
-        files: [{ name: '있다.pdf', safe: '있다.pdf', rel: win.DAILY_PATHS.fileRel(mdate, 'yhpark', '있다.pdf'), size: 1 },
-                { name: '없다.pdf', safe: '없다.pdf', rel: win.DAILY_PATHS.fileRel(mdate, 'yhpark', '없다.pdf'), size: 1 }]
+        date: mdate, key: 'saessak', items: [{ name: 'A' }], next: '', issue: '', rev: 1,
+        files: [{ name: '있다.pdf', safe: '있다.pdf', rel: win.DAILY_PATHS.fileRel(mdate, 'saessak', '있다.pdf'), size: 1 },
+                { name: '없다.pdf', safe: '없다.pdf', rel: win.DAILY_PATHS.fileRel(mdate, 'saessak', '없다.pdf'), size: 1 }]
     };
     await win.dailyMarkMissingFiles(mdoc);
     ok('없는 파일만 ⚠️ 로 표시된다',
@@ -596,8 +596,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     global.document.body.appendChild = () => {};
     win.document = global.document;
 
-    const relJpg = win.DAILY_PATHS.fileRel('2026-11-09', 'yhpark', 'photo_115659.jpg');
-    const relXls = win.DAILY_PATHS.fileRel('2026-11-09', 'yhpark', '원가.xlsx');
+    const relJpg = win.DAILY_PATHS.fileRel('2026-11-09', 'saessak', 'photo_115659.jpg');
+    const relXls = win.DAILY_PATHS.fileRel('2026-11-09', 'saessak', '원가.xlsx');
     nas[relJpg] = '(binary)'; nas[relXls] = '(binary)';
     win.nasAppFile.getBlob = async (rel) => (rel in nas ? { _b64: 'QQ==' } : null);
 
@@ -629,7 +629,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
 
     // ⑤ 없는 파일은 조용히 넘어가지 않는다
     opened.length = 0; downloaded.length = 0;
-    const r5 = await win.dailyOpenRel(win.DAILY_PATHS.fileRel('2026-11-09', 'yhpark', '없다.jpg'), '없다.jpg');
+    const r5 = await win.dailyOpenRel(win.DAILY_PATHS.fileRel('2026-11-09', 'saessak', '없다.jpg'), '없다.jpg');
     ok('없는 파일은 열지도 받지도 않는다',
         r5 === false && !opened.length && !downloaded.length, { r5, opened, downloaded });
 
@@ -644,13 +644,13 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         win.DAILY_FIELDS.map((f) => f.en).join(','));
 
     console.log('\n■ 업무 구분(HW·FW·ME…)은 간트에서 따라온다');
-    win._dailyRosterSet = [{ key: 'yhpark', name: '박용훈', aliases: [], team: '개발3팀', active: true }];
+    win._dailyRosterSet = [{ key: 'saessak', name: '김새싹', aliases: [], team: '개발3팀', active: true }];
     const dcat = win.dailyBuildDraft(today);
     const all = [].concat(dcat.mine, dcat.others);
     const byName = {};
     all.forEach((c) => { byName[c.name.replace(/\s*＊AI📧?\s*$/, '')] = c; });
-    ok('내 일에 구분이 실린다', (byName['인증비용 문의'] || {}).cat === 'PM', (byName['인증비용 문의'] || {}).cat);
-    ok('남의 일에도 실린다', (byName['사출물 견적'] || {}).cat === 'HW', (byName['사출물 견적'] || {}).cat);
+    ok('내 일에 구분이 실린다', (byName['흙값 문의'] || {}).cat === 'PM', (byName['흙값 문의'] || {}).cat);
+    ok('남의 일에도 실린다', (byName['화분 받침 견적'] || {}).cat === 'HW', (byName['화분 받침 견적'] || {}).cat);
     ok('정규화를 거친다(영업 → SAL)', (byName['영업 확인'] || {}).cat === 'SAL', (byName['영업 확인'] || {}).cat);
     ok('프로젝트 이름에서 .json 을 뗀다',
         all.every((c) => !/\.json$/i.test(c.project)) && all[0].project === 'ZED_NIMBUSA32_32.0',
@@ -670,11 +670,11 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     let dblOpened = 0;
     win.dailyOpenModal = async () => { dblOpened++; };
     win._dailyTabDate = today;
-    win._dailyRowDbl('jschoi');
+    win._dailyRowDbl('kkotnun');
     ok('남의 행에서는 안 연다(한 파일에 쓰는 사람은 한 명)', dblOpened === 0, dblOpened);
-    win._dailyRowDbl('yhpark');
+    win._dailyRowDbl('saessak');
     ok('내 행에서는 연다', dblOpened === 1, dblOpened);
-    win._dailyRowDbl('YHPARK');
+    win._dailyRowDbl('SAESSAK');
     ok('대소문자가 달라도 내 행이다', dblOpened === 2, dblOpened);
     win.dailyOpenModal = realOpen;
 
@@ -685,8 +685,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     //     항목·사진이 저장 때 조용히 사라진다(읽고-고쳐-통째로 쓰기).
     console.log('\n■ 초안 되살리기는 합치기다');
     const ddate = '2026-11-21';
-    nas[win.DAILY_PATHS.file(ddate, 'yhpark')] = JSON.stringify({
-        date: ddate, key: 'yhpark', dayType: 'work', rev: 7, savedAt: '2026-11-21T01:00:00.000Z',
+    nas[win.DAILY_PATHS.file(ddate, 'saessak')] = JSON.stringify({
+        date: ddate, key: 'saessak', dayType: 'work', rev: 7, savedAt: '2026-11-21T01:00:00.000Z',
         items: [{ name: '텔레그램으로 온 업무', via: 'telegram' }],
         files: [{ name: 'photo.jpg', safe: 'photo.jpg', rel: 'r', size: 9 }],
         next: '', issue: ''
@@ -694,13 +694,13 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     // 사람이 그 전에 모달을 열어 두고 친 글(= 사진·텔레그램 항목을 모르는 초안)
     localStorage.setItem(win.DAILY_POLICY.draftKey, JSON.stringify({
         at: Date.parse('2026-11-21T02:00:00.000Z'),
-        doc: { date: ddate, key: 'yhpark', dayType: 'work', rev: 0, savedAt: '',
+        doc: { date: ddate, key: 'saessak', dayType: 'work', rev: 0, savedAt: '',
                items: [{ name: '내가 적은 업무' }], files: [], next: '손으로 친 글', issue: '' }
     }));
     await win.dailyOpenModal(ddate);
-    const merged = JSON.parse(nas[win.DAILY_PATHS.file(ddate, 'yhpark')]);   // 아직 저장 전
+    const merged = JSON.parse(nas[win.DAILY_PATHS.file(ddate, 'saessak')]);   // 아직 저장 전
     await win._dailySave();
-    const after = JSON.parse(nas[win.DAILY_PATHS.file(ddate, 'yhpark')]);
+    const after = JSON.parse(nas[win.DAILY_PATHS.file(ddate, 'saessak')]);
     ok('사람이 친 글은 초안이 이긴다', after.next === '손으로 친 글', after.next);
     ok('📎 사진이 살아남는다(전엔 조용히 사라졌다)',
         (after.files || []).length === 1 && after.files[0].name === 'photo.jpg', after.files);
@@ -718,9 +718,9 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     console.log('\n■ 명단을 주소록에서 꾸린다');
     win.tabData = win.tabData || {};
     win.tabData.addressBook = [
-        { name: '박용훈', dept: '개발3팀', email: 'yhpark@x.co.kr', telegramId: '8790493335' },
-        { name: '최종석', dept: '개발3팀', email: 'jschoi@x.co.kr', telegramId: '' },
-        { name: '장영익', dept: '개발3팀', email: 'yijang@x.co.kr', telegramId: '111' },
+        { name: '김새싹', dept: '개발3팀', email: 'saessak@x.co.kr', telegramId: '8790493335' },
+        { name: '배꽃눈', dept: '개발3팀', email: 'kkotnun@x.co.kr', telegramId: '' },
+        { name: '정화분', dept: '개발3팀', email: 'hwabun@x.co.kr', telegramId: '111' },
         { name: '개발3팀', dept: '개발3팀', email: 'dev3@x.co.kr', telegramId: '' },   // 그룹 메일 주소
         { name: '메일없음', dept: '개발3팀', email: '', telegramId: '' },               // 계정을 못 만든다
         { name: '남의팀', dept: '개발6팀', email: 'other@x.co.kr', telegramId: '222' }
@@ -732,10 +732,10 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         !fromAb.some((m) => m.name === '개발3팀'), fromAb.map((m) => m.name).join(','));
     ok('메일이 없으면 넣지 않는다(파일 이름을 못 만든다)',
         !fromAb.some((m) => m.name === '메일없음'), fromAb.map((m) => m.name).join(','));
-    ok('계정id 는 메일 @ 앞부분', fromAb.map((m) => m.key).sort().join(',') === 'jschoi,yhpark,yijang',
+    ok('계정id 는 메일 @ 앞부분', fromAb.map((m) => m.key).sort().join(',') === 'hwabun,kkotnun,saessak',
         fromAb.map((m) => m.key).join(','));
     ok('텔레그램 chat id 를 주소록에서 가져온다(두 번 적지 않는다)',
-        (fromAb.filter((m) => m.key === 'yhpark')[0] || {}).tgChatId === '8790493335');
+        (fromAb.filter((m) => m.key === 'saessak')[0] || {}).tgChatId === '8790493335');
     ok('팀을 모르면 아무도 안 넣는다(전사 394명을 띄울 순 없다)',
         win.dailyRosterFromAddressBook('').length === 0 && win.dailyRosterFromAddressBook(null).length === 0);
     ok('계정id 눕히는 규칙이 myKey 와 같다',
@@ -746,35 +746,35 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     nas[win.DAILY_PATHS.roster] = JSON.stringify({
         rev: 3,
         members: [
-            { key: 'yhpark', name: '박용훈', team: '개발3팀', aliases: ['PM박'], tgChatId: '8790493335',
+            { key: 'saessak', name: '김새싹', team: '개발3팀', aliases: ['PM박'], tgChatId: '8790493335',
               active: true, notifier: true },
-            { key: 'jschoi', name: '', team: '', aliases: [], tgChatId: '', active: false }
+            { key: 'kkotnun', name: '', team: '', aliases: [], tgChatId: '', active: false }
         ]
     });
     const merged2 = await win.dailyLoadRoster(true);
     const byK = {};
     merged2.forEach((m) => { byK[m.key] = m; });
-    ok('파일에 없던 팀원이 더해진다', !!byK['yijang'], Object.keys(byK).join(','));
-    ok('📣 담당 표시가 살아남는다', byK['yhpark'].notifier === true);
-    ok('사용 안 함 표시가 살아남는다(주소록이 되살리지 않는다)', byK['jschoi'].active === false);
-    ok('별칭이 살아남는다', (byK['yhpark'].aliases || []).join(',') === 'PM박');
-    ok('빈 칸만 주소록으로 채운다', byK['jschoi'].name === '최종석' && byK['jschoi'].team === '개발3팀',
-        JSON.stringify(byK['jschoi']));
+    ok('파일에 없던 팀원이 더해진다', !!byK['hwabun'], Object.keys(byK).join(','));
+    ok('📣 담당 표시가 살아남는다', byK['saessak'].notifier === true);
+    ok('사용 안 함 표시가 살아남는다(주소록이 되살리지 않는다)', byK['kkotnun'].active === false);
+    ok('별칭이 살아남는다', (byK['saessak'].aliases || []).join(',') === 'PM박');
+    ok('빈 칸만 주소록으로 채운다', byK['kkotnun'].name === '배꽃눈' && byK['kkotnun'].team === '개발3팀',
+        JSON.stringify(byK['kkotnun']));
     ok('남의 팀은 안 들어온다', !byK['other'], Object.keys(byK).join(','));
 
     // 📱 [2026-11-26] 이미 명단에 있는 사람의 **빈 텔레그램 ID** 를 주소록에서 채웠으면
     //    📣 PC 가 파일에도 적어야 한다 — 백엔드는 파일만 본다(전엔 "새 사람" 이 있을 때만 썼다).
     console.log('\n■ 주소록의 텔레그램 ID 가 명단 파일로 넘어간다 (이미 있는 사람)');
     win.tabData.addressBook = [
-        { name: '박용훈', dept: '개발3팀', email: 'yhpark@x.co.kr', telegramId: '8790493335' },
-        { name: '장영익', dept: '개발3팀', email: 'yijang@x.co.kr', telegramId: '111' }
+        { name: '김새싹', dept: '개발3팀', email: 'saessak@x.co.kr', telegramId: '8790493335' },
+        { name: '정화분', dept: '개발3팀', email: 'hwabun@x.co.kr', telegramId: '111' }
     ];
     nas[win.DAILY_PATHS.roster] = JSON.stringify({
         rev: 5,
         members: [
-            { key: 'yhpark', name: '박용훈', team: '개발3팀', aliases: [], tgChatId: '8790493335',
+            { key: 'saessak', name: '김새싹', team: '개발3팀', aliases: [], tgChatId: '8790493335',
               active: true, notifier: true },
-            { key: 'yijang', name: '장영익', team: '개발3팀', aliases: [], tgChatId: '', active: true }
+            { key: 'hwabun', name: '정화분', team: '개발3팀', aliases: [], tgChatId: '', active: true }
         ]
     });
     await win.dailyLoadRoster(true);
@@ -782,11 +782,11 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     const rf = JSON.parse(nas[win.DAILY_PATHS.roster]);
     const rk = {};
     (rf.members || []).forEach((m) => { rk[m.key] = m; });
-    ok('새 사람이 없어도 채운 ID 는 파일에 적는다', !!synced && rf.rev === 6 && (rk['yijang'] || {}).tgChatId === '111',
+    ok('새 사람이 없어도 채운 ID 는 파일에 적는다', !!synced && rf.rev === 6 && (rk['hwabun'] || {}).tgChatId === '111',
         JSON.stringify(rf));
     ok('표식(tgFromAddr)은 파일에 안 남는다', !(rf.members || []).some((m) => 'tgFromAddr' in m || 'fromAddr' in m),
         JSON.stringify(rf.members));
-    ok('📣 표시는 그대로', (rk['yhpark'] || {}).notifier === true);
+    ok('📣 표시는 그대로', (rk['saessak'] || {}).notifier === true);
 
 
     // ══ 업무별 보고 (2026-11-05 요청) ═════════════════════════════════════
@@ -798,7 +798,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         win.DAILY_FIELDS[0].itemKey === 'note');
 
     const pdate = '2026-11-24';
-    delete nas[win.DAILY_PATHS.file(pdate, 'yhpark')];
+    delete nas[win.DAILY_PATHS.file(pdate, 'saessak')];
     await win.dailyOpenModal(pdate);
     document.getElementById = (id) => (id === 'daily-manual' ? { value: 'A 업무' } : null);
     win._dailyAddManual();
@@ -809,7 +809,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     win._dailyItemField(0, 'next', 'A 를 더 한다');
     win._dailyItemField(1, 'issue', 'B 가 막혔다');
     await win._dailySave();
-    const pd = JSON.parse(nas[win.DAILY_PATHS.file(pdate, 'yhpark')]);
+    const pd = JSON.parse(nas[win.DAILY_PATHS.file(pdate, 'saessak')]);
     ok('업무마다 세 칸이 따로 저장된다',
         pd.items[0].note === 'A 를 했다' && pd.items[0].next === 'A 를 더 한다'
         && !pd.items[1].next && pd.items[1].issue === 'B 가 막혔다',
@@ -821,7 +821,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     await win.dailyAttachFiles([mkFile('b.pdf', 10, 'WFla')], 'B 업무');
     await win.dailyAttachFiles([mkFile('c.pdf', 10, 'Q0NO')], '');
     await win._dailySave();
-    const pf = JSON.parse(nas[win.DAILY_PATHS.file(pdate, 'yhpark')]);
+    const pf = JSON.parse(nas[win.DAILY_PATHS.file(pdate, 'saessak')]);
     const tag = {};
     (pf.files || []).forEach((f) => { tag[f.name] = String(f.task || '(없음)'); });
     ok('파일이 제 업무에 붙는다', tag['a.pdf'] === 'A 업무' && tag['b.pdf'] === 'B 업무',
@@ -835,7 +835,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     const idxB = pf.files.findIndex((f) => f.name === 'b.pdf');
     await win.dailyDropFile(idxB);
     await win._dailySave();
-    const pf2 = JSON.parse(nas[win.DAILY_PATHS.file(pdate, 'yhpark')]);
+    const pf2 = JSON.parse(nas[win.DAILY_PATHS.file(pdate, 'saessak')]);
     ok('지우면 그 업무 것만 사라진다',
         pf2.files.map((f) => f.name).sort().join(',') === 'a.pdf,c.pdf',
         pf2.files.map((f) => f.name).join(','));
@@ -866,27 +866,27 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     //    서로 다른 사람을 가리킨다 — 다른 프로젝트를 훑으면서 지금 열린 프로젝트의 meta 를
     //    쓰면 이 시험이 깨진다(그게 바로 조용한 오답이다).
     nas['개발3팀/B_PROJECT.json'] = savedProject(
-        { 프로젝트담당자: '최종석', HW담당자: '박용훈' },           // 여기선 내가 HW 담당이다
+        { 프로젝트담당자: '배꽃눈', HW담당자: '김새싹' },           // 여기선 내가 HW 담당이다
         [savedRow(3, 'B-내 HW 업무', '[핵심내용]B 프로젝트 HW\n[출처]x', tToday, tToday, 'HW'),
          savedRow(3, 'B-남의 PM 업무', '[핵심내용]B 프로젝트 PM\n[출처]y', tToday, tToday, 'PM'),
          savedRow(3, 'B-지난 업무', '[핵심내용]옛것\n[출처]z', tToday - 86400000 * 9, tToday - 86400000 * 8, 'HW')]);
-    nas['개발3팀/C_DONE.json'] = savedProject({ 프로젝트담당자: '박용훈' },
+    nas['개발3팀/C_DONE.json'] = savedProject({ 프로젝트담당자: '김새싹' },
         [savedRow(3, 'C-끝난 프로젝트 업무', '[핵심내용]안 나와야 한다\n[출처]q', tToday, tToday, 'PM')]);
-    nas['개발9팀/D_OTHERTEAM.json'] = savedProject({ 프로젝트담당자: '박용훈' },
+    nas['개발9팀/D_OTHERTEAM.json'] = savedProject({ 프로젝트담당자: '김새싹' },
         [savedRow(3, 'D-남의 팀 업무', '[핵심내용]안 나와야 한다\n[출처]q', tToday, tToday, 'PM')]);
     // 🙋 내가 **어디에도 안 든** 프로젝트 — 읽기는 하지만 후보로는 한 건도 안 담아야 한다.
     //    (안 거르면 실측에서 후보 170건 중 154건이 남의 일이었다.)
-    nas['개발3팀/F_NOTMINE.json'] = savedProject({ 프로젝트담당자: '최종석', HW담당자: '조익현' },
+    nas['개발3팀/F_NOTMINE.json'] = savedProject({ 프로젝트담당자: '배꽃눈', HW담당자: '문씨앗' },
         [savedRow(3, 'F-남의 프로젝트 업무', '[핵심내용]안 나와야 한다\n[출처]q', tToday, tToday, 'PM'),
          savedRow(3, 'F-남의 프로젝트 HW', '[핵심내용]안 나와야 한다\n[출처]q', tToday, tToday, 'HW')]);
 
     nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
-        { file_name: 'A_OPEN.json',      team: '개발3팀', assignee: '박용훈', completed: false, updated_at: '1' },
-        { file_name: 'B_PROJECT.json',   team: '개발3팀', assignee: '최종석', completed: false, updated_at: '1' },
-        { file_name: 'C_DONE.json',      team: '개발3팀', assignee: '박용훈', completed: true,  updated_at: '1' },
-        { file_name: 'D_OTHERTEAM.json', team: '개발9팀', assignee: '박용훈', completed: false, updated_at: '1' },
-        { file_name: 'E_MISSING.json',   team: '개발3팀', assignee: '박용훈', completed: false, updated_at: '1' },
-        { file_name: 'F_NOTMINE.json',   team: '개발3팀', assignee: '최종석', completed: false, updated_at: '1' }
+        { file_name: 'A_OPEN.json',      team: '개발3팀', assignee: '김새싹', completed: false, updated_at: '1' },
+        { file_name: 'B_PROJECT.json',   team: '개발3팀', assignee: '배꽃눈', completed: false, updated_at: '1' },
+        { file_name: 'C_DONE.json',      team: '개발3팀', assignee: '김새싹', completed: true,  updated_at: '1' },
+        { file_name: 'D_OTHERTEAM.json', team: '개발9팀', assignee: '김새싹', completed: false, updated_at: '1' },
+        { file_name: 'E_MISSING.json',   team: '개발3팀', assignee: '김새싹', completed: false, updated_at: '1' },
+        { file_name: 'F_NOTMINE.json',   team: '개발3팀', assignee: '배꽃눈', completed: false, updated_at: '1' }
     ] });
 
     // 읽기 횟수를 센다 — 캐시가 정말 먹는지 보려면 숫자가 필요하다.
@@ -927,8 +927,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         '내가 안 든 F 도 "건너뜀" 으로 캐시돼 다시 안 읽어야 한다)');
 
     nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
-        { file_name: 'A_OPEN.json',    team: '개발3팀', assignee: '박용훈', completed: false, updated_at: '1' },
-        { file_name: 'B_PROJECT.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '2' }
+        { file_name: 'A_OPEN.json',    team: '개발3팀', assignee: '김새싹', completed: false, updated_at: '1' },
+        { file_name: 'B_PROJECT.json', team: '개발3팀', assignee: '배꽃눈', completed: false, updated_at: '2' }
     ] });
     const after2 = reads;
     await win.dailyScanOtherProjects(today, true);
@@ -938,8 +938,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     // ⚡ [2026-12-02] 같은 열쇠의 훑기가 **동시에** 두 번 돌면 파일 읽기·모으기는 한 번만(앱 실측: Project Review 훑기가
     //    겹쳐 NIMBUSA32 564ms 가 두 번씩). 두 호출 모두 같은 결과를 받아야 한다.
     nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
-        { file_name: 'B_PROJECT.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '3' },
-        { file_name: 'F_NOTMINE.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '3' }
+        { file_name: 'B_PROJECT.json', team: '개발3팀', assignee: '배꽃눈', completed: false, updated_at: '3' },
+        { file_name: 'F_NOTMINE.json', team: '개발3팀', assignee: '배꽃눈', completed: false, updated_at: '3' }
     ] });
     win.currentDriveFileName = 'A_OPEN.json';
     let collects = 0;
@@ -955,9 +955,9 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         JSON.stringify(both.map((b) => b.results)));
     // 실패는 캐시하지 않는다 — 진행 중 약속이 실패하면 지워져 다음에 다시 시도
     nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
-        { file_name: 'G_GONE.json', team: '개발3팀', assignee: '박용훈', completed: false, updated_at: '1' }] });
+        { file_name: 'G_GONE.json', team: '개발3팀', assignee: '김새싹', completed: false, updated_at: '1' }] });
     const g1 = await win.dailyScanMyProjects('dedupe-t', coll, null, { onlyMyProjects: false });
-    nas['개발3팀/G_GONE.json'] = savedProject({ 프로젝트담당자: '박용훈' }, [savedRow(3, 'G', '[핵심내용]g\n[출처]g', tToday, tToday, 'PM')]);
+    nas['개발3팀/G_GONE.json'] = savedProject({ 프로젝트담당자: '김새싹' }, [savedRow(3, 'G', '[핵심내용]g\n[출처]g', tToday, tToday, 'PM')]);
     const g2 = await win.dailyScanMyProjects('dedupe-t', coll, null, { onlyMyProjects: false });
     ok('실패한 파일은 다음 훑기에서 다시 읽는다', g1.errs.length === 1 && g2.errs.length === 0 && g2.results.length === 1,
         JSON.stringify({ e1: g1.errs, e2: g2.errs, r2: g2.results }));
@@ -967,9 +967,9 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     console.log('\n■ 보고 지우기 (빈 덮어쓰기 가드는 그대로)');
 
     const rmdate = '2026-09-17';
-    const rmrel = win.DAILY_PATHS.file(rmdate, 'yhpark');
+    const rmrel = win.DAILY_PATHS.file(rmdate, 'saessak');
     function seedReport() {
-        nas[rmrel] = JSON.stringify({ date: rmdate, key: 'yhpark', name: '박용훈', team: '개발3팀',
+        nas[rmrel] = JSON.stringify({ date: rmdate, key: 'saessak', name: '김새싹', team: '개발3팀',
             dayType: 'work', items: [{ name: 'A 업무', note: '했다' }, { name: 'B 업무', next: '할 것' }],
             files: [], next: '', issue: '', rev: 3, savedAt: '2026-09-17T08:00:00.000Z' });
         try { global.localStorage.removeItem(win.DAILY_POLICY.draftKey); } catch (e) { /* 없으면 그만 */ }
@@ -980,7 +980,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     seedReport();
     let rmBlocked = '';
     try {
-        await win.dailySave({ date: rmdate, key: 'yhpark', dayType: 'work', items: [], files: [],
+        await win.dailySave({ date: rmdate, key: 'saessak', dayType: 'work', items: [], files: [],
                               next: '', issue: '', rev: 3 });
     } catch (e) { rmBlocked = e.message; }
     ok('사람이 비우지 않은 빈 저장은 여전히 막는다', !!rmBlocked && rmrel in nas, rmBlocked || '(안 막혔다)');
@@ -1024,8 +1024,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     {
         const cToday = '2030-03-12';
         const cPrev = '2030-03-10';          // 주말을 건너뛴 "가장 최근 작성일" 흉내
-        nas[win.DAILY_PATHS.file(cPrev, 'yhpark')] = JSON.stringify({
-            date: cPrev, key: 'yhpark', items: [
+        nas[win.DAILY_PATHS.file(cPrev, 'saessak')] = JSON.stringify({
+            date: cPrev, key: 'saessak', items: [
                 { name: 'A 업무', project: 'ZED_NIMBUSA32_32.0', cat: 'PM', note: '했다', next: '검토 요청', issue: '' },
                 { name: 'B 업무', project: 'ZED_NIMBUSA32_32.0', cat: 'PM', note: '했다', next: '', issue: '' }
             ], files: [], rev: 1
@@ -1053,7 +1053,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         const draft2 = JSON.parse(localStorage.getItem(win.DAILY_POLICY.draftKey));
         ok('이미 담은 건 다시 안 담긴다(중복 방지)', draft2.doc.items.length === lenBefore, JSON.stringify(draft2.doc.items));
 
-        delete nas[win.DAILY_PATHS.file(cPrev, 'yhpark')];
+        delete nas[win.DAILY_PATHS.file(cPrev, 'saessak')];
     }
     {
         // 최근 7일에 내 보고가 하나도 없으면 — 추측하지 않고 빈 채로 둔다.

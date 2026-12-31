@@ -63,20 +63,20 @@ function jsonRes(body) { return Promise.resolve({ ok: true, status: 200, json: a
 (async () => {
     console.log('\n■ 병합 — 그룹웨어 값은 새로, 영문 이름·텔레그램 ID는 유지');
     win.tabData = { addressBook: [
-        { name: '박용훈', nameEn: 'Park Yonghoon', dept: '옛부서', title: '옛직함', email: 'old@x.com', mobile: '000', phone: '000', telegramId: '12345' },
+        { name: '김새싹', nameEn: 'Kim Saessak', dept: '옛부서', title: '옛직함', email: 'old@x.com', mobile: '000', phone: '000', telegramId: '12345' },
         { name: '외부협력사', nameEn: '', dept: '협력사', title: '대표', email: 'ext@partner.com', mobile: '999', phone: '', telegramId: '' }
     ] };
     await run(
         () => jsonRes({ ok: true, contacts: [
-            { name: '박용훈', dept: 'HW팀', position: '책임', email: 'new@kortek.co.kr', mobile: '010-1111-2222', tel: '031-000-0000' },
+            { name: '김새싹', dept: 'HW팀', position: '책임', email: 'new@kortek.co.kr', mobile: '010-1111-2222', tel: '031-000-0000' },
             { name: '신입사원', dept: 'FW팀', position: '사원', email: 'new2@kortek.co.kr', mobile: '010-3333-4444', tel: '' }
         ] }),
         async () => ({ ok: true })
     );
     const byName = Object.fromEntries(win.tabData.addressBook.map((p) => [p.name, p]));
-    ok('박용훈 부서/직함/이메일이 그룹웨어 값으로 갱신됐다', byName['박용훈'].dept === 'HW팀' && byName['박용훈'].title === '책임' && byName['박용훈'].email === 'new@kortek.co.kr', byName['박용훈']);
-    ok('박용훈 영문 이름은 유지된다(그룹웨어엔 없다)', byName['박용훈'].nameEn === 'Park Yonghoon', byName['박용훈']);
-    ok('박용훈 텔레그램 ID도 유지된다', byName['박용훈'].telegramId === '12345', byName['박용훈']);
+    ok('김새싹 부서/직함/이메일이 그룹웨어 값으로 갱신됐다', byName['김새싹'].dept === 'HW팀' && byName['김새싹'].title === '책임' && byName['김새싹'].email === 'new@kortek.co.kr', byName['김새싹']);
+    ok('김새싹 영문 이름은 유지된다(그룹웨어엔 없다)', byName['김새싹'].nameEn === 'Kim Saessak', byName['김새싹']);
+    ok('김새싹 텔레그램 ID도 유지된다', byName['김새싹'].telegramId === '12345', byName['김새싹']);
     ok('그룹웨어에만 있던 신입사원이 추가됐다', !!byName['신입사원'] && byName['신입사원'].dept === 'FW팀', byName['신입사원']);
     ok('그룹웨어 검색에 없던 외부협력사는 안 지워진다', !!byName['외부협력사'] && byName['외부협력사'].dept === '협력사', byName['외부협력사']);
     ok('AddressBook.save() 가 병합 결과로 불렸다(공유 저장소 자동 반영)', savedWith && savedWith.length === win.tabData.addressBook.length, savedWith);

@@ -82,12 +82,12 @@ header._level = null;
 win.globalData = [
     header,
     mkRow(1, 0, 'RFQ(KICK OFF)', '2026-02-23', '2026-02-23', ''),
-    mkRow(2, 3, '인증비용 문의 ＊AI📧', '2026-03-05', '2026-03-06',
-          '[검토요청][Andy→박용훈] 2026-03-05\n[핵심내용]인증비용 확인 요청\n[To do]견적 회신\n[출처]인증_0305_Andy',
-          { _mailRaw: { subject: '인증비용 문의', sender: 'andy@x.com', body2000: '...' },
+    mkRow(2, 3, '흙값 문의 ＊AI📧', '2026-03-05', '2026-03-06',
+          '[검토요청][Fern→김새싹] 2026-03-05\n[핵심내용]흙값 확인 요청\n[To do]견적 회신\n[출처]흙_0305_Fern',
+          { _mailRaw: { subject: '흙값 문의', sender: 'fern@x.com', body2000: '...' },
             _담당구분: 'HW', _aiRegistered: true, _aiConfidence: '상',
             _aiOrigStart: '2026-03-05', _aiOrigPlan: '2026-03-06' }),
-    mkRow(3, 4, '샘플 발송', '2026-03-09', '2026-03-10', '[자료제공][박용훈→Andy] 2026-03-09\n[핵심내용]샘플 발송\n[To do]수령 확인\n[출처]샘플_0309_박용훈',
+    mkRow(3, 4, '샘플 발송', '2026-03-09', '2026-03-10', '[자료제공][김새싹→Fern] 2026-03-09\n[핵심내용]샘플 발송\n[To do]수령 확인\n[출처]샘플_0309_김새싹',
           { _mailRaw: { subject: '샘플 발송', sender: 'yh@x.com', body2000: '...' }, _담당구분: 'ME' })
 ];
 
