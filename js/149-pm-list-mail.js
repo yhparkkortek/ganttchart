@@ -2543,3 +2543,21 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var ask = function (q) { return !!regAsk9(q); }, o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var r = o.apply(this, arguments); return ask(q) && (!r || !r.then) ? { direct: '_qaDmsReg9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ask(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🧭 제품 이름 없이 "신뢰성 시험 언제 끝나" · "샘플 언제 나갔어"(2027-01-01) — 이름을 넣으면 맞는 답이 있는데 안 넣으면 다른 제품 일정이나 문서 기록만 봤다.
+   열린 프로젝트 이름을 넣어 있는 답으로 잇는다. 새로 계산하지 않는다 */
+(function (root) {
+    var relEnd9 = function (q) { return /^(지금\s*|이번\s*)?(신뢰성\s*)?시험\s*(은|이)?\s*언제\s*(쯤\s*)?(끝나|끝날)\S{0,4}\s*[?？]?$/.test(String(q || '').trim()); };
+    /** 우리가 보낸 샘플의 날짜를 묻는 말 → 앞에 적힌 말('' = 이름 없이) | null */
+    var shipWhen9 = function (q) { var m = /^(.{0,24}?)\s*(?:샘플|시료)\s*(?:은|이)?\s*언제\s*(?:나갔|나간|보냈|출하\s*(?:했|됐)|출고\s*(?:했|됐)|발송\s*(?:했|됐))\S{0,4}\s*[?？]?$/.exec(String(q || '').trim()); return !m || /업체|공급|협력|에서|한테|에게|가$|님/.test(m[1]) ? null : m[1].trim(); };
+    /** 파일 이름에서 제품 이름 한 낱말 */
+    var openW9 = function (f) { return (String(f || '').match(/[A-Za-z]{5,}/g) || [])[0] || ''; };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.relEnd9 = relEnd9; module.exports.shipWhen9 = shipWhen9; module.exports.openW9 = openW9; return; }
+    var ask = function (q) { return relEnd9(q) || shipWhen9(q) != null; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
+    var w = function (q) {
+        var r = o.apply(this, arguments), n = openW9(root.currentDriveFileName), h = shipWhen9(q);
+        if (relEnd9(q) && n && root._relAsk9 && root._relAsk9(n + ' ' + q) === 'one' && (!r || !r.then && !/^_qaRelAns9$/.test(r.direct || ''))) return { direct: '_qaRelAns9', q: n + ' ' + q };
+        if (h != null && (h || n) && (!r || !r.then && !r.direct && !r.agent)) return { direct: '_qaShipNotice', q: h ? String(q) : n + ' ' + q };
+        return r;
+    }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ask(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
