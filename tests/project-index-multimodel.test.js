@@ -48,27 +48,27 @@ function makeFn() {
 }
 const build = makeFn();
 
-// 실측 재현: LNW>STELLAR32 — 모델#1 1641445-ALT1(LOWER), 모델#2 1644113-ALT1(UPPER),
+// 실측 재현: ZED>NIMBUSA32 — 모델#1 1641445-ALT1(LOWER), 모델#2 1644113-ALT1(UPPER),
 // 모델#3 1647180-13P50(TOPPER). pm.고객사 칸엔 "고객사>프로젝트명"이 한 칸에 들어간다(f4a08ad).
-const STELLAR32_PM = {
-    고객사: 'LNW>STELLAR32',
-    모델명: '1641445-ALT1', 고객모델명: '1641445-ALT1', 프로젝트명: 'LNW>S32>LOWER',
+const NIMBUSA32_PM = {
+    고객사: 'ZED>NIMBUSA32',
+    모델명: '1641445-ALT1', 고객모델명: '1641445-ALT1', 프로젝트명: 'ZED>S32>LOWER',
     models: [
-        { 고객모델명: '1641445-ALT1', 프로젝트코드: 'G2608OB', 프로젝트명칭: 'LNW>S32>LOWER', KTKPN: '502574' },
-        { 고객모델명: '1644113-ALT1', 프로젝트코드: 'G2610OB', 프로젝트명칭: 'LNW>S32>UPPER', KTKPN: '502573' },
-        { 고객모델명: '1647180-13P50', 프로젝트코드: 'G2609OB', 프로젝트명칭: 'LNW>S32>TOPPER', KTKPN: '502572' }
+        { 고객모델명: '1641445-ALT1', 프로젝트코드: 'G2608OB', 프로젝트명칭: 'ZED>S32>LOWER', KTKPN: '502574' },
+        { 고객모델명: '1644113-ALT1', 프로젝트코드: 'G2610OB', 프로젝트명칭: 'ZED>S32>UPPER', KTKPN: '502573' },
+        { 고객모델명: '1647180-13P50', 프로젝트코드: 'G2609OB', 프로젝트명칭: 'ZED>S32>TOPPER', KTKPN: '502572' }
     ]
 };
 
 console.log('[1] 모델이 여러 개 — 대표 라벨은 모델#1 번호가 아니라 고객사>프로젝트명 기준');
-const entryMulti = build('fileid1', 'LNW_STELLAR32.json', STELLAR32_PM, []);
+const entryMulti = build('fileid1', 'ZED_NIMBUSA32.json', NIMBUSA32_PM, []);
 check('model이 "1641445-ALT1"이 아니다(모델#1로 대표시키지 않음)', entryMulti.model !== '1641445-ALT1', 'got=' + entryMulti.model);
-check('model에 프로젝트명(STELLAR32)이 들어간다', entryMulti.model.indexOf('STELLAR32') !== -1, 'got=' + entryMulti.model);
+check('model에 프로젝트명(NIMBUSA32)이 들어간다', entryMulti.model.indexOf('NIMBUSA32') !== -1, 'got=' + entryMulti.model);
 
 console.log('[2] 모델이 여러 개 — keywords에 모델#2/#3 식별자도 들어간다(Stage 1 필터링용)');
 check('모델#2 고객모델명(1644113-ALT1) 포함', entryMulti.keywords.indexOf('1644113-ALT1') !== -1);
 check('모델#3 고객모델명(1647180-13P50) 포함', entryMulti.keywords.indexOf('1647180-13P50') !== -1);
-check('모델#3 명칭(LNW>S32>TOPPER) 포함', entryMulti.keywords.indexOf('LNW>S32>TOPPER') !== -1);
+check('모델#3 명칭(ZED>S32>TOPPER) 포함', entryMulti.keywords.indexOf('ZED>S32>TOPPER') !== -1);
 check('모델#1 번호도 여전히 포함(모델#1 메일도 계속 잡혀야 함)', entryMulti.keywords.indexOf('1641445-ALT1') !== -1);
 
 console.log('[2-2] 모델#2·#3 의 KTK PN·프로젝트 코드도 단서다(2026-12-15 — 502573·502572 가 새 프로젝트로 제안됐다)');

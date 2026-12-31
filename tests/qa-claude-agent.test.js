@@ -44,7 +44,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     w._qaClaudeAgentClient = fakeClient((q, hasRes, last) => hasRes
         ? { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'OQC 는 #G12 입니다.' }], usage: {} }
         : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'qa_task_search', input: { q: 'OQC' } }], usage: {} });
-    let r = await w._qaToolLoop('STELLAR OQC 일정 분석해줘', {});
+    let r = await w._qaToolLoop('NIMBUSA OQC 일정 분석해줘', {});
     ok(r && /#G12/.test(r.reply) && /Claude 에이전트/.test(r.reply), '조회 후 답 + 표시: ' + (r && r.reply || '').slice(0, 60));
     ok(ran.join() === 'qa_task_search' && origCalled === 0, '도구 1회 실행·예전 길 안 탐');
     ok(r.calls.length === 1 && r.calls[0].rows, 'calls 에 행 실림(칩 표)');
@@ -99,8 +99,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     await w._qaToolLoop('x', {}); ok(origCalled === 1, '끄기 스위치');
     // ⑦ 판단을 묻는 질문은 바로 답하기를 건너뜀(Claude 사용자만)
     delete store.gantt_qa_agent_off; resolved = 0;
-    ok(w._qaFollowupResolve('OBSIDIAN 패널 대체품 비교표 만들고 추천해줘') === null && resolved === 0, '판단 질문은 바로 답하기 건너뜀');
-    ok(w._qaFollowupResolve('STELLAR OQC 언제야').direct === '_qaX' && resolved === 1, '단순 조회는 그대로 코드 길');
+    ok(w._qaFollowupResolve('BASALTON 패널 대체품 비교표 만들고 추천해줘') === null && resolved === 0, '판단 질문은 바로 답하기 건너뜀');
+    ok(w._qaFollowupResolve('NIMBUSA OQC 언제야').direct === '_qaX' && resolved === 1, '단순 조회는 그대로 코드 길');
     w._qaFollowupResolve('이번 달 계획 세워줘'); ok(resolved === 2 && w._qaFollowupResolve('이번 달 계획 세워줘') === null, '달 계획만 정해 둔 지시를 먼저 본다(지시가 없으면 예전대로)');
     ok(w._qaFollowupResolve._planner === 1, '붙은 표시 유지');
     store.ai_provider = 'gemini'; ok(w._qaFollowupResolve('원인 후보 제안해줘').direct === '_qaX', '무료 제공사면 건너뛰지 않음');
@@ -132,7 +132,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(/키 없음/.test(md2), '키 없으면 그 칸에 이유');
     // ⑩ 코드 답 위 Haiku 요약 — 가짜는 SDK 경계, 판정·감싸기·근거 검사는 진짜
     store.ai_provider = 'claude'; store.claude_api_key = 'sk-test'; delete store.gantt_qa_agent_off;
-    const LONG = '📊 STELLAR OQC 업무\n| 업무 | 날짜 |\n|---|---|\n| OQC 1차 | 2026-05-28 |\n| OQC 2차 | 2026-09-14 |\n' + '설명 '.repeat(80);
+    const LONG = '📊 NIMBUSA OQC 업무\n| 업무 | 날짜 |\n|---|---|\n| OQC 1차 | 2026-05-28 |\n| OQC 2차 | 2026-09-14 |\n' + '설명 '.repeat(80);
     let inner = 0; w._qaX = async q => { inner++; return LONG; };
     w._qaOuter = async q => { const t = await w._qaX(q); return t; };
     let sumText = '**OQC 는 두 번, 마지막은 2026-09-14**\n- 1차 2026-05-28';
@@ -142,12 +142,12 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     // 감싸기 설치(설치기는 5초마다 — 시험에선 직접): 원래 판정기를 새로 넣고 한 번 부른다
     const src142 = fs.readFileSync(path.join(__dirname, '..', 'js', '142-qa-claude-agent.js'), 'utf8');
     vm.runInContext(src142, w);
-    const rr = w._qaFollowupResolve('STELLAR OQC 언제야');
+    const rr = w._qaFollowupResolve('NIMBUSA OQC 언제야');
     ok(rr.direct === '_qaX' && w._qaX._polish === 1, '판정 이름은 그대로, 답 함수만 감쌈');
-    let out = await w._qaX('STELLAR OQC 언제야');
+    let out = await w._qaX('NIMBUSA OQC 언제야');
     ok(/^🧠 \*\*OQC/.test(out) && out.indexOf('| OQC 1차 |') > 0 && /Haiku|claude/.test(out), '요약 + 코드 답 그대로 아래에: ' + out.slice(0, 40));
     ok(preq[0].messages[0].content.indexOf('[앱 자료]') >= 0 && !preq[0].tools, '도구 없이 결과만 넘김');
-    sumText = '**OQC 는 세 번, 마지막은 2026-11-30**'; out = await w._qaX('STELLAR OQC 언제야');
+    sumText = '**OQC 는 세 번, 마지막은 2026-11-30**'; out = await w._qaX('NIMBUSA OQC 언제야');
     ok(out === LONG, '원문에 없는 날짜가 든 요약은 버림');
     sumText = '**OQC 2회**'; w._qaFollowupResolve('x2'); preq.length = 0;
     w._qaFollowupResolve = q => ({ direct: '_qaOuter' }); delete w._qaFollowupResolve._claudeSynth; vm.runInContext(src142, w); w._qaFollowupResolve('q');
@@ -163,7 +163,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     ok(!w._qaDeepLineOk('- 12/24 회의', F) && !w._qaDeepLineOk('- 280EA', F) && !w._qaDeepLineOk('- #G25', F) && !w._qaDeepLineOk('- GABJQ-5', F), '없는 날짜·수량·번호는 거름');
     const gd = w._qaDeepGround('**결론 270EA**\n**지금 상태**\n- 12/24 거짓\n**다음에 할 일**\n1. 회의', '270EA 12/23'); ok(gd.cut === 1 && !/지금 상태/.test(gd.text) && /다음에 할 일/.test(gd.text), '거짓 줄과 빈 소제목만 뺌');
     ok(w._qaIsAsking('어느 프로젝트를 물으시는 건가요?** 번호로 답해 주세요') && !w._qaIsAsking('막힌 일 3건'), '되묻는 답 알아보기');
-    ok(w._qaDeepQ('KGI 75 지금 상황 어때') && !w._qaDeepQ('KGI 이번 달 메일 몇 통') && !w._qaDeepQ('OBSIDIAN 멤버 이메일'), '깊은 답을 쓸 질문만');
+    ok(w._qaDeepQ('TBX 75 지금 상황 어때') && !w._qaDeepQ('TBX 이번 달 메일 몇 통') && !w._qaDeepQ('BASALTON 멤버 이메일'), '깊은 답을 쓸 질문만');
     const mkRow = (nm, lv, ct, st) => { const r = [1, '', '2026-12-01', '2026-12-30', '', st || '진행', nm, ct || '']; r._level = lv; r._origT1 = nm; return r; };
     const CI = { start: 2, plan: 3, status: 5, wbs: 6, content: 7 };
     w._mailContentParse = c => ({ isMail: /\[핵심내용\]/.test(c), from: 'A', to: 'B', core: (/\[핵심내용\]([^\[]*)/.exec(c) || [])[1] || '', todo: '', issue: '' });
@@ -183,8 +183,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('❌', m); } 
     reqs.length = 0; out = await w._qaNF('27 UHD 터치 메일 몇 통'); ok(reqs.length === 0, '건수를 묻는 말은 0이 답이라 그대로');
     // ⑬ 아무것도 못 본 답(메일 0건)은 다시 찾고, 누가 정해야 하나는 깊은 답으로
     ok(w._qaNotFound('ZITRO 고객이 불만 말한 적 있어', '😟 불만 메일 — 0건\n고객이 보낸 요청 메일 0건을 봤지만 그런 말이 적힌 것은 없습니다.'), '메일 0건을 봤다는 답은 다시 찾는다');
-    ok(!w._qaNotFound('KGI 메일 몇 통', '메일 0건'), '몇 통은 0이 답');
-    ok(w.QA_DEEP.re.test('KGI 75 LED 대체 결정 누가 해줘야 해') && w.QA_DEEP.re.test('고객 클레임으로 번질 만한 거 있어'), '누가 해줘야·클레임은 깊은 답');
+    ok(!w._qaNotFound('TBX 메일 몇 통', '메일 0건'), '몇 통은 0이 답');
+    ok(w.QA_DEEP.re.test('TBX 75 LED 대체 결정 누가 해줘야 해') && w.QA_DEEP.re.test('고객 클레임으로 번질 만한 거 있어'), '누가 해줘야·클레임은 깊은 답');
     // ⑭ 정리·깊은 답 AI 에 오늘 날짜를 준다
     ok(/^\[오늘\] \d{4}-\d{2}-\d{2}\([일월화수목금토]\)/.test(w._qaTodayLine()) && (src142.match(/window\._qaTodayLine\(\) \+/g) || []).length >= 5, '오늘 날짜를 요약·깊은 답·검사에 넣음');
     // ⑮ 부품 번호가 든 안내 메일 부탁이면 쓰는 프로젝트를 먼저 준다

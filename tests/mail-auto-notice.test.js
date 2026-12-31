@@ -5,7 +5,7 @@
 
    왜 — 반복회의 일정이 바뀔 때마다 Outlook/Exchange가 스스로 보내는 "자동 업데이트"
    알림 메일(실행할 내용 없음)이 올 때마다 새 업무로 등록돼 같은 회의가 계속 새 리프로
-   쌓였다(실측: LNW_STELLAR32_32.0 "SL-1 Proto B topper status" 한 건이 10/22·10/29
+   쌓였다(실측: ZED_NIMBUSA32_32.0 "SL-1 Proto B topper status" 한 건이 10/22·10/29
    두 번의 일정 변경만으로 벌써 4건). AI가 매번 다른 말로 요약하는 [핵심내용] 문장이
    아니라 **Exchange가 보내는 원문(mailRaw.body2000)의 고정 문구**로 건너뛴다.
 

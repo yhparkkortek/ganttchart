@@ -86,8 +86,8 @@ function makeEnv(opts) {
     return { run: fn(sandbox.window, sandbox.gapi, sandbox.console, sandbox.fetch), state: state, win: win };
 }
 
-const PM = { 모델명: 'OBSIDIAN27', 고객사: 'LNW', 프로젝트담당자: '임희철', 팀: '개발3팀' };
-const REL = '개발3팀/LNW_27.0.json';
+const PM = { 모델명: 'BASALTON27', 고객사: 'ZED', 프로젝트담당자: '임희철', 팀: '개발3팀' };
+const REL = '개발3팀/ZED_27.0.json';
 
 (async function () {
     console.log('\n=== 1) 이름을 바꿔 저장 — 승자 id 가 바뀌어도 항목이 하나다 ===');
@@ -95,11 +95,11 @@ const REL = '개발3팀/LNW_27.0.json';
         // 색인엔 옛 승자(A)로 적혀 있고, 지금 저장은 새 승자(B)로 들어온다. 둘 다 같은 경로.
         const env = makeEnv({
             pm: PM,
-            projects: [{ drive_file_id: 'A', file_name: 'LNW_OBSIDIAN27_DB_27.0.json', assignee: '임희철', team: '개발3팀' },
+            projects: [{ drive_file_id: 'A', file_name: 'ZED_BASALTON27_DB_27.0.json', assignee: '임희철', team: '개발3팀' },
                        { drive_file_id: 'Z', file_name: '남의프로젝트.json', assignee: '박용훈' }],
             relMap: { A: REL, B: REL, Z: '개발3팀/other.json' }
         });
-        const ok = await env.run('B', 'LNW_27.0.json');
+        const ok = await env.run('B', 'ZED_27.0.json');
         const ps = env.state.patched.projects;
         check('저장 자체는 성공', ok === true);
         check('항목이 늘지 않는다(2건 그대로)', ps.length === 2, '실제 ' + ps.length + '건');
@@ -109,23 +109,23 @@ const REL = '개발3팀/LNW_27.0.json';
               mine[0] && mine[0].drive_file_id);
         check('담당자·팀이 살아 있다(= 미지정이 안 된다)',
               mine[0] && mine[0].assignee === '임희철' && mine[0].team === '개발3팀');
-        check('파일 이름도 새 이름으로', mine[0] && mine[0].file_name === 'LNW_27.0.json');
+        check('파일 이름도 새 이름으로', mine[0] && mine[0].file_name === 'ZED_27.0.json');
         check('남의 항목은 안 건드린다', ps.some(function (p) { return p.drive_file_id === 'Z'; }));
         check('경로로 찾았다고 로그에 남는다', env.state.logs.some(function (m) { return /경로로 찾아/.test(m); }));
     }
 
     console.log('\n=== 1b) [2026-11-23] 저장 직후 다른 프로젝트를 열어도 **저장 당시 값**으로 쓴다 ===');
     {
-        const PM43 = { 모델명: '1640994-ALT1', 고객사: 'LNW>SHUFFLER 4.3"', 프로젝트담당자: '박용훈', 팀: '개발3팀', 메일키워드: 'SHUFFLER 4.3' };
-        const PM30 = { 모델명: 'SHUFFLER', 고객사: 'LNW>SHUFFLER 3.0"', 프로젝트담당자: '박용훈', 팀: '개발3팀', 메일키워드: 'SHUFFLER 3' };
-        const env = makeEnv({ pm: PM43, projects: [{ drive_file_id: 'S30', file_name: 'LNW_SHUFFLER 3.0_03.0.json', assignee: '박용훈' }] });
+        const PM43 = { 모델명: '1640994-ALT1', 고객사: 'ZED>SPRINKLE 4.3"', 프로젝트담당자: '박용훈', 팀: '개발3팀', 메일키워드: 'SPRINKLE 4.3' };
+        const PM30 = { 모델명: 'SPRINKLE', 고객사: 'ZED>SPRINKLE 3.0"', 프로젝트담당자: '박용훈', 팀: '개발3팀', 메일키워드: 'SPRINKLE 3' };
+        const env = makeEnv({ pm: PM43, projects: [{ drive_file_id: 'S30', file_name: 'ZED_SPRINKLE 3.0_03.0.json', assignee: '박용훈' }] });
         env.win._parseMailKeywords = function (raw) { return String(raw || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); };
         env.win.tabData = { projectMaterials: [], themeColor: '#4251c2' };
-        await env.run('S30', 'LNW_SHUFFLER 3.0_03.0.json', { pm: PM30, materials: [], jiraKeys: ['GABKH'], themeColor: '#2f9d82' });
+        await env.run('S30', 'ZED_SPRINKLE 3.0_03.0.json', { pm: PM30, materials: [], jiraKeys: ['GABKH'], themeColor: '#2f9d82' });
         const e = env.state.patched.projects.filter(function (p) { return p.drive_file_id === 'S30'; })[0] || {};
-        check('3.0 항목의 고객은 3.0 것(열린 4.3 것이 아님)', e.customer === 'LNW>SHUFFLER 3.0"', e.customer);
-        check('키워드도 3.0 것(SHUFFLER 3 · GABKH)', (e.keywords || []).indexOf('SHUFFLER 3') !== -1 && (e.keywords || []).indexOf('GABKH') !== -1
-              && (e.keywords || []).indexOf('SHUFFLER 4.3') === -1, e.keywords);
+        check('3.0 항목의 고객은 3.0 것(열린 4.3 것이 아님)', e.customer === 'ZED>SPRINKLE 3.0"', e.customer);
+        check('키워드도 3.0 것(SPRINKLE 3 · GABKH)', (e.keywords || []).indexOf('SPRINKLE 3') !== -1 && (e.keywords || []).indexOf('GABKH') !== -1
+              && (e.keywords || []).indexOf('SPRINKLE 4.3') === -1, e.keywords);
         check('테마색도 저장 당시 것', e.themeColor === '#2f9d82', e.themeColor);
     }
 
@@ -134,11 +134,11 @@ const REL = '개발3팀/LNW_27.0.json';
         const env = makeEnv({
             pm: PM,
             projects: [{ drive_file_id: 'A', file_name: 'old.json', assignee: '임희철' },
-                       { drive_file_id: 'B', file_name: 'LNW_27.0.json', assignee: '임희철' },
+                       { drive_file_id: 'B', file_name: 'ZED_27.0.json', assignee: '임희철' },
                        { drive_file_id: 'Z', file_name: '남의것.json', assignee: '박용훈' }],
             relMap: { A: REL, B: REL, Z: '개발3팀/other.json' }
         });
-        await env.run('B', 'LNW_27.0.json');
+        await env.run('B', 'ZED_27.0.json');
         const ps = env.state.patched.projects;
         check('3건 → 2건', ps.length === 2, '실제 ' + ps.length + '건');
         check('남는 건 지금 승자', ps.filter(function (p) { return p.drive_file_id === 'B'; }).length === 1);
@@ -151,10 +151,10 @@ const REL = '개발3팀/LNW_27.0.json';
     {
         const env = makeEnv({
             pm: PM,
-            projects: [{ drive_file_id: 'B', file_name: 'LNW_27.0.json', assignee: '임희철', keywords: ['옛것'] }],
+            projects: [{ drive_file_id: 'B', file_name: 'ZED_27.0.json', assignee: '임희철', keywords: ['옛것'] }],
             relMap: { B: REL }
         });
-        await env.run('B', 'LNW_27.0.json');
+        await env.run('B', 'ZED_27.0.json');
         const ps = env.state.patched.projects;
         check('1건 그대로', ps.length === 1);
         check('id 유지', ps[0].drive_file_id === 'B');
@@ -179,7 +179,7 @@ const REL = '개발3팀/LNW_27.0.json';
             // relMap 없음 → window._storageRelOfId 자체가 없다
         });
         check('_storageRelOfId 가 없는 환경', typeof env.win._storageRelOfId === 'undefined');
-        await env.run('B', 'LNW_27.0.json');
+        await env.run('B', 'ZED_27.0.json');
         const ps = env.state.patched.projects;
         check('예전처럼 id 가 다르면 하나 더 들어간다', ps.length === 2, '실제 ' + ps.length + '건');
         check('기존 항목은 손대지 않는다', ps.some(function (p) { return p.drive_file_id === 'A'; }));
@@ -195,7 +195,7 @@ const REL = '개발3팀/LNW_27.0.json';
                        { drive_file_id: 'unknown2', file_name: 'b.json', assignee: '권혁성' }],
             relMap: { B: REL }
         });
-        await env.run('B', 'LNW_27.0.json');
+        await env.run('B', 'ZED_27.0.json');
         const ps = env.state.patched.projects;
         check('모르는 항목 2건이 그대로 남는다', ps.length === 3, '실제 ' + ps.length + '건');
         check('unknown1 살아 있다', ps.some(function (p) { return p.drive_file_id === 'unknown1'; }));

@@ -17,8 +17,8 @@ const cands = [
     P('a', 'ALPHA32', 'ACME>ALPHA32', ['ALPHA32', 'ACME>A32>LOWER'], '32'),
     P('b', 'ZEBRANET 55J-R1500', 'ZEBRANET>55J', ['ZEBRANET 55J-R1500', '55J-R1500'], '55'),
     P('c', 'ZEBRANET 55FLAT', 'ZEBRANET>55F', ['ZEBRANET 55FLAT', '55FLAT'], '55'),
-    P('d', 'Jackpot Spin', 'ACME>JACKPOT', ['Jackpot Spin', '602582'], '31.5'),
-    P('e', 'Obsidian Wheel 31.5"', 'ACME>OWHEEL', ['Obsidian Wheel 31.5"'], '31.5'),
+    P('d', 'Harvest Spin', 'ACME>JACKPOT', ['Harvest Spin', '602582'], '31.5'),
+    P('e', 'Basalton Wheel 31.5"', 'ACME>OWHEEL', ['Basalton Wheel 31.5"'], '31.5'),
     P('f', 'GAMMA', 'ACME>GAMMA', ['GAMMA'], '27')
 ];
 let pass = 0, fail = 0;
@@ -29,13 +29,13 @@ let j = w.mailRouteJudge({ subject: '[해외 출장 신청서] Zebranet 55FLAT, 
 ok(j.decision === 'auto' && /multi_named/.test(j.basis), '모델명 셋을 적은 제목 → 자동(multi_named): ' + j.decision + ':' + j.basis);
 ok(ids(j) === 'a,b,c', '적힌 세 곳 모두: ' + ids(j));
 ok(w.mailRoutePreJudge({ subject: '[해외 출장 신청서] Zebranet 55FLAT, 55J-R1500, ALPHA32_E3 생산 점검', body: '', sender: '', refs: [] }, cands).extra.length === 2, '사전 판정도 나머지 둘을 extra 로');
-// 관리번호·키워드 조각으로만 걸린 후보가 끼면 대기(실측 사고 모양: 'Jackpot Spin 31.5(602582)' 가 'wheel315' 조각으로 Obsidian Wheel 까지)
-j = w.mailRouteJudge({ subject: '[회의록] ACME>Jackpot Spin>31.5MVD(602582)_BOM — Wheel 31.5 정합성', body: '', sender: '', refs: [] }, cands, null);
+// 관리번호·키워드 조각으로만 걸린 후보가 끼면 대기(실측 사고 모양: 'Harvest Spin 31.5(602582)' 가 'wheel315' 조각으로 Basalton Wheel 까지)
+j = w.mailRouteJudge({ subject: '[회의록] ACME>Harvest Spin>31.5MVD(602582)_BOM — Wheel 31.5 정합성', body: '', sender: '', refs: [] }, cands, null);
 ok(!/multi_named/.test(j.basis), '조각으로 걸린 후보가 있으면 여러 곳 배치 안 함: ' + j.decision + ':' + j.basis + ' → ' + ids(j));
 // 본문에만 여러 프로젝트가 있으면 여러 곳 배치 안 함
 j = w.mailRouteJudge({ subject: '생산 점검 일정 안내', body: 'ZEBRANET 55FLAT 과 ALPHA32 일정 확인 부탁드립니다. 55J-R1500 도 같이.', sender: '', refs: [] }, cands, null);
 ok(!/multi_named/.test(j.basis), '본문만 → 여러 곳 배치 안 함: ' + j.basis);
-// [2026-12-03] 제목이 가족만 정하면(형제 모두) 본문에 다른 프로젝트가 있어도 제목대로 — 'Re: Amusnet 55Series_E3 이관 점검 회의' 모양
+// [2026-12-03] 제목이 가족만 정하면(형제 모두) 본문에 다른 프로젝트가 있어도 제목대로 — 'Re: Orventa 55Series_E3 이관 점검 회의' 모양
 j = w.mailRouteJudge({ subject: 'Re: Zebranet 55Series_E3 이관 점검 회의', body: 'GAMMA 일정도 같이 봅니다. ALPHA32 참석자 명단', sender: '', refs: [] }, cands, null);
 ok(j.decision === 'auto' && j.basis === 'subject_family_all' && ids(j) === 'b,c', '제목 가족 → 형제 모두(본문의 다른 프로젝트 무시): ' + j.basis + ' → ' + ids(j));
 // 상한(4) 넘으면 대기
