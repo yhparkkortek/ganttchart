@@ -2807,3 +2807,29 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return siteWhoAsk9(q) ? { direct: '_qaSiteWho9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return siteWhoAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🔬 "불량 분석 결과 왔어"(2027-01-01 원문 대조) — 결과가 본문에 적혀 와 있는데 "도착했다는 글이 없다" 고 했다. 물건이 아니라 글로 오는 것이다.
+   결과를 건넨 글과 주겠다고만 한 글을 갈라, 줄기마다 가장 새 것으로 답한다. AI 0회 */
+(function (root) {
+    var anaAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 42 && /(분석|레포트|리포트|보고서|8D)/i.test(s) && /(불량|분석|8D)/i.test(s) && /(왔|나왔|받았|도착|나온|들어왔)/.test(s) && !/신뢰성|시험|성적서|메일|써\s*줘|초안|언제|보냈|고객(한테|에게)|#G|원가|재고|단가/.test(s); };
+    /** 글 한 통 → {k:'give'|'wait', s:문장} | null. 달라고 하거나 시킨 글은 세지 않는다 */
+    var anaSay9 = function (x) {
+        var L = String(x || '').replace(/\r/g, '').split(/\n+|(?<=[.!?])\s+/).map(function (z) { return z.replace(/\s+/g, ' ').trim(); }).filter(Boolean), W = /불량\s*분석|분석\s*결과|결과\s*분석|(분석|불량)\S*\s*(레포트|리포트|보고서|report)|\b8D\b|레포트|failure\s*analysis/i, wait = null, i, z;
+        for (i = 0; i < L.length; i++) { z = L[i]; if (!W.test(z) || /부탁|요청|바랍|주세요|주십|있나요|언제|\?|진행\s*중|제출을|작성\s*및|을\s*위해/.test(z)) continue; if (/예정|까지|차주|다음\s*주|곧|받는\s*대로|계획/.test(z) && !/첨부|공유\s*드|송부\s*드/.test(z)) { wait = wait || { k: 'wait', s: z }; continue; } if (/첨부|공유\s*드|송부\s*드|기재|분석\s*결과\s*[\],:：]|결과를?\s*보면|확인되|판명|attached/i.test(z)) return { k: 'give', s: (z.length < 26 && L[i + 1] ? z + ' ' + L[i + 1] : z).slice(0, 230) }; }
+        return wait;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.anaAsk9 = anaAsk9; module.exports.anaSay9 = anaSay9; return; }
+    var md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, nm = function (f) { return String(f).replace(/<.*$/, '').replace(/["']/g, '').replace(/\(.*$/, '').trim() || String(f); };
+    root._qaAnaCame9 = async function (q) {
+        var L = root._qaWorkL9 ? await root._qaWorkL9(Date.now() - 60 * 864e5) : null; if (!L) return null; var me = String(root._nasAccount || root._appUserKey || '').split('@')[0].toLowerCase(), nq = root._qaNorm ? root._qaNorm(String(q)) : String(q), W = (nq.match(/[A-Za-z]{4,}/g) || []).map(function (w) { return w.toLowerCase(); }), T = {};
+        L.forEach(function (o) {
+            var fm = String(o.f).toLowerCase(); if (me && fm.indexOf(me + '@') >= 0 || /JIRA/i.test(o.sj)) return; var tx = (o.sj + ' ' + o.x).toLowerCase(); if (!W.every(function (w) { return tx.indexOf(w) >= 0; })) return; var r = anaSay9(o.x); if (!r) return;
+            var k = String(o.sj).replace(/^((re?|fwd?|회신|전달|답장)\s*:\s*|\[[^\]]{1,14}\]\s*)+/i, '').split(/\s*>\s*Kortek/i)[0].replace(/[\s>]+$/, '').slice(0, 60).toLowerCase(), g = T[k] = T[k] || { L: [], mine: false }; g.L.push({ t: o.t, f: nm(o.f), sj: o.sj, r: r }); if (me && String(o.to || '').toLowerCase().indexOf(me + '@') >= 0) g.mine = true;
+        });
+        var A = Object.keys(T).map(function (k) { var g = T[k]; g.L.sort(function (a, b) { return b.t - a.t; }); g.o = g.L.filter(function (x) { return x.r.k === 'give'; })[0] || g.L[0]; g.w = g.L[0].r.k === 'wait' && g.o !== g.L[0] ? g.L[0] : null; return g; }), M = A.filter(function (g) { return g.mine; }), S = (M.length ? M : A).sort(function (a, b) { return b.o.t - a.o.t; }), G = S.filter(function (g) { return g.o.r.k === 'give'; }), P = S.filter(function (g) { return g.o.r.k === 'wait'; }), sub = function (o) { return String(o.sj).replace(/^((re?|fwd?)\s*:\s*)+/i, '').slice(0, 80); };
+        if (!S.length) return '🔖 🔬 **' + (W.length ? W.join(' ').toUpperCase() + ' ' : '') + '분석 결과를 보낸 글은 최근 60일 메일에서 못 찾았습니다**\n\n카톡이나 전화로 받은 것, 첨부 파일 안의 내용은 앱이 모릅니다.';
+        var ln = function (g) { return '- **' + md(g.o.t) + ' ' + g.o.f + ' 님** — ' + sub(g.o) + '\n   - "' + g.o.r.s + '"' + (g.w ? '\n   - 그 뒤 ' + md(g.w.t) + ' 더 준다고 함: "' + g.w.r.s.slice(0, 120) + '"' : ''); };
+        return '🔖 🔬 **' + (G.length ? '분석 결과가 온 것은 ' + G.length + '건입니다. 가장 새 것은 ' + md(G[0].o.t) + ' ' + G[0].o.f + ' 님입니다' : '아직입니다. 주겠다는 글만 있습니다') + '**' + (G.length ? '\n\n**온 것**\n' + G.slice(0, 5).map(ln).join('\n') : '') + (P.length ? '\n\n**주겠다고만 한 것**\n' + P.slice(0, 4).map(ln).join('\n') : '') + '\n\n' + (M.length ? '최근 60일에 나에게 온 글만 봤습니다.' : '나에게 온 것이 없어, 참조로 받았거나 프로젝트에 있는 글에서 찾았습니다.') + ' 자세한 내용은 원문과 첨부에서 확인하세요.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return anaAsk9(q) ? { direct: '_qaAnaCame9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return anaAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
