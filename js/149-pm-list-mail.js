@@ -537,6 +537,13 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root.QA_ECO_SEE9 = root.QA_ECO_SEE9 || [['라벨', /라벨|label|명판/i], ['패널', /패널|panel|LCM|O\/C/i], ['터치·유리', /터치|touch|TSP|glass|유리/i], ['펌웨어·EDID', /펌웨어|firmware|F\/W|EDID/i], ['인증 부품', /인증|안전|전원|power|CNV|converter|컨버터|fuse/i], ['겉모양', /외관|cover|커버|bezel|trim|색상|color/i]];
     var ecoSee9 = function (t) { return root.QA_ECO_SEE9.filter(function (x) { return x[1].test(String(t || '')); }).map(function (x) { return x[0]; }).join(', '); };
     if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.unitOnly9 = unitOnly9; module.exports.rel.partEcoAsk9 = partEcoAsk9; module.exports.rel.okDate9 = okDate9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
+    /** 📋 이 제품에 걸린 설계변경이 끝났는지(최근 넉 달) — 상황 요약의 재료. 끝난 것을 "진행 중", 올라간 것을 "올렸는지 모름" 이라 적었다(2027-01-01 원문 대조). 못 읽으면 '' */
+    root._qaEcoState9 = async function (q) {
+        try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 그대로 */ } var A = await Promise.all([root._qaAllSourcesFor('모든 프로젝트'), ecoDocs(4)]), sc = scopeOf(q, A[0]); if (!A[1] || !sc.named || !sc.codes.length || sc.codes.length > 6) return ''; await ecoFill(A[1].L);
+        var hit = function (d) { return sc.codes.filter(function (c) { var bm = sc.BM[c]; return d.title.indexOf(c) >= 0 || d.b && d.b.codes.indexOf(c) >= 0 || bomOf(d).some(function (x) { return x.top === c || bm && x.top[0] === '3' && bm.t.indexOf(x.top) >= 0; }); }); };
+        var L = A[1].L.map(function (d) { return { d: d, c: hit(d) }; }).filter(function (x) { return x.c.length; }); if (!L.length) return '';
+        return '\n\n[이 제품의 설계변경 — 결재함에서 읽은 지금 상태다. 메일의 "진행 중·올릴 예정" 보다 이것이 맞다. "결재 끝남" 인 것을 진행 중이나 안 올렸다고 적지 마라]\n' + L.slice(0, 12).map(function (x) { return '- ' + noT(x.d.title) + ' ' + koT(x.d.title) + ' (' + x.c.join(', ') + ') — ' + (x.d.wait ? '결재 중(' + md(x.d.t) + ' 올림' + (x.d.turn ? ', 지금 ' + x.d.turn + ' 님 차례' : '') + ')' : '결재 끝남(' + (fin9(x.d) ? md(fin9(x.d)) : md(x.d.t) + ' 올림') + ')') + ' · 올린 분 ' + x.d.who; }).join('\n') + '\n';
+    };
     root._qaMakeAsk9 = makeAsk; root._qaScope9 = scopeOf; root._qaOkDate9 = okDate9; root._qaPartEcoAsk9 = function (q) { var k9 = partEcoAsk9(q); return !!k9 && (!/^(라벨|컨버터)$/.test(k9[0]) /* 이 둘은 제품을 안 적어도 js/146 이 생산 앞둔 것을 답한다 */ || !!(prod(root._qaNorm ? root._qaNorm(String(q)) : q).filter(function (x) { return !/^(eco|bom|vina)$/.test(x); }).length)); };
     /* 📣 "설계 바뀐 거 고객한테 알려야 되는 거 있어"(2026-12-31) — 열린 프로젝트 하나만 보고 없다고 했다. 내 제품의 설계변경마다 고객께 쓴 글에 그 번호가 있는지 맞댄다.
        알려야 하는지는 앱이 정하지 않고, 고객 눈에 보이거나 인증에 걸릴 수 있는 것만 표시한다. AI 0회 */
@@ -2810,11 +2817,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 /* 🔬 "불량 분석 결과 왔어"(2027-01-01 원문 대조) — 결과가 본문에 적혀 와 있는데 "도착했다는 글이 없다" 고 했다. 물건이 아니라 글로 오는 것이다.
    결과를 건넨 글과 주겠다고만 한 글을 갈라, 줄기마다 가장 새 것으로 답한다. AI 0회 */
 (function (root) {
-    var anaAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 42 && /(분석|레포트|리포트|보고서|8D)/i.test(s) && /(불량|분석|8D)/i.test(s) && /(왔|나왔|받았|도착|나온|들어왔)/.test(s) && !/신뢰성|시험|성적서|메일|써\s*줘|초안|언제|보냈|고객(한테|에게)|#G|원가|재고|단가/.test(s); };
+    var anaAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 42 && /(분석|레포트|리포트|보고서|8D)/i.test(s) && /(불량|분석|8D)/i.test(s) && /(왔|나왔|받았|도착|나온|들어왔|온\s*(거|것))/.test(s) && !/신뢰성|시험|성적서|메일|써\s*줘|초안|언제|보냈|고객(한테|에게)|#G|원가|재고|단가/.test(s); };
     /** 글 한 통 → {k:'give'|'wait', s:문장} | null. 달라고 하거나 시킨 글은 세지 않는다 */
     var anaSay9 = function (x) {
         var L = String(x || '').replace(/\r/g, '').split(/\n+|(?<=[.!?])\s+/).map(function (z) { return z.replace(/\s+/g, ' ').trim(); }).filter(Boolean), W = /불량\s*분석|분석\s*결과|결과\s*분석|(분석|불량)\S*\s*(레포트|리포트|보고서|report)|\b8D\b|레포트|failure\s*analysis/i, wait = null, i, z;
-        for (i = 0; i < L.length; i++) { z = L[i]; if (!W.test(z) || /부탁|요청|바랍|주세요|주십|있나요|언제|\?|진행\s*중|제출을|작성\s*및|을\s*위해|결과를?\s*(보면|보니|봤)|이해됩니다/.test(z)) continue; /* 결과를 읽고 의견을 낸 글은 건넨 글이 아니다 */ if (/예정|까지|차주|다음\s*주|곧|받는\s*대로|계획/.test(z) && !/첨부|공유\s*드|송부\s*드/.test(z)) { wait = wait || { k: 'wait', s: z }; continue; } if (/첨부|공유\s*드|송부\s*드|기재|분석\s*결과\s*[\],:：]|확인되|판명|attached/i.test(z)) return { k: 'give', s: (z.length < 26 && L[i + 1] ? z + ' ' + L[i + 1] : z).slice(0, 230) }; }
+        for (i = 0; i < L.length; i++) { z = L[i]; if (!W.test(z) || /변경\s*(레포트|리포트|보고서|report)/i.test(z) || /부탁|요청|바랍|주세요|주십|있나요|언제|\?|진행\s*중|제출을|작성\s*및|을\s*위해|결과를?\s*(보면|보니|봤)|이해됩니다/.test(z)) continue; /* 결과를 읽고 의견을 낸 글은 건넨 글이 아니다 */ if (/예정|까지|차주|다음\s*주|곧|받는\s*대로|계획/.test(z) && !/첨부|공유\s*드|송부\s*드/.test(z)) { wait = wait || { k: 'wait', s: z }; continue; } if (/첨부|공유\s*드|송부\s*드|기재|분석\s*결과\s*[\],:：]|확인되|판명|attached/i.test(z)) return { k: 'give', s: (z.length < 26 && L[i + 1] ? z + ' ' + L[i + 1] : z).slice(0, 230) }; }
         return wait;
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.anaAsk9 = anaAsk9; module.exports.anaSay9 = anaSay9; return; }
