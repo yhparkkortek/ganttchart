@@ -1153,7 +1153,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
             var r; try { r = await s.apply(this, arguments); } finally { if (P) root._qaWhenEv9 = null; } if (!P) return r;
             try {
                 var A = (root._ganttQaHistory || []).slice(n).filter(function (m) { return m.role === 'ai' && !m.rawHtml && !m.pending; }), g = A[0]; if (!g || /📎 \*\*메일에/.test(String(g.text || ''))) return r;
-                var add = P.then(function (R) { if (!R || !R.hits || (root._ganttQaHistory || []).indexOf(g) < 0) return; var L = whenPick9(R, A.map(function (m) { return m.text; }).join('\n'), Date.now()); var AT = A.map(function (m) { return m.text; }).join('\n'); if (/🔖 📜/.test(AT)) return; if (/에이전트\(/.test(AT)) L = L.filter(function (h) { var D = h.text.match(/\d{1,2}\/\d{1,2}/g) || []; return !D.length || D.some(function (x) { return AT.indexOf(x) < 0; }); }); if (!L.length) return; g.text = '📎 **메일에 적힌 날짜** — 물음과 낱말이 가장 많이 겹치는 문장입니다\n' + L.map(line9).join('\n') + '\n\n' + g.text; if (root._renderGanttQaMessages) root._renderGanttQaMessages(); });
+                var add = P.then(function (R) { if (!R || !R.hits || (root._ganttQaHistory || []).indexOf(g) < 0) return; var L = whenPick9(R, A.map(function (m) { return m.text; }).join('\n'), Date.now()); var AT = A.map(function (m) { return m.text; }).join('\n'); if (/🔖 📜|🔖 🧪|🛫 \*\*/.test(AT)) return; /* 의뢰서·발송 안내에 날짜가 있는 답에는 안 붙인다 — 다른 제품 문장이 앞에 섰다 */ if (/에이전트\(/.test(AT)) L = L.filter(function (h) { var D = h.text.match(/\d{1,2}\/\d{1,2}/g) || []; return !D.length || D.some(function (x) { return AT.indexOf(x) < 0; }); }); if (!L.length) return; g.text = '📎 **메일에 적힌 날짜** — 물음과 낱말이 가장 많이 겹치는 문장입니다\n' + L.map(line9).join('\n') + '\n\n' + g.text; if (root._renderGanttQaMessages) root._renderGanttQaMessages(); });
                 if (root._tgqaRemote) await add; else await Promise.race([add, new Promise(function (z) { setTimeout(z, 1500); })]);
             } catch (e) { /* 답은 그대로 */ } return r;
         }; Object.keys(s).forEach(function (k) { f[k] = s[k]; }); f._when9 = true; root.sendGanttQaMessage = f;
@@ -2556,7 +2556,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var w = function (q) {
         var r = o.apply(this, arguments), n = openW9(root.currentDriveFileName), h = shipWhen9(q);
         if (relEnd9(q) && n && root._relAsk9 && root._relAsk9(n + ' ' + q) === 'one' && (!r || !r.then && !/^_qaRelAns9$/.test(r.direct || ''))) return { direct: '_qaRelAns9', q: n + ' ' + q };
-        if (h != null && (h || n) && (!r || !r.then && !r.direct && !r.agent)) return { direct: '_qaShipNotice', q: h ? String(q) : n + ' ' + q };
+        if (h != null && (h || n) && (!r || !r.then && !r.direct)) return { direct: '_qaShipNotice', q: h ? String(q) : n + ' ' + q };
         return r;
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ask(q) ? false : sy.apply(this, arguments); };
