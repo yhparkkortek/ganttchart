@@ -2754,7 +2754,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var partNamed9 = function (tx, code, k) { return !!tx && !!k && new RegExp('(?:' + k[1].source + '|' + k[2].source.replace(/\^/g, '') + ')[^()\\d]{0,10}\\(\\s*' + code + '(?!\\d)', 'i').test(tx); };
     /** '변경 사유 서술' 칸의 한국어 글 | '' */
     var whyOf9 = function (tx) {
-        var m = /변경\s*사유\s*서술([\s\S]{10,900}?)변경\s*사유\s*1/.exec(String(tx || '')); if (!m) return '';
+        var m = /변경\s*사유\s*서술([\s\S]{10,2500}?)변경\s*사유\s*1/.exec(String(tx || '').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&')); if (!m) return '';
         var z = m[1].replace(/\S*&[A-Za-z]+;\S*/g, '|').replace(/\S*[À-ÖØ-öø-ỹĐđ]\S*/g, '|').replace(/\s+/g, ' ');
         return (z.match(/(?:\d\)\s*)?[가-힣A-Z][가-힣A-Za-z0-9 .,()~%:\-]*[가-힣]\.?/g) || []).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 7; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(' ').slice(0, 170);
     };
@@ -2764,6 +2764,12 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.partNamed9 = partNamed9; module.exports.whyOf9 = whyOf9; module.exports.partChgAsk9 = partChgAsk9; return; }
     root._qaPartNamed9 = partNamed9; var PRE = null, md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); };
+    /** 그 부품의 설계변경을 한 줄씩(없으면 '') — js/146 의 부품 답이 불러 쓴다. "- 📋 설계변경 ECO…: 990001 추가 — 결재 중(12/18 올림, 지금 ○○ 님 차례). 문서의 까닭 "…"" */
+    root._qaPartEcoLine9 = async function (q) {
+        var k = (root.QA_PART_HEAD9 || []).filter(function (x) { return x[1].test(String(q || '')); })[0], F = { k: k, H: [] }, D = [], M = {}; if (!k) return ''; try { await root._qaBomChgOne9(String(q), F); } catch (e) { return ''; }
+        F.H.sort(function (a, b) { return b.d.t - a.d.t; }).forEach(function (o) { var x = o.x, c = x.from && x.to ? x.from.code + ' → ' + x.to.code : x.to ? x.to.code + ' 추가' : x.from ? x.from.code + ' 빠짐' : x.same.code + ' ' + (x.same.kind === 'qty' ? '수량 바뀜' : '내역 바뀜'); if (D.indexOf(o.d) < 0) { D.push(o.d); M[o.d.id] = { nm: o.nm, L: [] }; } if (M[o.d.id].L.indexOf(c) < 0) M[o.d.id].L.push(c); });
+        return D.slice(0, 3).map(function (d) { var f = !d.wait && root._qaOkDate9 ? root._qaOkDate9(d.b && d.b.html) : 0, y = whyOf9(d.b && d.b.txt); return '- 📋 설계변경 ' + M[d.id].nm + ': ' + M[d.id].L.slice(0, 4).join(', ') + ' — ' + (d.wait ? '결재 중(' + md(d.t) + ' 올림' + (d.turn ? ', 지금 ' + d.turn + ' 님 차례' : '') + ')' : '결재 끝남(' + (f ? md(f) : md(d.t) + ' 올림') + ')') + (y ? '. 문서의 까닭 "' + y.slice(0, 110) + '"' : ''); }).join('\n');
+    };
     root._qaPartChg9 = async function (q) {
         var k = partChgAsk9(q), pre = PRE && PRE.at > Date.now() - 6e4 ? PRE : null, F = { k: k, H: [] }, R = await Promise.all([k ? Promise.resolve(root._qaBomChgOne9(q, F)).catch(function () { return null; }) : null, pre && pre.f && typeof root[pre.f] === 'function' ? Promise.resolve(root[pre.f](pre.q)).catch(function () { return null; }) : null]), t = R[0], old = typeof R[1] === 'string' ? R[1] : '';
         if (!t || !F.H.length) return old || null; var H = F.H.slice().sort(function (a, b) { return b.d.t - a.d.t; }), W = H.filter(function (o) { return o.d.wait; }), o = W[0] || H[0], D = [], fin = !o.d.wait && root._qaOkDate9 ? root._qaOkDate9(o.d.b && o.d.b.html) : 0; H.forEach(function (x) { if (D.indexOf(x.d) < 0) D.push(x.d); });
