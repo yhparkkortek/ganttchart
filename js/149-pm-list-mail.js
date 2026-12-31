@@ -2567,3 +2567,18 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ask(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🗃 등록 날짜 답 뒤 "○○ 은 왜 없어"(2027-01-01) — 바로 앞 답에 '신청서를 못 찾은 제품' 이 있을 때만. AI 가 길게 돌며 관계없는 문서를 붙였다.
+   까닭은 결재로 알 수 없으니 지어내지 않고, 있을 수 있는 경우와 확인할 곳만 적는다 */
+(function (root) {
+    /** 바로 앞 답(last)과 이어 묻는 말 → {kind, miss:[제품]} | null */
+    var dmsWhy9 = function (q, last) {
+        var s = String(q || '').trim(), t = String(last || ''), m = /\*\*신청서를 못 찾은 제품:\*\* ([^\n]+)/.exec(t), k = /— (\S+) 등록 신청은/.exec(t); if (!m || !k || s.length > 30 || !/왜\s*(없|안)|없는\s*(거|이유|까닭)|안\s*올렸/.test(s)) return null;
+        var A = m[1].split(', ').map(function (x) { return x.trim(); }), W = (s.match(/[A-Za-z]{4,}|\d{1,2}(?:\.\d)?/g) || []).map(function (w) { return w.toLowerCase(); }), H = W.length ? A.filter(function (a) { return W.some(function (w) { return /\d/.test(w) ? (a.match(/\d{1,2}(?:\.\d)?/g) || []).some(function (n) { return parseFloat(n) === parseFloat(w); }) : a.toLowerCase().indexOf(w) >= 0; }); }) : A;
+        return H.length ? { kind: k[1], miss: H } : null;
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.dmsWhy9 = dmsWhy9; return; }
+    var last9 = function () { var h = (root._ganttQaHistory || []).filter(function (m) { return m && m.role === 'ai' && !m.pending && m.text; }); return h.length ? h[h.length - 1].text : ''; }, HIT = null;
+    root._qaDmsWhy9 = async function (q) { var x = HIT || dmsWhy9(q, last9()); HIT = null; if (!x) return null; return '🔖 🗃 **' + x.miss.join(', ') + ' — ' + x.kind + ' 등록 신청서가 나에게 보이는 최근 1년 결재에 없습니다. 왜 없는지는 결재로 알 수 없습니다**\n\n있을 수 있는 경우\n- 아직 올리지 않았습니다\n- 다른 분이 올려 나에게 안 보입니다\n- 1년보다 전에 올렸습니다\n\nDMS 에서 품번으로 찾아보시면 바로 가려집니다.'; };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { var x = dmsWhy9(q, last9()); if (x) { HIT = x; return { direct: '_qaDmsWhy9', q: String(q) }; } return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return dmsWhy9(q, last9()) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
