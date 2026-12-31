@@ -21,11 +21,12 @@ const INPUT = { value: '', focus() {} };
 const MODAL = { style: { display: 'none' } };
 global.document = {
     getElementById(id) { return id === 'gantt-qa-input' ? INPUT : (id === 'gantt-qa-modal' ? MODAL : null); },
-    addEventListener() {}, querySelectorAll() { return []; }, body: { appendChild() {} }
+    addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, body: { appendChild() {} }
 };
 const store = {};
 global.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
 win.document = global.document; win.localStorage = global.localStorage;
+global.location = { origin: 'http://localhost', pathname: '/kortek_pm.html', search: '', href: 'http://localhost/kortek_pm.html' }; win.location = global.location;
 win._t = (ko) => ko;
 win._currentLang = 'ko';
 win._tgqaNoAutoStart = true;
@@ -123,7 +124,7 @@ function req(name, doc) { NAS.files[C.dir + '/' + name] = JSON.stringify(Object.
     ok('초안 + 안내', SENT.length === 1 && /초안입니다/.test(SENT[0].text) && /버튼을 눌러/.test(SENT[0].text), SENT);
     reset(); req('yhpark__tg2003.json', { text: '버튼만 있는 답' });
     await win._tgqaPollTick();
-    ok('tgText 없는 rawHtml 뿐이면 안내만', SENT.length === 1 && /버튼을 눌러/.test(SENT[0].text), SENT);
+    ok('tgText 없는 rawHtml 뿐이면 표가 있다는 안내만(확인 단계로 오해시키지 않는다, 2026-12-07)', SENT.length === 1 && /표로 된 결과가 더 있습니다/.test(SENT[0].text) && !/버튼을 눌러/.test(SENT[0].text), SENT);
 
     console.log('\n[5] 답이 await 뒤에 늦게 와도(비동기 경로) 기다려 싣는다');
     reset(); req('yhpark__tg2004.json', { text: '느림 조회' });

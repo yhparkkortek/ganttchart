@@ -36,11 +36,12 @@ function mkEnv(opts) {
         showToast: function (m, k) { state.toasts.push(String(m)); void k; },
         _issueLog: function (e) { state.issues.push(e); },
         // js/04c 의 함수 = 경계. 진짜와 같은 모양만 지킨다.
-        buildProjectIndexEntry: function (fid, name, pm, mats) {
+        _t: function (ko) { return ko; },   // js/04a — 토스트 글 고르기
+        buildProjectIndexEntry: function (fid, name, pm, mats, jiraKeys, themeColor) {   // js/04c 와 같은 자리: 테마색은 여섯째 인자
             return { drive_file_id: fid, file_name: name, model: pm.모델명 || '',
                      customer: pm.고객사 || '', assignee: pm.프로젝트담당자 || '',
                      keywords: [pm.모델명].filter(Boolean), completed: false,
-                     team: pm.팀 || '', materials: (mats || []).length };
+                     team: pm.팀 || '', materials: (mats || []).length, themeColor: themeColor || '' };
         }
     };
 

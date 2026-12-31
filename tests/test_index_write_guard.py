@@ -25,6 +25,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import types  # noqa: E402
+
+# 🏠 이 PC 가 NAS 대신 사본을 쓰는 설정이어도(nas_offline.json) 어디서나 같게 — 사본 모듈은 가짜, 실제 설정 파일은 안 건드린다
+sys.modules['nas_local'] = types.SimpleNamespace(is_local=lambda: False, check_page=lambda src: None, mirror_at=lambda: '', doc_root=lambda: '')
 import kortek_backend as bk  # noqa: E402
 
 try:
