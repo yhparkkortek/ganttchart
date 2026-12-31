@@ -15,6 +15,8 @@ const K = window._qaMaskSecret, hid = t => !/zz9q!77|77778888/.test(K(t)) && /�
 ['파일 비밀번호 : zz9q!77 입니다', '비번 77778888', '아이디/비번 77778888', 'PW: zz9q!77', 'Password zz9q!77', '비밀번호는 zz9q!77'].forEach(s => T(hid(s), '가림: ' + K(s)));
 ['password reset 안내', '비밀번호를 바꿔 주세요', 'PW 단자 확인', '비밀번호 분실 시 문의', '화분 PWM 77778888'].forEach(s => T(K(s) === s, '그대로: ' + K(s)));
 for (const [f, re] of [['14a-ai-mail-analysis-1', /_qaMaskSecret\(prompt\)/g], ['142-qa-claude-agent', /_qaMaskSecret\(v\)/g]]) T((fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8').match(re) || []).length === (f[2] === 'a' ? 2 : 1), '내보내는 길에서 가림 ' + f);
+['아이디/비번: pot01 / zz9q!77', 'ID/PW : pot01 / zz9q!77', 'ID / PASSWORD: pot01, zz9q!77', '아이디/비번 pot01 zz9q!77'].forEach(s => T(hid(s), '뒤의 비밀번호까지 가림: ' + K(s)));
+T(!/1234567/.test(K('씨앗 990101-1234567 끝')) && ['ID/PW 변경 안내', '화분 991301-1234567', '흙 990101-5234567', '계정/비번 문의는 나래에게'].every(x => K(x) === x), '주민번호 모양만 가리고 보통 말은 그대로');
 // 💳 16자리 카드번호 — 내보낼 때와 목록 표에서(번호는 지어낸 것)
 const C16 = ['9876', '1111', '2222', '3333'], CK = window._maskCardNo; T([' ', '-', '\u00a0'].every(g => !CK('화분값 카드 ' + C16.join(g) + ' 입니다').includes('2222')) && !K('카드번호: ' + C16.join('')).includes('2222'), '카드번호 가림'); T(['화분 2027 0104 2027 0111', '묶음 987611112222333344', '전화 010-9876-1111', '번호 ' + C16.join('')].every(x => CK(x) === x), '날짜·전화·긴 번호는 그대로'); T(/_maskCardNo\(html\)/.test(fs.readFileSync(path.join(__dirname, '../js/04h-core-app-upload-utils-3.js'), 'utf8')), '메일 목록 표에서도 가림');
 localStorage.v = '1'; T(!P('급여 명세서'), '끄기');

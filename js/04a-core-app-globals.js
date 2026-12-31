@@ -774,7 +774,9 @@ window._maskCardNo = function (t) {
     return String(t == null ? '' : t).replace(/(^|[^\d])[3-9]\d{3}([- \u00a0])\d{4}\2\d{4}\2\d{4}(?!\d)/g, '$1(카드번호라 가림)').replace(/(카드\s*(?:번호)?\s*[:：]?\s*)[3-9]\d{15}(?!\d)/g, '$1(카드번호라 가림)');
 };
 window._qaMaskSecret = function (t) {
-    return window._maskCardNo(t).replace(/((?:비밀\s*번호|패스\s*워드|비번|\bpass\s?word\b|\bpasswd\b|\bP\/?W\b)\s*[)\]]?\s*)([:：=]\s*|(?:는|은)\s+|\s)([^\s가-힣,()\[\]{}<>"']{4,60})/ig, function (a, k, sep, v) {
+    /* "아이디/비번: 가 / 나" 는 뒤의 것이 비밀번호인데 앞만 가려졌다 · 주민등록번호 모양도 */
+    return window._maskCardNo(t).replace(/((?:아이디|계정|\bID\b)\s*[\/,&]\s*(?:비밀\s*번호|패스\s*워드|비번|PASS\s?WORD|P\/?W)\s*[)\]]?\s*[:：=]?\s*)([^\s\/,]{2,40})(\s*[\/,]\s*|\s+)([^\s가-힣,()<>"']{4,60})/ig, '$1$2$3(비밀번호라 가림)')
+        .replace(/(^|[^\d-])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s?-\s?[1-4]\d{6}(?![\d-])/g, '$1(주민번호라 가림)').replace(/((?:비밀\s*번호|패스\s*워드|비번|\bpass\s?word\b|\bpasswd\b|\bP\/?W\b)\s*[)\]]?\s*)([:：=]\s*|(?:는|은)\s+|\s)([^\s가-힣,()\[\]{}<>"']{4,60})/ig, function (a, k, sep, v) {
         var word = /^[a-z]+[.,!?]?$/i.test(v), en = !/[가-힣]/.test(k); if (en && word && !/[:：=]/.test(sep)) return a;   // "password reset" 같은 보통 말
         return k + sep + '(비밀번호라 가림)';
     });
