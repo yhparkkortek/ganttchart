@@ -1388,4 +1388,11 @@ ok('들은 불량 묻기', I.pdnBadAsk('불량 나온 거 있어') && I.pdnBadAs
   ok('멈춘 것은 끝난 것이 아니다', !I.hrEnd9('화분 10대 만들고 멈췄대') && !I.hrEnd9('화분 생산 밀렸대') && I.hrEnd9('화분 끝났대'));
   ok('받는 말', T('화분 10대 만들고 멈췄대') && T('생산 멈췄대') && !T('멈췄대') && !T('화분 고객이 밀렸대') && !T('화분 생산 밀렸어?') && !T('화분 시험 멈췄대') && I.pdnEvTold('다시 시작했대', '', true));
   const h = (a, s) => ({ at: a, s }); ok('풀린 멈춤', I.trb9([h(1, '멈췄대')]).at === 1 && I.trb9([h(1, '멈췄대'), h(2, '다시 시작했대')]) === null && I.trb9([h(1, '3대 불량 났대'), h(2, '나머지 끝났대')]).at === 1); }
+{ const T = { nos: ['590001'], any: [{ no: '590001', name: 'Pot VASE' }, { no: '590002', name: 'Pot TRAY' }] }, k = (q, a) => (I.tldPick(q, Object.assign({}, T, a)) || {}).k;
+  ok('적은 제품을 다시 말함', k('VASE') === 'same' && k('590001') === 'same' && k('TRAY 쪽이야') === 'alt' && k('VASE 언제 나가') === undefined && k('VASE 멈췄대') === undefined && k('바꿔줘') === undefined && k('바꿔줘', { alt: ['590002'] }) === 'swap' && k('둘 다', { alt: ['590002'] }) === 'both');
+  const n = 1e12, H = d => ({ h: { at: n - d, s: '멈췄대' }, nos: ['590001'] }), A = (q, l, d) => I.trbAsk(q, l || '', H(d || 0), n);
+  ok('떨어져서 이어 묻기', A('왜 멈췄는지 물어보는 메일 써줘', '', 5 * 36e5) === 'askm' && A('물어보는 메일 써줘') === 'askm' && A('물어보는 메일 써줘', '이어서 "확인 메일 써줘"') === '' && A('물어보는 메일 써줘', '', 5 * 36e5) === '' && A('누구한테 연락해') === 'bad' && A('팀장님께 보고할 글 써줘') === 'boss' && A('고객한테 물어보는 메일 써줘') === '' && I.trbAsk('누구한테 연락해', '', null, n) === ''); }
+{ const h = (a, s) => ({ at: a, s }); ok('조립에서 들은 문제', I.asBad9('화분 조립 안 맞는대') && I.asBad9('받침 간섭 난대') && !I.asBad9('간섭 없대') && !I.asBad9('조립 잘 됐대') && I.asTrb9([h(1, '안 맞는대'), h(2, '잘 됐대')]) === null && I.asTrb9([h(1, '잘 됐대'), h(2, '간섭 난대')]).at === 2);
+  ok('조립 말 받기', I.asqAsk('화분 조립 안 맞는대', false) === 'told' && I.asqAsk('Flowerpot 받침 간섭 난대', false) === 'told' && I.asqAsk('도면 간섭 난대', false) === '' && I.asqAsk('팀장님께 보고할 글 써줘', true) === 'boss');
+  const t = +new Date(2030, 2, 4), o = { my: '김견본', t0: t, P: [{ no: '590001', nm: 'POT', prep: t, due: t + 864e5 }] }, b = I.asqBody(Object.assign({}, o, { tr: h(t, '받침 간섭 난대') }), '가견본 님'); ok('들은 문제를 넣은 메일', /"받침 간섭 난다"고 전해 들었습니다/.test(b) && !/조립이 끝났는지/.test(b) && /조립이 끝났는지/.test(I.asqBody(o, '가견본 님')) && b.indexOf('\u0000') < 0); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
