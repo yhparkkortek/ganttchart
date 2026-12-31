@@ -1415,7 +1415,7 @@ ok('들은 불량 묻기', I.pdnBadAsk('불량 나온 거 있어') && I.pdnBadAs
   ok('들은 출하', /못 나간다고 들으신 출하:\*\* 화분/.test(d) && !/항아리/.test(d) && I.shoHeardDay9(H, {}, () => true, t) === ''); }
 { const D = 864e5, now = +new Date(2030, 1, 20), M = [{ t: now - D, w: '김견본', to: '가견본', e: 'a@b.kr', k: 'z', f: ['POT_1'], sj: '컨버터 재작업', b: '컨버터 재작업 부탁합니다. 수량 : 3월 2주차 및 4주차 총 90EA' }], r = I.rwk9(M, 'POT_1', now), W = I.wkOf9(2030, 3, 2), s = I.rwSay9(r, +new Date(2030, 2, 6), 0);
   ok('재작업 주차', W.length === 2 && new Date(W[0]).getDate() === 4 && new Date(W[1]).getDate() === 11 && I.wkOf9(2030, 7, 1).length === 1 && /3월 2주차 및 4주차 총 90EA/.test(r.s) && /3\/4 주인지 3\/11 주인지는 글에 없어/.test(s) && /가견본 님 답은 못 찾았습니다/.test(s) && /보다 늦습니다/.test(I.rwSay9(r, +new Date(2030, 2, 1), 1)) && I.rwSay9(r, +new Date(2030, 2, 25), 0) === '' && I.rwk9(M, 'JAR', now) === null);
-  ok('들어올 날을 못 찾은 부품', I.matNo9([{ t: now, f: ['POT_1'], b: '패널은 3/2 입고 예정입니다.' }], 'POT_1', now).join() === 'AD 보드');
+  ok('들어올 날을 못 찾은 부품', I.matNo9([{ t: now, f: ['POT_1'], b: '패널은 3/2 입고 예정입니다.' }], 'POT_1', now).join() === 'AD 보드,터치');
   ok('설계변경 승인', I.ecwAsk('라벨 설계변경 승인 났어') && I.ecwAsk('ECO 승인됐어') && !I.ecwAsk('라벨 고객 승인됐어') && !I.ecwAsk('설계변경 고객 승인 났어')); }
 { const t = +new Date(2030, 2, 5), s = I.matTop9({ no: ['590001'], due: t + 864e5, h: { at: t, s: '자재 아직 안 들어왔대' } }, '📌 **오늘 가장 먼저 하실 것: 화분 결재** — 내일');
   ok('자재가 안 들어왔다고 들은 날', /^📌 \*\*오늘 가장 먼저 하실 것: 자재가 안 들어왔다고 들으신 것 확인\*\* — 590001, 3\/5 "자재 아직 안 들어왔대" · 3\/6 생산입니다 · "자재 확인 메일 써줘"\n그다음: \*\*화분 결재/.test(s)); }
@@ -1428,4 +1428,8 @@ ok('들은 불량 묻기', I.pdnBadAsk('불량 나온 거 있어') && I.pdnBadAs
 { const D9 = 864e5, t = +new Date(2030, 2, 15), R = { 590001: { t: t - 20 * D9, prod: '3/6', note: '9대 먼저 3/6~7, 18대 이어서 3/14~15' } }, o = { 590001: 1 }; ok('끝났다고 들은 것은 만드는 중에서 뺌', I.pstAll(R, o, t, {}, t).on.length === 1 && I.pstAll(R, o, t, { 590001: [{ at: t, s: '18대 다 끝났대' }] }, t).on.length === 0); }
 { const k = I.mwdK9; ok('메일에 적힌 낱말대로', k('컨버터 재작업 확인 메일 써줘') === 'rw' && k('재작업 확인 메일 써줘') === 'rw' && k('자재 확인 메일 써줘') === 'mat' && k('자재 들어왔는지 물어보는 메일 써줘') === 'mat' && k('SOP 확인 메일 써줘') === 'smk' && k('출하 확인 메일 써줘') === 'sho' && k('결재 확인 메일 써줘') === 'ecw' && k('라벨 결재 확인 메일 써줘') === 'ecw' && k('컨버터 결재 확인 메일 써줘') === 'ecw');
   ok('낱말 없는 메일은 앞 답으로', ['확인 메일 써줘', '메일 써줘', '김견본 님께 결재 확인 메일 써줘', '생산에 물어보는 메일 써줘', '새 부품 확인 메일 써줘', '고객한테 출하 확인 메일 써줘', '샘플 확인 메일 써줘'].every(q => k(q) === '')); }
+{ const t = +new Date(2030, 2, 8, 10), d = (a) => a ? new Date(a).getMonth() + 1 + '/' + new Date(a).getDate() : 0;
+  ok('회의한 날', d(I.mtOf9('Weekly meet - Mar 7th, 2030', '', t)) === '3/7' && d(I.mtOf9('Weekly', 'Meeting Notes 3/6/2030', t)) === '3/6' && I.mtOf9('Weekly - Mar 8th', '', t) === 0 && I.mtOf9('Weekly - Jan 2nd', '', t) === 0 && I.mtOf9('Weekly', '', t) === 0);
+  const M = [{ t: t - 9 * 864e5, w: '가견본', f: ['JAR'], b: '190002 400EA 생산되었으며 차주에 입고될 예정입니다.' }, { t: t - 5 * 864e5, w: '나견본', f: ['JAR'], b: '화분판 PCB(190002) 는 기존 재고 400EA 소진 후 적용합니다.' }], a = I.arrN9(M, 'JAR', t), s = I.matSay9({ on: [], top: [], arr: a, no9: ['패널'] }, t);
+  ok('입고 예정이라고 적힌 글', a.length === 1 && a[0].c === '190002' && a[0].q === 400 && /기존 재고/.test(a[0].lt.s) && /들어왔다는 글은 못 찾았습니다/.test(s) && /패널 — 들어올 날/.test(s) && I.arrN9(M.concat([{ t, w: '가견본', f: ['JAR'], b: '190002 입고 완료했습니다.' }]), 'JAR', t).length === 0); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
