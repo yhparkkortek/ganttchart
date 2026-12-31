@@ -465,6 +465,28 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     /* 🧱 "○○ 부품표에서 바뀐 거" — 설계변경 문서의 표를 그대로 읽는다(AI 없음). AI 는 다른 제품 전용 부품을 섞고 옛 번호와 새 번호를 바꿔 말했다 */
     /* 못 읽은 것을 null 로 돌려주면 AI 가 이어받아 하나만 바뀌었다고 답했다 → 한 번 더 읽고, 그래도 안 되면 못 읽었다고 말한다 */
+    /** 저장된 부품표 하나를 결재 끝난 설계변경의 수량과 견준다 → [{code, eco, bom, x, big}], 문서를 못 읽으면 null */
+    root._qaQtyCheck9 = async function (c, bom) {
+        var E = await ecoDocs(4); if (!E) return null; var at = Date.parse((bom || {}).fetchedAt || '') || 0; if (!at) return []; await ecoFill(E.L); var L = [];
+        E.L.filter(function (d) { return !d.wait; }).forEach(function (d) { bomPair(bomOf(d).filter(function (x) { return x.top === c; })).forEach(function (o) { var z = o.to || (o.same && o.same.kind === 'qty' ? o.same : null); if (z) L.push({ code: z.code, qty: z.a, t: d.t }); }); });
+        return qtyOff9(L, bom.rows || [], at);
+    };
+    /** 부품 번호 → 수량이 어긋난 것 [{top, code, eco, bom, x, big, at}] — 그 부품이 든 부품표만 본다 */
+    var bomsAll9 = async function (codes) {
+        var g = await root._qaSourcesFor('모든 프로젝트 업무'), o = [], B = [], H = {}; ((g && g.srcs) || []).forEach(function (s) { var U = ((s.open ? root.tabData : s.td) || {}).bomByUnit || {}; Object.keys(U).forEach(function (u) { var b = U[u] || {}, c = String(b.material || ''); if (c && !H[c] && (b.rows || []).some(function (r) { return codes.indexOf(String(r.IDNRK || '').trim()) >= 0; })) { H[c] = 1; B.push([c, b]); } }); });
+        for (var i = 0; i < B.length; i++) { var R = await root._qaQtyCheck9(B[i][0], B[i][1]); (R || []).forEach(function (z) { if (codes.indexOf(z.code) >= 0) o.push({ top: B[i][0], code: z.code, eco: z.eco, bom: z.bom, x: z.x, big: z.big, at: Date.parse(B[i][1].fetchedAt) }); }); } return o;
+    };
+    /** "N대면 몇 개" 답에 붙일 줄. a = 원래 답 */
+    var qtyWarn9 = function (a, W) { var N = +((/([\d,]+)대분/.exec(a) || [])[1] || '').replace(/,/g, ''); return (W || []).map(function (z) { return '- ' + z.code + '(' + z.top + '): 설계변경 문서는 한 대에 ' + z.eco + ', 저장된 부품표는 ' + z.bom + (N ? ' → ' + N.toLocaleString('en-US') + '대면 문서대로 **' + Math.ceil(z.eco * N - 1e-6).toLocaleString('en-US') + '개**, 부품표대로 ' + Math.ceil(z.bom * N - 1e-6).toLocaleString('en-US') + '개' : ''); }).join('\n'); };
+    var soon9 = function (p) { return Promise.race([p.catch(function () { return []; }), new Promise(function (z) { setTimeout(function () { z([]); }, 20000); })]); };
+    var bc9 = root._qaBomCalc; if (typeof bc9 === 'function') root._qaBomCalc = async function () {
+        var a = await bc9.apply(this, arguments); if (!/^🧮 \*\*[^\n]*대분/.test(String(a || ''))) return a; var C = (String(a).match(/— \d{6}(?!\d)/g) || []).map(function (x) { return x.slice(2); }); if (!C.length) return a;
+        var W = await soon9(bomsAll9(C)); return W.length ? '⚠️ **부품표의 수량이 설계변경 문서와 달라 아래 개수를 그대로 쓰면 안 됩니다**\n' + qtyWarn9(a, W) + '\n어느 쪽이 맞는지 SAP 에서 지금 값을 보고 정하세요.\n\n' + a : a;
+    };
+    var dq9 = root._qaDraftMat9; if (typeof dq9 === 'function') root._qaDraftMat9 = async function (q) {
+        var C = /수량|몇\s*개/.test(String(q)) ? String(q).match(/(?:^|[^\d])\d{6}(?!\d)/g) || [] : []; if (!C.length) return await dq9.apply(this, arguments); C = C.map(function (x) { return x.slice(-6); });
+        var R = await Promise.all([dq9.apply(this, arguments), soon9(bomsAll9(C))]); return R[1].length ? '[수량이 어긋난 부품 — 이 메일은 이것을 묻는 글이다. 두 숫자를 다 적고 어느 쪽이 맞는지 물어라. 어느 쪽이 맞다고 단정하지 마라]\n' + qtyWarn9('', R[1]) + '\n부품표는 ' + md(R[1][0].at) + ' 에 SAP 에서 받은 것이라 그 뒤 고쳤을 수 있다\n\n' + String(R[0] || '') : R[0];
+    };
     root._qaBomChg9 = async function (q) {
         for (var i = 0; i < 2; i++) { try { var a = await root._qaBomChgOne9(q); if (a) return a; } catch (e) { try { if (root._issueLog) root._issueLog('qa-bomchg-fail', { err: String(e && e.message || e).slice(0, 160) }); } catch (e2) { /* 기록 없이 */ } } if (!i) await new Promise(function (z) { setTimeout(z, 1500); }); }
         return '🔖 🧱 부품표에서 바뀐 것을 이번에 읽지 못했습니다. 바뀐 것이 없다는 뜻은 아닙니다. 제품 번호 6자리로 한 번 더 물어 주세요.';
@@ -497,7 +519,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 고객이 보거나 인증에 걸릴 수 있는 변경인가 — 제목의 말로만 */
     root.QA_ECO_SEE9 = root.QA_ECO_SEE9 || [['라벨', /라벨|label|명판/i], ['패널', /패널|panel|LCM|O\/C/i], ['터치·유리', /터치|touch|TSP|glass|유리/i], ['펌웨어·EDID', /펌웨어|firmware|F\/W|EDID/i], ['인증 부품', /인증|안전|전원|power|CNV|converter|컨버터|fuse/i], ['겉모양', /외관|cover|커버|bezel|trim|색상|color/i]];
     var ecoSee9 = function (t) { return root.QA_ECO_SEE9.filter(function (x) { return x[1].test(String(t || '')); }).map(function (x) { return x[0]; }).join(', '); };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
+    if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
     root._qaMakeAsk9 = makeAsk;
     /* 📣 "설계 바뀐 거 고객한테 알려야 되는 거 있어"(2026-12-31) — 열린 프로젝트 하나만 보고 없다고 했다. 내 제품의 설계변경마다 고객께 쓴 글에 그 번호가 있는지 맞댄다.
        알려야 하는지는 앱이 정하지 않고, 고객 눈에 보이거나 인증에 걸릴 수 있는 것만 표시한다. AI 0회 */
