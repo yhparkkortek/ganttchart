@@ -1370,4 +1370,8 @@ ok('끝난 단계는 빼고 어림한 날은 그달에', I.qtrStage('ECO release
   ok('정한 날은 알리기로', /가장 먼저 하실 것: 고객께 알리기\*\* — 출하 3\/18/.test(I.shipTop9('고객께 알릴 것: 출하 3/18 로 정함', t - D9, t, '📌')) && !/못 한다고/.test(I.shipTop9('고객께 알릴 것: 출하 3/18 로 정함', t - D9, t, '📌')));
   ok('이름 붙인 들은 말', I.pdnNmTold('화분 260대 끝났대', 'FLOWERPOT 260대 끝났대') && I.pdnNmTold('화분 생산 다 끝났다고 했어', 'FLOWERPOT') && !I.pdnNmTold('화분 260대 끝났대?', 'FLOWERPOT') && !I.pdnNmTold('화분 출하 끝났대', 'FLOWERPOT') && !I.pdnNmTold('260대 끝났대', '260대 끝났대')); }
 ok('출하일 알렸다는 말', I.shoSaid9('출하일 알렸어') === '' && I.shoSaid9('고객한테 출하일 알렸어') === '' && I.shoSaid9('화분 출하일 알렸어') === '화분' && I.shoSaid9('화분 출하 날짜 고객한테 말했어') === '화분' && I.shoSaid9('출하일 알렸어?') === null && I.shoSaid9('출하일 알려줘') === null && I.shoSaid9('고객한테 출하 늦는다고 했어') === null);
+ok('불량을 들은 말', !!I.pdnBadTold('화분 3대 불량 났대', 'FLOWERPOT 3대 불량 났대') && !!I.pdnBadTold('화분 불량 3대 나왔대', 'FLOWERPOT') && !I.pdnBadTold('화분 불량 났대', 'FLOWERPOT') && !I.pdnBadTold('화분 고객이 3대 불량 났대', 'FLOWERPOT') && !I.pdnBadTold('화분 3대 불량 났어?', 'FLOWERPOT') && !I.pdnBadTold('3대 불량 났대', '3대 불량 났대'));
+ok('불량과 끝남', I.hrBad9('화분 3대 불량 났대') && !I.hrBad9('불량 없이 끝났대') && !I.hrEnd9('화분 3대 불량 났대') && I.hrEnd9('끝났는데 3대 불량이래') && I.hrEnd9('화분 다 됐대'));
+{ const r = I.shoAsk('Flowerpot 출하 괜찮아', false, +new Date(2030, 2, 6)), n = s => (I.shoAsk(s, false, +new Date(2030, 2, 6)) || {}).ok; ok('제품 이름을 붙인 출하 괜찮아', r.ok && r.yn && r.nm === 'Flowerpot' && !!n('Flowerpot 출하 문제 없어') && !!n('Flowerpot 출하 예정대로 가능해?') && !n('Flowerpot 출하 언제 돼') && !n('이번 주 출하 괜찮아') && !n('Flowerpot 샘플 출하 괜찮아')); }
+ok('들은 불량 묻기', I.pdnBadAsk('불량 나온 거 있어') && I.pdnBadAsk('생산에서 불량 난 거 있어?') && !I.pdnBadAsk('화분 불량 어떻게 됐어') && !I.pdnBadAsk('불량 까닭 있어'));
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
