@@ -1706,4 +1706,8 @@ ok('첨부 이름 가운데 자료 파일', I.crFile9('3d', [{ name: 'goose.pdf'
   ok('모델 이름은 그 제품의 번호로, 제품 이름이 없으면 내 것만', q('POT', 'aaa').no === '590011' && q('KITE', 'AAA').no === '590022' && q('AAA').no === '590011' && q('HAT', 'BBB').no === '590033' && q('POT') === null && q('HAT', 'AAA') === null);
   S[2].meta.models = [{ KTKPN: '590044', KTK모델명: 'AAA>z' }]; ok('내 것이 여럿이면 되묻는다', q('AAA').ask.length === 2); }
 ok('사전 조립 물음에 확인할 것도 물었는지', I.aswQ9('오늘 사전 조립 들어가는 거 뭐 확인해야 해', false, 19e11).chk === 1 && I.aswQ9('내일 사전 조립 뭐 봐야 돼', false, 19e11).chk === 1 && !I.aswQ9('오늘 사전 조립 뭐 있어', false, 19e11).chk && !I.aswQ9('내일 사전 조립 누가 봐야 돼', false, 19e11).chk);
+{ const D9 = 864e5, n = 19e11, x = (d, w, b, o) => Object.assign({ t: n - d * D9, k: 'goose', w: w, se: '', sj: 'goose', b: b, ps: ['ABC_POT.json'] }, o || {}), g = (L, no) => I.dfTh9(L, [no || '590011'], 'ABC_POT', n, y => y.w), a = x(5, '가견본', '거위 모자 이야기입니다. 제품은 파랑으로 보입니다. 하지만 P77 문서에는 노랑입니다.'), b = x(4, '나견본', 'P77 그림은 모레 올릴 예정입니다.');
+  const r = g([a, b]); ok('제품과 문서가 다르다고 한 뒤 안 끝난 것', r.length === 1 && r[0].w === '가견본' && /파랑.*노랑/.test(r[0].s) && r[0].nx.w === '나견본 님' && /끝났다는 글은 못 찾았/.test(I.dfLn9(r[0])));
+  ok('끝났다는 글이 있거나 다른 제품이면 빼기', !g([a, b, x(3, '나견본', 'P77 그림 수정 완료했습니다.')]).length && !g([Object.assign({}, a, { sj: 'goose 590022' })]).length && g([Object.assign({}, a, { sj: 'goose 590011', ps: [] })]).length === 1 && !g([Object.assign({}, a, { mine: true })]).length && !g([Object.assign({}, a, { t: n - 60 * D9 })]).length && !g([Object.assign({}, a, { ps: ['ABC_KITE.json'] })]).length);
+  ok('올리겠다는 말은 끝난 것이 아니다', g([a, x(3, '나견본', 'P77 문서 변경 완료 예정입니다.')]).length === 1); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
