@@ -1450,4 +1450,8 @@ ok('조립하는 것에서 확인할 것', I.asqAsk('오늘 조립하는 거 뭐
   ok('나가는 것 준비', a('내일 나가는 거 준비 다 됐어').rdy === 1 && a('선적 서류 다 왔어').doc === 1 && !a('선적 서류 왔대').doc && !a('샘플 선적 서류 다 왔어').doc);
   const L = [{ name: 'Vase', n: 40, due: n, q: '40 sets: ETD 3/7' }], s = I.shoRdy9(L, { a: [], s: [{ t: n, w: '김견본', sj: 'x' }] }, '가견본'); ok('나가기 전에 볼 것', /서류를 적은 글을 못 찾았습니다/.test(s) && /샘플 선적 글만/.test(s) && /40 sets: ETD 3\/7/.test(s) && /세트로 적혀/.test(s));
   const m = I.shoMail ? I.shoMail([Object.assign({ some9: 30, left9: 10, f: [] }, L[0])], '김견본', ['가견본'], true, n) : '30대만 나가고 10대가 남'; ok('일부만 나가는 메일', /30대만 나가고 10대가 남/.test(m)); ok('다 만들었다는 말', !I.pdnEndTold || I.pdnEndTold('화분 다 만들었대', 'Flowerpot 다 만들었대'.toUpperCase())); }
+{ const h = (a, s) => ({ at: +new Date(2030, 2, a), s }), M = { 590001: [h(1, '라벨이 안 맞는대'), h(2, '커버가 안 닫힌대')], 590002: [h(2, '커버가 안 닫힌대'), h(3, '커버 해결됐대')] }, P = [{ no: '590001', nm: 'TVD' }, { no: '590002', nm: 'MVD' }], g = (n) => M[n];
+  ok('말한 모델에만', I.asPick9('TVD 조립하는데 라벨이 안 맞대', P).map((x) => x.no).join() === '590001' && I.asPick9('엠브이디도 커버가 안 닫힌대', P)[0].no === '590002' && !I.asPick9('커버가 안 닫힌대', P).length);
+  const a = I.asAll9(P, g), b = I.asBossP9(P, g).split('\n'); ok('제품마다 따로', a.all.length === 2 && a.all.every((x) => x.nos.join() === '590001') && b.length === 3 && /590001 TVD — 라벨이 안 맞는다고 함/.test(b[0]) && /590001 TVD — 커버/.test(b[1]) && /590002 MVD — 커버가 안 닫힌다고 했으나 해결됐다고 함/.test(b[2])); }
+{ const P = [{ no: '590002', nm: 'MVD' }], g = () => [{ at: 1e12, s: 'MVD 도 커버가 안 닫힌대' }]; ok('제품 이름을 겹쳐 적지 않기', /590002 MVD — 커버가 안 닫힌다고 함/.test(I.asBossP9(P, g)) && I.asWhat9([{ s: '커버가 안 닫힌대' }, { s: 'MVD 도 커버가 안 닫힌대' }]) === '커버가 어디에서 안 닫히는지(사진과 품번)'); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
