@@ -2688,7 +2688,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     /** o = {t, sj, v, cs}, D = [{title, at, ok}] → 붙일 글 | '' */
     var vowEco9 = function (o, D) {
-        var x = (o.v || []).join(' ') + ' ' + (/ECO|설계\s*변경/i.test(o.sj) ? o.sj : ''); if (!/ECO|설계\s*변경|라벨.{0,14}변경|파생|BOM/i.test(x) || !(o.cs || []).length) return '';
+        var x = (o.v || []).join(' ') + ' ' + (/ECO|설계\s*변경/i.test(o.sj) ? o.sj : ''); if (!/ECO|설계\s*변경|라벨.{0,14}변경|BOM/i.test(x) || !(o.cs || []).length) return '';
         var P = [[/컨버터|\bCONV\b|\bCNV\b/i, /CNV|CONV|컨버터/i], [/303\d{3}|PBA/, /PBA/i]].filter(function (p) { return p[0].test(x); })[0], L = D.filter(function (d) { return d.at >= o.t - 432e5 && d.at < o.t + 45 * 864e5 && o.cs.some(function (c) { return d.title.indexOf(c) >= 0; }) && (!P || P[1].test(d.title)); }).sort(function (a, b) { return a.at - b.at; });
         if (!L.length) return ''; var d = L[0], a = new Date(d.at); return '그 뒤 이 제품의 설계변경 ' + ((/ECO\d{4}[A-Z]{2}\d{2}/.exec(d.title) || [])[0] || '') + ' 이 ' + (a.getMonth() + 1) + '/' + a.getDate() + ' 에 올라갔습니다' + (d.ok ? '(결재 끝남)' : '(결재 중)') + ' — 이미 끝냈을 수 있습니다';
     };
