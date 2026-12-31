@@ -2615,10 +2615,12 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
 (function (root) {
     var meetLines9 = function (body, m, d) {
         var R = new RegExp('(?<!\\d)(?<!\\d[/.])0?' + m + '\\s*(?:/|월\\s*|\\.)\\s*0?' + d + '(?![\\d.]|\\s*일?\\s*주차|\\s*(?:대|개|EA)(?![가-힣]))', 'i'), H = {};
-        return String(body || '').replace(/<[^>]{1,200}>/g, ' ').replace(/&nbsp;/g, ' ').split(/\r?\n|(?<=[다요]\.)\s*/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) {
+        return String(body || '').replace(/<[^>]{1,200}>/g, ' ').replace(/&nbsp;/g, ' ').split(/\r?\n|(?<=[다요]\.)\s*/).reduce(function (A, x) {   /* "3/2(화):가3/3(수):나" 처럼 이어 붙은 일정표는 날짜마다 자른다 — 보고와 발표도 회의로 본다 */
+            var P = x.split(/(?=(?<!\d)\d{1,2}\s*[\/월]\s*\d{1,2}\s*일?\s*\([월화수목금토일]\)\s*[:：])/); if (P.length < 3) { A.push(x); return A; } P.forEach(function (y) { A.push(/보고|QBR|발표/i.test(y) && !/회의/.test(y) ? y + ' (회의)' : y); }); return A;
+        }, []).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) {
             if (x.length < 8 || x.length > 400 || /^(subject|제목|sent|date|from|to|cc|보낸|받는)\s*[:：]/i.test(x) || !/회의|미팅|meeting|컨콜|conference\s*call|화상/i.test(x) || !R.test(x) || /취소|연기|cancel|postpone/i.test(x)) return false;
             var k = x.replace(/\s/g, '').slice(0, 60); if (H[k]) return false; H[k] = 1; return true;
-        });
+        }).map(function (x) { return x.replace(/ \(회의\)$/, ''); });
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.meetLines9 = meetLines9; return; }
     root._qaMeetLines9 = meetLines9;
