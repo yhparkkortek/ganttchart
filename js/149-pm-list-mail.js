@@ -2654,3 +2654,25 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     if (typeof module !== 'undefined' && module.exports) { module.exports.lastDuty9 = lastDuty9; return; }
     root._qaLastDuty9 = function (t) { return lastDuty9(t, function (s) { return root.isHoliday ? !!root.isHoliday(s) : false; }); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🗓 회의 답 뒤의 "그 회의 준비할 거 뭐야"(2027-01-01) — 앞 답에 나온 회의 메일의 줄기에서 준비하라고 적힌 문장만 모은다. AI 가 30초 넘게 걸렸다. AI 0회, 읽기만 */
+(function (root) {
+    var key9 = function (x) { return String(x || '').replace(/^((re|fw|fwd|회신|전달|답장)\s*[:>]\s*)+/i, '').replace(/^\[[^\]]{1,14}\]\s*/, '').replace(/…$/, '').replace(/[\s"'*]/g, '').toLowerCase().slice(0, 24); };
+    /** 회의 답에서 메일로 잡힌 회의 제목들(그룹웨어 일정 줄은 뺀다) */
+    var meetNames9 = function (t) { var O = []; if (!/🗓 \*\*(이번 주|다음 주|오늘|내일|모레)\(/.test(String(t || ''))) return O; String(t).split('\n').forEach(function (l) { var m = /^- (?:#G\d+ )?\*\*(.{4,}?)\*\*/.exec(l); if (m && !/\(그룹웨어,/.test(l) && !O.some(function (x) { return key9(x) === key9(m[1]); })) O.push(m[1]); }); return O; };
+    var meetPrepAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 26 && /^(그|이|그럼|이번|저)?\s*(회의|미팅)\s*(에|때|들)?\s*(뭐\s*)?(준비|필요|가져)/.test(s) && !/써\s*줘|메일|해\s*줘/.test(s); };
+    /** 준비하라고 적힌 문장 */
+    var prepSay9 = function (b) { var H = {}; return String(b || '').replace(/<[^>]{1,200}>/g, ' ').split(/\r?\n|(?<=[다요]\.)\s*/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) { if (x.length < 6 || x.length > 260 || /^(subject|제목|sent|from|to|cc|보낸|받는)\s*[:：]/i.test(x) || !/준비|초안|자료.{0,14}(부탁|요청|필요|작성|회신|송부|보내)|작성.{0,20}(부탁|회신|바랍)|까지.{0,24}(회신|제출|송부|부탁)/.test(x) || /첨부\s*(드|하여)|송부\s*드립|보내\s*드립/.test(x)) return false; var k = x.replace(/\s/g, '').slice(0, 50); if (H[k]) return false; H[k] = 1; return true; }); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.meetNames9 = meetNames9; module.exports.meetPrepAsk9 = meetPrepAsk9; module.exports.prepSay9 = prepSay9; return; }
+    var last = function () { var h = (root._ganttQaHistory || []).filter(function (m) { return m && m.role === 'ai' && !m.pending && m.text; }); return h.length ? h[h.length - 1].text : ''; }, N9 = null, md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); };
+    root._qaMeetPrep9 = async function () {
+        var N = N9 || meetNames9(last()); N9 = null; if (!N.length || !root._qaWorkL9) return null; var M = await root._qaWorkL9(Date.now() - 45 * 864e5);
+        var tx = N.slice(0, 5).map(function (n) {
+            var k = key9(n), T = M.filter(function (o) { return key9(o.sj).indexOf(k.slice(0, 20)) === 0; }), S = {}, L = []; T.forEach(function (o) { prepSay9(String(o.x || '') + '\n' + String(o.rb || '')).forEach(function (z) { var c = z.replace(/\s/g, '').slice(0, 40); if (S[c]) return; S[c] = 1; L.push('- "' + z.slice(0, 200) + '" (' + md(o.t) + ' ' + String(o.f).replace(/<[^>]*>/g, '').replace(/["']/g, '').trim().slice(0, 20) + ' 글)'); }); });
+            return '**' + n + '**\n' + (L.length ? L.slice(0, 6).join('\n') + (L.length > 6 ? '\n- 외 ' + (L.length - 6) + '문장' : '') : '- 준비하라고 적힌 문장을 못 찾았습니다' + (T.length ? '' : ' (메일 줄기도 못 찾았습니다)')) + (/QBR/i.test(n) ? '\n- 내가 채울 항목은 "QBR 자료 준비해줘" 로 물어보세요' : '');
+        });
+        return '🔖 🗓 **회의마다 메일에 적힌 준비할 것**\n\n' + tx.join('\n\n') + '\n\n문장을 그대로 옮긴 것이라 다른 분께 부탁한 것도 있습니다. 그룹웨어 일정에만 있는 회의는 준비할 것이 적혀 있지 않아 뺐습니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var on = function (q) { var n = meetPrepAsk9(q) ? meetNames9(last()) : []; return n.length ? n : null; };
+    var w = function (q) { var n = on(q); if (n) { N9 = n; return { direct: '_qaMeetPrep9', q: String(q) }; } return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return on(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
