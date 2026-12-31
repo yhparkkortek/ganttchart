@@ -64,7 +64,7 @@ function makeWin(fetchImpl) {
     const win = {
         _t: function (ko, en) { return ko; },
         _withTimeout: function (p) { return p; },
-        getActiveUserName: function () { return '박용훈'; },
+        getActiveUserName: function () { return '김새싹'; },
         __fetchMock: fetchImpl,
         _ganttQaHistory: [],
         _renderGanttQaMessages: function () {},

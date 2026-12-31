@@ -54,7 +54,7 @@ def nas_f(rel):
     return 'nas_f_' + base64.urlsafe_b64encode(rel.encode('utf-8')).decode('ascii').rstrip('=')
 
 
-def ent(fid, name, who='박용훈'):
+def ent(fid, name, who='김새싹'):
     return {'drive_file_id': fid, 'file_name': name, 'assignee': who,
             'team': '개발3팀', 'themeColor': '#2c5f8a', 'keywords': ['k1', 'k2']}
 
@@ -136,48 +136,48 @@ def names_of(doc):
 
 
 A, B, C = '1aaaAAA', '1bbbBBB', '1cccCCC'
-CUR3 = {'projects': [ent(A, 'STELLAR32.json'), ent(B, 'POLED.json', '박용훈'),
-                     ent(C, 'OBSIDIAN.json', '임희철')]}
-MAP3 = {A: '개발3팀/STELLAR32.json', B: '개발3팀/POLED.json', C: '개발3팀/OBSIDIAN.json'}
-LIVE3 = ['개발3팀/STELLAR32.json', '개발3팀/POLED.json', '개발3팀/OBSIDIAN.json']
+CUR3 = {'projects': [ent(A, 'NIMBUSA32.json'), ent(B, 'POLED.json', '김새싹'),
+                     ent(C, 'BASALTON.json', '이모종')]}
+MAP3 = {A: '개발3팀/NIMBUSA32.json', B: '개발3팀/POLED.json', C: '개발3팀/BASALTON.json'}
+LIVE3 = ['개발3팀/NIMBUSA32.json', '개발3팀/POLED.json', '개발3팀/BASALTON.json']
 
 print('\n=== 1) 살아 있는 파일의 항목을 지우려 하면 되살린다 (그 사고) ===')
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3)
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('200', sc == 200, sc)
 check('되살려서 3건이 써진다', len(out['projects']) == 3, names_of(out))
 check('POLED 가 돌아왔다', 'POLED.json' in names_of(out))
-check('OBSIDIAN 이 돌아왔다', 'OBSIDIAN.json' in names_of(out))
+check('BASALTON 이 돌아왔다', 'BASALTON.json' in names_of(out))
 g = body.get('guard') or {}
 check('guard.restored == 2', g.get('restored') == 2, g)
 check('guard.dropped == 2', g.get('dropped') == 2, g)
-check('되살린 이름을 알려준다', sorted(g.get('restoredNames') or []) == ['OBSIDIAN.json', 'POLED.json'], g)
+check('되살린 이름을 알려준다', sorted(g.get('restoredNames') or []) == ['BASALTON.json', 'POLED.json'], g)
 check('새로고침을 안내한다', '새로고침' in str(g.get('note')), g)
 # ⚠️ 못 찾아도 **여기서 멈추지 않는다** — 한 검사가 터지면 나머지 절을 못 본다
 #    (돌연변이 시험에서 실제로 그랬다).
 restored = next((p for p in (out or {}).get('projects') or [] if p.get('file_name') == 'POLED.json'), {})
 check('키워드까지 그대로 되살린다', restored.get('keywords') == ['k1', 'k2'], restored)
-check('담당자·색도 그대로', restored.get('assignee') == '박용훈' and restored.get('themeColor') == '#2c5f8a')
+check('담당자·색도 그대로', restored.get('assignee') == '김새싹' and restored.get('themeColor') == '#2c5f8a')
 
 print('\n=== 2) 파일이 진짜 없으면 지워진다 (정상 삭제를 막지 않는다) ===')
-nas = FakeNas(index=CUR3, id_map=MAP3, live=['개발3팀/STELLAR32.json', '개발3팀/OBSIDIAN.json'])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json'),
-                                                                      ent(C, 'OBSIDIAN.json', '임희철')]})})
+nas = FakeNas(index=CUR3, id_map=MAP3, live=['개발3팀/NIMBUSA32.json', '개발3팀/BASALTON.json'])
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json'),
+                                                                      ent(C, 'BASALTON.json', '이모종')]})})
 check('POLED 는 안 돌아온다(파일이 없다)', 'POLED.json' not in names_of(out), names_of(out))
 check('2건으로 써진다', len(out['projects']) == 2, names_of(out))
 check('guard.restored == 0', (body.get('guard') or {}).get('restored') == 0, body.get('guard'))
 
 print('\n=== 3) 섞여 있으면 살아 있는 것만 되살린다 ===')
-nas = FakeNas(index=CUR3, id_map=MAP3, live=['개발3팀/STELLAR32.json', '개발3팀/OBSIDIAN.json'])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
-check('OBSIDIAN 만 돌아온다', names_of(out) == ['OBSIDIAN.json', 'STELLAR32.json'], names_of(out))
+nas = FakeNas(index=CUR3, id_map=MAP3, live=['개발3팀/NIMBUSA32.json', '개발3팀/BASALTON.json'])
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
+check('BASALTON 만 돌아온다', names_of(out) == ['BASALTON.json', 'NIMBUSA32.json'], names_of(out))
 check('guard.restored == 1', (body.get('guard') or {}).get('restored') == 1)
 
 print('\n=== 4) ⚡ 속도 — 떨어진 항목 0건이면 색인 읽기 1회로 끝난다 ===')
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3)
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json'),
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json'),
                                                                       ent(B, 'POLED.json'),
-                                                                      ent(C, 'OBSIDIAN.json', '임희철')]})})
+                                                                      ent(C, 'BASALTON.json', '이모종')]})})
 dl = [c for c in nas.calls if c.startswith('download:')]
 check('색인 읽기는 1회', len(dl) == 1, nas.calls)
 check('id 지도는 안 읽는다', not any(MAP in c for c in dl), nas.calls)
@@ -187,9 +187,9 @@ check('3건 그대로 써진다', len(out['projects']) == 3)
 
 print('\n=== 5) ⚡ 속도 — 색인이 아닌 파일 쓰기엔 NAS 호출이 하나도 안 늘어난다 ===')
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3)
-sc, body, out = run(nas, {'rel': '개발3팀/STELLAR32.json', 'text': '{"rows":[]}'})
+sc, body, out = run(nas, {'rel': '개발3팀/NIMBUSA32.json', 'text': '{"rows":[]}'})
 check('200', sc == 200, sc)
-check('put 하나뿐', nas.calls == ['put:' + ROOT + '/개발3팀/STELLAR32.json'], nas.calls)
+check('put 하나뿐', nas.calls == ['put:' + ROOT + '/개발3팀/NIMBUSA32.json'], nas.calls)
 check('읽기 0회', not any(c.startswith('download:') for c in nas.calls), nas.calls)
 
 print('\n=== 6) team 경로의 같은 이름은 다른 파일이다 — 가드가 안 돈다 ===')
@@ -200,13 +200,13 @@ check('그대로 써진다', out == {'projects': []}, out)
 
 print('\n=== 7) 판단이 안 되면 아무것도 안 한다 ===')
 nas = FakeNas(index=None, id_map=MAP3, live=LIVE3)        # 색인이 아직 없다
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('색인이 없으면 통과', sc == 200 and len(out['projects']) == 1, (sc, out))
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3, fail_download=[IDX])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('색인 읽기 실패해도 저장을 막지 않는다', sc == 200 and len(out['projects']) == 1, (sc, out))
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3, bad_index=True)
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('색인이 HTML 쓰레기여도 통과(DSM 502 지문)', sc == 200 and len(out['projects']) == 1, (sc, out))
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3)
 sc, body, out = run(nas, {'rel': IDX, 'text': 'not json at all'})
@@ -215,44 +215,44 @@ check('그 경우 색인도 안 읽는다', not any(c.startswith('download:') fo
 
 print('\n=== 8) nas_f_ id 도 경로로 풀린다(지도에 없는 파일) ===')
 nf = nas_f('개발3팀/INTRALOT.json')
-cur = {'projects': [ent(A, 'STELLAR32.json'), ent(nf, 'INTRALOT.json', '김시윤')]}
-nas = FakeNas(index=cur, id_map={A: '개발3팀/STELLAR32.json'},
-              live=['개발3팀/STELLAR32.json', '개발3팀/INTRALOT.json'])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+cur = {'projects': [ent(A, 'NIMBUSA32.json'), ent(nf, 'INTRALOT.json', '오새순')]}
+nas = FakeNas(index=cur, id_map={A: '개발3팀/NIMBUSA32.json'},
+              live=['개발3팀/NIMBUSA32.json', '개발3팀/INTRALOT.json'])
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('지도에 없어도 되살린다', 'INTRALOT.json' in names_of(out), names_of(out))
 check('guard.restored == 1', (body.get('guard') or {}).get('restored') == 1)
 
 print('\n=== 9) 경로를 못 풀면 지우도록 둔다(진짜 유령) ===')
-cur = {'projects': [ent(A, 'STELLAR32.json'), ent('1zzzGHOST', '옛프로젝트.json')]}
-nas = FakeNas(index=cur, id_map={A: '개발3팀/STELLAR32.json'}, live=['개발3팀/STELLAR32.json'])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
-check('유령은 지워진다', names_of(out) == ['STELLAR32.json'], names_of(out))
+cur = {'projects': [ent(A, 'NIMBUSA32.json'), ent('1zzzGHOST', '옛프로젝트.json')]}
+nas = FakeNas(index=cur, id_map={A: '개발3팀/NIMBUSA32.json'}, live=['개발3팀/NIMBUSA32.json'])
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
+check('유령은 지워진다', names_of(out) == ['NIMBUSA32.json'], names_of(out))
 g = body.get('guard') or {}
 check('확인 못 했다고 드러낸다', '몰라' in str(g.get('note')) or g.get('restored') == 0, g)
 
 print('\n=== 10) 존재확인이 실패하면 지우지도 되살리지도 않는다 ===')
 nas = FakeNas(index=CUR3, id_map=MAP3, live=LIVE3, raise_path_info=True)
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('저장은 된다(막지 않는다)', sc == 200, sc)
 check('실패를 숨기지 않는다', '실패' in str((body.get('guard') or {}).get('note')), body.get('guard'))
 
 print('\n=== 11) 되살려도 새 항목은 그대로 들어간다 ===')
 NEW = '1newNEW'
 nas = FakeNas(index=CUR3, id_map=dict(MAP3, **{NEW: '개발3팀/새프로젝트.json'}), live=LIVE3)
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json'),
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json'),
                                                                       ent(NEW, '새프로젝트.json')]})})
 check('새 항목 + 되살린 2건 = 4건', len(out['projects']) == 4, names_of(out))
 check('새 항목이 살아 있다', '새프로젝트.json' in names_of(out), names_of(out))
 
-print('\n=== 11b) 같은 파일을 가리키는 중복 항목 정리는 막지 않는다 (2026-11-24 AMUSNET FLAT) ===')
+print('\n=== 11b) 같은 파일을 가리키는 중복 항목 정리는 막지 않는다 (2026-11-24 ORVENTA FLAT) ===')
 D1, D2 = '1dupOLD', nas_f('개발3팀/POLED_NEW.json')
-CURD = {'projects': [ent(A, 'STELLAR32.json'), ent(D1, 'POLED_OLD.json'), ent(D2, 'POLED_NEW.json')]}
-MAPD = {A: '개발3팀/STELLAR32.json', D1: '개발3팀/POLED_NEW.json', D2: '개발3팀/POLED_NEW.json'}
-nas = FakeNas(index=CURD, id_map=MAPD, live=['개발3팀/STELLAR32.json', '개발3팀/POLED_NEW.json'])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json'), ent(D2, 'POLED_NEW.json')]})})
-check('중복이 안 돌아온다(2건)', names_of(out) == ['POLED_NEW.json', 'STELLAR32.json'], names_of(out))
-nas = FakeNas(index=CURD, id_map=MAPD, live=['개발3팀/STELLAR32.json', '개발3팀/POLED_NEW.json'])
-sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+CURD = {'projects': [ent(A, 'NIMBUSA32.json'), ent(D1, 'POLED_OLD.json'), ent(D2, 'POLED_NEW.json')]}
+MAPD = {A: '개발3팀/NIMBUSA32.json', D1: '개발3팀/POLED_NEW.json', D2: '개발3팀/POLED_NEW.json'}
+nas = FakeNas(index=CURD, id_map=MAPD, live=['개발3팀/NIMBUSA32.json', '개발3팀/POLED_NEW.json'])
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json'), ent(D2, 'POLED_NEW.json')]})})
+check('중복이 안 돌아온다(2건)', names_of(out) == ['NIMBUSA32.json', 'POLED_NEW.json'], names_of(out))
+nas = FakeNas(index=CURD, id_map=MAPD, live=['개발3팀/NIMBUSA32.json', '개발3팀/POLED_NEW.json'])
+sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
 check('둘 다 빠지면 여전히 되살린다', 'POLED_NEW.json' in names_of(out) and 'POLED_OLD.json' in names_of(out), names_of(out))
 
 print('\n=== 12) 가드가 터져도 저장은 된다 ===')
@@ -267,7 +267,7 @@ class Boom(FakeNas):
 
 nas = Boom(index=CUR3, id_map=MAP3, live=LIVE3)
 try:
-    sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'STELLAR32.json')]})})
+    sc, body, out = run(nas, {'rel': IDX, 'text': json.dumps({'projects': [ent(A, 'NIMBUSA32.json')]})})
     check('저장이 완료된다', sc == 200 and out is not None, (sc, out))
 except Exception as e:
     check('저장이 완료된다', False, '가드 예외가 새어 나왔다: %s' % e)

@@ -142,14 +142,14 @@ def reset(roster=None, nonwork=None, state=None, primed=True):
             json.dump(st, f)
 
 
-ME = 'yhpark'
+ME = 'saessak'
 B.nas_dsm = type('X', (), {'load_config': staticmethod(lambda: {'user': ME})})
 sys.modules['nas_dsm'] = B.nas_dsm
 
 TODAY = datetime.now(B.KST).strftime('%Y-%m-%d')
 ROSTER = [
-    {'key': ME, 'name': '박용훈', 'tgChatId': '111', 'notifier': True, 'active': True},
-    {'key': 'jschoi', 'name': '최종석', 'tgChatId': '222', 'active': True},
+    {'key': ME, 'name': '김새싹', 'tgChatId': '111', 'notifier': True, 'active': True},
+    {'key': 'kkotnun', 'name': '배꽃눈', 'tgChatId': '222', 'active': True},
     {'key': 'nobot', 'name': '봇없음', 'active': True},
 ]
 FRESH = {'days': [], 'until': (datetime.now(B.KST) + timedelta(days=60)).strftime('%Y-%m-%d')}
@@ -157,8 +157,8 @@ FRESH = {'days': [], 'until': (datetime.now(B.KST) + timedelta(days=60)).strftim
 
 print('\n■ 경로 규칙 — 프런트(js/59)와 같아야 한다')
 ok('월 폴더가 밑줄이다(DSM 이 숫자+하이픈 폴더를 거부한다)',
-   B._daily_rel('2026-11-04', 'yhpark') == 'App_Config/DailyReport/2026_11/2026-11-04__yhpark.json',
-   B._daily_rel('2026-11-04', 'yhpark'))
+   B._daily_rel('2026-11-04', 'saessak') == 'App_Config/DailyReport/2026_11/2026-11-04__saessak.json',
+   B._daily_rel('2026-11-04', 'saessak'))
 
 print('\n■ 자유 텍스트 담기 — 서식을 외우게 하지 않는다')
 d = B._daily_apply_text({'items': []}, '패널 사양서 검토\n금형 업체 회신')
@@ -212,28 +212,28 @@ ok('명단을 못 읽으면 담당 아님 + roster=None', B._daily_is_notifier()
 print('\n■ 미작성 알림')
 reset(ROSTER, FRESH, {'dueAt': '00:00'})
 r = B._daily_report_tick()
-ok('안 쓴 사람에게만 보낸다(봇 없는 사람 제외)', sorted(r.get('sent', [])) == sorted([ME, 'jschoi']), r)
+ok('안 쓴 사람에게만 보낸다(봇 없는 사람 제외)', sorted(r.get('sent', [])) == sorted([ME, 'kkotnun']), r)
 ok('보낸 메시지가 2건', len(SENT) == 2, len(SENT))
 r2 = B._daily_report_tick()
 ok('같은 날 두 번 안 보낸다', r2.get('sent') == [], r2)
 
 reset(ROSTER, FRESH, {'dueAt': '00:00'})
-NAS.files[B._daily_rel(TODAY, 'jschoi')] = json.dumps({'items': [{'name': 'x'}]})
+NAS.files[B._daily_rel(TODAY, 'kkotnun')] = json.dumps({'items': [{'name': 'x'}]})
 r = B._daily_report_tick()
-ok('쓴 사람은 건너뛴다', ME in r.get('sent', []) and 'jschoi' not in r.get('sent', []), r)
+ok('쓴 사람은 건너뛴다', ME in r.get('sent', []) and 'kkotnun' not in r.get('sent', []), r)
 
 reset(ROSTER, FRESH, {'dueAt': '00:00'})
-NAS.files[B._daily_rel(TODAY, 'jschoi')] = json.dumps({'dayType': 'leave', 'items': []})
+NAS.files[B._daily_rel(TODAY, 'kkotnun')] = json.dumps({'dayType': 'leave', 'items': []})
 r = B._daily_report_tick()
-ok('휴가로 적어 두면 비어 있어도 안 보낸다', 'jschoi' not in r.get('sent', []), r)
+ok('휴가로 적어 두면 비어 있어도 안 보낸다', 'kkotnun' not in r.get('sent', []), r)
 
-reset([dict(m, leave=[{'from': TODAY, 'to': TODAY}]) if m['key'] == 'jschoi' else m for m in ROSTER],
+reset([dict(m, leave=[{'from': TODAY, 'to': TODAY}]) if m['key'] == 'kkotnun' else m for m in ROSTER],
       FRESH, {'dueAt': '00:00'})
 r = B._daily_report_tick()
-ok('명단의 휴가 구간도 면제', 'jschoi' not in r.get('sent', []), r)
+ok('명단의 휴가 구간도 면제', 'kkotnun' not in r.get('sent', []), r)
 
 reset(ROSTER, FRESH, {'dueAt': '00:00'})
-NAS.fail_read.add(B._daily_rel(TODAY, 'jschoi'))
+NAS.fail_read.add(B._daily_rel(TODAY, 'kkotnun'))
 r = B._daily_report_tick()
 ok('조회가 실패하면 **아무에게도 안 보낸다**', r.get('ok') is False and len(SENT) == 0,
    'sent=%d %s' % (len(SENT), r))
@@ -339,9 +339,9 @@ ok('긴 이름도 확장자를 지킨다', B._daily_safe_name('x' * 120 + '.xlsx
    and len(B._daily_safe_name('x' * 120 + '.xlsx')) <= 90)
 ok('한글 이름은 그대로', B._daily_safe_name('현장 사진.JPG') == '현장 사진.JPG')
 
-rel = B._daily_files_rel('2026-11-05', 'yhpark', '현장.jpg')
+rel = B._daily_files_rel('2026-11-05', 'saessak', '현장.jpg')
 ok('첨부 폴더는 글자로 시작한다(files)', '/files/' in rel and rel.split('/')[2] == '2026_11', rel)
-ok('첨부 이름에 날짜·계정이 들어간다', rel.endswith('2026-11-05__yhpark__현장.jpg'), rel)
+ok('첨부 이름에 날짜·계정이 들어간다', rel.endswith('2026-11-05__saessak__현장.jpg'), rel)
 
 # ── 어느 것을 받을지 고르기 ────────────────────────────────────────────────
 att = B._tg_attachment({'photo': [{'file_id': 'small', 'file_size': 100, 'width': 90},
@@ -486,7 +486,7 @@ B.os.path.isfile = lambda p: ISFILE[0]
 B.os.startfile = lambda p: STARTED.append(p)
 
 c2 = B.app.test_client()
-REL = 'App_Config/DailyReport/2026_11/files/2026-11-05__yhpark__photo.jpg'
+REL = 'App_Config/DailyReport/2026_11/files/2026-11-05__saessak__photo.jpg'
 
 del STARTED[:]
 r = c2.post('/nas/app/open-native', json={'rel': REL})

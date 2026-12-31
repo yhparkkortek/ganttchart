@@ -122,7 +122,7 @@ print('\n[5] _shape_issue — 필드를 빠짐없이 옮긴다')
 raw = {
     'key': 'GABKJ-1',
     'fields': {
-        'summary': 'Base,Cover 내측 절단면 날카로움',
+        'summary': '화분 받침 안쪽 가장자리 거침',
         'description': '상세 설명',
         'status': {'name': '진행중', 'id': '3'},
         'assignee': {'displayName': '홍길동', 'name': 'hong'},
@@ -136,13 +136,13 @@ raw = {
         'comment': {'comments': [{'id': '55012', 'author': {'displayName': '박영희'}, 'body': '확인했습니다', 'created': '2026-11-10T10:00:00.000+0900'}]},
         'attachment': [{'filename': '온도별 휘도 내역.jpg', 'size': 42234, 'mimeType': 'image/jpeg',
                         'content': jb.JIRA_BASE + '/secure/attachment/39143/x.jpg',
-                        'author': {'displayName': '홍철기'}, 'created': '2026-11-09T08:51:38.000+0900'}],
+                        'author': {'displayName': '류뿌리'}, 'created': '2026-11-09T08:51:38.000+0900'}],
     }
 }
 shaped = jb._shape_issue(raw)
 check('key', shaped['key'] == 'GABKJ-1')
 check('url', shaped['url'] == jb.JIRA_BASE + '/browse/GABKJ-1', shaped['url'])
-check('summary', shaped['summary'] == 'Base,Cover 내측 절단면 날카로움')
+check('summary', shaped['summary'] == '화분 받침 안쪽 가장자리 거침')
 check('status', shaped['status'] == '진행중')
 check('assignee(표시이름)', shaped['assignee'] == '홍길동')
 check('assigneeName(아이디)', shaped['assigneeName'] == 'hong')
@@ -187,20 +187,20 @@ _orig_cfg_path_v = jb._CFG_PATH
 test_path_v = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_jira_login_config_test_verify.json')
 jb._CFG_PATH = test_path_v
 try:
-    jb._write_cfg({'user': 'yhpark', 'pw_dpapi': 'x', 'verified': False})
+    jb._write_cfg({'user': 'saessak', 'pw_dpapi': 'x', 'verified': False})
     seen = {}
 
     def fake_verify(method, url, **kw):
         seen['method'] = method
         seen['url'] = url
         seen['params'] = kw.get('params')
-        return FakeResp(200, {'name': 'yhpark', 'displayName': '박용훈'})
+        return FakeResp(200, {'name': 'saessak', 'displayName': '김새싹'})
     jb.requests.request = fake_verify
     res = jb.verify_login()
     check('myself 를 안 부른다', '/rest/api/2/myself' not in seen['url'], seen['url'])
     check('/rest/api/2/user 를 부른다', seen['url'].endswith('/rest/api/2/user'), seen['url'])
-    check('username 파라미터로 내 계정을 넘긴다', seen['params'] == {'username': 'yhpark'}, seen['params'])
-    check('ok + displayName', res['ok'] is True and res['displayName'] == '박용훈', res)
+    check('username 파라미터로 내 계정을 넘긴다', seen['params'] == {'username': 'saessak'}, seen['params'])
+    check('ok + displayName', res['ok'] is True and res['displayName'] == '김새싹', res)
     check('verified 플래그가 파일에 남는다', jb._cfg().get('verified') is True)
 finally:
     jb._CFG_PATH = _orig_cfg_path_v
@@ -260,13 +260,13 @@ check('resolve: 빈 입력 → None', jb.resolve_project_key('') is None)
 
 print('\n[10] assignable_users — JIRA query= 를 안 믿고 우리가 직접 거른다')
 #    ⚠️⚠️ [2026-11-11 실측] /rest/api/2/user/assignable/search 의 query 파라미터는 이
-#    서버에서 조용히 무시된다("hong"·"yhpark" 로 각각 질의해도 똑같은 50명이 그대로 왔다).
+#    서버에서 조용히 무시된다("hong"·"saessak" 로 각각 질의해도 똑같은 50명이 그대로 왔다).
 #    그래서 전체를 받아 **우리가** 이름/아이디로 거른다.
 fresh(); stub_auth(True)
 _FAKE_USERS = [
-    {'name': 'yhpark', 'displayName': '박용훈'},
-    {'name': 'hck', 'displayName': '홍철기'},
-    {'name': 'joshuatango', 'displayName': 'Aaron Joshua Tango'},
+    {'name': 'saessak', 'displayName': '김새싹'},
+    {'name': 'hck', 'displayName': '류뿌리'},
+    {'name': 'plantone', 'displayName': 'Aaron Joshua Tango'},
 ]
 seen_au = {}
 
@@ -281,9 +281,9 @@ jb.requests.request = fake_au
 all_users = jb.assignable_users('GABJQ-4')
 check('issueKey 파라미터로 보낸다', seen_au['params'] == {'issueKey': 'GABJQ-4', 'maxResults': 500}, seen_au['params'])
 check('전체 3건 그대로', len(all_users) == 3, all_users)
-filtered = jb.assignable_users('GABJQ-4', 'park')
-check('아이디로 거르기(1건)', [u['name'] for u in filtered] == ['yhpark'], filtered)
-filtered2 = jb.assignable_users('GABJQ-4', '철기')
+filtered = jb.assignable_users('GABJQ-4', 'essak')
+check('아이디로 거르기(1건)', [u['name'] for u in filtered] == ['saessak'], filtered)
+filtered2 = jb.assignable_users('GABJQ-4', '뿌리')
 check('표시이름(한글)으로 거르기(1건)', [u['name'] for u in filtered2] == ['hck'], filtered2)
 filtered3 = jb.assignable_users('GABJQ-4', '없는사람')
 check('일치 0건이면 빈 목록', filtered3 == [], filtered3)
@@ -292,7 +292,7 @@ check('일치 0건이면 빈 목록', filtered3 == [], filtered3)
 jb.requests.request = fake_au
 proj_users = jb.assignable_users_for_project('GABJO')
 check('project 파라미터로 보낸다(issueKey 아님)', seen_au['params'] == {'project': 'GABJO', 'maxResults': 500}, seen_au['params'])
-check('project 기준도 같은 거르기 로직을 쓴다', [u['name'] for u in jb.assignable_users_for_project('GABJO', 'park')] == ['yhpark'])
+check('project 기준도 같은 거르기 로직을 쓴다', [u['name'] for u in jb.assignable_users_for_project('GABJO', 'essak')] == ['saessak'])
 
 print('\n[11] add_attachment — 올린 파일을 attachments 모양으로 돌려준다')
 fresh(); stub_auth(True)
@@ -306,7 +306,7 @@ def fake_upload(method, url, **kw):
     seen_up['files'] = kw.get('files')
     return FakeResp(200, [{'filename': '측정데이터.xlsx', 'size': 1234, 'mimeType': 'application/vnd.ms-excel',
                            'content': jb.JIRA_BASE + '/secure/attachment/40000/x.xlsx',
-                           'author': {'displayName': '박용훈'}, 'created': '2026-11-11T12:00:00.000+0900'}])
+                           'author': {'displayName': '김새싹'}, 'created': '2026-11-11T12:00:00.000+0900'}])
 
 
 jb.requests.request = fake_upload
@@ -480,7 +480,7 @@ _FAKE_FIELDS = [{'id': 'summary', 'name': 'Summary'}, {'id': 'customfield_10010'
 calls = arm([
     FakeResp(200, _FAKE_FIELDS),  # 1) /rest/api/2/field (get_issue 안에서 먼저 찾는다)
     FakeResp(200, {'key': 'GABJO-3', 'fields': {
-        'summary': '[문의] 256Gray 계조별 일정간격으로 Bar처럼 보임',
+        'summary': '[문의] 씨앗 봉투에 줄무늬가 일정 간격으로 보임',
         'resolution': {'name': 'Fixed'},
         'components': [{'name': 'S/W'}],
         'customfield_10010': {'value': 'ES'},
@@ -570,13 +570,13 @@ def fake_create(method, url, **kw):
 
 jb.requests.request = fake_create
 issue = jb.create_issue('GABJO', '새 이슈', description='상세 설명', issuetype='버그',
-                         priority='Major', assignee='yhpark', components=['S/W', 'H/W'])
+                         priority='Major', assignee='saessak', components=['S/W', 'H/W'])
 fsent = seen_create['json']['fields']
 check('project는 key로 보낸다', fsent['project'] == {'key': 'GABJO'}, fsent)
 check('summary 그대로', fsent['summary'] == '새 이슈')
 check('issuetype은 id 선조회 없이 이름으로', fsent['issuetype'] == {'name': '버그'}, fsent)
 check('priority도 이름으로', fsent['priority'] == {'name': 'Major'}, fsent)
-check('assignee는 username', fsent['assignee'] == {'name': 'yhpark'}, fsent)
+check('assignee는 username', fsent['assignee'] == {'name': 'saessak'}, fsent)
 check('components는 이름 배열', fsent['components'] == [{'name': 'S/W'}, {'name': 'H/W'}], fsent)
 check('생성 직후 전체 이슈로 돌려준다(get_issue)', issue['key'] == 'GABJO-7' and issue['summary'] == '새 이슈', issue)
 
@@ -619,18 +619,18 @@ seen_u = {}
 def fake_users(method, url, **kw):
     seen_u['url'] = url
     seen_u['params'] = kw.get('params')
-    # 서버가 엉뚱한 사람(gildong)까지 돌려줘도 우리가 한 번 더 거른다 · 끝 공백 이름(실측 '박강태 ')
-    return FakeResp(200, [{'name': 'ktpark', 'displayName': '박강태 '},
-                          {'name': 'yhpark', 'displayName': '박용훈'},
+    # 서버가 엉뚱한 사람(gildong)까지 돌려줘도 우리가 한 번 더 거른다 · 끝 공백 이름(실측 '유새잎 ')
+    return FakeResp(200, [{'name': 'saeip', 'displayName': '유새잎 '},
+                          {'name': 'saessak', 'displayName': '김새싹'},
                           {'name': 'gildong', 'displayName': '홍길동'}])
 
 
 jb.requests.request = fake_users
-us = jb.search_users('박')
+us = jb.search_users('새')
 check('/rest/api/2/user/search 를 username 파라미터로 부른다',
-      seen_u['url'].endswith('/rest/api/2/user/search') and seen_u['params'].get('username') == '박', seen_u)
-check('받은 뒤 다시 거른다(홍길동 제외)', [u['name'] for u in us] == ['ktpark', 'yhpark'], us)
-check('표시 이름 끝 공백을 지운다', us[0]['displayName'] == '박강태', us)
+      seen_u['url'].endswith('/rest/api/2/user/search') and seen_u['params'].get('username') == '새', seen_u)
+check('받은 뒤 다시 거른다(홍길동 제외)', [u['name'] for u in us] == ['saeip', 'saessak'], us)
+check('표시 이름 끝 공백을 지운다', us[0]['displayName'] == '유새잎', us)
 calls = arm([])
 check('빈 검색어는 네트워크를 타지 않는다', jb.search_users('  ') == [] and calls['n'] == 0, calls)
 
@@ -641,7 +641,7 @@ def fake_search_fields(method, url, **kw):
     if url.endswith('/rest/api/2/field'):
         return FakeResp(200, [])
     seen_s['fields'] = (kw.get('params') or {}).get('fields', '')
-    return FakeResp(200, {'total': 1, 'issues': [{'key': 'GABJO-1', 'fields': {'reporter': {'displayName': '홍철기', 'name': 'hong'}}}]})
+    return FakeResp(200, {'total': 1, 'issues': [{'key': 'GABJO-1', 'fields': {'reporter': {'displayName': '류뿌리', 'name': 'hong'}}}]})
 
 
 jb.requests.request = fake_search_fields
@@ -655,7 +655,7 @@ check('댓글 없음 → 미응답', jb._answered({'assignee': _a, 'reporter': _
 check('보고자 댓글만 → 미응답', jb._answered({'assignee': _a, 'reporter': _r, 'comment': _cm('hong')}) is False)
 check('담당자 댓글 → 응답', jb._answered({'assignee': _a, 'reporter': _r, 'comment': _cm('hong', 'kim')}) is True)
 check('담당자 없음 → 보고자 아닌 댓글이 응답', jb._answered({'reporter': _r, 'comment': _cm('lee')}) is True and jb._answered({'reporter': _r, 'comment': _cm('hong')}) is False)
-check('보고자 표시 이름이 실린다', res['issues'][0]['reporter'] == '홍철기', res)
+check('보고자 표시 이름이 실린다', res['issues'][0]['reporter'] == '류뿌리', res)
 
 print('\n' + ('=' * 50))
 print('PASS %d / FAIL %d' % (len(PASS), len(FAIL)))
