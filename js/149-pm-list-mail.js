@@ -2547,17 +2547,20 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
    열린 프로젝트 이름을 넣어 있는 답으로 잇는다. 새로 계산하지 않는다 */
 (function (root) {
     var relEnd9 = function (q) { return /^(지금\s*|이번\s*)?(신뢰성\s*)?시험\s*(은|이)?\s*언제\s*(쯤\s*)?(끝나|끝날)\S{0,4}\s*[?？]?$/.test(String(q || '').trim()); };
+    /** "시험 뭐 남았어" · "○○ 신뢰성 시험 남은 거" → 앞에 적힌 제품 말('' = 이름 없이) | null */
+    var relLeft9 = function (q) { var s = String(q || '').trim(), m = s.length <= 34 && /^(.{0,18}?)\s*(?:신뢰성\s*)?시험\s*(?:은|이|중에)?\s*(?:아직\s*)?(?:(?:뭐|어떤\s*거|몇\s*개|얼마나)\s*(?:가|이)?\s*(?:더\s*)?남(?:았|아)|남은\s*(?:거|것|게))/.exec(s); return !m || /인증|불량|문제|이슈|메일|써\s*줘/.test(s) ? null : m[1].replace(/(은|는|의)$/, '').trim(); };
     /** 우리가 보낸 샘플의 날짜를 묻는 말 → 앞에 적힌 말('' = 이름 없이) | null */
     var shipWhen9 = function (q) { var m = /^(.{0,24}?)\s*(?:샘플|시료)\s*(?:은|이)?\s*언제\s*(?:나갔|나간|보냈|출하\s*(?:했|됐)|출고\s*(?:했|됐)|발송\s*(?:했|됐))\S{0,4}\s*[?？]?$/.exec(String(q || '').trim()); return !m || /업체|공급|협력|에서|한테|에게|가$|님/.test(m[1]) ? null : m[1].trim(); };
     /** 파일 이름에서 제품 이름 한 낱말 */
     var openW9 = function (f) { return (String(f || '').match(/[A-Za-z]{5,}/g) || [])[0] || ''; };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.relEnd9 = relEnd9; module.exports.shipWhen9 = shipWhen9; module.exports.openW9 = openW9; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports.relEnd9 = relEnd9; module.exports.shipWhen9 = shipWhen9; module.exports.openW9 = openW9; module.exports.relLeft9 = relLeft9; return; }
     /** 발송 안내가 있으면 그것, 없으면 예전 답(단계 일정) */
     root._qaShipWhen9 = async function (q) { var t = null; try { t = root._qaShipNotice ? await root._qaShipNotice(q) : null; } catch (e) { t = null; } return typeof t === 'string' && /🛫 \*\*/.test(t) && /\n- \*\*\d{1,2}\/\d{1,2} /.test(t) ? t : root._qaStageWhen ? root._qaStageWhen(q) : t; };
-    var ask = function (q) { return relEnd9(q) || shipWhen9(q) != null; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
+    var ask = function (q) { return relEnd9(q) || shipWhen9(q) != null || relLeft9(q) != null; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
     var w = function (q) {
         var r = o.apply(this, arguments), n = openW9(root.currentDriveFileName), h = shipWhen9(q);
         if (relEnd9(q) && n && root._relAsk9 && root._relAsk9(n + ' ' + q) === 'one' && (!r || !r.then && !/^_qaRelAns9$/.test(r.direct || ''))) return { direct: '_qaRelAns9', q: n + ' ' + q };
+        var lf = relLeft9(q); if (lf != null && root._relAsk9 && (!r || !r.then)) { var nm = lf ? (root._qaNorm ? root._qaNorm(lf) : lf) : n, q2 = nm + ' 신뢰성 시험 언제 끝나'; if (nm && root._relAsk9(q2) === 'one') return { direct: '_qaRelAns9', q: q2 }; }
         if (h != null && (h || n) && (!r || !r.then && (!r.direct || !h || /^_qa(StageWhen|ShipNotice)$/.test(r.direct)))) return { direct: '_qaShipWhen9', q: h ? (r && r.q) || String(q) : n + ' ' + q };
         return r;
     }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
