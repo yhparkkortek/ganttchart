@@ -2296,3 +2296,33 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var e9 = etdQ9(q), r9 = e9 && o.call(this, e9); if (r9 && r9.direct === '_qaRelAns9') return r9; var p9 = schedQ9(q), g9 = p9 && o.call(this, p9 + ' 일정 알려줘'); if (g9 && g9.direct === '_qaProjSched') return g9; var k9 = weekRep9(q), r0 = k9 && o.call(this, k9); if (r0 && r0.agent) return r0; if (shipOkQ9(q)) return { direct: '_qaMonthShip9', q: String(q) }; if (shipChgQ9(q)) return { direct: '_qaShipChg9', q: String(q) }; if (labFw9(q)) return { agent: 1, q: labFwQ9(q) }; if (toldAsk9(q)) return { agent: 1, q: toldQ9(q) }; if (vowLeft9(q)) return { agent: 1, q: vowLeftQ9(q) }; return offCo9(q) ? { direct: '_qaCountryOff', q: String(q) } : moldAsk9(q) ? { agent: 1, q: moldQ9(q) } : replyTo9(q) ? { agent: 1, q: replyQ9(q) } : quietAsk9(q) ? { direct: '_qaQuiet9', q: String(q) } : leftOfHim9(q) ? { direct: '_qaFromPerson9', q: String(q) } : personDoAsk9(q) ? { direct: '_qaPersonDo9', q: String(q) } : sopAsk9(q) ? { direct: '_qaSopWho9', q: String(q) } : vinaNewAsk9(q) ? { direct: '_qaVinaNew9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return shipOkQ9(q) || shipChgQ9(q) || etdQ9(q) || offCo9(q) || quietAsk9(q) || leftOfHim9(q) || personDoAsk9(q) || sopAsk9(q) || vinaNewAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 🔢 "○○ 270대 어디까지 얘기됐어"·"○○ 60대 추가 주문 확정됐어" — 고객 회의록에 있는데 간트와 메일 제목만 뒤져 없다고 했다(2026-12-31).
+ *  수량이 적힌 대목을 회의록과 메일 본문에서 모아 준다. 다른 답이 이미 받는 말은 받지 않는다. 읽기만 */
+(function (root) {
+    'use strict';
+    var DAY = 864e5, md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+    /** 진행을 묻는 말에 든 수량. 아니면 '' */
+    var qtyAsk9 = function (q) {
+        var s = String(q || '').trim(), m = /(?<![\d\/.,-])(\d{2,4})\s*(?:대|세트|sets?|units?|EA)(?!\s*씩)/i.exec(s); if (!m || s.length > 50) return '';
+        if (!/어디까지|확정|정해\s*(졌|진)|얘기|이야기|결정|답\s*(이\s*)?(왔|있|받)|어떻게\s*(됐|돼|되)|진행/.test(s) || /써\s*줘|초안|왜|재고|재작업|얼마|단가|금액|부품|자재|불량|내가|나눠/.test(s)) return ''; return m[1];
+    };
+    /** 글에서 그 수량이 나온 대목 — 앞뒤를 같이, 겹치면 잇는다. 날짜·번호 속 숫자는 아니다 */
+    var around9 = function (t, n, w) {
+        var x = String(t || '').replace(/\s+/g, ' '), re = new RegExp('(?<![\\d/.,#-])' + n + '(?![\\d/%]|\\.\\d|\\s*(?:mm|cm|nit|cd|V|W|Hz|°))', 'g'), R = [], m; while ((m = re.exec(x))) { var a = Math.max(0, m.index - w), b = Math.min(x.length, m.index + w), l = R[R.length - 1]; if (l && a <= l[1]) l[1] = b; else R.push([a, b]); } return R.map(function (r) { return x.slice(r[0], r[1]).trim(); });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.qtyAsk9 = qtyAsk9; module.exports.around9 = around9; }
+    root._qaQtyTalk9 = async function (q) {
+        var n = qtyAsk9(q); if (!n) return null; var lim = function (f, ms) { return Promise.race([Promise.resolve().then(f).catch(function () { return null; }), new Promise(function (z) { setTimeout(function () { z(null); }, ms); })]); };
+        root._qaMa9 = { k: 'why', q: '' }; var A = await Promise.all([lim(function () { return root._qaMinAsk9(); }, 30000), lim(function () { return root._qaSourcesFor('모든 프로젝트 업무'); }, 20000), lim(function () { return root._qaBoxLater9(Date.now() - 21 * DAY); }, 25000)]);
+        var mb = root._qaMinBody9 || {}, me = root.getActiveUserName ? String(root.getActiveUserName() || '') : '', S = (A[1] && A[1].srcs) || [], nm = (String(q).match(/[A-Za-z]{4,}/g) || []).filter(function (w) { return !/^(sets?|units?)$/i.test(w); }), hit = function (f) { return !nm.length || nm.some(function (w) { return f.toLowerCase().indexOf(w.toLowerCase()) >= 0; }); };
+        var P = S.filter(function (s) { return hit(String(s.file)) && (nm.length || me && String((s.meta || {})['프로젝트담당자'] || '').indexOf(me) >= 0); }), H = {}, M = [], sec = [];
+        P.forEach(function (s) { var f = String(s.file).replace(/\.json$/i, ''), t = mb.b && root._qaMinSec9 ? String(root._qaMinSec9(mb.b, [f]) || '') : ''; if (t && !H[t]) { H[t] = 1; around9(t, n, 320).slice(-6).forEach(function (x) { sec.push('- (' + f + ') …' + x + '…'); }); } });
+        P.forEach(function (s) { (s.gd || []).forEach(function (r) { var m = r && r._mailRaw; if (!m || m.approval || root._isPrivMail && root._isPrivMail(m.subject, m.body2000) || /minutes/i.test(m.subject || '')) return; var t = +new Date(String(m.date || '').replace(' ', 'T')) || 0, k = t + '|' + m.subject; if (H[k] || Date.now() - t > 120 * DAY) return; H[k] = 1; var o = around9(String(m.body2000 || '').split(/\bFrom\s*:|보낸\s*사람\s*:|-{2,}\s*Original/i)[0], n, 220); if (o.length) M.push({ t: t, w: String(m.sender || '').replace(/<.*|"/g, '').trim(), sj: String(m.subject), x: o.slice(0, 2).join(' … ') }); }); });
+        (Array.isArray(A[2]) ? A[2] : []).forEach(function (y) { var o = around9(y.sj + ' ' + (y.c || ''), n, 160); if (o.length && !M.some(function (z) { return Math.abs(z.t - y.t) < 12e4; })) M.push({ t: y.t, w: y.w || y.f || '', sj: String(y.sj), x: '(앞부분만) ' + o[0] }); });
+        if (!sec.length && !M.length) return '[고객 회의록과 최근 넉 달 메일에서 ' + n + ' 이 적힌 대목을 찾지 못했다]';
+        return '[고객 회의록 ' + (mb.t ? md(mb.t) : '못 읽음') + ' 에서 ' + n + ' 이 나온 대목 — 지난 줄도 남아 있는 글이라 뒤쪽이 새 것이다]\n' + (sec.join('\n') || '- 없음') + '\n\n[메일에서 ' + n + ' 이 나온 대목, 새 것부터]\n' + (M.sort(function (a, b) { return b.t - a.t; }).slice(0, 12).map(function (x) { return '- ' + md(x.t) + ' ' + x.w + ' "' + x.sj.slice(0, 70) + '": ' + x.x; }).join('\n') || '- 없음');
+    };
+    var qtyQ9 = function (q) { return String(q).trim() + ' — 아래 대목에서만 답한다. 물은 제품의 이야기만 쓰고, 숫자만 같고 다른 제품이나 다른 일이면 버려라. 첫 줄에 확정됐는지, 아직이면 누구의 무엇을 기다리는지와 그 글의 날짜. 그다음 있는 것만 한 줄씩: 고객이 바란 것 · 우리가 말한 날짜와 수량 · 정해지지 않은 것. 맞는 대목이 없으면 첫 줄에 못 찾았다고만 하고 비슷한 다른 이야기를 늘어놓지 마라. 여덟 줄 안으로, "~습니다" 로. 무엇을 기록하겠다거나 바꾸겠다고 하지 마라. 끝에 한 줄: 회의록 뒤에 말로 정한 것은 모릅니다.\n⟦바로답:_qaQtyTalk9⟧'; };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); try { if (qtyAsk9(q) && !(r && (r.direct || r.agent)) && !(root._pmAgent && root._pmAgent.owns && root._pmAgent.owns(q))) return { agent: 1, q: qtyQ9((r && r.q) || q) }; } catch (e) { /* 원래 길 */ } return r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+})(typeof window !== 'undefined' ? window : globalThis);
