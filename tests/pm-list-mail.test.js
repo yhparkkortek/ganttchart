@@ -28,6 +28,7 @@ T(M.qtyAsk9('화분 270대 온실로 보내는 거 어디까지 얘기됐어') =
 { const r = M.around9('흙 270 mm. 가람은 화분 270 개를 봄에 달라고 했다. 번호 #270, 1,270 과 2/270 은 아니다. 씨앗 이야기가 길게 이어진다. 끝에 270 개 다시.', '270', 12); T(r.length === 2 && /가람은 화분/.test(r[0]) && /끝에/.test(r[1]), '그 수량이 나온 대목만'); }
 T(['GARDEN PO 받았어', '화분 고객 PO 언제 나온대', '화분 PO 아직 안 왔어'].every(M.poAsk9) && ['협력사 PO 받았어', '화분 PO 보냈어', '흙 자재 PO 왔어', '화분 PO 메일 써줘'].every(x => !M.poAsk9(x)), '고객에게 받는 PO 를 묻는 말');
 T(['로즈가 답 준다는 거 뭐였지', '고객이 확인해 주기로 한 거 뭐 있어'].every(M.custSay9) && ['김나래가 답 준다는 거 뭐였지', '업체가 회신 주기로 한 거', '팀장님이 확인한다는 거'].every(x => !M.custSay9(x)), '고객이 답 주기로 한 것을 묻는 말');
+{ const L = [{ at: 1, k: 'pull', s: '나래가 화분 당긴대', no: ['990001'] }, { at: 2, k: 'pull', s: '나래가 화분 못 당긴대', no: ['990001'] }, { at: 3, k: 'week', s: '둘째 주래', no: ['990001'] }, { at: 4, k: 'ok', s: '다른 화분', no: ['990002'] }], r = M.telAdd9('990001 화분', L); T(/못 당긴대/.test(r) && !/화분 당긴대|둘째 주|다른 화분/.test(r) && M.telAdd9('990003', L) === '990003', '들으신 말은 그 제품의 가장 새 것만'); }
 // 샘플이 언제 되는지 적은 문장(지어낸 글)
 { const x = require('fs').readFileSync(require('path').join(__dirname, '../js/109-qa-followup.js'), 'utf8'), i = x.indexOf('    window._qaSmpSay9 = '), w = {}; new Function('window', x.slice(i, x.indexOf('    // 🏁 JIRA 를 많이 닫은 사람', i)))(w);
   const r = w._qaSmpSay9([{ t: 1, se: 'a', b: '씨앗 샘플은 4월에 받습니다. 흙은 5월에 옵니다.' }, { t: 2, se: 'b', b: 'Pot samples arrive in March. Thanks.\nFrom: x\n샘플 6월 입고' }, { t: 3, se: 'c', b: '샘플 사진을 봤습니다.' }]); T(r.length === 2 && r[0].t === 2 && !r.some(z => /6월|5월/.test(z.s)), '샘플 때를 적은 문장만, 인용은 빼고'); }
