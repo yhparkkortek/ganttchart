@@ -2938,7 +2938,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         X[0].forEach(function (o) { add(o.t, who9(o.f), String(o.sj || ''), o.x); });
         A.sort(function (x, y) { return y.t - x.t; }); var by = function (k) { return A.filter(function (a) { return a.k === k; }); }, names = function (L) { return L.map(function (a) { return a.w; }).filter(function (w, i, z) { return w && z.indexOf(w) === i; }).slice(0, 3).join(', '); }, ln = function (a) { return '- **' + md(a.t) + ' ' + a.w + '** — ' + a.z; }, lab = TK.concat(SZ ? [SZ] : []).join(' ') || NO[0] || '';
         if (!A.length) return '🔖 📘 **' + (lab ? lab + ' ' : '') + 'SOP나 조립 설명서 이야기는 최근 60일 메일에서 찾지 못했습니다**\n\n나에게 온 메일만 봤습니다. 없다는 뜻은 아닙니다.' + T0;
-        var sp = by('sop'), gd = by('guide'), ak = by('ask'), sy = by('say'), top = (sp.length ? 'SOP는 ' + names(sp) + ' 님이 만들어 확인을 요청했습니다' : '') + (gd.length ? (sp.length ? '. ' : '') + '조립 설명서는 ' + names(gd) + ' 님이 보냈습니다' : '') || 'SOP 이야기는 있지만 누가 만드는지는 적혀 있지 않습니다';
+        var sp = by('sop'), gd = by('guide'), ak = by('ask'), sy = by('say'), top = (sp.length ? 'SOP는 ' + names(sp) + ' 님이 만들어 확인을 요청했습니다' : '') + (gd.length ? (sp.length ? '. ' : '') + '조립 설명서는 ' + names(gd) + ' 님이 보냈습니다' : '') || 'SOP 이야기는 있지만 누가 만드는지는 적혀 있지 않습니다'; if (!sp.length && gd.length) top = 'SOP 확인 요청은 아직 못 찾았습니다. ' + top;
         return '🔖 📘 **' + (lab ? lab + ' ' : '') + top + '**' + (sp.length ? '\n\n**SOP 확인 요청**\n' + sp.slice(0, 3).map(ln).join('\n') : '') + (gd.length ? '\n\n**조립 설명서**\n' + gd.slice(0, 4).map(ln).join('\n') : '') + (ak.length ? '\n\n**달라고 한 것**\n' + ak.slice(0, 2).map(ln).join('\n') : '') + (sy.length ? '\n\n**주고받은 글**\n' + sy.slice(0, 4).map(ln).join('\n') : '') + '\n\n최근 60일에 나에게 온 메일만 봤습니다. 글을 보낸 분을 적은 것이라 실제로 쓴 분은 다를 수 있습니다.' + T0;
     };
     window._qaFromPerson9 = async function (q) {
@@ -5134,7 +5134,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     };
     // 🗂 [2026-12-17 사용자 요청] "고객사 휘도 상향 요청 히스토리를 육하원칙으로" — 한 주제의 메일·업무·JIRA 를 모아 육하원칙 + 날짜순. 문장은 전부 원문에서(지어내지 않음), AI 0회.
     //    같은 뜻 말은 데이터: [질문 말, 이름, 글에서 찾을 모양]. 제목·핵심이 그 주제여야 하고, 방향(상향·취소…)이 있으면 그것까지 맞아야 본문에 넣는다.
-    window.QA_TOPIC_SYN = window.QA_TOPIC_SYN || [[/잔사|잔여물|residue/i, '잔사', /잔사|잔여물|잔류\s*얼룩|residue/i], 
+    window.QA_TOPIC_SYN = window.QA_TOPIC_SYN || [[/구멍|나사홀|(^|\s)홀(?=\s|$)|\bhole\b/i, '구멍', /구멍|나사\s*홀|\bhole\b|(^|[^가-힣])홀(?=[^가-힣]|\s|$)/i], [/잔사|잔여물|residue/i, '잔사', /잔사|잔여물|잔류\s*얼룩|residue/i], 
         [/휘도|밝기|brightness|nit/i, '휘도', /휘도|밝기|bright(?!\s*dot)|luminance|\d{3}\s*nits?\b/i], [/로고|logo/i, '로고', /로고|logo/i], [/플리커|깜[빡박]|flicker/i, '플리커', /플리커|flicker|깜[빡박]/i], [/황변|yellow/i, '황변', /황변|yellow(ish|ing)|yellow\s*(stain|tint|spot|mura|color)/i], [/무게|중량|weight/i, '무게', /무게|중량|경량|weight|\bkg\b/i],
         [/단가|가격|견적|price|cost/i, '가격', /단가|가격|견적|원가|price|cost|quot|\$\s*\d/i], [/포장|packing/i, '포장', /포장|패킹|pack(ing|age)|pallet|팔레트/i], [/인증|cert/i, '인증', /인증|certif|\bUL\b|\bCE\b|\bEMC\b/i], [/색좌표|색온도|color/i, '색', /색좌표|색온도|색감|color/i], [/라벨|label/i, '라벨', /라벨|label/i], [/터치|touch/i, '터치', /터치|touch|\bTSP\b/i],
         [/패널|panel/i, '패널', /패널|panel|\bLCM\b|open\s*cell/i], [/펌웨어|f\/?w|firmware/i, '펌웨어', /펌웨어|f\/?w\b|firmware/i], [/납기|일정|delivery/i, '일정', /납기|일정|delivery|schedule|lead\s*time/i], [/수량|물량/, '수량', /수량|물량|qty|quantity|\d+\s*(ea|pcs|units|대)\b/i], [/재질|소재|레진|resin/i, '재질', /재질|소재|레진|resin|material/i], [/도면|drawing/i, '도면', /도면|drawing|\b[23]D\b/i],
@@ -5325,12 +5325,12 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         (g.srcs || []).forEach(function (s) { (s.gd || []).forEach(function (r, i) {
             var m = r && r._mailRaw; if (!m || m.approval) return; var se = ((/[\w.+-]+@[\w.-]+/.exec(String(m.sender || '')) || [])[0] || '').toLowerCase(); if (!/@kortek\./.test(se)) return; var t = +hdDate(String(m.date || '')) || 0; if (t < t0) return;
             var k = se + '|' + t + '|' + m.subject; if (had[k]) { if (s.open) had[k].i = i; return; } var o = had[k] = { t: t, se: se, w: String(m.sender || '').replace(/\s*<.*$/, '').replace(/"/g, ''), sj: String(m.subject || ''), b: window._qaSubjBase(m.subject), to: String(m.to || '').split(',')[0].replace(/<.*$/, '').replace(/["']/g, '').trim(), i: s.open ? i : -1, p: bare(s.file), v: window._qaVowSents9(window._qaMailOwn(m.body2000)) };
-            SENT.push(o); if (o.v.length) (se.indexOf(id + '@') === 0 ? ME : TM).push(o);
+            SENT.push(o); if (o.v.length && (se.indexOf(id + '@') === 0 || (String(m.to || '').toLowerCase().indexOf(id + '@') >= 0 && !/jira/i.test(o.w + ' ' + o.sj)))) (se.indexOf(id + '@') === 0 ? ME : TM).push(o);
         }); });
         var line = function (o, n) { var af = SENT.filter(function (x) { return x.se === o.se && x.t > o.t && x.b && x.b === o.b; }).sort(function (a, b) { return a.t - b.t; })[0]; return (n ? n + '. ' : '- ') + '**' + cell(o.sj).slice(0, 80) + '** (' + md(o.t) + ' → ' + cell(o.to).slice(0, 24) + (o.i >= 0 ? ' · #G' + o.i : '') + (n ? '' : ' · ' + cell(o.w).slice(0, 20)) + ')\n  - "' + o.v.slice(0, 2).map(function (x) { return cell(x).slice(0, 170); }).join('" / "') + '"' + (af ? '\n  - 그 뒤 같은 제목으로 ' + md(af.t) + ' 에 다시 보냄 — 이미 끝냈을 수 있습니다' : ''); }, by = function (a, b) { return b.t - a.t; };
         ME.sort(by); TM.sort(by);
         return '🔖 🤝 **내가 하겠다고 한 것** (최근 45일, 내가 보낸 메일에 직접 쓴 말) — ' + ME.length + '건\n\n' + (ME.length ? ME.slice(0, 12).map(function (o, n) { return line(o, n + 1); }).join('\n') + (ME.length > 12 ? '\n- … 외 ' + (ME.length - 12) + '건' : '') : '- 없습니다. 앱에 들어온 내 메일에는 "보내드리겠습니다" 같은 말이 없습니다.')
-            + (TM.length ? '\n\n**동료가 하겠다고 한 것**은 따로 ' + TM.length + '건입니다. 최근 3건:\n' + TM.slice(0, 3).map(function (o) { return line(o, 0); }).join('\n') : '')
+            + (TM.length ? '\n\n**동료가 나에게 해 주겠다고 한 것**은 따로 ' + TM.length + '건입니다. 최근 3건:\n' + TM.slice(0, 3).map(function (o) { return line(o, 0); }).join('\n') : '')
             + '\n\n_말로 한 약속이나 앱에 없는 메일은 세지 못합니다._\n\n💡 이어서: "1번 메일 써줘" · "답장해야 하는 메일 있어?"';
     };
     /** 목록이 짚은 '요청한 사람' 의 글이 전달 메일 안 인용으로만 있을 때 — 그 토막을 답할 메일로 준다(동료에게 쓰는 글이 됐다, 2026-12-28 실측) */
