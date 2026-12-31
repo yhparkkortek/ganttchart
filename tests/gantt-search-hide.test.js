@@ -149,6 +149,8 @@ const tbody = new FakeEl('tbody'); tbody.id = 'table-body'; container.appendChil
 
 const win = {}; global.window = win;
 win.document = global.document;
+win.addEventListener = () => {};
+win.removeEventListener = () => {};
 win._currentLang = 'ko';
 win._t = (ko) => ko;
 win.escapeHtml = (s) => String(s == null ? '' : s);
@@ -188,6 +190,10 @@ new Function('window', 'document', src)(win, global.document);
     ok('🔍 지금검색 버튼도 만들어졌다(이번 요청으로 추가)', !!document.getElementById('gantt-search-now'));
 
     console.log('\n■ 체크 전(하이라이트 모드) — 비매칭 행은 display:none 이 아니다');
+    // 기본값은 '비매칭 숨기기' 체크(2026-11-24 사용자 요청) — 이 절은 체크를 끈 상태를 보므로 먼저 끈다
+    const fm0 = document.getElementById('gantt-ai-search-filtermode');
+    fm0.checked = false;
+    fm0.dispatchEvent({ type: 'change' });
     win.ganttSearchQuery('OBSIDIAN');
     let rows = tbody.children;
     ok('A(매칭)는 숨지 않는다', rows[0].style.display !== 'none', rows[0].style.display);

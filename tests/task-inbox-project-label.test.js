@@ -35,7 +35,8 @@ function eq(label, got, want) {
 // 끝에 그 이름을 그대로 반환시켜서 받는다. 본문이 참조하는 `window`는 여기서 만든 mockWin
 // 하나로 고정(클로저로 캡처됨) — 이후 테스트는 mockWin의 속성만 바꿔가며 같은 함수를 부른다.
 const mockWin = {};
-const _tiProjectOf = new Function('window', sliceFn('_tiProjectOf') + '\nreturn _tiProjectOf;')(mockWin);
+// `_tiProjectOf` 는 '아직 모름' 판정(_tiUnsure)을 먼저 본다 — 진짜 함수를 함께 잘라 온다(여기 카드는 대기 상태가 아니라 null)
+const _tiProjectOf = new Function('window', sliceFn('_tiUnsure') + '\n' + sliceFn('_tiProjectOf') + '\nreturn _tiProjectOf;')(mockWin);
 
 console.log('[1] 매칭 안 된 업무는 noMatchLabel');
 eq('matchedProject 없음', _tiProjectOf({}, '미분류'), '미분류');

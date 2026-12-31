@@ -154,8 +154,8 @@ const run = contents => { setRows(contents); return window.collectAlarmItems(); 
     const [d3] = run([{ c: '[문의][김민수→이서연] 2026-11-20', mailRaw: { sender: 'kim.minsu@kortek.co.kr,minsu.kim@kortek.co.kr', to: 'sy.lee@kortek.co.kr' } }]);
     ok(!d3.toEmail.includes('minsu') && d3.excludedPeople.some(x => x.name === '김민수' && x.reason === 'ambiguous'), '헤더에 둘 다 있으면 여전히 모호 → 제외');
     // 👥 그룹 주소로 온 메일 — 주소록에서 이름 = 부서인 행이 그룹, 같은 부서 사람은 받는다
-    window.tabData.addressBook.push({ name: '개발3팀', dept: '개발3팀', email: 'dev3@kortek.co.kr' });
-    const g = { sender: 'Cust <cust@customer.com>', to: '개발3팀 <DEV3@kortek.co.kr>' };
+    window.tabData.addressBook.push({ name: '개발3팀', dept: '개발3팀', email: 'pot9@kortek.co.kr' });
+    const g = { sender: 'Cust <cust@customer.com>', to: '개발3팀 <POT9@kortek.co.kr>' };
     const [g1] = run([{ c: '[문의][이서연→박지훈] 2026-11-20', mailRaw: g }]);
     ok(g1.toEmail.split(',').sort().join(',') === 'andy.park@kortek.co.kr,sy.lee@kortek.co.kr', '그룹 주소로 온 메일 — 그 팀원은 받는다 (toEmail=' + g1.toEmail + ')');
     const [g2] = run([{ c: '[문의][이서연→정다은] 2026-11-20', mailRaw: g }]);

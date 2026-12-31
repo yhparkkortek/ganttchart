@@ -5,8 +5,9 @@
 // 실행: node tests/ms-auto-register-topic-regen.test.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', '15b-mail-server-tab-1.js'), 'utf8');
-const start = src.indexOf('window._msAutoRegisterToProject = async function(');
-const end = src.indexOf('\n};', start) + 3;
+// 닫힌 프로젝트 배치는 묶음 줄(_msHeadlessEnqueue)을 지난다 — 묶음 부분부터 배치 함수까지 함께 잘라 온다
+const start = src.indexOf('window.MS_HEADLESS_BATCH_MS =');
+const end = src.indexOf('\n};', src.indexOf('window._msAutoRegisterToProject = async function(')) + 3;
 if (start < 0 || end < 3) { console.error('함수를 못 찾음'); process.exit(1); }
 const fnSrc = src.slice(start, end);
 
@@ -24,6 +25,8 @@ async function run(opts, conflictOnce, policy) {
         _tpMaybeAutoRegen: async () => { regen++; return { patterns: [] }; },
     };
     win.window = win;
+    win.MS_HEADLESS_BATCH_MS = 1;
+    Object.assign(win, { setTimeout, clearTimeout, console, MessageChannel: undefined });
     if (policy) win.MAIL_ROUTING_POLICY = policy;
     win.globalData = undefined;
     win.gapi = { client: { getToken: () => ({ access_token: 'tok' }), drive: { files: { get: async (q) => {

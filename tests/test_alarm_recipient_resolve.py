@@ -149,8 +149,8 @@ print('4) 👥 그룹 주소로 온 메일')
 for p in BOOK:
     if p['name'] in ('박지훈', '이서연'):
         p['dept'] = '개발3팀'
-BOOK.append({'name': '개발3팀', 'dept': '개발3팀', 'email': 'dev3@kortek.co.kr'})
-G = {'sender': 'Cust <cust@customer.com>', 'to': '개발3팀 <DEV3@kortek.co.kr>'}
+BOOK.append({'name': '개발3팀', 'dept': '개발3팀', 'email': 'pot9@kortek.co.kr'})
+G = {'sender': 'Cust <cust@customer.com>', 'to': '개발3팀 <POT9@kortek.co.kr>'}
 out = fire('[문의][이서연→박지훈] 2026-11-20', G)
 ok('그룹 주소로 온 메일 — 그 팀원은 받는다', SENT_MAIL and sorted(SENT_MAIL[0].split(',')) == ['andy.park@kortek.co.kr', 'sy.lee@kortek.co.kr'], SENT_MAIL)
 ok('그룹 팀원 텔레그램도 간다', '333' in SENT_TG and '444' in SENT_TG, SENT_TG)

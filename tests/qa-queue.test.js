@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 let n = 0, bad = 0; const T = (c, m) => { c ? n++ : bad++; console.log((c ? '✅ ' : '❌ ') + m); };
 const s = fs.readFileSync(path.join(__dirname, '..', 'js', '142-qa-claude-agent.js'), 'utf8'), inp = { value: '' }, w = { console, Promise, Date, document: { getElementById: () => inp }, localStorage: { getItem: () => null }, showToast: () => {} }; w.window = w; vm.createContext(w);
-const cut = a => { const i = s.indexOf(a); vm.runInContext(s.slice(i, s.indexOf('\n    };', i) + 7), w); }; cut('window._qaQueue9 = '); vm.runInContext(require('fs').readFileSync(require('path').join(__dirname, '../js/41-qa-write-tools.js'), 'utf8').split('\n').find(x => x.includes('_qaDropRowNo9 = ')), w); cut('window._qaReportNoRow9 = '); cut('window._qaNameFix9 = ');
+const cut = a => { const i = s.indexOf(a); vm.runInContext(s.slice(i, s.indexOf('\n    };', i) + 7), w); }; cut('window._qaQueue9 = '); cut('window._qaLoneTo9 = '); vm.runInContext(require('fs').readFileSync(require('path').join(__dirname, '../js/41-qa-write-tools.js'), 'utf8').split('\n').find(x => x.includes('_qaDropRowNo9 = ')), w); cut('window._qaReportNoRow9 = '); cut('window._qaNameFix9 = ');
 const sleep = ms => new Promise(r => setTimeout(r, ms)), log = []; let ev = { isTrusted: true };
 const orig = async () => { const q = inp.value; inp.value = ''; log.push('시작 ' + q); if (q === '안에서') { inp.value = '속'; await send(); } await sleep(20); log.push('끝 ' + q); };
 const send = w._qaQueue9(orig, () => ev, 0, () => true);

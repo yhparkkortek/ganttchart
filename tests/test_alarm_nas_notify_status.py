@@ -160,12 +160,15 @@ doc, src = B._project_doc_by_id(FID_NAS)
 ok('nas_f_ id 는 지도 없이도 경로로 풀린다', src == 'nas', src)
 doc, src = B._project_doc_by_id('IDX_ONLY_ID')
 ok('지도에 없는 id 는 색인의 drive_file_id 로 team/file_name 을 찾아 읽는다', src == 'nas' and doc['globalData'][1]['data'][7] == '김검토', src)
+# Drive 폴백은 기본 꺼짐(2026-11-21, GANTT_DRIVE_FALLBACK=1 로 켬) — 폴백을 보는 이 절만 켠다
+_fb0, B.DRIVE_FALLBACK_ENABLED = B.DRIVE_FALLBACK_ENABLED, True
 try:
     B._project_doc_by_id('UNKNOWN_ID')
     ok('모르는 id 는 예외', False)
 except Exception as e:
     ok('모르는 id 는 NAS 사유 + Drive 폴백 사유를 함께 들고 예외', 'NAS' in str(e) and 'Drive' in str(e), e)
     ok('그때만 Drive 를 한 번 시도한다(폴백)', DRIVE_READS == ['UNKNOWN_ID'], DRIVE_READS)
+B.DRIVE_FALLBACK_ENABLED = _fb0
 
 print('\n[2] 주소록 — NAS 먼저')
 reset_nas()

@@ -1,6 +1,6 @@
 // 🔩 거버만 있는 보드의 부품 번호(js/120) · 🔌 3D 커넥터 모양(js/121) — 전부 합성 자료. 실행: node tests/pcb-gerber-parts.test.js
 const vm = require('vm'), fs = require('fs'), path = require('path'), noop = () => {};
-const c = { console, setTimeout: noop, localStorage: { getItem: () => null }, document: { addEventListener: noop, getElementById: () => null }, TextDecoder }; c.window = c; vm.createContext(c);
+const c = { console, setTimeout: noop, localStorage: { getItem: () => null }, document: { addEventListener: noop, getElementById: () => null, querySelectorAll: () => [], querySelector: () => null }, TextDecoder }; c.window = c; vm.createContext(c);
 for (const f of ['97-dxf-view', '115-pcb-viewer', '120-pcb-gerber-parts', '121-pcb-connector-3d']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8'), c);
 let pass = 0, fail = 0; const ok = (v, m) => { v ? pass++ : fail++; if (!v) console.log('FAIL', m); };
 

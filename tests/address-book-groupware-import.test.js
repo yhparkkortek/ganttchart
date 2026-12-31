@@ -21,6 +21,7 @@ const win = {};
 global.window = win;
 global.document = {
     getElementById() { return null; },
+    querySelector() { return null; },
     querySelectorAll() { return []; },
     // 🐛 [2026-11-17, 사용자 지시로 다른 테스트 파일들을 한 번씩 돌려보다 발견] js/22f 맨 끝의
     // 무관한 모듈-로드 시점 IIFE(버전 버튼 부트스트랩)가 document.addEventListener를 부르는데
@@ -32,6 +33,7 @@ global.document = {
 win.document = global.document;
 win._currentLang = 'ko';
 win._t = (ko) => ko;
+win.showToast = () => {};
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (d !== undefined ? '  — ' + JSON.stringify(d) : '')); } };
