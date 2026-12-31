@@ -2781,3 +2781,29 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     Object.keys(o0).forEach(function (k) { w[k] = o0[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return partChgAsk9(q) && /[A-Za-z]{3,}/.test(prod(q)) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* ☎ "생산 현장에 누구한테 연락하면 돼"(2027-01-01 원문 대조) — AI 가 35초 걸려 부품과 도면 이야기를 늘어놓고, 그 생산을 보러 가 계신 분을 빠뜨렸다.
+   출장 신청서의 날짜별 일정에서 오늘 가 계신 분을 첫 줄로, 현지에서 최근에 글을 쓴 분을 그 아래. AI 0회 */
+(function (root) {
+    /** 출장 신청서 글 → {who:[이름], a, b, today:[오늘 일정 줄]} | null. 변경 신청의 기간 칸은 늘어난 날만이라, 일정 줄의 날짜까지 합쳐 본다 */
+    var tripDay9 = function (tx, now) {
+        tx = String(tx || ''); var d0 = new Date(now), t0 = +new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()), who = [], a = 0, b = 0, today = [], see = function (x, y) { if (!a || x < a) a = x; if (y > b) b = y; }, m;
+        var re = /\n([가-힣]{2,4})\n[^\n]{1,12}\n(20\d\d)-(\d\d)-(\d\d)[^\n~]*~\s*(20\d\d)-(\d\d)-(\d\d)/g; while ((m = re.exec(tx))) { if (who.indexOf(m[1]) < 0) who.push(m[1]); see(+new Date(+m[2], m[3] - 1, +m[4]), +new Date(+m[5], m[6] - 1, +m[7])); }
+        if (!who.length) return null; var Y = new Date(b).getFullYear(), day = function (mo, dd) { var t = +new Date(Y, mo - 1, dd); return t - b > 180 * 864e5 ? +new Date(Y - 1, mo - 1, dd) : b - t > 300 * 864e5 ? +new Date(Y + 1, mo - 1, dd) : t; };
+        tx.split('\n').forEach(function (l) { var k = /^[-·*]\s*(\d{1,2})\/(\d{1,2})(?:\s*~\s*(\d{1,2})\/(\d{1,2}))?\s*[:：]\s*(.+)$/.exec(l.trim()); if (!k) return; var x = day(+k[1], +k[2]), y = k[3] ? day(+k[3], +k[4]) : x; see(x, y); if (x <= t0 && y >= t0) today.push(k[1] + '/' + k[2] + (k[3] ? '~' + k[3] + '/' + k[4] : '') + ' ' + k[5].trim()); });
+        return { who: who, a: a, b: b, today: today };
+    };
+    var siteWhoAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 36 && /현장|비나|VINA|공장/i.test(s) && /누구|누가|연락할\s*(사람|분)/.test(s) && /연락|전화|담당자/.test(s) && !/메일|써\s*줘|초안|고객|#G|결재|\d{6}/.test(s); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.tripDay9 = tripDay9; module.exports.siteWhoAsk9 = siteWhoAsk9; return; }
+    var md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, G = 'http://127.0.0.1:5000/gw/approval/';
+    root._qaSiteWho9 = async function () {
+        var now = Date.now(), d0 = new Date(now), t0 = +new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()), j = null; try { j = await (await fetch(G + 'doclist?box=all&duration=3&limit=300&keyword=' + encodeURIComponent('출장'))).json(); } catch (e) { j = null; }
+        if (!j || !j.docs) return '🔖 ☎ **출장 신청서를 읽지 못해 지금 현장에 계신 분을 말할 수 없습니다.** 잠시 뒤 다시 물어 주세요.';
+        var D = j.docs.filter(function (x) { return /출장\s*(변경\s*)?신청/.test(x.title) && /VINA|비나|베트남/i.test(x.title) && !/반려|회수|임시/.test(x.status || '') && now - Date.parse(x.draftedAt) < 60 * 864e5; }).sort(function (a, b) { return Date.parse(b.draftedAt) - Date.parse(a.draftedAt); }).slice(0, 6), un = 0;
+        var L = (await Promise.all(D.map(async function (x) { try { var h = (await (await fetch(G + 'body-html?docId=' + x.id)).json()).html, o = tripDay9(root._qaTripText9(h), now); if (o) { o.wait = !/완료/.test(x.status); o.title = String(x.title).replace(/^\[?해외\s*출장\s*신청서\]?\s*[-:]?\s*/, '').replace(/\s+/g, ' ').slice(0, 90); } else un++; return o; } catch (e) { un++; return null; } }))).filter(Boolean);
+        var ON = L.filter(function (o) { return o.a <= t0 && o.b >= t0; }), NX = L.filter(function (o) { return o.a > t0; }).sort(function (a, b) { return a.a - b.a; }), nm = function (A) { return A.reduce(function (z, o) { o.who.forEach(function (w) { if (z.indexOf(w) < 0) z.push(w); }); return z; }, []); }, ln = function (o) { return '- **' + o.who.join(', ') + ' 님** ' + md(o.a) + '~' + md(o.b) + (o.wait ? ' (신청서 결재 중)' : '') + ' — ' + o.title + (o.today.length ? '\n' + o.today.map(function (x) { return '   - 오늘 일정: ' + x; }).join('\n') : ''); }, LC = [];
+        try { var S = {}; (await root._qaWorkL9(t0 - 14 * 864e5)).forEach(function (o) { if (!(root.QA_VINA_DOM || /@kortek\.vn/i).test(o.f)) return; var n = String(o.f).replace(/<.*$/, '').replace(/["']/g, '').trim() || o.f; if (!S[n]) { S[n] = 1; LC.push('- ' + n + ' — ' + md(o.t) + ' "' + String(o.sj).replace(/^((re|fw|fwd)\s*:\s*)+/i, '').slice(0, 60) + '"'); } }); } catch (e) { /* 현지 분 없이 */ }
+        return '🔖 ☎ ' + (ON.length ? '**오늘(' + md(t0) + ') 비나에 가 계신 분은 ' + nm(ON).join(', ') + ' 님입니다**\n\n' + ON.map(ln).join('\n') : '**오늘(' + md(t0) + ') 비나에 가 계신 분은 출장 신청서에서 못 찾았습니다**') + (NX.length ? '\n\n**곧 가시는 분**\n' + NX.slice(0, 3).map(ln).join('\n') : '') + (LC.length ? '\n\n**현지에서 최근 2주에 글을 보낸 분**\n' + LC.slice(0, 4).join('\n') : '') + '\n\n나에게 보이는 출장 신청서로만 봤습니다.' + (un ? ' ' + un + '건은 날짜를 읽지 못했습니다.' : '') + ' 출발이 미뤄졌는지는 신청서에 없을 수 있습니다. 전화번호는 주소록에 있습니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return siteWhoAsk9(q) ? { direct: '_qaSiteWho9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return siteWhoAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
