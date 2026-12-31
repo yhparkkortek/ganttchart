@@ -2493,7 +2493,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 글에 적힌 부품 번호와 이름(표의 '번호 │ 이름') */
     var poPart9 = function (t) { var O = {}, L = []; String(t || '').replace(/(?<!\d)(1\d{5})(?!\d)\s*(?:│\s*([A-Z][A-Z0-9 \/]{1,20}))?/g, function (z, c, n) { if (!O[c]) { O[c] = { c: c, n: '' }; L.push(O[c]); } if (n && !O[c].n) O[c].n = n.trim(); return z; }); return L; };
     if (typeof module !== 'undefined' && module.exports) { module.exports.poOutAsk9 = poOutAsk9; module.exports.poLine9 = poLine9; module.exports.poPart9 = poPart9; module.exports.poKind9 = poKind9; module.exports.poDue9 = poDue9; return; }
-    var DAY = 864e5, md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, nm = function (f) { return (/([가-힣]{2,4})/.exec(String(f || '')) || [])[1] || String(f || '').replace(/<.*/, '').replace(/["']/g, '').trim(); };
+    var DAY = 864e5, md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, nm = function (f) { return (/([가-힣]{2,4})(?![가-힣])/.exec(String(f || '').replace(/^\s*["']?(구매|영업|생산|품질|물류|자재|개발)(?=[가-힣]{3})/, '')) || [])[1] || String(f || '').replace(/<.*/, '').replace(/["']/g, '').trim(); };
     var OLD9 = null; root._qaPoOut9 = async function (q) {
         var od = OLD9; OLD9 = null;
         var g = await root._qaAllSourcesFor('모든 프로젝트'), nq = root._qaNorm ? root._qaNorm(String(q)) : q, sc = root._qaScope9(nq, g), F = sc.named ? sc.F : ((g && g.srcs) || []).filter(function (s) { return s.open; }), S = {}, L = []; if (!F.length) return null;
