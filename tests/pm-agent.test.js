@@ -1705,4 +1705,5 @@ ok('첨부 이름 가운데 자료 파일', I.crFile9('3d', [{ name: 'goose.pdf'
 { const S = [{ file: 'ABC_POT_10.0.json', meta: { 프로젝트담당자: '가견본', models: [{ KTKPN: '590011', KTK모델명: 'AAA>x' }] } }, { file: 'ABC_KITE.json', meta: { 프로젝트담당자: '나견본', 프로젝트명: 'kite aaa', models: [{ KTKPN: '590022', KTK모델명: 'AAA>y' }] } }, { file: 'ABC_HAT.json', meta: { 프로젝트담당자: '가견본' } }], U = f => f === 'ABC_HAT' ? { BBB: '590033' } : {}, q = (...w) => I.befMdl9({ no: [], w: w, sz: [] }, S, '가견본', U);
   ok('모델 이름은 그 제품의 번호로, 제품 이름이 없으면 내 것만', q('POT', 'aaa').no === '590011' && q('KITE', 'AAA').no === '590022' && q('AAA').no === '590011' && q('HAT', 'BBB').no === '590033' && q('POT') === null && q('HAT', 'AAA') === null);
   S[2].meta.models = [{ KTKPN: '590044', KTK모델명: 'AAA>z' }]; ok('내 것이 여럿이면 되묻는다', q('AAA').ask.length === 2); }
+ok('사전 조립 물음에 확인할 것도 물었는지', I.aswQ9('오늘 사전 조립 들어가는 거 뭐 확인해야 해', false, 19e11).chk === 1 && I.aswQ9('내일 사전 조립 뭐 봐야 돼', false, 19e11).chk === 1 && !I.aswQ9('오늘 사전 조립 뭐 있어', false, 19e11).chk && !I.aswQ9('내일 사전 조립 누가 봐야 돼', false, 19e11).chk);
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();

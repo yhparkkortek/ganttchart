@@ -6626,7 +6626,7 @@
     function aswQ9(q, live, now) {
         q = String(q || '').trim(); if (!q || q.length > 45 || /#G|[:：]|문제|불량|이상|결과|설명서|도면|확인할|준비|챙길|조립\s*전|전에|끝났|했어|했대|한대|늦|미뤄|샘플/.test(q)) return null; if (/메일|글/.test(q)) return live && /써|작성|만들/.test(q) && !/고객|팀장|답장/.test(q) ? { k: 'mail', d: 0 } : null;
         if (!/사전\s*조립/.test(q)) return null; var k = /누가|누구|사람|담당/.test(q) ? 'who' : /어디|장소/.test(q) ? 'where' : /언제|며칠|몇\s*일|날짜|일정|뭐|무슨|어느|어떤|있어|있나|있지/.test(q) ? 'when' : ''; if (!k) return null;
-        var m = memoDate(q, now), d = m && m.t && !m.off ? m.t : m && m.t || 0; return { k: k, d: d };
+        var m = memoDate(q, now), d = m && m.t && !m.off ? m.t : m && m.t || 0, r = { k: k, d: d }; if (k === 'when' && /(확인해|챙겨|챙겨\s*봐|봐|점검해)야/.test(q)) r.chk = 1; return r;
     }
     /** 순수 함수 — R 일정표, own 내 제품 → 사전 조립 날 [{ d, no, name, t }], 이틀 전 것까지 */
     function aswGet9(R, own, t0) {
@@ -6647,7 +6647,12 @@
         }
         var t0 = t00(), g = await Promise.all([gather(function () { }), window._qaPlanTbl9(), window._qaAwayBook9(true).catch(function () { return []; })]), G = g[0], L = aswGet9((g[1] || {}).R, myNos(G), t0), d = z.d || (L.filter(function (p) { return p.d >= t0; })[0] || {}).d || 0, x = null; if (L[0]) Object.keys(G.T).forEach(function (k) { G.T[k].forEach(function (y) { if (y.t === L[0].t) x = y; }); });
         var B = moAway9((g[2] || []).filter(function (s) { return /VINA|비나|베트남/i.test(s.s || '') && String(s.e).split('@')[0] !== G.id; }).reduce(function (A, s) { (A[s.e] = A[s.e] || []).push(s); return A; }, {}), d, d + DAY).map(function (s) { return { nm: bookName(s.e) || String(s.e).split('@')[0], a: s.a, b: s.b }; });
-        var o = { L: L, x: x ? { t: x.t, w: bookName(emails(x.se)[0]) || nmOf(x.w), e: emails(x.se)[0] || '', vn: /VINA|비나/i.test(x.sj) } : null, S: d ? B : [], d: z.d, t0: t0, my: G.my }; push('user', q0); say(aswSay9(z.k, o)); ASW9 = { at: Date.now(), msg: SAID, o: o }; return true;
+        var o = { L: L, x: x ? { t: x.t, w: bookName(emails(x.se)[0]) || nmOf(x.w), e: emails(x.se)[0] || '', vn: /VINA|비나/i.test(x.sj) } : null, S: d ? B : [], d: z.d, t0: t0, my: G.my };
+        if (z.chk) {   /* 날짜만이 아니라 무엇을 확인할지도 물었다 — 그날 조립하는 제품의 '조립 전에 확인할 거' 답을 일정 아래에 잇는다. 제품이 둘이어도 답은 하나라 같은 줄이 겹치지 않는다 */
+            var up9 = L.filter(function (p) { return p.d >= t0; }), dd9 = up9.some(function (p) { return p.d === z.d; }) ? z.d : (up9[0] || {}).d, ns9 = up9.filter(function (p) { return p.d === dd9; }).map(function (p) { return p.no; }), n0 = window._ganttQaHistory.length;
+            if (ns9.length && await handle(ns9.join(', ') + ' 조립 전에 확인할 거 뭐야')) { var H9 = window._ganttQaHistory; H9.slice(n0).forEach(function (m) { if (m.role === 'user') m.text = q0; }); var s9 = H9.slice(-1)[0]; if (s9 && s9.role !== 'user' && typeof s9.text === 'string') s9.text = aswSay9('when', Object.assign({}, o, { d: z.d || dd9 })).split('\n\n물어보실 분')[0] + '\n\n' + s9.text; if (window._renderGanttQaMessages) window._renderGanttQaMessages(); return true; }
+        }
+        push('user', q0); say(aswSay9(z.k, o)); ASW9 = { at: Date.now(), msg: SAID, o: o }; return true;
     }
     /* 🚚 출하가 늦는다고 고객께 어떻게 말할지, 그 메일(2026-12-31) — 같은 뜻인데 말이 달라 일반 AI 로 가서 빈칸뿐인 초안이 나왔다.
        이미 있는 답(shoGo)으로 보낸다. 물건·협력사·샘플이 늦는 이야기는 남는 말이 있어 받지 않는다 */
