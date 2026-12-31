@@ -2406,11 +2406,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     /** P = [{n: 프로젝트, pm, roles: {기구: [이름]}}], my = 내 이름, away(이름) → '1/4~1/12 출장' | '' */
     var coverSay9 = function (name, P, my, away) {
-        var R = {}, mine = [], etc = [], o = {}; (P || []).forEach(function (p) { Object.keys(p.roles || {}).forEach(function (r) { if (p.roles[r].indexOf(name) < 0) return; R[r] = 1; (p.pm === my ? mine : etc).push(p.n + ' (' + r + ')'); }); });
+        var R = {}, mine = [], etc = [], o = {}, pm = (P || []).filter(function (p) { return p.pm === name; }).map(function (p) { return p.n; }); (P || []).forEach(function (p) { Object.keys(p.roles || {}).forEach(function (r) { if (p.roles[r].indexOf(name) < 0) return; R[r] = 1; (p.pm === my ? mine : etc).push(p.n + ' (' + r + ')'); }); });
         (P || []).forEach(function (p) { Object.keys(R).forEach(function (r) { (p.roles[r] || []).forEach(function (w) { if (w === name) return; var z = o[w] = o[w] || { r: {}, n: [] }; z.r[r] = 1; if (p.pm === my) z.n.push(p.n); }); }); });
         var K = Object.keys(o), a = away(name), L = []; if (a) L.push('- ' + name + ' 님: ' + a);
         if (mine.length) L.push('- 내 프로젝트에서 맡은 것: ' + mine.join(', ')); else if (Object.keys(R).length) L.push('- 내 프로젝트 개요에는 담당으로 적혀 있지 않습니다'); if (etc.length) L.push('- 다른 분 프로젝트에서 맡은 것 ' + etc.length + '건');
-        if (!Object.keys(R).length) L.push('- 프로젝트 개요의 담당자 칸에서 이름을 찾지 못해, 무슨 일을 맡은 분인지는 앱이 모릅니다');
+        if (pm.length) L.push('- PM 인 프로젝트 ' + pm.length + '건: ' + pm.slice(0, 6).join(', ') + (pm.length > 6 ? ' 외' : '')); else if (!Object.keys(R).length) L.push('- 프로젝트 개요의 담당자 칸에서 이름을 찾지 못해, 무슨 일을 맡은 분인지는 앱이 모릅니다');
         return L.join('\n') + (K.length ? '\n\n**같은 일(' + Object.keys(R).join(', ') + ')을 맡고 있는 다른 분** — 프로젝트 개요에 적힌 분들입니다\n' + K.sort(function (x, y) { return (away(x) ? 1 : 0) - (away(y) ? 1 : 0) || o[y].n.length - o[x].n.length; }).slice(0, 5).map(function (w) { var z = away(w); return '- ' + w + ' 님' + (o[w].n.length ? ' · 내 프로젝트 ' + o[w].n.join(', ') : '') + (z ? ' · ✈️ ' + z : ''); }).join('\n') : '') + '\n\n누가 대신 보는지는 앱이 정하지 않습니다. 본인이나 팀장님께 확인하세요.';
     };
     if (typeof module !== 'undefined' && module.exports) { module.exports.coverAsk9 = coverAsk9; module.exports.coverSay9 = coverSay9; return; }
@@ -2419,7 +2419,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var md = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, my = ''; try { my = (root.AddressBook.load() || []).filter(function (p) { return p && p.name !== p.dept && String(p.email || '').split('@')[0].toLowerCase() === String(root._appUserKey || root._nasAccount || '').toLowerCase(); })[0].name; } catch (e) { my = ''; }
         var P = X[1].srcs.map(function (s) { var m = (s.open ? root.projectMeta : s.meta) || {}, r = {}; Object.keys(m).forEach(function (k) { if (!/담당자$/.test(k) || k === '프로젝트담당자') return; var v = String(m[k] || '').split(/[,;/]/).map(function (z) { return z.trim(); }).filter(Boolean); if (v.length) r[k.replace(/담당자$/, '')] = v; }); return { n: String(s.file || s.label || '').replace(/\.json$/i, ''), pm: String(m['프로젝트담당자'] || '').trim(), roles: r }; });
         var aw = function (n) { var o = (X[2] || []).filter(function (z) { return z.n === n; })[0]; return o ? md(o.a) + '~' + md(o.b) + ' ' + o.w : ''; }, t = coverSay9(name, P, my, aw), a = String(X[0] || '');
-        return a && !/찾지 못했습니다\*\*/.test(a) ? a + '\n\n' + t : '🔖 🤝 **' + name + ' 님이 누구에게 맡겼는지 적힌 글은 최근 45일 메일에서 찾지 못했습니다**\n\n' + t;
+        return a && !/찾지 못했습니다\*\*/.test(a) ? a : '🔖 🤝 **' + name + ' 님이 누구에게 맡겼는지 적힌 글은 최근 45일 메일에서 찾지 못했습니다**\n\n' + t;
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return coverAsk9(q) && (!r || r.agent || !r.direct) ? { direct: '_qaCover9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return coverAsk9(q) ? false : sy.apply(this, arguments); };
