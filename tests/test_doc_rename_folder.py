@@ -59,52 +59,52 @@ def rename(folder, new_name):
 
 try:
     print('\n=== 1) 정상 이름 바꾸기 — CUSTOMER/<프로젝트> 가 새 이름으로 옮겨진다 ===')
-    os.makedirs(os.path.join(ROOT, 'CUSTOMER', 'LNW_27.0', 'ELECTRICAL'))
-    with open(os.path.join(ROOT, 'CUSTOMER', 'LNW_27.0', 'ELECTRICAL', 'spec.pdf'), 'w', encoding='utf-8') as f:
+    os.makedirs(os.path.join(ROOT, 'CUSTOMER', 'ZED_27.0', 'ELECTRICAL'))
+    with open(os.path.join(ROOT, 'CUSTOMER', 'ZED_27.0', 'ELECTRICAL', 'spec.pdf'), 'w', encoding='utf-8') as f:
         f.write('x')
-    os.makedirs(os.path.join(ROOT, 'CUSTOMER', 'KONAMI_KGP-4_55.0'))   # 남의 폴더
-    sc, body = rename('CUSTOMER/LNW_27.0', 'LNW_OBSIDIAN27_DB_27.0')
+    os.makedirs(os.path.join(ROOT, 'CUSTOMER', 'KORVAL_KVP-4_55.0'))   # 남의 폴더
+    sc, body = rename('CUSTOMER/ZED_27.0', 'ZED_BASALTON27_DB_27.0')
     check('200', sc == 200, sc)
     check('ok:true', body.get('ok') is True, body)
-    check('from/to', body.get('from') == 'CUSTOMER/LNW_27.0'
-          and body.get('to') == 'CUSTOMER/LNW_OBSIDIAN27_DB_27.0', body)
-    check('옛 폴더는 더 없다', not os.path.isdir(os.path.join(ROOT, 'CUSTOMER', 'LNW_27.0')))
-    newdir = os.path.join(ROOT, 'CUSTOMER', 'LNW_OBSIDIAN27_DB_27.0')
+    check('from/to', body.get('from') == 'CUSTOMER/ZED_27.0'
+          and body.get('to') == 'CUSTOMER/ZED_BASALTON27_DB_27.0', body)
+    check('옛 폴더는 더 없다', not os.path.isdir(os.path.join(ROOT, 'CUSTOMER', 'ZED_27.0')))
+    newdir = os.path.join(ROOT, 'CUSTOMER', 'ZED_BASALTON27_DB_27.0')
     check('새 폴더가 있다', os.path.isdir(newdir))
     check('안의 파일까지 그대로 옮겨졌다(내용 보존)',
           os.path.isfile(os.path.join(newdir, 'ELECTRICAL', 'spec.pdf')))
-    check('남의 폴더(KONAMI)는 안 건드렸다', os.path.isdir(os.path.join(ROOT, 'CUSTOMER', 'KONAMI_KGP-4_55.0')))
+    check('남의 폴더(KORVAL)는 안 건드렸다', os.path.isdir(os.path.join(ROOT, 'CUSTOMER', 'KORVAL_KVP-4_55.0')))
 
     print('\n=== 2) 옛 폴더가 없으면(아직 안 올린 자료) 성공으로 두고 아무것도 안 만든다 ===')
-    sc, body = rename('DOCUMENT/LNW_27.0', 'LNW_OBSIDIAN27_DB_27.0')
+    sc, body = rename('DOCUMENT/ZED_27.0', 'ZED_BASALTON27_DB_27.0')
     check('200', sc == 200, sc)
     check('ok:true', body.get('ok') is True, body)
     check('skipped:source-missing', body.get('skipped') == 'source-missing', body)
     check('새 폴더를 만들지 않는다(_docstore_dir 를 안 쓰므로)',
-          not os.path.isdir(os.path.join(ROOT, 'DOCUMENT', 'LNW_OBSIDIAN27_DB_27.0')))
-    check('옛 폴더도 생기지 않는다', not os.path.isdir(os.path.join(ROOT, 'DOCUMENT', 'LNW_27.0')))
+          not os.path.isdir(os.path.join(ROOT, 'DOCUMENT', 'ZED_BASALTON27_DB_27.0')))
+    check('옛 폴더도 생기지 않는다', not os.path.isdir(os.path.join(ROOT, 'DOCUMENT', 'ZED_27.0')))
 
     print('\n=== 3) 새 이름이 이미 있으면 덮지 않고 거부한다(409) ===')
-    os.makedirs(os.path.join(ROOT, 'MC', 'LNW_27.0'))
-    os.makedirs(os.path.join(ROOT, 'MC', 'LNW_OBSIDIAN27_DB_27.0'))
-    with open(os.path.join(ROOT, 'MC', 'LNW_OBSIDIAN27_DB_27.0', 'keep.txt'), 'w', encoding='utf-8') as f:
+    os.makedirs(os.path.join(ROOT, 'MC', 'ZED_27.0'))
+    os.makedirs(os.path.join(ROOT, 'MC', 'ZED_BASALTON27_DB_27.0'))
+    with open(os.path.join(ROOT, 'MC', 'ZED_BASALTON27_DB_27.0', 'keep.txt'), 'w', encoding='utf-8') as f:
         f.write('남의 내용 - 덮이면 안 된다')
-    sc, body = rename('MC/LNW_27.0', 'LNW_OBSIDIAN27_DB_27.0')
+    sc, body = rename('MC/ZED_27.0', 'ZED_BASALTON27_DB_27.0')
     check('409', sc == 409, sc)
     check('ok:false', body.get('ok') is False, body)
     check('collision:true', body.get('collision') is True, body)
-    check('두 폴더 다 그대로다', os.path.isdir(os.path.join(ROOT, 'MC', 'LNW_27.0'))
-          and os.path.isfile(os.path.join(ROOT, 'MC', 'LNW_OBSIDIAN27_DB_27.0', 'keep.txt')))
+    check('두 폴더 다 그대로다', os.path.isdir(os.path.join(ROOT, 'MC', 'ZED_27.0'))
+          and os.path.isfile(os.path.join(ROOT, 'MC', 'ZED_BASALTON27_DB_27.0', 'keep.txt')))
 
     print('\n=== 4) 새 이름에 경로 구분자가 있으면 거부한다 ===')
-    os.makedirs(os.path.join(ROOT, 'SUMMARY', 'LNW_27.0'), exist_ok=True)
-    sc, body = rename('SUMMARY/LNW_27.0', 'A/B')
+    os.makedirs(os.path.join(ROOT, 'SUMMARY', 'ZED_27.0'), exist_ok=True)
+    sc, body = rename('SUMMARY/ZED_27.0', 'A/B')
     check('400', sc == 400, sc)
     check('ok:false', body.get('ok') is False, body)
-    check('옛 폴더는 그대로다', os.path.isdir(os.path.join(ROOT, 'SUMMARY', 'LNW_27.0')))
+    check('옛 폴더는 그대로다', os.path.isdir(os.path.join(ROOT, 'SUMMARY', 'ZED_27.0')))
 
     print('\n=== 5) 화이트리스트 밖(최상위) 폴더는 거부한다 ===')
-    sc, body = rename('ETC_SOMETHING/LNW_27.0', 'NEW')
+    sc, body = rename('ETC_SOMETHING/ZED_27.0', 'NEW')
     check('400', sc == 400, sc)
     check('ok:false', body.get('ok') is False, body)
 

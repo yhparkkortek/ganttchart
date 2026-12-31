@@ -40,8 +40,8 @@ const P = win.MAIL_EVIDENCE_POLICY;
 let pass = 0, fail = 0;
 function ok(n, c, d) { if (c) { pass++; console.log('  OK   ' + n); } else { fail++; console.log('  FAIL ' + n + (d !== undefined ? '  — ' + JSON.stringify(d).slice(0, 400) : '')); } }
 const C = [
-    { drive_file_id: 'A', file_name: 'ZED_NIMBUSA32.json', model: 'NIMBUSA32', customer: 'ZED', keywords: ['NIMBUSA32', 'NIMBUSA-32', '507319', 'ZED'] },
-    { drive_file_id: 'B', file_name: 'ZED_BASALTON27.json', model: 'BASALTON', customer: 'ZED', keywords: ['BASALTON', '507888', 'ZED'] },
+    { drive_file_id: 'A', file_name: 'ZED_NIMBUSA32.json', model: 'NIMBUSA32', customer: 'ZED', keywords: ['NIMBUSA32', 'NIMBUSA-32', '907319', 'ZED'] },
+    { drive_file_id: 'B', file_name: 'ZED_BASALTON27.json', model: 'BASALTON', customer: 'ZED', keywords: ['BASALTON', '907888', 'ZED'] },
     { drive_file_id: 'C', file_name: 'ORVENTA43.json', model: 'ORVENTA 43', customer: 'ORVENTA', keywords: ['ORVENTA', 'ORVENTA 43'] },
 ];
 const raw = (subject, sender, fileName) => ({ subject, sender, fileName: fileName || ('m_' + Math.random().toString(36).slice(2)) });
@@ -129,9 +129,9 @@ P.promote = true;
 
 console.log('\n[6] (c-2) 제안 — AI 0 인데 관리번호가 한 후보에만 등록 → 그 후보로 대기');
 reset();
-r = resolveWith('견적 문의', 'new@vendor.com', '관리번호 #507888 건 단가 회신 요청', { '매칭신뢰도': '하', '주매칭프로젝트번호': 0, '매칭근거': '모름' });
+r = resolveWith('견적 문의', 'new@vendor.com', '관리번호 #907888 건 단가 회신 요청', { '매칭신뢰도': '하', '주매칭프로젝트번호': 0, '매칭근거': '모름' });
 ok('null → ambiguous(suggest) B', r.tag && r.tag.status === 'ambiguous' && r.tag.evidence === 'suggest' && r.tag.candidates[0].drive_file_id === 'B', r.tag);
-r = resolveWith('견적 문의', 'new@vendor.com', '#507888 과 #507319 둘 다', { '매칭신뢰도': '하', '주매칭프로젝트번호': 0 });
+r = resolveWith('견적 문의', 'new@vendor.com', '#907888 과 #907319 둘 다', { '매칭신뢰도': '하', '주매칭프로젝트번호': 0 });
 ok('두 후보에 근거가 갈리면 제안하지 않는다(미분류 유지)', r.tag === null, r.tag);
 
 console.log('\n[7] 발신자 기록 — 외부 발신자만, 건수·비율 문턱');

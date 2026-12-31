@@ -145,7 +145,7 @@ ok('/ai 질문 → 질문', B._tg_ai_strip('/ai 999001 재고 확인') == '99900
 ok('AI: 대문자·콜론', B._tg_ai_strip('AI: 이번 주 마감') == '이번 주 마감')
 ok('?오늘 → 오늘', B._tg_ai_strip('?오늘 일정') == '오늘 일정')
 ok('/질문 — 한글 접두어', B._tg_ai_strip('/질문 BOM 보여줘') == 'BOM 보여줘')
-ok('접두어 없는 보고 글은 None', B._tg_ai_strip('STELLAR32 점검\n한일: 원자재 확인') is None)
+ok('접두어 없는 보고 글은 None', B._tg_ai_strip('NIMBUSA32 점검\n한일: 원자재 확인') is None)
 ok('"한일:" 로 시작해도 None(일일보고 태그)', B._tg_ai_strip('한일: 회의') is None)
 ok('/ai 만 → 빈 문자열(도움말로 간다)', B._tg_ai_strip('/ai') == '')
 ok('너무 긴 질문은 자른다', len(B._tg_ai_strip('/ai ' + 'x' * 5000)) == B.TG_AI_MAX_QUESTION)
@@ -211,7 +211,7 @@ B._daily_brief_tick = _orig_brief
 
 print('\n[5] 접두어 없는 글은 예전처럼 일일보고로 간다(회귀)')
 reset()
-UPDATES.append(upd(1008, '111', 'STELLAR32 점검\n한일: 원자재 확인'))
+UPDATES.append(upd(1008, '111', 'NIMBUSA32 점검\n한일: 원자재 확인'))
 B._daily_tg_tick()
 rel = B._daily_rel(TODAY, 'yhpark')
 ok('보고 파일 생성', rel in NAS.files, list(NAS.files))
@@ -288,12 +288,12 @@ def pending(items, at=None, counts=None):
     NAS.put('/ROOT/' + PEND, json.dumps(doc, ensure_ascii=False).encode('utf-8'))
 
 
-ITEM = {'uid': 'ib_1731000000000_abcde', 'subject': 'Re: STELLAR32 CTR 납품 일정', 'from': 'kim@vendor.com',
+ITEM = {'uid': 'ib_1731000000000_abcde', 'subject': 'Re: NIMBUSA32 CTR 납품 일정', 'from': 'kim@vendor.com',
         'date': '2026-11-07 09:12', 'task': 'CTR 납품 일정 확인', 'basis': 'AI 중 — 스레드 기록 없음',
-        'cands': [{'id': 'fidA', 'name': 'LNW_STELLAR32_32.0.json', 'label': 'STELLAR32 32"'},
-                  {'id': 'fidB', 'name': 'LNW_STELLAR43_43.0.json', 'label': 'STELLAR43 43"'}]}
-ITEM2 = dict(ITEM, uid='ib_1731000000001_fghij', subject='OBSIDIAN AG 회로 검토',
-             cands=[{'id': 'fidC', 'name': 'OBSIDIAN.json', 'label': 'OBSIDIAN'}])
+        'cands': [{'id': 'fidA', 'name': 'ZED_NIMBUSA32_32.0.json', 'label': 'NIMBUSA32 32"'},
+                  {'id': 'fidB', 'name': 'ZED_NIMBUSA43_43.0.json', 'label': 'NIMBUSA43 43"'}]}
+ITEM2 = dict(ITEM, uid='ib_1731000000001_fghij', subject='BASALTON AG 회로 검토',
+             cands=[{'id': 'fidC', 'name': 'BASALTON.json', 'label': 'BASALTON'}])
 
 reset()
 UPDATES.append(upd(1030, '111', '/배분'))
@@ -319,7 +319,7 @@ ok('callback_data = pl|<uid>|<후보번호> · 보류는 |skip (64바이트 안)
    and kb['inline_keyboard'][1][0]['callback_data'] == 'pl|ib_1731000000000_abcde|1'
    and kb['inline_keyboard'][2][0]['callback_data'] == 'pl|ib_1731000000000_abcde|skip'
    and all(len(r[0]['callback_data'].encode('utf-8')) <= 64 for r in kb['inline_keyboard']), kb)
-ok('본문에 제목·발신·근거·후보 라벨', 'STELLAR32 CTR' in SENT[0][1] and 'kim@vendor.com' in SENT[0][1] and '스레드 기록 없음' in SENT[0][1] and 'STELLAR43' in SENT[0][1], SENT[0][1])
+ok('본문에 제목·발신·근거·후보 라벨', 'NIMBUSA32 CTR' in SENT[0][1] and 'kim@vendor.com' in SENT[0][1] and '스레드 기록 없음' in SENT[0][1] and 'NIMBUSA43' in SENT[0][1], SENT[0][1])
 ok('꼬리에 "실행은 PC 앱" 과 건수', '실행은 PC 앱' in SENT[2][1] and '2건' in SENT[2][1], SENT[2][1])
 ok('보여 주기만 — 큐엔 아무것도 없다', queue_files() == [], queue_files())
 
@@ -340,14 +340,14 @@ reset()
 pending([dict(ITEM, cands=[]), ITEM2])
 UPDATES.append(upd(1035, '111', '/배분'))
 B._daily_tg_tick()
-ok('후보 없는 항목은 건너뛴다(1건만 버튼)', len(SENT) == 2 and 'OBSIDIAN' in SENT[0][1] and SENT[0][2] is not None, [m[1][:40] for m in SENT])
+ok('후보 없는 항목은 건너뛴다(1건만 버튼)', len(SENT) == 2 and 'BASALTON' in SENT[0][1] and SENT[0][2] is not None, [m[1][:40] for m in SENT])
 
 print('\n[11] 버튼 답(callback_query) → 접수 파일(action place) + 버튼 떼기 + 접수 답 — 진짜 입구로')
 
 
 def cb(uid, chat, data, mid=77):
     return {'update_id': uid, 'callback_query': {'id': 'cq%d' % uid, 'from': {'id': int(chat)}, 'data': data,
-            'message': {'message_id': mid, 'chat': {'id': int(chat)}, 'text': '📨 1/2 Re: STELLAR32 <x>'}}}
+            'message': {'message_id': mid, 'chat': {'id': int(chat)}, 'text': '📨 1/2 Re: NIMBUSA32 <x>'}}}
 
 
 reset()
@@ -359,13 +359,13 @@ qf = queue_files()
 ok('접수 파일 <key>__cb<uid>.json 하나', qf == [Q_DIR + '/yhpark__cb1040.json'], qf)
 doc = json.loads(NAS.files[qf[0]]) if qf else {}
 ok('action place · 그 uid · 고른 후보(id fidB · idx 1 · 라벨)', doc.get('action') == 'place' and doc.get('uid') == 'ib_1731000000000_abcde'
-   and (doc.get('cand') or {}).get('id') == 'fidB' and doc['cand'].get('idx') == 1 and 'STELLAR43' in doc['cand'].get('label', ''), doc)
+   and (doc.get('cand') or {}).get('id') == 'fidB' and doc['cand'].get('idx') == 1 and 'NIMBUSA43' in doc['cand'].get('label', ''), doc)
 ok('chatId·key·reply·text 가 실려 있다(앱의 빈 요청 검사를 지난다)', doc.get('chatId') == '111' and doc.get('key') == 'yhpark' and doc.get('reply') == 'telegram' and doc.get('text'), doc)
 methods = [c[0] for c in CALLS]
 ok('answerCallbackQuery 1회 + editMessageText 1회', methods.count('answerCallbackQuery') == 1 and methods.count('editMessageText') == 1, methods)
 edit = [c[1] for c in CALLS if c[0] == 'editMessageText'][0] if 'editMessageText' in methods else {}
-ok('고친 메시지: 원문(escape)+"선택: STELLAR43", 버튼은 빈 배열(두 번 누르기 방지)',
-   '선택: STELLAR43' in edit.get('text', '') and '&lt;x&gt;' in edit.get('text', '') and edit.get('reply_markup', {}).get('inline_keyboard') == [] and edit.get('message_id') == 77, edit)
+ok('고친 메시지: 원문(escape)+"선택: NIMBUSA43", 버튼은 빈 배열(두 번 누르기 방지)',
+   '선택: NIMBUSA43' in edit.get('text', '') and '&lt;x&gt;' in edit.get('text', '') and edit.get('reply_markup', {}).get('inline_keyboard') == [] and edit.get('message_id') == 77, edit)
 ok('앱 신호 없음 → "꺼져 있는 것 같다" 덧붙임', '꺼져 있는' in edit.get('text', ''), edit.get('text'))
 ok('offset 올라감 · handled 1 · 보고 파일 없음', state().get('offset') == 1041 and res.get('handled') == 1 and B._daily_rel(TODAY, 'yhpark') not in NAS.files, (state(), res))
 
@@ -423,7 +423,7 @@ del CALLS[:]
 UPDATES.append(cb(1048, '111', 'pl|ib_1731000000000_abcde|0'))
 B._daily_tg_tick()
 edit = [c[1] for c in CALLS if c[0] == 'editMessageText'][0]
-ok('앱이 살아 있으면 "꺼져 있다" 를 안 붙인다', '선택: STELLAR32' in edit.get('text', '') and '꺼져 있는' not in edit.get('text', ''), edit.get('text'))
+ok('앱이 살아 있으면 "꺼져 있다" 를 안 붙인다', '선택: NIMBUSA32' in edit.get('text', '') and '꺼져 있는' not in edit.get('text', ''), edit.get('text'))
 
 print('\n[12] 아침 브리핑에 보관함 대기 건수 — 목록이 하루 안일 때만')
 reset()

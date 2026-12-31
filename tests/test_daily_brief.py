@@ -136,7 +136,7 @@ def my_msg():
 
 META = {'프로젝트담당자': '박용훈', 'HW담당자': '김팀원', 'FW담당자': '조익현,Y.Park', '기구담당자': '남'}
 P1 = project_doc([
-    row(0, 'STELLAR32', '', D(-30), D(30)),                        # 부모(리프 아님)
+    row(0, 'NIMBUSA32', '', D(-30), D(30)),                        # 부모(리프 아님)
     row(1, '회로 설계 지연', 'HW', D(-10), D(-2)),                   # 김팀원 — 지연
     row(1, 'PM 오늘 마감', 'PM', D(-5), D(0)),                      # 나(PM) — 오늘 마감
     row(1, 'FW 이번 주', 'FW', D(1), D(3)),                        # 나(별칭 Y.Park, 쉼표 다중) — 이번 주
@@ -148,7 +148,7 @@ P1 = project_doc([
 ], META)
 
 print('\n[1] 내 업무만 · 섹션 분류(지연/오늘 마감/오늘 시작/이번 주) · 리프·완료·날짜없음 제외')
-reset([('LNW_STELLAR32.json', P1, None)])
+reset([('ZED_NIMBUSA32.json', P1, None)])
 r = B._daily_brief_tick(force=True)
 ok('두 사람에게 발송(봇 없는 사람 제외)', sorted(r.get('sent') or []) == ['kim', 'yhpark'], r)
 m = my_msg()[0] if my_msg() else ''
@@ -157,23 +157,23 @@ ok('이번 주 — FW 이번 주(별칭 Y.Park, 쉼표 다중으로 잡힘)', 'F
 # [2026-11-26] '오늘 시작'·'진행 중' 칸은 기본으로 끈다(showStartAndProgress) — 메일 행 노이즈의 주범이었다.
 ok('오늘 시작 칸은 기본으로 없다', '오늘 시작' not in m, m)
 ok('남의 지연(회로 설계)은 내 브리핑에 없다', '회로 설계 지연' not in m, m)
-ok('완료·날짜 없음·7일 밖·부모 행은 없다', all(x not in m for x in ['PM 완료된 지연', '날짜 없음', 'PM 먼 미래', 'STELLAR32</i>']) and '• STELLAR32' not in m, m)
+ok('완료·날짜 없음·7일 밖·부모 행은 없다', all(x not in m for x in ['PM 완료된 지연', '날짜 없음', 'PM 먼 미래', 'NIMBUSA32</i>']) and '• NIMBUSA32' not in m, m)
 ok('내 지연 섹션은 없다(지연이 없으니까)', '지연(미완료)' not in m, m)
 km = [x for c, x in SENT if c == '222'][0]
 ok('김팀원 — 지연(회로 설계)만, 내 오늘 마감은 없다', '지연' in km and '회로 설계 지연' in km and 'PM 오늘 마감' not in km, km)
 B.DAILY_BRIEF['showStartAndProgress'] = True
-reset([('LNW_STELLAR32.json', P1, None)])
+reset([('ZED_NIMBUSA32.json', P1, None)])
 B._daily_brief_tick(force=True)
 m1b = my_msg()[0] if my_msg() else ''
 km1b = [x for c, x in SENT if c == '222'][0]
 ok('스위치를 켜면 예전처럼 오늘 시작(나+김 둘 다)', 'PM 오늘 시작' in m1b and 'PM 오늘 시작' in km1b, m1b)
 B.DAILY_BRIEF['showStartAndProgress'] = False
-ok('프로젝트 이름이 붙는다', '[LNW_STELLAR32]' in m, m)
+ok('프로젝트 이름이 붙는다', '[ZED_NIMBUSA32]' in m, m)
 
 print('\n[2] 어제 보고 여부 — 없으면 한 줄, 있으면 없다')
 ok('어제 보고 없음 → 안내 줄', '어제 일일보고가 <b>없습니다</b>' in m, m)
 yday = YMD(D(-1))
-reset([('LNW_STELLAR32.json', P1, None)])
+reset([('ZED_NIMBUSA32.json', P1, None)])
 NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'items': [{'name': 'x'}]})
 B._daily_brief_tick(force=True)
 ok('어제 보고 있음 → 그 줄 없음', '어제 일일보고' not in my_msg()[0], my_msg())
@@ -189,20 +189,20 @@ r = B._daily_brief_tick(force=True, only_key='yhpark')
 ok('어제 보고 없음 → "마감·지연 없음" + 보고 안내로 보낸다', len(my_msg()) == 1 and '없습니다' in my_msg()[0] and '마감·지연 업무는 없습니다' in my_msg()[0], my_msg())
 
 print('\n[4] 모르면 안 보낸다 — 색인 실패 0건 · 파일 하나 실패는 본문에 밝힌다')
-reset([('LNW_STELLAR32.json', P1, None)])
+reset([('ZED_NIMBUSA32.json', P1, None)])
 NAS.fail_read.add('App_Config/project_index.json')
 r = B._daily_brief_tick(force=True)
 ok('색인 실패 → ok False · 발송 0', r.get('ok') is False and not SENT, r)
-reset([('LNW_STELLAR32.json', P1, None), ('BROKEN.json', None, None)])
+reset([('ZED_NIMBUSA32.json', P1, None), ('BROKEN.json', None, None)])
 B._daily_brief_tick(force=True, only_key='yhpark')
 ok('읽지 못한 프로젝트 1개를 본문에 적는다', len(my_msg()) == 1 and '프로젝트 1개를 읽지 못해' in my_msg()[0], my_msg())
 
 print('\n[5] 관문 — 담당 PC·켜짐·근무일·시각·하루 한 번')
-reset([('LNW_STELLAR32.json', P1, None)], state={'briefAt': '23:59'})
+reset([('ZED_NIMBUSA32.json', P1, None)], state={'briefAt': '23:59'})
 ok('시각 전이면 건너뜀', B._daily_brief_tick().get('skipped') == 'before-time')
-reset([('LNW_STELLAR32.json', P1, None)], state={'briefAt': '00:00', 'briefEnabled': False})
+reset([('ZED_NIMBUSA32.json', P1, None)], state={'briefAt': '00:00', 'briefEnabled': False})
 ok('꺼져 있으면 건너뜀', B._daily_brief_tick().get('skipped') == 'disabled')
-reset([('LNW_STELLAR32.json', P1, None)], state={'briefAt': '00:00'})
+reset([('ZED_NIMBUSA32.json', P1, None)], state={'briefAt': '00:00'})
 NONWORK[0] = True
 ok('비근무일 건너뜀', B._daily_brief_tick().get('skipped') == 'non-workday')
 NONWORK[0] = False
@@ -214,16 +214,16 @@ with open(STATE, 'r', encoding='utf-8') as f:
 ok('lastFired 에 오늘 날짜', (st.get('briefLastFired') or {}).get('yhpark') == YMD(TODAY), st)
 other = [dict(m) for m in ROSTER]
 other[0] = dict(other[0], notifier=False)
-reset([('LNW_STELLAR32.json', P1, None)], state={'briefAt': '00:00'}, roster=other)
+reset([('ZED_NIMBUSA32.json', P1, None)], state={'briefAt': '00:00'}, roster=other)
 ok('담당 PC 가 아니면 자동 틱은 안 돈다', B._daily_brief_tick().get('skipped') == 'not-notifier')
 ok('미리보기(force+only_key) 는 담당이 아니어도 나에게만', B._daily_brief_tick(force=True, only_key='yhpark').get('sent') == ['yhpark'] and len(SENT) == 1)
 
 print('\n[6] 캐시 — updated_at 이 같으면 프로젝트 파일을 다시 안 내려받는다 · 완료 프로젝트는 안 읽는다')
-reset([('LNW_STELLAR32.json', P1, None), ('DONE.json', P1, {'completed': True})])
+reset([('ZED_NIMBUSA32.json', P1, None), ('DONE.json', P1, {'completed': True})])
 B._daily_brief_tick(force=True, only_key='yhpark')
-n1 = NAS.downloads.count('개발3팀/LNW_STELLAR32.json')
+n1 = NAS.downloads.count('개발3팀/ZED_NIMBUSA32.json')
 B._daily_brief_tick(force=True, only_key='yhpark')
-n2 = NAS.downloads.count('개발3팀/LNW_STELLAR32.json')
+n2 = NAS.downloads.count('개발3팀/ZED_NIMBUSA32.json')
 ok('두 번째 틱은 내려받기 0', n1 == 1 and n2 == 1, (n1, n2))
 ok('완료 프로젝트는 안 읽었다', 'DONE.json' not in ' '.join(NAS.downloads))
 
@@ -318,7 +318,7 @@ ok('아직 시작 안 한 업무는 "진행 중" 에 안 든다(오늘이 기간
 #    ════════════════════════════════════════════════════════════════════
 print('\n[11] 색인 file_name 이 낡았어도 drive_file_id 로 다시 풀어 읽는다')
 PRENAMED = project_doc([row(1, 'PM 이사간 업무 오늘 마감', 'PM', D(-5), D(0))], META)
-reset([('LNW_STELLAR32.json', P1, None)])
+reset([('ZED_NIMBUSA32.json', P1, None)])
 # ⚠️ 색인엔 옛 이름(`OLD_NAME.json`)이 남아 있지만, 실제 파일은 이미 `NEW_NAME.json` 으로
 #    저장돼 있다 — `nas_id_map.json` 만 그 사실을 안다.
 NAS.files['개발3팀/NEW_NAME.json'] = json.dumps(PRENAMED, ensure_ascii=False)
@@ -380,15 +380,15 @@ ROSTER2 = [dict(ROSTER[0], briefTeam=True), ROSTER[1], ROSTER[2],
            {'key': 'other', 'name': '타팀원', 'team': '개발1팀', 'tgChatId': '333'}]
 reset([('NEW.json', PNEW, None)], roster=ROSTER2)
 NAS.files[B._daily_rel(yday, 'yhpark')] = json.dumps({'items': [
-    {'name': '승인원 정리', 'project': 'LNW_STELLAR32.json', 'note': '정리함', 'next': '고객 회신 확인', 'issue': ''},
-    {'name': '샘플 출하', 'project': 'LNW_OBSIDIAN', 'next': '', 'issue': '포장재 입고 지연'}]}, ensure_ascii=False)
+    {'name': '승인원 정리', 'project': 'ZED_NIMBUSA32.json', 'note': '정리함', 'next': '고객 회신 확인', 'issue': ''},
+    {'name': '샘플 출하', 'project': 'ZED_BASALTON', 'next': '', 'issue': '포장재 입고 지연'}]}, ensure_ascii=False)
 NAS.files[B._daily_rel(yday, 'kim')] = json.dumps({'items': [
     {'name': '회로 검토', 'project': 'P', 'issue': '부품 단종 — 대체품 필요'},
     {'name': '문제 없는 일', 'project': 'P', 'next': '계속'}]}, ensure_ascii=False)
 NAS.files[B._daily_rel(yday, 'other')] = json.dumps({'items': [{'name': '남의 팀 일', 'issue': '다른 팀 막힘'}]}, ensure_ascii=False)
 B._daily_brief_tick(force=True)
 m13 = my_msg()[0] if my_msg() else ''
-ok('📔 어제 적은 해야 할 일(업무·프로젝트·글)', '어제(' in m13 and '고객 회신 확인' in m13 and '[LNW_STELLAR32]' in m13 and '승인원 정리' in m13, m13)
+ok('📔 어제 적은 해야 할 일(업무·프로젝트·글)', '어제(' in m13 and '고객 회신 확인' in m13 and '[ZED_NIMBUSA32]' in m13 and '승인원 정리' in m13, m13)
 ok('⛔ 어제 적은 막힌 일', '막힌 일' in m13 and '포장재 입고 지연' in m13, m13)
 ok('👥 팀 막힌 일 — 같은 팀 김팀원 것만', '팀원이 어제 적은 막힌 일' in m13 and '김팀원' in m13 and '부품 단종' in m13, m13)
 ok('👥 다른 팀·막힘 없는 항목은 안 든다', '다른 팀 막힘' not in m13 and '문제 없는 일' not in m13, m13)

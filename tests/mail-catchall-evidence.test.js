@@ -98,7 +98,7 @@ j = ctx.mailRouteJudge({ subject: 'KORVAL 55" KVP-4 샘플', sender: 'x@kortek.c
 ok('크기가 맞으면 그대로 간다', !!(j.target && j.target.drive_file_id === 'KG'), j);
 
 console.log('\n[7] 결재 양식 이름은 식별자가 아니다 · 형제 모두 배치도 크기로 막는다 (2026-11-25 3차)');
-const KN = { drive_file_id: 'KN', file_name: 'KORVAL_C Curved (3000R)_75.0.json', model: 'C Curved (3000R)', customer: 'KORVAL>C Curved(3000R) EC', inch: '75', keywords: ['C Curved (3000R)', '연구개발과제 발의서', '507635'] };
+const KN = { drive_file_id: 'KN', file_name: 'KORVAL_C Curved (3000R)_75.0.json', model: 'C Curved (3000R)', customer: 'KORVAL>C Curved(3000R) EC', inch: '75', keywords: ['C Curved (3000R)', '연구개발과제 발의서', '907635'] };
 const A1 = { drive_file_id: 'A1', file_name: 'ORVENTA_FLAT_55.0.json', model: 'ORVENTA 55FLAT', customer: 'ORVENTA>55FLAT', inch: '55', keywords: ['55FLAT'] };
 const A2 = { drive_file_id: 'A2', file_name: 'ORVENTA_C-R2100_55.0.json', model: 'ORVENTA 55C-R2100', customer: 'ORVENTA>55C-R2100', inch: '55', keywords: ['55C-R2100'] };
 const C7 = [KN, KG, ST, A1, A2];
@@ -110,7 +110,7 @@ j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] ORVENTA 43" �
 ok('43" 결재가 55" 형제 모두에 안 간다', !(j.decision === 'auto' && j.target && /^A/.test(j.target.drive_file_id)), j);
 
 console.log('\n[8] 모델명 조각 button·deck, PN 꼬리 ALT3 는 단서가 아니다 (2026-11-25 실측 — 광고 메일 7건)');
-const UH = { drive_file_id: 'UH', file_name: 'ORDELSA_BTN_14.0.json', model: 'BTN 14', customer: 'ORDELSA>BTN', inch: '14', keywords: ['BTN 14', 'Ordelsa Marlow 14inch Button Deck', '507504'] };
+const UH = { drive_file_id: 'UH', file_name: 'ORDELSA_BTN_14.0.json', model: 'BTN 14', customer: 'ORDELSA>BTN', inch: '14', keywords: ['BTN 14', 'Ordelsa Marlow 14inch Button Deck', '907504'] };
 const SB = { drive_file_id: 'SB', file_name: 'ZED_VKBT_27.0.json', model: 'VKBTQ', customer: 'ZED>VKBTQ', inch: '27', keywords: ['VKBTQ', '1970864-ALT3'] };
 j = ctx.mailRouteJudge({ subject: '[신간리포트] 2026 이차전지 시장전망', sender: 'news@forum.kr', body: '지금 신청하기 button 을 눌러 주세요', refs: [] }, [UH, ST, KG], null);
 ok('광고 메일 본문의 button 으로 ORDELSA 에 안 간다', !(j.target && j.target.drive_file_id === 'UH'), j);
@@ -120,18 +120,18 @@ j = ctx.mailRouteJudge({ subject: 'Drawing Review #1904319-VAR2_ALT3 panel', sen
 ok('PN 꼬리 ALT3 로 VKBT 에 안 간다', !(j.target && j.target.drive_file_id === 'SB'), j);
 
 console.log('\n[9] 표면처리·부품 업체 낱말 · 고객사 가드 · 공통 건의 관리번호 (2026-11-30 실측)');
-const OB9 = { drive_file_id: 'OB9', file_name: 'ZED_BASALTON27_DB_27.0.json', model: 'BASALTON27_DB', customer: 'ZED>BASALTON27_DB', inch: '27', keywords: ['BASALTON AG/AR/AF', 'AGARAF', '507416'] };
-const KB9 = { drive_file_id: 'KB9', file_name: 'KORVAL_BTN 19 12_R1.5.json', model: 'BTN 19" 1/2', customer: 'KORVAL>BTN 19" 1/2', inch: '19', keywords: ['TBX 19" 1/2', '507267', 'HiDeep Touch IC', '양산 제품 List'] };
-const L79 = { drive_file_id: 'L79', file_name: 'ZED_L7 Harvest Gauge_31.5.json', model: 'L7 Harvest Gauge', customer: 'ZED>L7 Harvest Gauge', inch: '31.5', keywords: ['L7 Harvest Gauge', '507371'] };
+const OB9 = { drive_file_id: 'OB9', file_name: 'ZED_BASALTON27_DB_27.0.json', model: 'BASALTON27_DB', customer: 'ZED>BASALTON27_DB', inch: '27', keywords: ['BASALTON AG/AR/AF', 'AGARAF', '907416'] };
+const KB9 = { drive_file_id: 'KB9', file_name: 'KORVAL_BTN 19 12_R1.5.json', model: 'BTN 19" 1/2', customer: 'KORVAL>BTN 19" 1/2', inch: '19', keywords: ['TBX 19" 1/2', '907267', 'HiDeep Touch IC', '양산 제품 List'] };
+const L79 = { drive_file_id: 'L79', file_name: 'ZED_L7 Harvest Gauge_31.5.json', model: 'L7 Harvest Gauge', customer: 'ZED>L7 Harvest Gauge', inch: '31.5', keywords: ['L7 Harvest Gauge', '907371'] };
 const S9 = { drive_file_id: 'S9', file_name: 'ZED_NIMBUSA32_32.0.json', model: 'NIMBUSA32', customer: 'ZED>NIMBUSA32', inch: '32', keywords: ['NIMBUSA32'] };
 const C9 = [OB9, KB9, L79, S9];
-j = ctx.mailRouteJudge({ subject: 'ZED N27 UPR (#507146) Rev. F.1 FA 샘플 의뢰서', sender: 'x@kortek.co.kr', body: 'AG/AR/AF Glass 적용', refs: [] }, C9, null);
+j = ctx.mailRouteJudge({ subject: 'ZED N27 UPR (#907146) Rev. F.1 FA 샘플 의뢰서', sender: 'x@kortek.co.kr', body: 'AG/AR/AF Glass 적용', refs: [] }, C9, null);
 ok('AG/AR/AF 표면처리로 BASALTON27 에 안 간다', !(j.target && j.target.drive_file_id === 'OB9'), j);
 j = ctx.mailRouteJudge({ subject: '[ZED N27 iDeck 19.4"]_Touch Controller 및 FW 변경', sender: 'x@kortek.co.kr', body: 'HiDeep Touch IC 적용', refs: [] }, C9, null);
 ok('제목이 ZED 인데 부품 업체 이름으로 KORVAL 에 안 간다', !(j.target && j.target.drive_file_id === 'KB9'), j);
-j = ctx.mailRouteJudge({ subject: '[TBX(KAP)_19" 1/2 BTN] 507267 Touch FW 변경', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
+j = ctx.mailRouteJudge({ subject: '[TBX(KAP)_19" 1/2 BTN] 907267 Touch FW 변경', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
 ok('계열사 이름(TBX)을 키워드에 가진 KORVAL 프로젝트는 그대로 간다', !!(j.target && j.target.drive_file_id === 'KB9'), j);
-j = ctx.mailRouteJudge({ subject: '[회의록] ZED>L7 Harvest Gauge>31.5MVD(507371)_BOM 정합성 점검회의', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
+j = ctx.mailRouteJudge({ subject: '[회의록] ZED>L7 Harvest Gauge>31.5MVD(907371)_BOM 정합성 점검회의', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
 ok('회의록이라도 제목의 관리번호가 가리키는 한 프로젝트로', !!(j.target && j.target.drive_file_id === 'L79') && !(j.extra && j.extra.length), j);
 
 console.log('\n결과: ' + pass + '/' + (pass + fail) + ' 통과');
