@@ -233,12 +233,15 @@
         }
     };
 
+    /** ❓ "부품 들어왔어" 는 묻는 말이다 — 물음표가 없어 업무를 '한 일' 로 바꾸는 초안을 만들었다(2026-12-31 실측). 바꾸라는 말이나 업무 번호가 있으면 아니다 */
+    window._qaAskOnly9 = function (q) { var s = String(q || '').split(' — ')[0].trim(); return s.length < 60 && /(왔|됐|되었|났|있|했|갔|받았|보냈|끝났|올렸|샀|봤)(어|어요|나|나요|니|습니까|는지|을까|지)\s*[?？]?$/.test(s) && !/#G|\d\s*번|바꿔|닫아|닫을|완료(로|\s*처리)|처리해|표시|지워|삭제|옮겨|켜|꺼|등록|넣어|적어|기록|추가|해\s*줘|다고|대$/.test(s); };
     // 공용 루프 — opts.provider('claude'|'gemini', 기본 claude) · opts.compare(초안을 대기 상태로 남기지 않음)
     window._qaAgentLoop = async function (question, opts) {
         opts = opts || {};
         var C = window.QA_CLAUDE_AGENT, onStep = opts.onStep || function () {};
         var A = ADAPTERS[opts.provider || 'claude'], model = opts.model || A.model();
         var tools = toolList(), system = systemOf(question, opts.priorHistory);
+        if (window._qaAskOnly9(question)) { tools = tools.filter(function (t) { return !/^(gantt_(set_status|delete_row|move_foreign|pin_alarm)|daily_)/.test(t.name) || !/^\[실행/.test(t.description); }); system += '\n\n[묻는 말] 사용자는 어떻게 됐는지 **묻고 있다**. 끝났다고 알려 주는 말로 듣지 마라. 첫 줄에 찾은 만큼 답하고(들어왔다는 글이 있는지, 예정만 있는지), 상태를 바꾸자고 하지 마라.'; }
         var les = window._qaLessonsText ? await window._qaLessonsText(question) : ''; if (les) system += '\n\n' + les;   // 📘 사람이 가르친 교훈(js/145)
         system += '\n\n[없다와 못 찾았다] 조회에서 안 나온 것은 "없다"·"기록 없음" 이 아니라 "앱에서 찾지 못했다" 로 적어라. 누가 묻고 누가 답했는지는 그 메일을 보낸 사람으로 가리고, 제목에 불린 사람을 말한 사람으로 바꾸지 마라.';
         if (opts.evidence) opts.evidence = window._qaNoPriv9(opts.evidence);
