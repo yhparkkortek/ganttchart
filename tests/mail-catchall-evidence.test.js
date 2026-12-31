@@ -3,7 +3,7 @@
 
        node tests/mail-catchall-evidence.test.js
 
-   실사고: UL 'Draft 성적서 전달 건'(STELLAR32 건)이 옛 규칙('kortek' 낱말)으로 KORTEK_개발업무에 자동 배치됐고,
+   실사고: UL 'Draft 성적서 전달 건'(NIMBUSA32 건)이 옛 규칙('kortek' 낱말)으로 KORTEK_개발업무에 자동 배치됐고,
    같은 발신자의 다음 메일 'UL Draft report 확인 요청의 건' 이 그 기록을 근거로 삼을 수 있었다.
    검사 대상은 진짜 js/61 · js/74. 가짜는 경계(localStorage·nasAppFile·타이머)뿐.
    ============================================================================ */
@@ -27,16 +27,16 @@ for (const f of ['52-approval-doctypes.js', '61-mail-evidence.js', '74-mail-rout
 let pass = 0, fail = 0;
 function ok(n, c, d) { if (c) { pass++; console.log('  OK   ' + n); } else { fail++; console.log('  FAIL ' + n + (d !== undefined ? '  — ' + JSON.stringify(d).slice(0, 300) : '')); } }
 
-const ST = { drive_file_id: 'ST', file_name: 'LNW_STELLAR32_32.0.json', model: 'STELLAR32', customer: 'LNW>STELLAR32', keywords: ['STELLAR32', 'E159083'] };
+const ST = { drive_file_id: 'ST', file_name: 'ZED_NIMBUSA32_32.0.json', model: 'NIMBUSA32', customer: 'ZED>NIMBUSA32', keywords: ['NIMBUSA32', 'E900000'] };
 const CA = { drive_file_id: 'CA', file_name: 'KORTEK_개발업무.json', model: '개발업무', customer: 'KORTEK>개발업무', keywords: ['개발업무', 'agile'] };
-const OB = { drive_file_id: 'OB', file_name: 'LNW_OBSIDIAN27.json', model: 'OBSIDIAN', customer: 'LNW>OBSIDIAN', keywords: ['OBSIDIAN'] };
+const OB = { drive_file_id: 'OB', file_name: 'ZED_BASALTON27.json', model: 'BASALTON', customer: 'ZED>BASALTON', keywords: ['BASALTON'] };
 const C = [ST, CA, OB];
-const UL = '"Kim, Jayden" <Jayden.Kim@ul.com>';
+const UL = '"Kim, Jamie" <Jamie.Kim@ul.com>';
 
 console.log('\n[1] 판정 함수 — 후보 목록 · 파일 이름 둘 다로 잡무를 알아본다');
 ok('후보 id 로', ctx._mailRouteIsCatchAllRecord('CA', '', C) === true);
 ok('후보에 없어도 파일 이름으로', ctx._mailRouteIsCatchAllRecord('zz', 'KORTEK_개발업무.json', []) === true);
-ok('보통 프로젝트는 아니다', ctx._mailRouteIsCatchAllRecord('ST', 'LNW_STELLAR32_32.0.json', C) === false);
+ok('보통 프로젝트는 아니다', ctx._mailRouteIsCatchAllRecord('ST', 'ZED_NIMBUSA32_32.0.json', C) === false);
 
 console.log('\n[2] js/61 발신자 근거 — 잡무로 간 기록은 세지 않는다');
 const P = ctx.MAIL_EVIDENCE_POLICY;
@@ -47,7 +47,7 @@ ok('발신자 기록 총수에서도 빠진다', ev.per[0].senderTotal === 0, ev
 ok('강한 근거가 하나도 없다', ev.strongIdx.length === 0, ev.strongIdx);
 for (let i = 0; i < Math.max(3, P.senderMin || 3); i++) ctx.mailEvidenceRecord('ST', ST.file_name, { subject: 'UL 성적서 ' + i, sender: UL, fileName: 'st' + i }, 'auto');
 ev = ctx.mailEvidenceFor({ subject: 'UL Draft report 확인 요청의 건', sender: UL, body: '' }, C);
-ok('보통 프로젝트로 간 기록은 그대로 센다(STELLAR32 강함)', ev.per[0].senderStrong === true && ev.per[0].senderShare === 1, ev.per[0]);
+ok('보통 프로젝트로 간 기록은 그대로 센다(NIMBUSA32 강함)', ev.per[0].senderStrong === true && ev.per[0].senderShare === 1, ev.per[0]);
 
 console.log('\n[3] js/61 스레드 근거 — 잡무 자동 배치는 빼고, 사람이 넣은 것은 센다');
 ctx.mailEvidenceRecord('CA', CA.file_name, { subject: 'EMC 3m chamber 사용 협조', sender: 'a@kortek.co.kr', fileName: 't1' }, 'auto');
@@ -72,66 +72,66 @@ j = ctx.mailRouteJudge({ subject: 'RE: ' + S3, sender: UL, body: '', refs: [] },
 ok('보통 프로젝트 자동 배치 스레드는 그대로', j.basis === 'thread' && j.target && j.target.drive_file_id === 'OB', j);
 
 console.log('\n[5] 범용어 — 형태 이름(btn)·문서 종류(환경 대응)는 단서가 아니다 (2026-11-25 실측)');
-const UN = { drive_file_id: 'UN', file_name: 'UNIDESA_BTN_14.0.json', model: 'BTN', customer: 'UNIDESA>BTN', keywords: ['UNIDESA'] };
-const CI = { drive_file_id: 'CI', file_name: 'LNW_Cosmic iDeck_18.5.json', model: 'Cosmic 18.5', customer: 'LNW>Cosmic iDeck', keywords: ['Cosmic 18.5', '환경 대응', 'ROHS'] };
-const CU = { drive_file_id: 'CU', file_name: 'LNW_Cosmic_Upright Profile_49.0.json', model: 'Cosmic Upright 49', customer: 'LNW>Cosmic_Upright Profile', keywords: ['Cosmic Upright 49', 'ANEMONE-8V'] };   // 실제 색인처럼 Cosmic 이 둘이어야 'cosmic' 이 고유어가 안 된다
+const UN = { drive_file_id: 'UN', file_name: 'ORDELSA_BTN_14.0.json', model: 'BTN', customer: 'ORDELSA>BTN', keywords: ['ORDELSA'] };
+const CI = { drive_file_id: 'CI', file_name: 'ZED_Nimbrel iDeck_18.5.json', model: 'Nimbrel 18.5', customer: 'ZED>Nimbrel iDeck', keywords: ['Nimbrel 18.5', '환경 대응', 'ROHS'] };
+const CU = { drive_file_id: 'CU', file_name: 'ZED_Nimbrel_Upright Profile_49.0.json', model: 'Nimbrel Upright 49', customer: 'ZED>Nimbrel_Upright Profile', keywords: ['Nimbrel Upright 49', 'ANEMONE-8V'] };   // 실제 색인처럼 Nimbrel 이 둘이어야 'nimbrel' 이 고유어가 안 된다
 const C5 = [ST, UN, CI, CU];
-j = ctx.mailRouteJudge({ subject: 'RE: Light & Wonder Sustainability Data Request', sender: 'kimdh@kortek.co.kr', body: 'Dual MVD, TOPPER, BTN 3종 재활용률 BOM 정리', refs: [] }, C5, null);
-ok('본문의 BTN 으로 UNIDESA>BTN 에 안 간다', !(j.target && j.target.drive_file_id === 'UN'), j);
-j = ctx.mailRouteJudge({ subject: "[환경 대응 의뢰서] Cosmic Dual Main Top Cover Assy'", sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
-ok('"환경 대응" 하나로 Cosmic iDeck 에 안 간다', !(j.target && j.target.drive_file_id === 'CI'), j);
-j = ctx.mailRouteJudge({ subject: '[환경 대응 의뢰서] LNW _Cosmic 18.5" iDeck', sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
-ok('모델(Cosmic 18.5)이 적힌 건 그대로 간다', !!(j.target && j.target.drive_file_id === 'CI'), j);
+j = ctx.mailRouteJudge({ subject: 'RE: Zed Wonder Sustainability Data Request', sender: 'naraeo@kortek.co.kr', body: 'Dual MVD, TOPPER, BTN 3종 재활용률 BOM 정리', refs: [] }, C5, null);
+ok('본문의 BTN 으로 ORDELSA>BTN 에 안 간다', !(j.target && j.target.drive_file_id === 'UN'), j);
+j = ctx.mailRouteJudge({ subject: "[환경 대응 의뢰서] Nimbrel Dual Main Top Cover Assy'", sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
+ok('"환경 대응" 하나로 Nimbrel iDeck 에 안 간다', !(j.target && j.target.drive_file_id === 'CI'), j);
+j = ctx.mailRouteJudge({ subject: '[환경 대응 의뢰서] ZED _Nimbrel 18.5" iDeck', sender: 'x@kortek.co.kr', body: '', refs: [] }, C5, null);
+ok('모델(Nimbrel 18.5)이 적힌 건 그대로 간다', !!(j.target && j.target.drive_file_id === 'CI'), j);
 
 console.log('\n[6] 보관함 대기 재점검 (2026-11-25 2차 실측) — 부품 코드·형태 낱말·크기');
-const KG = { drive_file_id: 'KG', file_name: 'KONAMI_KGP-4_55.0.json', model: 'KGP-4', customer: 'KONAMI>KGP-4', inch: '55', keywords: ['KGP-4', 'C Curved', 'Narrow'] };
-const SG = { drive_file_id: 'SG', file_name: 'LNW(SG)_SSBT_27.0.json', model: 'SSBTX27', customer: 'LNW(SG)>SSBT', inch: '27', keywords: ['SSBTX27'] };
-const O2 = { drive_file_id: 'O2', file_name: 'LNW_OBSIDIAN27_DB_27.0.json', model: 'OBSIDIAN27_DB', customer: 'LNW>OBSIDIAN 27', inch: '27', keywords: ['OBSIDIAN27_DB', '302601', '303033'] };
+const KG = { drive_file_id: 'KG', file_name: 'KORVAL_KVP-4_55.0.json', model: 'KVP-4', customer: 'KORVAL>KVP-4', inch: '55', keywords: ['KVP-4', 'C Curved', 'Narrow'] };
+const SG = { drive_file_id: 'SG', file_name: 'ZED(SG)_VKBT_27.0.json', model: 'VKBTX27', customer: 'ZED(SG)>VKBT', inch: '27', keywords: ['VKBTX27'] };
+const O2 = { drive_file_id: 'O2', file_name: 'ZED_BASALTON27_DB_27.0.json', model: 'BASALTON27_DB', customer: 'ZED>BASALTON 27', inch: '27', keywords: ['BASALTON27_DB', '309601', '309033'] };
 const C6 = [KG, SG, O2, ST];
-j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] KONAMI>75" C Curved(3000R) EC', sender: 'x@kortek.co.kr', body: '', refs: [] }, C6, null);
-ok('75" 결재가 KONAMI 한 단어로 55" KGP-4 에 안 간다(크기 가드)', !(j.target && j.target.drive_file_id === 'KG') && j.basis === 'size_mismatch', j);
+j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] KORVAL>75" C Curved(3000R) EC', sender: 'x@kortek.co.kr', body: '', refs: [] }, C6, null);
+ok('75" 결재가 KORVAL 한 단어로 55" KVP-4 에 안 간다(크기 가드)', !(j.target && j.target.drive_file_id === 'KG') && j.basis === 'size_mismatch', j);
 j = ctx.mailRouteJudge({ subject: 'C Curved 패널 곡률 문의', sender: 'x@kortek.co.kr', body: '', refs: [] }, C6, null);
 ok('"C Curved" 는 식별자가 아니다', !(j.basis && /identifier/.test(j.basis)), j);
-j = ctx.mailRouteJudge({ subject: 'UK 견적 의뢰', sender: 'x@lnw.com', body: 'SSBTX27 사양 — 보드 302601 / 303033 재사용 검토', refs: [] }, C6, null);
-ok('반제품 코드(30xxxx)는 강한 단서가 아니다 — 모델명(SSBTX27)이 이긴다', !!(j.target && j.target.drive_file_id === 'SG'), j);
-j = ctx.mailRouteJudge({ subject: 'KONAMI 55" KGP-4 샘플', sender: 'x@kortek.co.kr', body: '', refs: [] }, C6, null);
+j = ctx.mailRouteJudge({ subject: 'UK 견적 의뢰', sender: 'x@zed.com', body: 'VKBTX27 사양 — 보드 309601 / 309033 재사용 검토', refs: [] }, C6, null);
+ok('반제품 코드(30xxxx)는 강한 단서가 아니다 — 모델명(VKBTX27)이 이긴다', !!(j.target && j.target.drive_file_id === 'SG'), j);
+j = ctx.mailRouteJudge({ subject: 'KORVAL 55" KVP-4 샘플', sender: 'x@kortek.co.kr', body: '', refs: [] }, C6, null);
 ok('크기가 맞으면 그대로 간다', !!(j.target && j.target.drive_file_id === 'KG'), j);
 
 console.log('\n[7] 결재 양식 이름은 식별자가 아니다 · 형제 모두 배치도 크기로 막는다 (2026-11-25 3차)');
-const KN = { drive_file_id: 'KN', file_name: 'KONAMI_C Curved (3000R)_75.0.json', model: 'C Curved (3000R)', customer: 'KONAMI>C Curved(3000R) EC', inch: '75', keywords: ['C Curved (3000R)', '연구개발과제 발의서', '502635'] };
-const A1 = { drive_file_id: 'A1', file_name: 'AMUSNET_FLAT_55.0.json', model: 'AMUSNET 55FLAT', customer: 'AMUSNET>55FLAT', inch: '55', keywords: ['55FLAT'] };
-const A2 = { drive_file_id: 'A2', file_name: 'AMUSNET_C-R2100_55.0.json', model: 'AMUSNET 55C-R2100', customer: 'AMUSNET>55C-R2100', inch: '55', keywords: ['55C-R2100'] };
+const KN = { drive_file_id: 'KN', file_name: 'KORVAL_C Curved (3000R)_75.0.json', model: 'C Curved (3000R)', customer: 'KORVAL>C Curved(3000R) EC', inch: '75', keywords: ['C Curved (3000R)', '연구개발과제 발의서', '507635'] };
+const A1 = { drive_file_id: 'A1', file_name: 'ORVENTA_FLAT_55.0.json', model: 'ORVENTA 55FLAT', customer: 'ORVENTA>55FLAT', inch: '55', keywords: ['55FLAT'] };
+const A2 = { drive_file_id: 'A2', file_name: 'ORVENTA_C-R2100_55.0.json', model: 'ORVENTA 55C-R2100', customer: 'ORVENTA>55C-R2100', inch: '55', keywords: ['55C-R2100'] };
 const C7 = [KN, KG, ST, A1, A2];
 j = ctx.mailRouteJudge({ subject: '연구개발과제 발의서 양식 변경 안내', sender: 'x@kortek.co.kr', body: '', refs: [] }, C7, null);
 ok('양식 이름 "연구개발과제 발의서" 로 그 프로젝트에 안 간다', !(j.target && j.target.drive_file_id === 'KN'), j);
-j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] KONAMI>75" C Curved(3000R) EC', sender: 'x@kortek.co.kr', body: '', refs: [] }, C7, null);
+j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] KORVAL>75" C Curved(3000R) EC', sender: 'x@kortek.co.kr', body: '', refs: [] }, C7, null);
 ok('제 결재는 그대로 간다(관리번호·모델)', !!(j.target && j.target.drive_file_id === 'KN'), j);
-j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] AMUSNET 43" 신규', sender: 'x@kortek.co.kr', body: '', refs: [] }, C7, null);
+j = ctx.mailRouteJudge({ subject: '[연구개발과제 발의서] ORVENTA 43" 신규', sender: 'x@kortek.co.kr', body: '', refs: [] }, C7, null);
 ok('43" 결재가 55" 형제 모두에 안 간다', !(j.decision === 'auto' && j.target && /^A/.test(j.target.drive_file_id)), j);
 
 console.log('\n[8] 모델명 조각 button·deck, PN 꼬리 ALT3 는 단서가 아니다 (2026-11-25 실측 — 광고 메일 7건)');
-const UH = { drive_file_id: 'UH', file_name: 'UNIDESA_BTN_14.0.json', model: 'BTN 14', customer: 'UNIDESA>BTN', inch: '14', keywords: ['BTN 14', 'Unidesa Harlem 14inch Button Deck', '502504'] };
-const SB = { drive_file_id: 'SB', file_name: 'LNW_SSBT_27.0.json', model: 'SSBTQ', customer: 'LNW>SSBTQ', inch: '27', keywords: ['SSBTQ', '1570975-ALT3'] };
+const UH = { drive_file_id: 'UH', file_name: 'ORDELSA_BTN_14.0.json', model: 'BTN 14', customer: 'ORDELSA>BTN', inch: '14', keywords: ['BTN 14', 'Ordelsa Marlow 14inch Button Deck', '507504'] };
+const SB = { drive_file_id: 'SB', file_name: 'ZED_VKBT_27.0.json', model: 'VKBTQ', customer: 'ZED>VKBTQ', inch: '27', keywords: ['VKBTQ', '1970864-ALT3'] };
 j = ctx.mailRouteJudge({ subject: '[신간리포트] 2026 이차전지 시장전망', sender: 'news@forum.kr', body: '지금 신청하기 button 을 눌러 주세요', refs: [] }, [UH, ST, KG], null);
-ok('광고 메일 본문의 button 으로 UNIDESA 에 안 간다', !(j.target && j.target.drive_file_id === 'UH'), j);
-j = ctx.mailRouteJudge({ subject: 'Unidesa Harlem 14 sample 일정', sender: 'x@unidesa.com', body: '', refs: [] }, [UH, ST, KG], null);
-ok('Harlem 메일은 그대로 UNIDESA', !!(j.target && j.target.drive_file_id === 'UH'), j);
-j = ctx.mailRouteJudge({ subject: 'Drawing Review #1604319-VAR2_ALT3 panel', sender: 'x@lnw.com', body: '', refs: [] }, [SB, ST, KG], null);
-ok('PN 꼬리 ALT3 로 SSBT 에 안 간다', !(j.target && j.target.drive_file_id === 'SB'), j);
+ok('광고 메일 본문의 button 으로 ORDELSA 에 안 간다', !(j.target && j.target.drive_file_id === 'UH'), j);
+j = ctx.mailRouteJudge({ subject: 'Ordelsa Marlow 14 sample 일정', sender: 'x@ordelsa.com', body: '', refs: [] }, [UH, ST, KG], null);
+ok('Marlow 메일은 그대로 ORDELSA', !!(j.target && j.target.drive_file_id === 'UH'), j);
+j = ctx.mailRouteJudge({ subject: 'Drawing Review #1904319-VAR2_ALT3 panel', sender: 'x@zed.com', body: '', refs: [] }, [SB, ST, KG], null);
+ok('PN 꼬리 ALT3 로 VKBT 에 안 간다', !(j.target && j.target.drive_file_id === 'SB'), j);
 
 console.log('\n[9] 표면처리·부품 업체 낱말 · 고객사 가드 · 공통 건의 관리번호 (2026-11-30 실측)');
-const OB9 = { drive_file_id: 'OB9', file_name: 'LNW_OBSIDIAN27_DB_27.0.json', model: 'OBSIDIAN27_DB', customer: 'LNW>OBSIDIAN27_DB', inch: '27', keywords: ['OBSIDIAN AG/AR/AF', 'AGARAF', '502627'] };
-const KB9 = { drive_file_id: 'KB9', file_name: 'KONAMI_BTN 19 12_R1.5.json', model: 'BTN 19" 1/2', customer: 'KONAMI>BTN 19" 1/2', inch: '19', keywords: ['KGI 19" 1/2', '502267', 'HiDeep Touch IC', '양산 제품 List'] };
-const L79 = { drive_file_id: 'L79', file_name: 'LNW_L7 Jackpot Wheel_31.5.json', model: 'L7 Jackpot Wheel', customer: 'LNW>L7 Jackpot Wheel', inch: '31.5', keywords: ['L7 Jackpot Wheel', '502582'] };
-const S9 = { drive_file_id: 'S9', file_name: 'LNW_STELLAR32_32.0.json', model: 'STELLAR32', customer: 'LNW>STELLAR32', inch: '32', keywords: ['STELLAR32'] };
+const OB9 = { drive_file_id: 'OB9', file_name: 'ZED_BASALTON27_DB_27.0.json', model: 'BASALTON27_DB', customer: 'ZED>BASALTON27_DB', inch: '27', keywords: ['BASALTON AG/AR/AF', 'AGARAF', '507416'] };
+const KB9 = { drive_file_id: 'KB9', file_name: 'KORVAL_BTN 19 12_R1.5.json', model: 'BTN 19" 1/2', customer: 'KORVAL>BTN 19" 1/2', inch: '19', keywords: ['TBX 19" 1/2', '507267', 'HiDeep Touch IC', '양산 제품 List'] };
+const L79 = { drive_file_id: 'L79', file_name: 'ZED_L7 Harvest Gauge_31.5.json', model: 'L7 Harvest Gauge', customer: 'ZED>L7 Harvest Gauge', inch: '31.5', keywords: ['L7 Harvest Gauge', '507371'] };
+const S9 = { drive_file_id: 'S9', file_name: 'ZED_NIMBUSA32_32.0.json', model: 'NIMBUSA32', customer: 'ZED>NIMBUSA32', inch: '32', keywords: ['NIMBUSA32'] };
 const C9 = [OB9, KB9, L79, S9];
-j = ctx.mailRouteJudge({ subject: 'LNW K27 UPR (#502246) Rev. F.1 FA 샘플 의뢰서', sender: 'x@kortek.co.kr', body: 'AG/AR/AF Glass 적용', refs: [] }, C9, null);
-ok('AG/AR/AF 표면처리로 OBSIDIAN27 에 안 간다', !(j.target && j.target.drive_file_id === 'OB9'), j);
-j = ctx.mailRouteJudge({ subject: '[LNW K27 iDeck 19.4"]_Touch Controller 및 FW 변경', sender: 'x@kortek.co.kr', body: 'HiDeep Touch IC 적용', refs: [] }, C9, null);
-ok('제목이 LNW 인데 부품 업체 이름으로 KONAMI 에 안 간다', !(j.target && j.target.drive_file_id === 'KB9'), j);
-j = ctx.mailRouteJudge({ subject: '[KGI(KAP)_19" 1/2 BTN] 502267 Touch FW 변경', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
-ok('계열사 이름(KGI)을 키워드에 가진 KONAMI 프로젝트는 그대로 간다', !!(j.target && j.target.drive_file_id === 'KB9'), j);
-j = ctx.mailRouteJudge({ subject: '[회의록] LNW>L7 Jackpot Wheel>31.5MVD(502582)_BOM 정합성 점검회의', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
+j = ctx.mailRouteJudge({ subject: 'ZED N27 UPR (#507146) Rev. F.1 FA 샘플 의뢰서', sender: 'x@kortek.co.kr', body: 'AG/AR/AF Glass 적용', refs: [] }, C9, null);
+ok('AG/AR/AF 표면처리로 BASALTON27 에 안 간다', !(j.target && j.target.drive_file_id === 'OB9'), j);
+j = ctx.mailRouteJudge({ subject: '[ZED N27 iDeck 19.4"]_Touch Controller 및 FW 변경', sender: 'x@kortek.co.kr', body: 'HiDeep Touch IC 적용', refs: [] }, C9, null);
+ok('제목이 ZED 인데 부품 업체 이름으로 KORVAL 에 안 간다', !(j.target && j.target.drive_file_id === 'KB9'), j);
+j = ctx.mailRouteJudge({ subject: '[TBX(KAP)_19" 1/2 BTN] 507267 Touch FW 변경', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
+ok('계열사 이름(TBX)을 키워드에 가진 KORVAL 프로젝트는 그대로 간다', !!(j.target && j.target.drive_file_id === 'KB9'), j);
+j = ctx.mailRouteJudge({ subject: '[회의록] ZED>L7 Harvest Gauge>31.5MVD(507371)_BOM 정합성 점검회의', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
 ok('회의록이라도 제목의 관리번호가 가리키는 한 프로젝트로', !!(j.target && j.target.drive_file_id === 'L79') && !(j.extra && j.extra.length), j);
 
 console.log('\n결과: ' + pass + '/' + (pass + fail) + ' 통과');

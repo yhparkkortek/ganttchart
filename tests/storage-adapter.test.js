@@ -74,24 +74,24 @@ console.log('\n== ②-2 🗺 옛 Drive id 지도 — 전환해도 저장된 id �
 //    코드는 `drive_file_id === currentDriveFileId` 처럼 **같은지 비교**한다.
 //    id 체계가 바뀌면 그 비교가 전부 빗나가고, 오류가 아니라 **조용히 안 맞는다.**
 const OLD_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz01234';
-const n = F.adoptIdMap({ version: 1, map: { [OLD_ID]: '개발3팀/LNW_27.0.json' } });
+const n = F.adoptIdMap({ version: 1, map: { [OLD_ID]: '개발3팀/ZED_27.0.json' } });
 eq('지도 1건을 들였다', n, 1);
-eq('옛 id 가 경로로 풀린다', F.relOf(OLD_ID), { rel: '개발3팀/LNW_27.0.json', isdir: false });
-eq('그 경로는 **옛 id 를 그대로** 돌려준다', F.idOf('개발3팀/LNW_27.0.json', false), OLD_ID);
+eq('옛 id 가 경로로 풀린다', F.relOf(OLD_ID), { rel: '개발3팀/ZED_27.0.json', isdir: false });
+eq('그 경로는 **옛 id 를 그대로** 돌려준다', F.idOf('개발3팀/ZED_27.0.json', false), OLD_ID);
 check('목록 항목에도 옛 id 가 실린다',
-      F.toDriveFile({ name: 'LNW_27.0.json', isdir: false, size: 10 }, '개발3팀').id === OLD_ID);
+      F.toDriveFile({ name: 'ZED_27.0.json', isdir: false, size: 10 }, '개발3팀').id === OLD_ID);
 check('지도에 없는 파일은 여전히 만든 id', F.idOf('개발3팀/다른.json', false).indexOf('nas_f_') === 0);
-check('폴더는 지도를 안 탄다', F.idOf('개발3팀/LNW_27.0.json', true).indexOf('nas_d_') === 0);
+check('폴더는 지도를 안 탄다', F.idOf('개발3팀/ZED_27.0.json', true).indexOf('nas_d_') === 0);
 check('지도에 없는 남의 Drive id 는 그대로 null', F.relOf('1ZZZzzzNotInTheMapAtAll999') === null);
 // 🛡 [2026-11-09] **한 경로에 id 가 둘일 때 누가 이기는가** — 이게 "미지정" 재발의 뿌리였다.
 //    `adoptIdMap` 은 마지막이 이기는데 `remapIdPath` 는 `moved[0]`(첫째)를 썼다. 그래서
 //    이름이 바뀌는 순간 목록이 내놓는 id 가 뒤바뀌고, 색인 항목이 어느 live 파일과도 안 맞아
-//    메일 파이프라인의 유령 정리가 **영구 삭제**했다(OBSIDIAN 이 두 번 당했다).
+//    메일 파이프라인의 유령 정리가 **영구 삭제**했다(BASALTON 이 두 번 당했다).
 const ID_A = '1cFKsmKKzepgOc9MYlD-JU70_wkLzgUKB';   // 색인이 들고 있던 쪽
 const ID_B = '18ZViaZaoKN6i4cIQMRgC6DLWqZVCawHd';   // 데이터가 실제로 쓰는 쪽
-F.adoptIdMap({ map: { [ID_A]: '개발3팀/LNW_27.0.json', [ID_B]: '개발3팀/LNW_27.0.json' } });
+F.adoptIdMap({ map: { [ID_A]: '개발3팀/ZED_27.0.json', [ID_B]: '개발3팀/ZED_27.0.json' } });
 eq('별칭 둘 다 같은 경로로 풀린다', F.relOf(ID_A).rel, F.relOf(ID_B).rel);
-const winner = F.idOf('개발3팀/LNW_27.0.json', false);
+const winner = F.idOf('개발3팀/ZED_27.0.json', false);
 check('승자는 지도의 **마지막** id', winner === ID_B, winner);
 check('진 쪽도 경로로는 풀린다(= 유령이 아니다)', F.relOf(ID_A) !== null);
 
@@ -134,7 +134,7 @@ check('진 쪽도 경로로는 풀린다(= 유령이 아니다)', F.relOf(ID_A) 
 }
 
 eq('지도를 비우면 원래대로', F.adoptIdMap({ map: {} }), 0);
-check('비운 뒤엔 만든 id', F.idOf('개발3팀/LNW_27.0.json', false).indexOf('nas_f_') === 0);
+check('비운 뒤엔 만든 id', F.idOf('개발3팀/ZED_27.0.json', false).indexOf('nas_f_') === 0);
 
 console.log('\n== ③ 경로 가드 ==');
 let threw = false;
@@ -218,7 +218,7 @@ eq('base64 본문 그대로', mp.media, 'AAEC');
 check('multipart 가 아니면 null', F.parseMultipart('x', 'application/json') === null);
 
 console.log('\n== ⑥ NAS 목록 항목 → Drive 응답 모양 ==');
-const df = F.toDriveFile({ name: 'project.json', isdir: false, size: 1234, mtime: 1762000000 },
+const df = F.toDriveFile({ name: 'project.json', isdir: false, size: 1234, mtime: 9762000000 },
                          '개발3팀');
 eq('이름', df.name, 'project.json');
 eq('mimeType', df.mimeType, 'application/json');
@@ -238,7 +238,7 @@ console.log('\n== ⑦ 백업 파일 — 날짜·원본이름 (2026-11-05) ==');
 // 실측 502건이 전부 `Invalid Date` 였다(날짜 칸이 비어 보임).
 // ⚠️ mtime 은 11-03 이사 때 전부 **복사 시각**으로 바뀌었다 — 그걸 쓰면 502건이
 //    같은 날로 보인다. 진짜 백업 시각은 **파일 이름의 도장**뿐이다.
-const BK = '백업_LNW_Digital Wheel Back-Box Display_32.0_20261020_1029.json';
+const BK = '백업_ZED_Digital Dial Back-Box Display_32.0_20261020_1029.json';
 const dd = new Date(F.backupStampOf(BK));
 eq('연', dd.getFullYear(), 2026);
 eq('월', dd.getMonth() + 1, 10);
@@ -246,38 +246,38 @@ eq('일', dd.getDate(), 20);
 eq('시', dd.getHours(), 10);
 eq('분', dd.getMinutes(), 29);
 eq('원본 이름을 되찾는다', F.backupOrigNameOf(BK),
-   'LNW_Digital Wheel Back-Box Display_32.0.json');
-eq('백업이 아니면 빈 문자열', F.backupOrigNameOf('LNW_POLED_21.0.json'), '');
+   'ZED_Digital Dial Back-Box Display_32.0.json');
+eq('백업이 아니면 빈 문자열', F.backupOrigNameOf('ZED_POLED_21.0.json'), '');
 eq('도장 없는 이름은 빈 문자열', F.backupStampOf('project.json'), '');
-const bf = F.toDriveFile({ name: BK, isdir: false, size: 10, mtime: 1762000000 }, 'Backups/개발3팀');
+const bf = F.toDriveFile({ name: BK, isdir: false, size: 10, mtime: 9762000000 }, 'Backups/개발3팀');
 check('백업의 createdTime 은 **이름 기준**(복사 시각 mtime 이 아니다)',
       bf.createdTime.slice(0, 4) === '2026' && bf.createdTime !== bf.modifiedTime,
       { createdTime: bf.createdTime, modifiedTime: bf.modifiedTime });
-const pf = F.toDriveFile({ name: 'project.json', isdir: false, mtime: 1762000000 }, '개발3팀');
+const pf = F.toDriveFile({ name: 'project.json', isdir: false, mtime: 9762000000 }, '개발3팀');
 eq('보통 파일은 mtime 을 물려받는다', pf.createdTime, pf.modifiedTime);
 
 // 🆔 [2026-11-23] 이름이 바뀌어도 id 가 그대로 — 경로형 id(nas_f_)도 지도에 별칭으로 따라간다
 F.adoptIdMap({ version: 1, map: { 'DRV1': '개발3팀/OLD_DRIVE.json' } });
-const nasOld = F.idOf('개발3팀/LNW_SHUFFLER_04.3.json', false);
+const nasOld = F.idOf('개발3팀/ZED_SPRINKLE_04.3.json', false);
 check('경로형 id 는 nas_f_ 로 시작', /^nas_f_/.test(nasOld), nasOld);
-F.aliasOnRename('개발3팀/LNW_SHUFFLER_04.3.json', '개발3팀/LNW_SHUFFLER 4.3_04.3.json');
-eq('이름 바꾼 뒤 옛 nas_f_ id 는 새 경로로 풀린다', (F.relOf(nasOld) || {}).rel, '개발3팀/LNW_SHUFFLER 4.3_04.3.json');
-eq('새 경로의 대표 id 는 옛 id 그대로(Drive 처럼 안 바뀐다)', F.idOf('개발3팀/LNW_SHUFFLER 4.3_04.3.json', false), nasOld);
-F.aliasOnRename('개발3팀/LNW_SHUFFLER 4.3_04.3.json', '개발3팀/LNW_SHUFFLER43.json');
-eq('한 번 더 바꿔도(연쇄) 옛 id 가 따라간다', (F.relOf(nasOld) || {}).rel, '개발3팀/LNW_SHUFFLER43.json');
-eq('연쇄 뒤에도 대표 id 그대로', F.idOf('개발3팀/LNW_SHUFFLER43.json', false), nasOld);
+F.aliasOnRename('개발3팀/ZED_SPRINKLE_04.3.json', '개발3팀/ZED_SPRINKLE 4.3_04.3.json');
+eq('이름 바꾼 뒤 옛 nas_f_ id 는 새 경로로 풀린다', (F.relOf(nasOld) || {}).rel, '개발3팀/ZED_SPRINKLE 4.3_04.3.json');
+eq('새 경로의 대표 id 는 옛 id 그대로(Drive 처럼 안 바뀐다)', F.idOf('개발3팀/ZED_SPRINKLE 4.3_04.3.json', false), nasOld);
+F.aliasOnRename('개발3팀/ZED_SPRINKLE 4.3_04.3.json', '개발3팀/ZED_SPRINKLE43.json');
+eq('한 번 더 바꿔도(연쇄) 옛 id 가 따라간다', (F.relOf(nasOld) || {}).rel, '개발3팀/ZED_SPRINKLE43.json');
+eq('연쇄 뒤에도 대표 id 그대로', F.idOf('개발3팀/ZED_SPRINKLE43.json', false), nasOld);
 F.aliasOnRename('개발3팀/OLD_DRIVE.json', '개발3팀/NEW_DRIVE.json');
 eq('Drive id 프로젝트는 Drive id 가 대표로 남는다(nas 별칭을 새로 만들지 않는다)', F.idOf('개발3팀/NEW_DRIVE.json', false), 'DRV1');
 eq('Drive id 도 새 경로로 풀린다', (F.relOf('DRV1') || {}).rel, '개발3팀/NEW_DRIVE.json');
 
-// 🪢 [2026-11-25 실측 — SLIM SLOT 이 LNW.json / LNW_SLIM SLOT IDECK.json 두 파일로 갈라짐]
+// 🪢 [2026-11-25 실측 — SLIM CRATE 이 ZED.json / ZED_SLIM CRATE IDECK.json 두 파일로 갈라짐]
 //    옛 이름 파일이 목록에 다시 "보이기만" 해서는 별칭을 지우지 않는다. 이 탭이 그 이름으로 **만들었을 때만** 지운다.
-const slimOld = F.idOf('개발3팀/LNW.json', false);
-F.aliasOnRename('개발3팀/LNW.json', '개발3팀/LNW_SLIM SLOT IDECK.json');
-F.toDriveFile({ name: 'LNW.json', isdir: false, mtime: 1795517441 }, '개발3팀');
-eq('목록에 옛 이름 파일이 보여도 옛 id 는 새 파일로 풀린다', (F.relOf(slimOld) || {}).rel, '개발3팀/LNW_SLIM SLOT IDECK.json');
-F.toDriveFile({ name: 'LNW.json', isdir: false, mtime: 1795517441 }, '개발3팀', { created: true });
-eq('이 탭이 그 이름으로 만들면 별칭을 푼다(보관함 yhpark 파일 경우)', (F.relOf(slimOld) || {}).rel, '개발3팀/LNW.json');
+const slimOld = F.idOf('개발3팀/ZED.json', false);
+F.aliasOnRename('개발3팀/ZED.json', '개발3팀/ZED_SLIM CRATE IDECK.json');
+F.toDriveFile({ name: 'ZED.json', isdir: false, mtime: 9795517441 }, '개발3팀');
+eq('목록에 옛 이름 파일이 보여도 옛 id 는 새 파일로 풀린다', (F.relOf(slimOld) || {}).rel, '개발3팀/ZED_SLIM CRATE IDECK.json');
+F.toDriveFile({ name: 'ZED.json', isdir: false, mtime: 9795517441 }, '개발3팀', { created: true });
+eq('이 탭이 그 이름으로 만들면 별칭을 푼다(보관함 yhpark 파일 경우)', (F.relOf(slimOld) || {}).rel, '개발3팀/ZED.json');
 
 console.log('\n통과 ' + ok + ' · 실패 ' + bad);
 console.log('⚠ 번역기만 검증했다. 앱이 NAS 로 저장하는지는 브라우저에서 확인해야 한다' +
