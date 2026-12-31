@@ -1314,6 +1314,8 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var self9 = /(것으로|걸로|라고|다고|으로|로)\*{0,2}\s*(적었|적어\s*(두었|뒀|놓았)|기록했|기록해\s*(두었|뒀)|반영했|저장했|기억했)습니다/;
         var hit = L.some(function (x) { if (self9.test(x) && !/[가-힣]\s*(님|팀)(이|은|는|께서)|메일|회의록|결재|초안|않|못/.test(x)) return true; if (/않|못|없|수는|아직|시면|하면|주시|누르|초안|확인\s*(화면|후|을)/.test(x)) return false; if (/^(\*\*)?[가-힣]{2,4}\s*(님|팀)(이|에서|은|는)\s|\d+\/\d+\S*\s*(메일|에\s)/.test(x)) return false; return done.test(x) || will.test(x) || ever && /겠습니다/.test(x); });
         if (!hit) return t;
+        /* 첫 줄만 읽으면 적은 줄 안다 — 안내를 맨 위에 둔다 */
+        if (!ever) return 'ℹ️ **' + LINE + '.** 남겨 두려면 "기억해줘: …" 라고 하시거나 그 화면에서 직접 바꿔 주세요. 아래는 AI 가 한 말입니다.\n\n' + t;
         return t + '\n\nℹ️ ' + (ever ? '**이 대화에서만 지켜집니다.** ' + LINE + '.' : '**' + LINE + '.** 남겨 두려면 "기억해줘: …" 라고 하시거나 그 화면에서 직접 바꿔 주세요.');
     };
     /** 사내 부서에 쓰는 메일인데 답에 바깥 주소가 있으면 주소를 빼고 까닭을 적는다. in9 = 우리 회사 주소인가 */
