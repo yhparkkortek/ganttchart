@@ -353,7 +353,7 @@
                     }
                 }
                 steps.push(step);
-                results.push({ use: u, text: who9(window._qaApvOld9 ? window._qaApvOld9(resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (window._qaDelivNote9 && window._qaDelivNote9(resultText(step)) ? '\n[이미 보낸 발주 — 완료일은 할 일 마감이 아니라 납품 예정일]\n' + window._qaDelivNote9(resultText(step)) : '') + (/인계|처음 맡는|계획 기간|이관|보고|할\s*일/.test(question) && window._qaThreadDone9 && window._qaThreadDone9(resultText(step), /보고/.test(question)) ? '\n' + window._qaThreadDone9(resultText(step), /보고/.test(question)) : '') + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + (window._qaLater9 && window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? '\n' + window._qaLater9(resultText(step)) : '') + window._qaCapNote9(step), ok: !!step.ok });
+                results.push({ use: u, text: who9(window._qaApvOld9 ? window._qaApvOld9(window._qaApvNow9 ? await window._qaApvNow9(resultText(step)) : resultText(step)) : resultText(step)) + await window._qaEcoNote9(resultText(step)) + (window._qaDelivNote9 && window._qaDelivNote9(resultText(step)) ? '\n[이미 보낸 발주 — 완료일은 할 일 마감이 아니라 납품 예정일]\n' + window._qaDelivNote9(resultText(step)) : '') + (/인계|처음 맡는|계획 기간|이관|보고|할\s*일/.test(question) && window._qaThreadDone9 && window._qaThreadDone9(resultText(step), /보고/.test(question)) ? '\n' + window._qaThreadDone9(resultText(step), /보고/.test(question)) : '') + (/인계|처음 맡는|계획 기간|(월간|주간)\s*(업무\s*)?보고/.test(question) && window._qaThreadNews9 ? '\n' + window._qaNoPriv9(await window._qaThreadNews9(resultText(step), 40)) : '') + (window._qaLater9 && window._qaIsReplyAsk && window._qaIsReplyAsk(question) ? '\n' + window._qaLater9(resultText(step)) : '') + window._qaCapNote9(step), ok: !!step.ok });
             }
             A.pushResults(st, results);
         }
@@ -1047,6 +1047,7 @@
         var D = window.QA_DEEP, cl = window._qaPolishOn() ? await client() : null, model = window._aiProviderPreferredModel ? window._aiProviderPreferredModel('claude') : 'claude-haiku-5-5';
         var les = window._qaLessonsText ? await window._qaLessonsText(q) : ''; if (les) pack = les + '\n\n' + pack;   // 📘 사람이 가르친 교훈(js/145)
         var src = String(txt || '').slice(0, window.QA_POLISH.maxInput) + '\n\n' + pack;
+        if (window._qaApvNow9) { txt = await window._qaApvNow9(txt); pack = await window._qaApvNow9(pack); }
         if (window._qaApvOld9) { txt = window._qaApvOld9(txt); pack = window._qaApvOld9(pack); }
         var r = !cl ? await window._qaDeepFree(q, txt, pack) : await cl.messages.create({ model: model, max_tokens: D.maxTokens, output_config: { effort: D.effort }, system: DEEP_SYS + window._qaAskNote9(q), messages: [{ role: 'user', content: window._qaTodayLine() + '[앱 자료]\n' + src + '\n\n[질문]\n' + window._qaAskMark9(q) }] });
         if (!r || r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') return '';

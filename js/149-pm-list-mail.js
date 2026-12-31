@@ -2436,3 +2436,17 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return bomAgeAsk9(q) && (!r || r.agent || !r.direct) ? { direct: '_qaBomOld9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return bomAgeAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🏢 간트에 담긴 결재 글은 들어온 날의 상태다 — 이미 끝난 결재를 '결재 중' 이라 했다(2027-01-01 원문 대조) → 결재함의 지금 상태로 바꿔 적는다(읽기만) */
+(function (root) {
+    /** 글 속 '진행중 / 진행중' 을 같은 줄 뒤에 적힌 문서의 지금 상태로. M = {문서번호:{status,who}} */
+    var apvNow9 = function (t, M) {
+        return String(t).replace(/진행중\s*\/\s*진행중((?:(?!진행중\s*\/\s*진행중)[^\n]){0,200}?\/approval\/document\/(\d+))/g, function (a, rest, id) { var d = (M || {})[id]; if (!d) return a; return (/완료/.test(d.status) ? '지금은 결재 완료' : /반려/.test(d.status) ? '지금은 반려됨' : /진행/.test(d.status) ? '지금도 결재 진행 중' + (d.who ? '(' + d.who + ' 차례)' : '') : '지금 ' + d.status) + rest; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.apvNow9 = apvNow9; return; }
+    var C = null;
+    root._qaApvNow9 = async function (t) {
+        if (typeof t !== 'string' || !/진행중\s*\/\s*진행중[^\n]{0,200}\/approval\/document\/\d/.test(t)) return t;
+        if (!C || Date.now() - C.at > 3e5) { var c = { at: Date.now() }; c.p = Promise.race([fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=3&limit=300').then(function (r) { return r.json(); }), new Promise(function (z) { setTimeout(function () { z(null); }, 5000); })]).then(function (j) { var M = {}, L = (j && j.docs) || []; L.forEach(function (d) { M[d.id] = { status: String(d.status || ''), who: [].concat(d.currentUsers || []).map(function (u) { return (u && u.name) || (typeof u === 'string' ? u.trim() : ''); }).filter(Boolean).slice(0, 2).join(', ') }; }); if (!L.length) C = null; return M; }).catch(function () { C = null; return {}; }); C = c; }
+        try { return apvNow9(t, await C.p); } catch (e) { return t; }
+    };
+})(typeof window !== 'undefined' ? window : globalThis);
