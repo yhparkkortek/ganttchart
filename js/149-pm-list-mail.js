@@ -537,6 +537,17 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root.QA_ECO_SEE9 = root.QA_ECO_SEE9 || [['라벨', /라벨|label|명판/i], ['패널', /패널|panel|LCM|O\/C/i], ['터치·유리', /터치|touch|TSP|glass|유리/i], ['펌웨어·EDID', /펌웨어|firmware|F\/W|EDID/i], ['인증 부품', /인증|안전|전원|power|CNV|converter|컨버터|fuse/i], ['겉모양', /외관|cover|커버|bezel|trim|색상|color/i]];
     var ecoSee9 = function (t) { return root.QA_ECO_SEE9.filter(function (x) { return x[1].test(String(t || '')); }).map(function (x) { return x[0]; }).join(', '); };
     if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.unitOnly9 = unitOnly9; module.exports.rel.partEcoAsk9 = partEcoAsk9; module.exports.rel.okDate9 = okDate9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
+    /** ✅ "12월에 끝난 설계변경 뭐 있어" — 결재가 끝난 날(문서의 마지막 결재 날짜)로 센다. 올린 달로 세면 두 달 전에 올려 이번 달에 끝난 것이 빠진다. AI 0회 */
+    root._qaEcoEnd9 = async function (q) {
+        try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 그대로 */ } var w = root._qaEcoEndSpan9(q, Date.now()), E = await ecoDocs(6); if (!E) return '🔖 ✅ 그룹웨어 결재함을 읽지 못했습니다. 그룹웨어 로그인을 확인하고 다시 물어 주세요.';
+        var L = E.L.filter(function (d) { return !d.wait && d.t < w.b; }), sc = null; if (/[A-Za-z]{4,}|\d{6}/.test(q.replace(/\bECO\b/ig, ''))) { sc = scopeOf(q, await root._qaAllSourcesFor('모든 프로젝트')); if (!sc.named || !sc.codes.length) sc = null; } await ecoFill(L);
+        if (sc) L = L.filter(function (d) { return sc.codes.some(function (c) { var bm = sc.BM[c]; return d.title.indexOf(c) >= 0 || d.b && d.b.codes.indexOf(c) >= 0 || bomOf(d).some(function (x) { return x.top === c || bm && x.top[0] === '3' && bm.t.indexOf(x.top) >= 0; }); }); });
+        var bad = L.filter(function (d) { return !fin9(d); }).length, R = L.filter(function (d) { var k = fin9(d); return k >= w.a && k < w.b; }).sort(function (a, b) { return fin9(b) - fin9(a) || b.t - a.t; }), dep = function (n) { try { var a = root._addrFindByName && root._addrFindByName(n); return a && a.name === n && a.dept || ''; } catch (e) { return ''; } }, my = dep(myN()), us = my ? R.filter(function (d) { return dep(d.who) === my; }) : [], ot = R.filter(function (d) { return us.indexOf(d) < 0; });
+        var wh = sc ? sc.codes.join(', ') + ' ' : '', foot = '\n\n나에게 보이는 결재 문서만 셌고, 최근 6개월에 올린 것입니다.' + (bad ? ' 끝난 날을 못 읽은 것이 ' + bad + '건 있습니다.' : '') + (E.cut ? ' 문서가 많아 일부는 못 받았을 수 있습니다.' : '');
+        if (!R.length) return '🔖 ✅ **' + w.n + '에 결재가 끝난 ' + wh + '설계변경은 못 찾았습니다**' + foot;
+        var tb = function (T, A) { return A.length ? '\n\n**' + T + ' ' + A.length + '건**\n\n| 끝난 날 | 설계변경 | 올린 분 | 올린 날 |\n|---|---|---|---|\n' + A.slice(0, 30).map(function (d) { return '| ' + md(fin9(d)) + ' | ' + noT(d.title) + ' ' + koT(d.title) + ' | ' + d.who + ' | ' + md(d.t) + (new Date(d.t).getMonth() !== new Date(fin9(d)).getMonth() ? ' (앞선 달)' : '') + ' |'; }).join('\n') + (A.length > 30 ? '\n\n외 ' + (A.length - 30) + '건' : '') : ''; };
+        return '🔖 ✅ **' + w.n + '에 결재가 끝난 ' + wh + '설계변경은 ' + R.length + '건입니다**' + (us.length ? tb(my, us) + tb('다른 팀', ot) : tb('목록', R)) + foot;
+    };
     /** 📋 이 제품에 걸린 설계변경이 끝났는지(최근 넉 달) — 상황 요약의 재료. 끝난 것을 "진행 중", 올라간 것을 "올렸는지 모름" 이라 적었다(2027-01-01 원문 대조). 못 읽으면 '' */
     root._qaEcoState9 = async function (q) {
         try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 그대로 */ } var A = await Promise.all([root._qaAllSourcesFor('모든 프로젝트'), ecoDocs(4)]), sc = scopeOf(q, A[0]); if (!A[1] || !sc.named || !sc.codes.length || sc.codes.length > 6) return ''; await ecoFill(A[1].L);
@@ -2839,4 +2850,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return anaAsk9(q) ? { direct: '_qaAnaCame9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return anaAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+/* ✅ "N월에 끝난 설계변경"(2027-01-01 원문 대조) — AI 가 결재함을 안 보고 메일로 세어 거의 다 빠뜨렸다. 묻는 말과 기간만 여기서 가른다 */
+(function (root) {
+    var ecoEndAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 42 && /설계\s*변경|\bECO\b|E\.C\.O/i.test(s) && /(끝난|끝났|완료\s*(된|됐)|결재\s*(난|된|됐)|승인\s*(난|된|됐))/.test(s) && /(뭐|있|알려|보여|몇|목록|정리)/.test(s) && !/안\s*(끝난|된|됐|난)|아직|ECO\d|#G|메일|써\s*줘|초안|언제|어떻게|왜|적용|누가|올린\s*(거|것)|고객|BOM|부품표/i.test(s); };
+    /** 묻는 말의 기간 → {a, b(그 앞까지), n 이름}. 앞으로 올 달은 지난해로, 기간이 없으면 최근 30일 */
+    var ecoEndSpan9 = function (q, now) {
+        var d = new Date(now), y = d.getFullYear(), m = d.getMonth(), M = /(\d{1,2})\s*월/.exec(q), day = +new Date(y, m, d.getDate()), mo = function (a, b, n) { return { a: +new Date(y, a, 1), b: +new Date(y, b, 1), n: n }; }, wk = day - ((d.getDay() + 6) % 7) * 864e5;
+        if (M && +M[1] >= 1 && +M[1] <= 12) { var k = M[1] - 1 - (M[1] - 1 > m || /작년|지난해/.test(q) ? 12 : 0); return mo(k, k + 1, M[1] + '월'); }
+        if (/(지난|저번)\s*달/.test(q)) return mo(m - 1, m, '지난달(' + (new Date(y, m - 1, 1).getMonth() + 1) + '월)'); if (/이번\s*달/.test(q)) return mo(m, m + 1, '이번 달');
+        if (/(지난|저번)\s*주/.test(q)) return { a: wk - 7 * 864e5, b: wk, n: '지난주' }; if (/이번\s*주/.test(q)) return { a: wk, b: wk + 7 * 864e5, n: '이번 주' }; return { a: day - 30 * 864e5, b: day + 864e5, n: '최근 30일' };
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.ecoEndAsk9 = ecoEndAsk9; module.exports.ecoEndSpan9 = ecoEndSpan9; return; }
+    root._qaEcoEndSpan9 = ecoEndSpan9;
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return ecoEndAsk9(q) ? { direct: '_qaEcoEnd9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return ecoEndAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -349,4 +349,7 @@ T(['1월에 시험 의뢰해야 할 거 있어', '신뢰성 시험 의뢰서 올
   const o = M.sides([{ kind: 'reply', line: '화분 · 부탁한 분 나래이 · 12/1' }, { kind: 'nudge', line: '흙 · 답을 기다리는 분 가람이, 나래이' }, { kind: 'apv', line: '씨앗 · 여쭤볼 분(올린 분) 나래이' }, { kind: 'mate', line: '가람 님 → 나래이 님' }, { kind: 'reply', line: '흙 · 부탁한 분 달구' }], '나래이');
   T(M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '나래이').give.length === 1 && M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '가람이').give.length === 0, '맡기신 일은 드릴 것');
   T(o.give.length === 1 && o.get.length === 2 && o.etc.length === 1, '드릴 것과 받을 것 가르기'); }
+{ const f = M.ecoEndAsk9, g = (q) => { const r = M.ecoEndSpan9(q, +new Date(2030, 0, 9, 9)); return [r.a, r.b].map((t) => new Date(t).toLocaleDateString('sv')).join(); };
+  T(f('11월에 끝난 설계변경 뭐 있어') && f('지난달에 결재 끝난 ECO 뭐야') && !f('아직 안 끝난 설계변경 뭐 있어') && !f('설계변경 언제 끝났어') && !f('화분 시험 끝난 거 뭐 있어'), '끝난 설계변경 묻는 말');
+  T(g('11월에') === '2029-11-01,2029-12-01' && g('1월에') === '2030-01-01,2030-02-01' && g('지난달') === '2029-12-01,2030-01-01' && g('지난주') === '2029-12-31,2030-01-07' && g('') === '2029-12-10,2030-01-10', '끝난 날의 기간'); }
 Promise.all(PEND).then(() => { console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0); }, e => { console.log('❌ ' + e.message); process.exit(1); });
