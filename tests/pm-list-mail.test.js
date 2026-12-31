@@ -1,5 +1,5 @@
 // 명단 메일에서 내 몫 찾기(js/149)의 순수 함수. 이름·코드는 지어낸 것. node tests/pm-list-mail.test.js
-const M = require('../js/149-pm-list-mail.js'); let ok = 0, bad = 0; const T = (c, m) => { if (c) ok++; else { bad++; console.log('❌ ' + m); } };
+const M = require('../js/149-pm-list-mail.js'); let ok = 0, bad = 0; const PEND = []; const T = (c, m) => { if (c) ok++; else { bad++; console.log('❌ ' + m); } };
 const t = s => +new Date(s), row = (...c) => c.join(' │ ');
 const body = ['안녕하세요', row('자재코드', '내역', '상태', '담당자', '상신 여부', '지연일'), row('100001', 'TAPE>A', 'P1', '3팀 홍길동', 'N', '45'), row('100002', 'TAPE>B', 'P1', '3팀 홍길동', 'Y', '1'), row('100003', 'PCB>C', 'P1', '2팀 김철수', 'N', '9'), row('100004', 'PCB>D', 'P1', '3팀 홍길동', 'N', '45')].join('\n');
 let r = M.rowsOf(body, '홍길동'); T(r.rows.length === 2, '내 줄 가운데 상신 안 한 것만: ' + r.rows.length); T(r.head[0] === '자재코드', '머리글');
@@ -30,7 +30,7 @@ T(['GARDEN PO 받았어', '화분 고객 PO 언제 나온대', '화분 PO 아직
 T(['로즈가 답 준다는 거 뭐였지', '고객이 확인해 주기로 한 거 뭐 있어'].every(M.custSay9) && ['김나래가 답 준다는 거 뭐였지', '업체가 회신 주기로 한 거', '팀장님이 확인한다는 거'].every(x => !M.custSay9(x)), '고객이 답 주기로 한 것을 묻는 말');
 { const L = [{ at: 1, k: 'pull', s: '나래가 화분 당긴대', no: ['990001'] }, { at: 2, k: 'pull', s: '나래가 화분 못 당긴대', no: ['990001'] }, { at: 3, k: 'week', s: '둘째 주래', no: ['990001'] }, { at: 4, k: 'ok', s: '다른 화분', no: ['990002'] }], r = M.telAdd9('990001 화분', L); T(/못 당긴대/.test(r) && !/화분 당긴대|둘째 주|다른 화분/.test(r) && M.telAdd9('990003', L) === '990003', '들으신 말은 그 제품의 가장 새 것만'); }
 // 샘플이 언제 되는지 적은 문장(지어낸 글)
-{ const x = require('fs').readFileSync(require('path').join(__dirname, '../js/109-qa-followup.js'), 'utf8'), i = x.indexOf('    window._qaSmpSay9 = '), w = {}; new Function('window', x.slice(i, x.indexOf('    // 🏁 JIRA 를 많이 닫은 사람', i)))(w);
+{ const x = require('fs').readFileSync(require('path').join(__dirname, '../js/109-qa-followup.js'), 'utf8'), i = x.indexOf('    window._qaSmpSay9 = '), w = {}; new Function('window', x.slice(i, x.indexOf('    // 🏁 JIRA 를 많이 닫은 사람', i)))(w); const k = x.indexOf('    window._qaApvWait9 = '), v = { _pmAgent: { apvMine: async q => /화분/.test(q) } }, box = { disabled: false }; new Function('window', x.slice(k, x.indexOf('    /** 샘플이 언제', k)))(v); PEND.push(v._qaApvWait9('화분 결재', box).then(z => T(z === true && !box.disabled, '바로 쓸 수 있으면 넘긴다')), v._qaApvWait9('흙 결재', box).then(z => T(z === false, '아니면 하던 대로')));
   const r = w._qaSmpSay9([{ t: 1, se: 'a', b: '씨앗 샘플은 4월에 받습니다. 흙은 5월에 옵니다.' }, { t: 2, se: 'b', b: 'Pot samples arrive in March. Thanks.\nFrom: x\n샘플 6월 입고' }, { t: 3, se: 'c', b: '샘플 사진을 봤습니다.' }]); T(r.length === 2 && r[0].t === 2 && !r.some(z => /6월|5월/.test(z.s)), '샘플 때를 적은 문장만, 인용은 빼고'); }
 { const D = M.prep, n = t('2026-12-20T10:00'), F = [{ t: t('2026-12-18T09:00'), sj: '[자료 요청] 화분 GARDEN 준비 및 제출 일정' }, { t: t('2026-12-18T09:00'), sj: 'GARDEN 화분 배송' }];
   T(D.find('GARDEN 자료 준비해줘', F, n).length === 1 && D.find('GARDEN 언제까지야', F, n).length === 1, '요청 메일이 있을 때만 받음'); T(!D.find('씨앗 자료 준비해줘', F, n).length && !D.find('GARDEN 메일 써줘', F, n).length && !D.find('자료 준비해줘', F, n).length, '다른 물음은 안 받음');
@@ -295,4 +295,4 @@ T(['1월에 시험 의뢰해야 할 거 있어', '신뢰성 시험 의뢰서 올
   const o = M.sides([{ kind: 'reply', line: '화분 · 부탁한 분 나래이 · 12/1' }, { kind: 'nudge', line: '흙 · 답을 기다리는 분 가람이, 나래이' }, { kind: 'apv', line: '씨앗 · 여쭤볼 분(올린 분) 나래이' }, { kind: 'mate', line: '가람 님 → 나래이 님' }, { kind: 'reply', line: '흙 · 부탁한 분 달구' }], '나래이');
   T(M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '나래이').give.length === 1 && M.sides([{ kind: 'boss', line: '- [팀장님이 맡기신 일] 11/26 나래이 팀장님: "화분" — 가람이 님께' }], '가람이').give.length === 0, '맡기신 일은 드릴 것');
   T(o.give.length === 1 && o.get.length === 2 && o.etc.length === 1, '드릴 것과 받을 것 가르기'); }
-console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0);
+Promise.all(PEND).then(() => { console.log(ok + '/' + (ok + bad)); process.exit(bad ? 1 : 0); }, e => { console.log('❌ ' + e.message); process.exit(1); });

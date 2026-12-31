@@ -1926,7 +1926,7 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
             var q = inp ? inp.value.trim() : '';
             window._qaUserAsked = q ? { q: q, at: Date.now() } : null;   // [2026-12-27] 여기서 바로 답하면 안쪽 입구를 안 지나 앞 질문이 AI 자료에 섞였다
             // 🧑‍💼 [2026-12-28] 할 일 목록(js/146)을 띄운 뒤 "1번 문의 메일 써줘" 를 여기서 먼저 받아 목록이 없다고 했다 → 그 목록의 번호를 가리키는 말이면 그대로 넘긴다
-            try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q) && !(window._qaCallAsk9 && window._qaCallAsk9(q)) && !(/결재/.test(q) && /메일/.test(q) && /써\s*줘|써줘|작성해/.test(q) && window._qaPersonNm9 && window._qaPersonNm9(q)) /* 결재 부탁 메일은 문서 본문을 읽고 쓴다 */) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
+            try { if (q && window._pmAgent && window._pmAgent.owns && window._pmAgent.owns(q) && !(window._qaCallAsk9 && window._qaCallAsk9(q)) && !(/결재/.test(q) && /메일/.test(q) && /써\s*줘|써줘|작성해/.test(q) && window._qaPersonNm9 && window._qaPersonNm9(q) && !(await window._qaApvWait9(q, inp))) /* 결재 부탁 메일은 문서 본문을 읽고 쓴다 — 그분이 지금 차례인 설계변경은 js/146 이 바로 쓴다 */) return orig.apply(this, arguments); } catch (e0) { /* 판단 못 하면 하던 대로 */ }
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             // 🧠 [2026-12-22 실측] Claude 사용자의 판단 질문(제안·추천·비교표)이 아래 묶음(패널+단가 → SAP 단가 등)에 잡혀 묻지 않은 답이 나왔다 → 묶음 전체를 건너뛰고 에이전트로(js/142)
             if (q && window._qaClaudeAgentSynth && window._qaClaudeAgentSynth(q) && !window._qaSynthRule9(q) && await workAsk9(q, null)) return;
@@ -2758,6 +2758,11 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
         if (T[0] === '샘플(시제품)' && ns.length <= 2 && /준대|온대|준다|준댔|들어오|들어와|언제\s*(와|오|줘|받)|받(을|기로|나)/.test(q)) { var SY9 = []; try { SY9 = window._qaSmpSay9((await rawMails9(130)).filter(function (r) { return (r.ps || []).some(function (p) { return ns.indexOf(bare(p)) >= 0; }) && !window._qaOtherProd9(r.sj, ns); })); } catch (e) { SY9 = []; } if (SY9.length) out.unshift('📌 **샘플을 언제 받는지 메일에 적힌 말** (새 것부터 — 받을 샘플은 간트 단계가 아니라 이것을 보세요)\n' + SY9.map(function (x) { return '- ' + md(x.t) + ' ' + who9(x.se) + ' 님: "' + cut(x.s, 220) + '"'; }).join('\n')); }
         if (D9.length) out.unshift('📌 **메일에 적힌 출고·작업 날짜** (새 것부터 — 간트 단계 날짜보다 이것이 실제에 가깝습니다)\n' + D9.slice(0, 6).join('\n'));
         return (/금형|tool/i.test(String(q)) ? '⚠️ **금형 일정 날짜가 적힌 글은 찾지 못했습니다.** 아래 TOOLING 날짜는 간트 틀에 처음부터 있던 단계 날짜라 실제 금형 일정이 아닙니다. 맨 아래 메일과 결재를 보세요.\n\n' : '') + out.join('\n\n') + (L.length ? '\n\n**최근 메일**' + (ns.length > 1 ? ' (' + nm + ')' : '') + '\n' + L.map(function (x) { return '- ' + md(x.t) + ' ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + cut(x.n, 40) + ' — ' + cut(x.c, 130); }).join('\n') : '') + '\n\n간트 날짜는 표준 일정이라 실제 시험·인증은 메일 쪽이 더 정확할 수 있습니다.\n\n_(AI 호출 0회)_';
+    };
+    /** 결재 부탁 메일을 할 일 목록 쪽(js/146)이 바로 쓸 수 있나 — 자료를 모으는 동안 한 번 더 눌러 두 번 묻지 않게 칸을 잠근다. 늦으면 하던 대로 */
+    window._qaApvWait9 = async function (q, inp) {
+        var A = window._pmAgent; if (!A || !A.apvMine) return false; var t = setTimeout(function () { if (window.showToast) window.showToast('결재 차례를 확인하고 있습니다…', 'info'); }, 800);
+        try { if (inp) inp.disabled = true; return !!(await Promise.race([Promise.resolve(A.apvMine(q)), new Promise(function (z) { setTimeout(function () { z(false); }, 12000); })])); } catch (e) { return false; } finally { clearTimeout(t); if (inp) inp.disabled = false; }
     };
     /** 샘플이 언제 되는지 적은 문장 — 보낸 이가 쓴 글에서만, 달이나 때가 같이 적힌 것. 새 것부터 셋 */
     window._qaSmpSay9 = function (M) {
