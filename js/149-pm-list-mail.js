@@ -2139,3 +2139,18 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); var b = busyAsk9(q, Date.now()), a = b ? (b - new Date().getMonth() - 1 + 12) % 12 : 0; /* 지난 달의 '바쁜 날' 은 메일을 세는 원래 길 */ return b && (a < 6 || !(r && r.direct)) ? { direct: '_qaBusy9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return busyAsk9(q, Date.now()) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/** 📐 "고객 승인 도면 최신 리비전" (2026-12-31) — 도면을 물었다고 큰 첨부 목록을 냈다. 개요의 모델 카드에 적힌 고객 번호·Rev 를 먼저, 메일에 나온 Rev 를 그 아래. AI 0회 */
+(function (root) {
+    var dwgAsk9 = function (q) { var s = String(q || '').trim(); return s.length < 45 && /도면/.test(s) && /리비전|리비젼|\brev\b|레브/i.test(s) && !/첨부|파일|이력|바뀐|바뀌|변경|차이|써\s*줘|초안|메일|라벨|승인원|결재|\d{6,}/i.test(s); };
+    /** 모델 카드 글 "PN : 990001-VAR REV A  REF PN : …" → {no, rev, ref} */
+    var cardRev9 = function (t) { var L = [], re = /(\d{6,8}(?:-[A-Z0-9]+)*)\s*REV\.?\s*([A-Z0-9.]{1,4})/gi, m; while ((m = re.exec(String(t || '')))) L.push({ no: m[1], rev: m[2].toUpperCase() }); return L; };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.dwgAsk9 = dwgAsk9; module.exports.cardRev9 = cardRev9; return; }
+    root._qaDwgCard9 = async function (q) {
+        var g = await root._qaSourcesFor(q), R = []; ((g && g.srcs) || []).slice(0, 4).forEach(function (s) { (((s.open ? root.tabData : s.td) || {}).projectModels || []).forEach(function (m) { cardRev9(m['고객모델명']).forEach(function (x, i) { R.push('| ' + [m.unitId || '-', String(m.KTKPN || '').slice(0, 6) || '-', x.no, x.rev, i ? '참고 번호' : '제품 번호'].join(' | ') + ' |'); }); }); });
+        var t = ''; try { t = String(await root._qaDwgRev(q) || ''); } catch (e) { t = ''; } if (!R.length && !t) return '';
+        return '🔖 📐 **' + (R.length ? '개요에 적힌 고객 번호와 Rev 입니다' : '개요에는 고객 번호의 Rev 가 적혀 있지 않습니다') + '**' + (R.length ? '\n\n| 모델 | 우리 품번 | 고객 번호 | Rev | |\n|---|---|---|---|---|\n' + R.join('\n') : '') + (t ? '\n\n' + t.replace(/^📐\s*/, '**메일에 나온 Rev** · ') : '') + '\n\n개요의 Rev 는 사람이 적은 값입니다. 고객이 승인한 최신 도면인지는 고객 시스템이나 영업에 확인하셔야 합니다.';
+    };
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return dwgAsk9(q) && !(r && r.direct && !/^_qa(File9|DocRev|AnyTopic|TopicStatus)$/.test(r.direct)) ? { direct: '_qaDwgCard9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return dwgAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
