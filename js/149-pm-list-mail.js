@@ -471,10 +471,24 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         E.L.filter(function (d) { return !d.wait; }).forEach(function (d) { bomPair(bomOf(d).filter(function (x) { return x.top === c; })).forEach(function (o) { var z = o.to || (o.same && o.same.kind === 'qty' ? o.same : null); if (z) L.push({ code: z.code, qty: z.a, t: d.t }); }); });
         return qtyOff9(L, bom.rows || [], at);
     };
+    /** 저장된 부품표가 언제 것인지, 그 뒤에 결재가 끝난 설계변경이 몇 건인지 — 받은 날이 안 적혀 있다고 틀리게 답했다(2026-12-31). AI 0회 */
+    root._qaBomAge9 = async function (q) {
+        var W = prod(q), X = await Promise.all([root._qaSourcesFor('모든 프로젝트 업무').catch(function () { return null; }), Promise.race([ecoDocs(4).catch(function () { return null; }), new Promise(function (z) { setTimeout(function () { z(null); }, 20000); })])]), my = root.getActiveUserName ? String(root.getActiveUserName() || '') : '', B = [], H = {}; if (!X[0]) return '🔖 🧱 프로젝트 파일을 읽지 못했습니다. 잠시 뒤 다시 물어 주세요.';
+        X[0].srcs.forEach(function (s) { var f = String(s.file).toLowerCase(); if (W.length ? !W.every(function (w) { return f.indexOf(w) >= 0; }) : my && String((s.meta || {}).프로젝트담당자 || '').indexOf(my) < 0) return; var U = ((s.open ? root.tabData : s.td) || {}).bomByUnit || {}; Object.keys(U).forEach(function (u) { var b = U[u] || {}, t = Date.parse(b.fetchedAt || '') || 0, c = String(b.material || ''); if (!c || !(b.rows || []).length || H[c] && H[c].t >= t) return; H[c] = { c: c, u: u, t: t, p: String(s.file).replace(/\.json$/i, ''), n: b.rows.length }; }); });
+        B = Object.keys(H).map(function (k) { return H[k]; }); if (!B.length) return '🔖 🧱 저장된 부품표를 찾지 못했습니다. BOM 화면에서 SAP 조회로 받아 두면 받은 날도 함께 남습니다.';
+        if (X[1]) { var E = X[1].L.filter(function (d) { return !d.wait; }); await Promise.race([ecoFill(E), new Promise(function (z) { setTimeout(z, 20000); })]); var un = E.filter(function (d) { return !d.b; }).length; B.forEach(function (b) { b.e = E.filter(function (d) { return d.t > b.t && (d.title.indexOf(b.c) >= 0 || d.b && d.b.codes.indexOf(b.c) >= 0); }); }); }
+        return bomAgeSay9(B, Date.now(), !X[1] || un > 0) + (W.length ? '' : '\n\n내가 PM 인 프로젝트만 봤습니다. 다른 제품은 이름을 붙여 물어 주세요.');
+    };
     /** 부품 번호 → 수량이 어긋난 것 [{top, code, eco, bom, x, big, at}] — 그 부품이 든 부품표만 본다 */
     var bomsAll9 = async function (codes) {
         var g = await root._qaSourcesFor('모든 프로젝트 업무'), o = [], B = [], H = {}; ((g && g.srcs) || []).forEach(function (s) { var U = ((s.open ? root.tabData : s.td) || {}).bomByUnit || {}; Object.keys(U).forEach(function (u) { var b = U[u] || {}, c = String(b.material || ''); if (c && !H[c] && (b.rows || []).some(function (r) { return codes.indexOf(String(r.IDNRK || '').trim()) >= 0; })) { H[c] = 1; B.push([c, b]); } }); });
         for (var i = 0; i < B.length; i++) { var R = await root._qaQtyCheck9(B[i][0], B[i][1]); (R || []).forEach(function (z) { if (codes.indexOf(z.code) >= 0) o.push({ top: B[i][0], code: z.code, eco: z.eco, bom: z.bom, x: z.x, big: z.big, at: Date.parse(B[i][1].fetchedAt) }); }); } return o;
+    };
+    /** B = [{c, u, t, p, n, e: 그 뒤 끝난 설계변경|undefined}] — 새로 받을 것부터. miss = 못 읽은 문서가 있다 */
+    var bomAgeSay9 = function (B, now, miss) {
+        var day = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }, old = B.filter(function (b) { return b.e && b.e.length; }).sort(function (x, y) { return y.e.length - x.e.length || x.t - y.t; }), rest = B.filter(function (b) { return old.indexOf(b) < 0; }).sort(function (x, y) { return x.t - y.t; });
+        var li = function (b) { return '- **' + b.c + '**' + (b.u ? ' ' + b.u : '') + ' (' + b.p + '): ' + (b.t ? day(b.t) + ' 에 받음, ' + Math.max(0, Math.floor((now - b.t) / 864e5)) + '일 전' : '받은 날이 안 적힘') + (b.e && b.e.length ? '\n  - 그 뒤 결재가 끝난 설계변경 ' + b.e.length + '건: ' + b.e.slice(0, 4).map(function (d) { return ((/ECO\w+/i.exec(d.title) || [d.title.slice(0, 20)])[0]) + '(' + day(d.t) + ' 올림)'; }).join(', ') + (b.e.length > 4 ? ' 외' : '') : ''); };
+        return '🔖 🧱 **' + (old.length ? '새로 받아야 하는 부품표는 ' + old.length + '개입니다** 받은 뒤에 끝난 설계변경이 있습니다\n' + old.map(li).join('\n') : '저장된 부품표 ' + B.length + '개의 받은 날입니다**') + (rest.length ? (old.length ? '\n\n**나머지**' : '') + '\n' + rest.slice(0, 12).map(li).join('\n') + (rest.length > 12 ? '\n- 외 ' + (rest.length - 12) + '개' : '') : '') + '\n\nBOM 화면에서 SAP 조회를 다시 하면 새로 받아집니다.' + (miss ? ' 설계변경 문서를 다 읽지 못해, 그 뒤 바뀐 것이 더 있을 수 있습니다.' : ' 최근 넉 달 설계변경 문서와 견줬습니다.');
     };
     /** "N대면 몇 개" 답에 붙일 줄. a = 원래 답 */
     var qtyWarn9 = function (a, W) { var N = +((/([\d,]+)대분/.exec(a) || [])[1] || '').replace(/,/g, ''); return (W || []).map(function (z) { return '- ' + z.code + '(' + z.top + '): 설계변경 문서는 한 대에 ' + z.eco + ', 저장된 부품표는 ' + z.bom + (N ? ' → ' + N.toLocaleString('en-US') + '대면 문서대로 **' + Math.ceil(z.eco * N - 1e-6).toLocaleString('en-US') + '개**, 부품표대로 ' + Math.ceil(z.bom * N - 1e-6).toLocaleString('en-US') + '개' : ''); }).join('\n'); };
@@ -519,7 +533,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 고객이 보거나 인증에 걸릴 수 있는 변경인가 — 제목의 말로만 */
     root.QA_ECO_SEE9 = root.QA_ECO_SEE9 || [['라벨', /라벨|label|명판/i], ['패널', /패널|panel|LCM|O\/C/i], ['터치·유리', /터치|touch|TSP|glass|유리/i], ['펌웨어·EDID', /펌웨어|firmware|F\/W|EDID/i], ['인증 부품', /인증|안전|전원|power|CNV|converter|컨버터|fuse/i], ['겉모양', /외관|cover|커버|bezel|trim|색상|color/i]];
     var ecoSee9 = function (t) { return root.QA_ECO_SEE9.filter(function (x) { return x[1].test(String(t || '')); }).map(function (x) { return x[0]; }).join(', '); };
-    if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
+    if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.bomAgeSay9 = bomAgeSay9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
     root._qaMakeAsk9 = makeAsk;
     /* 📣 "설계 바뀐 거 고객한테 알려야 되는 거 있어"(2026-12-31) — 열린 프로젝트 하나만 보고 없다고 했다. 내 제품의 설계변경마다 고객께 쓴 글에 그 번호가 있는지 맞댄다.
        알려야 하는지는 앱이 정하지 않고, 고객 눈에 보이거나 인증에 걸릴 수 있는 것만 표시한다. AI 0회 */
@@ -2423,4 +2437,11 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return coverAsk9(q) && (!r || r.agent || !r.direct) ? { direct: '_qaCover9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return coverAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+/** 🧱 "부품표 언제 받은 거야" · "부품표 새로 받아야 돼"(2026-12-31) — 답은 _qaBomAge9 */
+(function (root) {
+    var bomAgeAsk9 = function (q) { var s = String(q || '').trim(); return s.length < 40 && /부품표|\bBOM\b|비오엠/i.test(s) && (/언제\s*(받|거|꺼|것|조회|불러)|최신|옛날|오래|며칠/.test(s) || /(새로|다시)\s*(받아야|받을|조회해야)/.test(s)) && !/메일|보내|바뀐|변경|패널|커넥터|고객|써\s*줘|\d{6}/.test(s); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.bomAgeAsk9 = bomAgeAsk9; return; }
+    var o = root._qaFollowupResolve; if (typeof o === 'function') { var w = function (q) { var r = o.apply(this, arguments); return bomAgeAsk9(q) && (!r || r.agent || !r.direct) ? { direct: '_qaBomAge9', q: String(q) } : r; }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w; }
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return bomAgeAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
