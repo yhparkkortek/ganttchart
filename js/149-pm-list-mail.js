@@ -2719,7 +2719,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
         var L = root._qaQuoteL9 ? await root._qaQuoteL9(60) : null; if (!L) return '🔖 💱 **메일을 읽지 못해 답할 수 없습니다.** 잠시 뒤 다시 물어 주세요.';
         var nq = root._qaNorm ? root._qaNorm(String(q)) : String(q), W = (nq.match(/[A-Za-z]{4,}/g) || []).map(function (w) { return w.toLowerCase(); }).filter(function (w) { return !/^(quote|quotation|kortek)$/.test(w); }), named = W.length > 0, hit = function (x, w) { return (x.base + ' ' + x.dom + ' ' + x.g).toLowerCase().indexOf(w) >= 0; }, H = named ? L.filter(function (x) { return W.every(function (w) { return hit(x, w); }); }) : L, wait = /(답|회신)\S*\s*(이|을|은)?\s*(아직\s*)?(없|안|못)/.test(q), sib = [];
         if (named && !H.length) { try { var sc = root._qaScope9(nq, await root._qaAllSourcesFor('모든 프로젝트')), cu = {}; sc.F.forEach(function (s) { (String((s.meta || {}).고객사 || s.file).match(/[A-Za-z]{3,}/g) || []).slice(0, 1).forEach(function (w) { cu[w.toLowerCase()] = 1; }); }); sib = L.filter(function (x) { return Object.keys(cu).some(function (w) { return x.dom.indexOf(w) >= 0; }); }); } catch (e) { sib = []; } }
-        var ln = function (x) { return '- **' + md(x.t) + ' ' + x.w + ' → ' + x.c + ' (' + x.dom + ')** ' + x.base.slice(0, 80) + (x.n > 1 ? ' · 모두 ' + x.n + '번 보냄' : '') + '\n   - "' + x.g.slice(0, 150) + '"\n   - ' + (x.rp ? '그 뒤 고객 글 ' + md(x.rp.t) + ': "' + x.rp.s + '"' : '**고객 답을 못 찾았습니다**'); }, no = H.filter(function (x) { return !x.rp; });
+        var ln = function (x) { return '- **' + md(x.t) + ' ' + x.w + ' → ' + x.c + ' (' + x.dom + ')** ' + x.base.slice(0, 80) + (x.n > 1 ? ' · 모두 ' + x.n + '번 보냄' : '') + '\n   - "' + x.g.slice(0, 150) + '"\n   - ' + (x.rp ? (x.rp.ask ? '**고객이 되물었습니다** ' : '그 뒤 고객 글 ') + md(x.rp.t) + ': "' + x.rp.s + '"' + (x.rp.ask && !x.rp.back ? '\n   - 이 물음에 우리가 답한 글은 못 찾았습니다' : '') : '**고객 답을 못 찾았습니다**'); }, no = H.filter(function (x) { return !x.rp; });
         var tail = '\n\n최근 60일 메일에서 우리가 바깥으로 보낸 견적 글만 봤습니다. 영업에서 나에게 참조를 안 넣고 보낸 견적은 앱이 모릅니다. 금액은 첨부와 원문에서 확인하세요.';
         if (named && !H.length) return '🔖 💱 **' + W.join(' ').toUpperCase() + ' — 고객에게 견적을 보냈다는 글을 못 찾았습니다**' + (sib.length ? '\n\n**같은 고객에게 낸 다른 견적**\n' + sib.slice(0, 4).map(ln).join('\n') : '') + tail;
         if (!L.length) return '🔖 💱 **고객에게 견적을 보냈다는 글을 못 찾았습니다**' + tail;
@@ -2727,4 +2727,23 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     };
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return quoteOutAsk9(q) ? { direct: '_qaQuoteOut9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return quoteOutAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+/* 👤 사람 이름으로 물을 때(2027-01-01) — 받는 사람 칸만 봐서 다른 분을 부른 글을 나에게 한 부탁으로 세고, JIRA 에서 한 일은 "쓴 글 0가지" 라고 했다. 고객 물음에는 다른 제목으로 낸 견적이 안 보였다 */
+(function (root) {
+    /** 글 첫머리에서 부른 이름(내가 아니고, 내 이름이 앞부분에 없을 때만) | '' */
+    var callTo9 = function (x, my) { var t = String(x || '').replace(/\s+/g, ' ').trim(), m = /^(?:안녕하\S*\s*[.,!]?\s*|수신\s*:\s*)?([가-힣]{2,4}?)\s*(책임매니저|책임|선임|매니저|팀장|수석|그룹장|부장|차장|과장)\s*님/.exec(t); return m && my && m[1] !== my && t.slice(0, 400).indexOf(my) < 0 && t.slice(0, 400).indexOf(my.slice(1) + ' ') < 0 ? m[1] : ''; };
+    /** JIRA 알림에서 그분이 한 일 — [{key, title, t, did}] 이슈마다 하나, 새것부터 */
+    var jiraDone9 = function (L, name) {
+        var K = {}; (L || []).slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (r) {
+            var tx = String((r.mr && r.mr.body2000) || r.b || '').replace(/\s+/g, ' ').trim(), k = (/\(([A-Z][A-Z0-9]{2,9}-\d+)\)/.exec(r.sj) || [])[1]; if (!k || !/JIRA/i.test(r.sj) || tx.indexOf(name) !== 0) return; var h = tx.slice(0, 90), v = /만들었/.test(h) ? '만듦' : /닫았/.test(h) ? '닫음' : /다시\s*열/.test(h) ? '다시 엶' : /댓글/.test(h) ? '댓글' : /해결/.test(h) ? '해결로 바꿈' : '고침', o = K[k] = K[k] || { key: k, title: r.sj.replace(/^.*?\)\s*/, ''), D: [] };
+            o.t = r.t; if (o.D[o.D.length - 1] !== v) o.D.push(v);
+        });
+        return Object.keys(K).map(function (k) { var o = K[k], D = o.D.filter(function (v) { return v !== '고침'; }); o.did = (D.length ? D : o.D).slice(-2).join(' → '); return o; }).sort(function (a, b) { return b.t - a.t; });
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.callTo9 = callTo9; module.exports.jiraDone9 = jiraDone9; return; }
+    root._qaCallTo9 = callTo9; root._qaJiraDone9 = jiraDone9;
+    var as = root._qaAsked; if (typeof as === 'function') root._qaAsked = async function (q) {
+        var r = await as.apply(this, arguments); if (typeof r !== 'string' || !root._qaQuoteL9 || !/quot|견적/i.test(r.slice(0, 1500))) return r;
+        try { var L = (await root._qaQuoteL9(60) || []).filter(function (x) { return r.indexOf('(' + x.dom + ')') >= 0; }).slice(0, 3), md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); }, i = r.indexOf('\n\n'); if (!L.length || i < 0) return r; return r.slice(0, i) + '\n\n💱 **이 고객에게 낸 견적**: ' + L.map(function (x) { return md(x.t) + ' ' + x.base.slice(0, 60); }).join(' · ') + r.slice(i); } catch (e) { return r; }
+    };
 })(typeof window !== 'undefined' ? window : globalThis);
