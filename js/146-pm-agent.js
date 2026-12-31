@@ -3319,7 +3319,9 @@
     var ECWP9 = null;   /* 결재 중인 생산 전 설계변경이 걸린 제품 [{ f, no }] — 할 일을 모을 때마다 새로 적는다 */
     /** 순수 함수 — 제품이나 부품을 짚은 설계변경 물음 가운데 내 자료로 답할 것이 아닌 것. ○○ 라벨을 물었는데 다른 제품의 문서로 "아직 결재 중"이라고 했다(2027-01-01). pq 제품과 부품을 함께 짚었나, nf 말에 든 제품, P 결재 중 문서가 걸린 제품 */
     function ecwOut9(q, pq, nf, P) { if (!/라벨|레이블|컨버터|converter/i.test(q) && (/나사|스크류|비닐|백\b|테이프|쿠션|퓨즈|저항|콘덴서|하이피스|쉴드|커버|케이스/.test(q) || /보드|센서/.test(q) || TPG9.some(function (z) { return z.q.test(q); }) || QTI9.some(function (z) { return z.q.test(q); }))) return true; if (!pq || !nf) return false; return !(P || []).some(nf.f); }
-    function ecwPs9(q) { if (!/설계\s*변경|E\.?C\.?O/i.test(String(q || ''))) return false; var pq9 = false; try { pq9 = !!(window._qaPartEcoAsk9 && window._qaPartEcoAsk9(q)); } catch (e) { pq9 = false; } return ecwOut9(String(q), pq9, pq9 ? nmF9(q) : null, ECWP9); }
+    function ecwPs9(q) { if (!/설계\s*변경|E\.?C\.?O/i.test(String(q || ''))) return false; var pq9 = false; try { pq9 = !!(window._qaPartEcoAsk9 && window._qaPartEcoAsk9(q)); } catch (e) { pq9 = false; } return ecwOut9(String(q), pq9, pq9 ? nmF9(q) : null, ECWP9 || ecwLast9()); }
+    /* 앱을 연 직후에는 할 일을 아직 안 모아 모른다 → 마지막에 본 것(닷새 안)으로 가른다. 답은 그때 문서함을 새로 보고 한다 */
+    function ecwLast9() { try { var o = JSON.parse(localStorage.getItem('gantt_pm_ecw_v1') || 'null'); return o && o.me === me() && Date.now() - o.at < 5 * DAY && Date.now() >= o.at ? o.L : null; } catch (e) { return null; } }
     function ecwAsk(q) { if (/설계\s*변경|E\.?C\.?O/i.test(String(q || ''))) { if (ecwPs9(q)) return false; } q = String(q || '').trim(); if (/설계\s*변경|E\.?C\.?O/i.test(q) && !/고객|바이어/.test(q)) q = q.replace(/승인/g, '결재'); return !!q && q.length <= 45 && /결재|설계\s*변경|E\.?C\.?O/i.test(q) && /라벨|컨버터|converter|설계\s*변경|E\.?C\.?O|생산\s*전|조립\s*전/i.test(q) && (/(누구|누가|어디|차례|걸려|걸렸|멈춰|멈췄)/.test(q) || /(끝났|났어|됐어|됐나|통과|끝난|남았|남은)/.test(q) && /결재/.test(q)) && !/메일|써\s*줘|기안|올려|올린|신뢰성|의뢰|품의|부탁|왜|#G|했대|났대/.test(q); }
     /** 순수 함수 — 결재가 끝난 설계변경 한 건을 한 줄로 */
     function ecuLn9(d, nos) { var c = null, P = d.par || {}; try { c = chgSay(d.chg, nos); } catch (z) { c = null; } return (P.ok ? md(+new Date(P.ok)) + ' 끝남: ' : '끝남(언제인지는 문서에서 못 읽었습니다): ') + ((c && c.t) || cut(String(d.title).replace(/^\s*\[[^\]]*\]_?\s*/, '').split(' / ')[0], 70)) + (P.how ? ' — 적용 방식 "' + P.how + '"' : '') + ' (' + d.eco + (function (N) { return N.length ? ', ' + N.join('·') : ''; })(nos.filter(function (n, i, a) { return a.indexOf(n) === i && d.body.indexOf(n) >= 0; })) + ')'; }
@@ -7572,7 +7574,7 @@
         L.slice(0, Math.max(1, max - S.length)).forEach(function (c, i) { CARD9.set(I[S.length + i], c); });   // 줄 ↔ 카드
         // 내 제품인데 동료가 답할 것 — 내 할 일 수(n)에는 넣지 않고, '내가 할 것' 만 달라고 하면(mine) 뺀다
         if (!o.mine) I = I.concat((d.mate || []).filter(function (x) { return !M.seen[x.id]; }).map(function (x) { return { kind: 'mate', short: shortOf('mate', x), sj: x.sj, who: x.who, t: x.t, due: x.due, no: x.no, line: '- [내 제품인데 동료가 답할 것 — 내 할 일 아님] ' + mateLine(x) }; }));
-        ECWP9 = (d.G.ecA9 || []).map(function (c) { return { f: c.f || '', no: (c.ecoO || {}).no || [] }; }); I.eco9 = (d.G.ecA9 || []).map(function (c) { return { kind: c.kind, short: shortOf(c.kind, c), sj: c.sj, f: c.f || '', at: c.eco9 || 0, line: todoLine(d.G, c), ecos: ecoRows(c.ecoO.D) }; });
+        ECWP9 = (d.G.ecA9 || []).map(function (c) { return { f: c.f || '', no: (c.ecoO || {}).no || [] }; }); try { localStorage.setItem('gantt_pm_ecw_v1', JSON.stringify({ at: Date.now(), me: me(), L: ECWP9 })); } catch (e) { /* 다음에 */ } I.eco9 = (d.G.ecA9 || []).map(function (c) { return { kind: c.kind, short: shortOf(c.kind, c), sj: c.sj, f: c.f || '', at: c.eco9 || 0, line: todoLine(d.G, c), ecos: ecoRows(c.ecoO.D) }; });
         return { ok: true, n: S.length + L.length, items: I, text: I.map(function (x) { return x.line; }).join('\n'), why: d.err || '' };
     }
     function mineN(I) { return I.filter(function (x) { return x.kind !== 'mate'; }).length; }
