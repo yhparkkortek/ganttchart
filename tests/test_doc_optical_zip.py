@@ -49,7 +49,7 @@ def _report_text(barcode, native_x, native_y, fail_one=False):
     wy_rows = ['|        %d  |  0.32    |  0.3339       |  0.35     |  PASS' % i for i in range(3, 11)]
     return (
         'Running Time\n'
-        ' MODEL NAME   :: LNW_TEST_MODEL \n'
+        ' MODEL NAME   :: ZED_TEST_MODEL \n'
         ' BARCODE NUM :: ' + barcode + ' \n'
         ' Start Time   ::   2026.06.29    12:39:43 (hr:min:sec) \n'
         ' End Time    ::   2026.06.29    12:41:51 (hr:min:sec) \n'
@@ -109,12 +109,12 @@ check('ok:true', body.get('ok') is True, body)
 check('2건', len(body.get('items', [])) == 2, body.get('items'))
 it1 = body['items'][0]
 check('바코드 순서 정렬', it1['barcode'] == '202606290001', it1.get('barcode'))
-check('UTF-16 정상 디코딩(글자 안 깨짐)', it1.get('model') == 'LNW_TEST_MODEL', it1.get('model'))
+check('UTF-16 정상 디코딩(글자 안 깨짐)', it1.get('model') == 'ZED_TEST_MODEL', it1.get('model'))
 check('nativeX', it1.get('nativeX') == '0.2874', it1.get('nativeX'))
 check('targetX MIN/TYP/MAX', it1.get('targetX') == {'min': '0.3000', 'typ': '0.3050', 'max': '0.3100'}, it1.get('targetX'))
 check('PQ 전부 PASS (26/26)', it1.get('pqTotal') == 26 and it1.get('pqPass') == 26 and it1.get('pqFail') == 0, it1)
 check('Log_File 이름도 같이 돌려준다', it1.get('logFileName') == '202606290001_Log_File.txt', it1.get('logFileName'))
-check('reportText 를 같이 돌려준다(프런트가 NAS 에 올릴 원본)', 'LNW_TEST_MODEL' in (it1.get('reportText') or ''))
+check('reportText 를 같이 돌려준다(프런트가 NAS 에 올릴 원본)', 'ZED_TEST_MODEL' in (it1.get('reportText') or ''))
 it2 = body['items'][1]
 check('PQ 롤업이 FAIL 1건을 센다 (25/26)', it2.get('pqPass') == 25 and it2.get('pqFail') == 1, it2)
 

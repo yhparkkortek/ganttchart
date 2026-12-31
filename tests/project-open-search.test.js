@@ -40,12 +40,12 @@ new Function('window', 'document', 'escapeHtml', 'setTimeout', 'clearTimeout', p
 function vis() { const out = []; (function walk(n) { if (n.dataset && n.dataset.fileId) out.push(n.dataset.fileId); n.children.forEach(walk); })(list); return out.sort().join(","); }
 const now = new Date().toISOString();
 const files = [
-  { id: 'a', name: 'LNW_STELLAR32_32.0.json', modifiedTime: now, appProperties: { pm: '박용훈', team: '개발3팀', me: '김기구' } },
-  { id: 'b', name: 'LNW_OBSIDIAN27_27.0.json', modifiedTime: now, appProperties: { pm: '임희철', team: '개발3팀' } },
+  { id: 'a', name: 'ZED_NIMBUSA32_32.0.json', modifiedTime: now, appProperties: { pm: '박용훈', team: '개발3팀', me: '김기구' } },
+  { id: 'b', name: 'ZED_BASALTON27_27.0.json', modifiedTime: now, appProperties: { pm: '임희철', team: '개발3팀' } },
   { id: 'c', name: 'ACME_K43_43.0.json', modifiedTime: now, appProperties: { pm: '권혁성', team: '개발1팀' } }];
 const idx = [
-  { drive_file_id: 'a', customer: 'LNW>STELLAR32', inch: '32', keywords: ['GABJO', '1647180-13P50'], members: ['박용훈', '홍회로'], units: ['MVD', 'TPR'] },
-  { drive_file_id: 'b', customer: 'LNW>OBSIDIAN', inch: '27', keywords: ['K27'], members: ['임희철'], units: ['MVD'] },
+  { drive_file_id: 'a', customer: 'ZED>NIMBUSA32', inch: '32', keywords: ['GABJO', '1647180-13P50'], members: ['박용훈', '홍회로'], units: ['MVD', 'TPR'] },
+  { drive_file_id: 'b', customer: 'ZED>BASALTON', inch: '27', keywords: ['N27'], members: ['임희철'], units: ['MVD'] },
   { drive_file_id: 'c', customer: 'ACME', inch: '43', keywords: ['DV430'], members: ['권혁성', '홍회로'], units: ['TVD'] }];
 window.showDriveFileModal(files, 'open', idx);
 const inp = byId['drive-modal-search-input'];
@@ -56,18 +56,18 @@ function q(v, field, want, label) {
   ok ? pass++ : fail++; console.log((ok ? 'ok  ' : 'FAIL') + ' ' + label + ' → ' + got + (ok ? '' : ' (기대 ' + want + ')'));
 }
 q('', 'all', 'a,b,c', '빈 검색 = 전부');
-q('lnw', 'all', 'a,b', '고객사/이름');
+q('zed', 'all', 'a,b', '고객사/이름');
 q('홍회로', 'all', 'a,c', '멤버(색인 members)');
 q('김기구', 'member', 'a', '멤버 칸 — M/E');
 q('27', 'inch', 'b', '인치 칸만');
 q('mvd', 'unit', 'a,b', '제품군');
 q('tpr', 'all', 'a', '제품군 전체검색');
-q('lnw 32', 'all', 'a', '낱말 AND');
+q('zed 32', 'all', 'a', '낱말 AND');
 q('gabjo', 'keyword', 'a', '연관 검색어');
 q('1647180 13p50', 'keyword', 'a', '기호 무시(낱말 AND)');
-q('lnwstellar32', 'customer', 'a', '기호·공백 뗀 모양');
+q('zednimbusa32', 'customer', 'a', '기호·공백 뗀 모양');
 q('개발1팀', 'team', 'c', '팀');
-q('lnw', 'inch', '', '칸 한정 시 다른 칸은 안 봄');
+q('zed', 'inch', '', '칸 한정 시 다른 칸은 안 봄');
 q('zzz', 'all', '', '0건');
 // 검색 중엔 행에 제품군·멤버를 같이 보여 준다(걸린 글자는 <mark>), 평소엔 안 보인다
 function rowHtml(id) { let h = null; (function walk(n) { if (n.dataset && n.dataset.fileId === id) h = n.innerHTML; n.children.forEach(walk); })(list); return h || ''; }
@@ -94,22 +94,22 @@ const reset = window._driveModalSearchState.q === '';
   const vb = s55.indexOf('\n    };', va) + 7;
   const body = s55.slice(va, vb) + '\nreturn _visibleRows;';
   const rows = [
-    { _id: 'r1', no: 1, customer: 'LNW', model: 'OBSIDIAN27', inch: '27', pn: '1647180-13P50', pm: '박용훈' },
-    { _id: 'r2', no: 2, customer: 'LNW', model: 'STELLAR32', inch: '32', pn: '1641445-ALT1', pm: '임희철' },
-    { _id: 'r3', no: 3, customer: 'KONAMI', model: 'KGP-4', inch: '27', pn: '', pm: '박용훈' }];
+    { _id: 'r1', no: 1, customer: 'ZED', model: 'BASALTON27', inch: '27', pn: '1647180-13P50', pm: '박용훈' },
+    { _id: 'r2', no: 2, customer: 'ZED', model: 'NIMBUSA32', inch: '32', pn: '1641445-ALT1', pm: '임희철' },
+    { _id: 'r3', no: 3, customer: 'KORVAL', model: 'KVP-4', inch: '27', pn: '', pm: '박용훈' }];
   const W = { PL_COLUMNS: ['no', 'customer', 'model', 'inch', 'pn', 'pm'].map(k => ({ k })) };
   new Function('window', helpers)(W);
   const view = { search: '', filters: {}, sort: {}, pins: [] };
   const vis55 = new Function('window', 'D', '_view', '_colByKey', body)(W, () => ({ rows }), view, {});
   const ids = q => { view.search = q; return vis55().map(r => r._id).sort().join(','); };
   [['', 'r1,r2,r3', '빈 검색 = 전부'],
-   ['lnw 27', 'r1', '낱말 AND — 칸이 달라도(고객사+인치)'],
+   ['zed 27', 'r1', '낱말 AND — 칸이 달라도(고객사+인치)'],
    ['박용훈 27', 'r1,r3', '사람+인치'],
    ['1647180 13p50', 'r1', '기호 무시'],
-   ['kgp4', 'r3', '하이픈 뗀 모양'],
-   ['lnw konami', '', 'AND 라 둘 다 있는 행 없음']
+   ['kvp4', 'r3', '하이픈 뗀 모양'],
+   ['zed konami', '', 'AND 라 둘 다 있는 행 없음']
   ].forEach(([q, want, label]) => { const got = ids(q); const ok = got === want; ok ? pass++ : fail++; console.log((ok ? 'ok  ' : 'FAIL') + ' [Project list] ' + label + ' → ' + got + (ok ? '' : ' (기대 ' + want + ')')); });
-  chk(Array.isArray(W._plSearchToks) && W._plSearchToks.join() === 'lnw,konami', '[Project list] 강조용 낱말을 남긴다');
+  chk(Array.isArray(W._plSearchToks) && W._plSearchToks.join() === 'zed,konami', '[Project list] 강조용 낱말을 남긴다');
 }
 // ── 주소록(js/22f) — 같은 규칙. filterAddressRows 를 진짜 소스에서 잘라 돌린다(DOM 만 스텁) ──
 {
@@ -288,7 +288,7 @@ const reset = window._driveModalSearchState.q === '';
   const tab = N('div', { id: 'tab-summary' }, [
     N('div', { className: 'concept-header-box' }, [T('h2', 'Summary')]),
     T('h3', '프로젝트 개요'),
-    N('div', {}, [T('label', '적용 목적'), N('textarea', { value: 'LNW UK 유럽 시장' })]),
+    N('div', {}, [T('label', '적용 목적'), N('textarea', { value: 'ZED UK 유럽 시장' })]),
     N('div', { className: 'concept-grid' }, [memLabel, hwName, hwMail, fwLabel, fwName, fwMail]),
     N('table', {}, [N('tbody', {}, [matRow])]),
     N('div', { id: 'sum-history-box' }, [T('td', '조익현 수정함')])]);
@@ -305,12 +305,12 @@ const reset = window._driveModalSearchState.q === '';
   W.MutationObserver = undefined;
   new Function('window', 'document', 'setTimeout', 'clearTimeout', 'Map', s22b.slice(sa))(W, doc, f => f(), () => {}, Map);
   const run = q => { W._sumSearch.term = q; W._sumSearchApply(); return W._sumSearch.groups.length; };
-  chk(run('lnw 유럽') === 1 && tab.children[2].children[1].classList.has('search-hit'), '[Summary] 입력칸(개요) 찾기');
+  chk(run('zed 유럽') === 1 && tab.children[2].children[1].classList.has('search-hit'), '[Summary] 입력칸(개요) 찾기');
   chk(run('hw 조익현') === 1 && memLabel.classList.has('search-hit') && hwName.classList.has('search-hit') && !fwName.classList.has('search-hit'),
       '[Summary] 멤버 줄 = 역할+이름 한 묶음(AND)');
   chk(run('panel lm270wq1') === 1 && !matRow.children[1].children[0].classList.has('search-hit'), '[Summary] 주요자재 행 AND, 걸린 칸만 강조');
   chk(run('조익현') === 1, '[Summary] 변경 이력·헤더는 찾지 않음 ' + W._sumSearch.groups.length);
-  chk(run('lnw') >= 1 && ids['sum-search-count'].textContent === '1 / ' + W._sumSearch.groups.length, '[Summary] 개수 ' + ids['sum-search-count'].textContent);
+  chk(run('zed') >= 1 && ids['sum-search-count'].textContent === '1 / ' + W._sumSearch.groups.length, '[Summary] 개수 ' + ids['sum-search-count'].textContent);
   run('담당자');
   const n = W._sumSearch.groups.length; W._sumSearchStep(1);
   chk(n === 2 && W._sumSearch.cur === 1 && fwLabel.classList.has('search-cur') && !memLabel.classList.has('search-cur'), '[Summary] ▼ 다음으로 옮기며 지금 칸 표시');
@@ -364,14 +364,14 @@ const reset = window._driveModalSearchState.q === '';
   new Function('window', 'document', 'localStorage', s59)(W, doc, W.localStorage);
   const D = W._dailySearchInternals;
   const items = [
-    { cat: 'HW', name: 'HARNESS 길이 검토', project: 'LNW_STELLAR32_32.0.json', note: '40P 300mm 로 확정', next: '', issue: '' },
-    { cat: 'FW', name: 'EDID 수정', project: 'LNW_OBSIDIAN27_27.0.json', note: 'V1.02 배포', next: '고객 확인', issue: '' },
-    { cat: 'ME', name: 'Back cover 도금', project: 'KONAMI_KGP-4_55.0.json', note: '', next: '', issue: '도금 불량 재발' }];
+    { cat: 'HW', name: 'HARNESS 길이 검토', project: 'ZED_NIMBUSA32_32.0.json', note: '40P 300mm 로 확정', next: '', issue: '' },
+    { cat: 'FW', name: 'EDID 수정', project: 'ZED_BASALTON27_27.0.json', note: 'V1.02 배포', next: '고객 확인', issue: '' },
+    { cat: 'ME', name: 'Back cover 도금', project: 'KORVAL_KVP-4_55.0.json', note: '', next: '', issue: '도금 불량 재발' }];
   const names = (q, who) => { W._dailyFilter = { who: '', proj: '', cat: '', q }; return D.keepItems(items, who || '박용훈').map(i => i.name).join('|'); };
   [['', 'HARNESS 길이 검토|EDID 수정|Back cover 도금', '빈 검색 = 전부'],
    ['박용훈 harness', 'HARNESS 길이 검토', '이름+업무 AND(이름은 사람 칸)'],
-   ['stellar 300mm', 'HARNESS 길이 검토', '프로젝트+내용 AND'],
-   ['kgp4', 'Back cover 도금', '프로젝트 파일명 기호 무시'],
+   ['nimbusa 300mm', 'HARNESS 길이 검토', '프로젝트+내용 AND'],
+   ['kvp4', 'Back cover 도금', '프로젝트 파일명 기호 무시'],
    ['고객 확인', 'EDID 수정', '해야 할 일 칸'],
    ['불량', 'Back cover 도금', '막힌 일 칸'],
    ['임희철', '', '다른 사람 이름이면 0']
@@ -456,7 +456,7 @@ const reset = window._driveModalSearchState.q === '';
     (W, doc, { assignee: -1, content: 1, status: 2 }, [], W.localStorage, noop, noop, function () { return { observe: noop }; });
   const R = (t2, content, status, extra) => Object.assign(['', content, status], { _origDev: '개발', _origT1: '', _origT2: t2, _origT3: '', _origT4: '' }, extra || {});
   const rows = [R('HARNESS 검토', '[핵심내용] 40P 300mm', '진행'),
-                R('EDID 수정', 'V1.02 배포', '완료', { _aiMatchedProjectName: 'LNW STELLAR32', _aiMatchKeywords: ['GABJO'] }),
+                R('EDID 수정', 'V1.02 배포', '완료', { _aiMatchedProjectName: 'ZED NIMBUSA32', _aiMatchKeywords: ['GABJO'] }),
                 R('Back cover 도금', '[문제점] 도금 불량', '지연')];
   const hit = (kw, isProject) => rows.map((r, i) => W._gsRowMatches(r, kw, !!isProject, false, false) ? i : null).filter(i => i !== null).join(',');
   [['harness 300mm', '0', '업무명+상세내용 AND'],
@@ -466,7 +466,7 @@ const reset = window._driveModalSearchState.q === '';
    ['harness 완료', '', 'AND — 한 행에 둘 다 없음'],
    ['HARNESS', '0', '한 낱말은 예전과 같다']
   ].forEach(([q, want, label]) => { const got = hit(q); const ok = got === want; ok ? pass++ : fail++; console.log((ok ? 'ok  ' : 'FAIL') + ' [Gantt] ' + label + ' → ' + got + (ok ? '' : ' (기대 ' + want + ')')); });
-  chk(hit('lnw stellar32', true) === '1', '[Gantt] @프로젝트명도 같은 규칙');
+  chk(hit('zed nimbusa32', true) === '1', '[Gantt] @프로젝트명도 같은 규칙');
   // 📅 [2026-11-25] 날짜 — 행의 기간 [_calcStartTs, _calcPlanTs] 과 겹치면 걸린다(글자로만 맞추던 땐 0건)
   const Y = new Date().getFullYear();
   const ts = (y, m, d) => new Date(y, m - 1, d).getTime();
@@ -509,7 +509,7 @@ const reset = window._driveModalSearchState.q === '';
   const ts = (y, m, d) => new Date(y, m - 1, d).getTime();
   const tk = q => W._searchTokens(q);
   const M = (hay, q, dates) => W._searchMatchAll(hay, tk(q), dates);
-  chk(JSON.stringify(tk('2026-11-01 ~ 2026-11-20, LNW')) === JSON.stringify(['2026-11-01~2026-11-20', 'lnw']), '[날짜 공용] "A ~ B" 는 띄어 써도 한 낱말');
+  chk(JSON.stringify(tk('2026-11-01 ~ 2026-11-20, ZED')) === JSON.stringify(['2026-11-01~2026-11-20', 'zed']), '[날짜 공용] "A ~ B" 는 띄어 써도 한 낱말');
   chk(JSON.stringify(tk('11월 25일 회의')) === JSON.stringify(['11월25일', '회의']), '[날짜 공용] "11월 25일" 은 한 낱말');
   chk(M('수정일 2026-11-20T09:10:00', '2026-11-15~2026-11-25'), '[날짜 공용] 글 속 ISO 날짜가 기간 안이면 걸림(JIRA 수정일)');
   chk(!M('수정일 2026-11-20T09:10:00', '2026-11-21~2026-11-25'), '[날짜 공용] 기간 밖이면 안 걸림');

@@ -102,7 +102,7 @@ for family, variant in [(f, v) for f in FAM_SCHEMA for v in ('base', 'touch')]:
     joined = '\n'.join(texts)
     check('P_feat3' in joined and 'P_feat4' not in joined, '%s: 빈 선택 줄(feat4)은 지워져야' % variant)
     check('V_tim.r1.c1' in joined, '%s: 타이밍 표 칸이 채워져야' % variant)
-    if 'hdrKtkPn' in schema['header']:           # OBSIDIAN 머리글엔 KTK PN 이 없다(원본이 그렇다)
+    if 'hdrKtkPn' in schema['header']:           # BASALTON 머리글엔 KTK PN 이 없다(원본이 그렇다)
         check(any(t.startswith('H:') and 'H_hdrKtkPn' in t for t in texts), '%s: 머리글 KTK PN' % variant)
     check('첫 줄' in joined and '둘째 줄' in joined, '%s: 여러 줄 값' % variant)
     if TOUCH_PROBE[family]:
@@ -118,16 +118,16 @@ for family, variant in [(f, v) for f in FAM_SCHEMA for v in ('base', 'touch')]:
     check(slots_left == 0, '%s: 자리 그림이 남으면 안 된다(%d)' % (variant, slots_left))
     check('Picture img_block' in d.element.body.xml, '%s: img_block 그림이 들어가야' % variant)
     # 덧그림 — 그림이 빠진 문단(img_osdkey)의 덧그림 둘은 지워지고, 손으로 올린 그림(img_block, 원본 정보 없음)
-    #   위의 양식 덧그림(STELLAR 흰 사각형 1)도 지워진다 — 남의 그림 위에 원본 제품 표시를 얹지 않는다(1-d 참고)
+    #   위의 양식 덧그림(NIMBUSA 흰 사각형 1)도 지워진다 — 남의 그림 위에 원본 제품 표시를 얹지 않는다(1-d 참고)
     #   (2026-11-24 실측: 그림 없이 남은 회색 사각형·빨간 점선 상자가 OSD 설명 글을 덮었다)
     WSP = '{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}wsp'
     tpl_doc = Document(kb._PS_FAMILIES[family]['templates'][variant_])
     n_tpl = sum(1 for _ in tpl_doc.element.body.iter(WSP))
     n_out = sum(1 for _ in d.element.body.iter(WSP))
-    # STELLAR: osdkey 2 + block 1 · OBSIDIAN: osdkey 2(제목 문단) + 외형도 흰 사각형 1 · OBSIDIAN 55": osdkey 2(같은 문단)
+    # NIMBUSA: osdkey 2 + block 1 · BASALTON: osdkey 2(제목 문단) + 외형도 흰 사각형 1 · BASALTON 55": osdkey 2(같은 문단)
     n_drop = {'stellar': 3, 'obsidian': 3, 'obsidian55': 2}[family]
     check(n_out == n_tpl - n_drop, '%s: 덧그림 %d개만 지워져야 (양식 %d → %d)' % (variant, n_drop, n_tpl, n_out))
-    # 쪽 끝에 장 제목만 남지 않게(2026-11-25 OBSIDIAN27 실측: 5.2·6·6.2·6.3 이 쪽 맨 아래에 홀로) — 제목엔 keepNext, 글머리표엔 없음
+    # 쪽 끝에 장 제목만 남지 않게(2026-11-25 BASALTON27 실측: 5.2·6·6.2·6.3 이 쪽 맨 아래에 홀로) — 제목엔 keepNext, 글머리표엔 없음
     kn = {}
     for p in d.element.body.iterchildren(qn('w:p')):
         t = ''.join(x.text or '' for x in p.iter(qn('w:t'))).strip()
@@ -140,8 +140,8 @@ for family, variant in [(f, v) for f in FAM_SCHEMA for v in ('base', 'touch')]:
     variant = variant_
 
 # ── 1-d. OSD 키 그림 위 빨간 점선 상자 — 원본에 있었을 때만 (2026-11-25) ───────────────────
-#   상자는 양식 원본 제품의 OSD 키 자리를 가리킨다. OBSIDIAN 계열 OSD 키 그림 106개 중 상자 있는 원본은 8개라
-#   다른 제품 그림 위에 그대로 두면 엉뚱한 곳을 가리킨다. OBSIDIAN 은 상자가 **위 제목 문단**에 걸려 있다.
+#   상자는 양식 원본 제품의 OSD 키 자리를 가리킨다. BASALTON 계열 OSD 키 그림 106개 중 상자 있는 원본은 8개라
+#   다른 제품 그림 위에 그대로 두면 엉뚱한 곳을 가리킨다. BASALTON 은 상자가 **위 제목 문단**에 걸려 있다.
 print('1-d. 덧그림(빨간 점선 상자)')
 
 
@@ -163,7 +163,7 @@ for family in FAM_SCHEMA:
         d = Document(io.BytesIO(r.data))
         n = _osd_box_count(d)
         check(n == want, '%s / %s: OSD 키 덧그림 %d개여야 (%d)' % (family, label, want, n))
-    # 그림이 비면 상자도 없다(OBSIDIAN — 제목 문단에 걸린 것까지)
+    # 그림이 비면 상자도 없다(BASALTON — 제목 문단에 걸린 것까지)
     r = client.post('/doc/product-spec-docx', json={'name': 'x', 'family': family, 'variant': 'base', 'values': {}, 'images': {}})
     d = Document(io.BytesIO(r.data))
     left = 0
@@ -173,7 +173,7 @@ for family in FAM_SCHEMA:
             left = sum(1 for dr in e.iter(qn('w:drawing')) if dr.find(qn('wp:anchor')) is not None)
     check(left == 0, '%s: OSD 키 그림이 비면 제목 문단의 상자도 지워져야 (%d)' % (family, left))
 
-# ── 1-e. 빈 뼈대 지우기 (2026-11-25 14차 실측: 앱 정보만으로 낸 SHUFFLER 4.3 에 커넥터 10장·빈 VCP·컨버터 장이 빈 틀로) ──
+# ── 1-e. 빈 뼈대 지우기 (2026-11-25 14차 실측: 앱 정보만으로 낸 SPRINKLE 4.3 에 커넥터 10장·빈 VCP·컨버터 장이 빈 틀로) ──
 print('1-e. 빈 뼈대')
 W_SECT = qn('w:sectPr')
 
@@ -202,7 +202,7 @@ for family in FAM_SCHEMA:
     variant = 'base' if TOUCH_PROBE[family] is None else 'touch'
     tpl = Document(kb._PS_FAMILIES[family]['templates'][variant])
     n_adp_tpl = sum(1 for t in _paras(tpl) if re.search(r'\{\{adH\d+\}\}', t))
-    few = {'cover.r1.c0': 'X1', 'adH1': 'J1 : TEST HEAD', 'adp1.r1.c0': 'PIN1', 'vcpTitle': 'LNW VCP Specification',
+    few = {'cover.r1.c0': 'X1', 'adH1': 'J1 : TEST HEAD', 'adp1.r1.c0': 'PIN1', 'vcpTitle': 'ZED VCP Specification',
            'adc.r1.c0': 'J1', 'adc.r2.c0': 'J2'}
     r = client.post('/doc/product-spec-docx', json={'name': 'x', 'family': family, 'variant': variant, 'values': few, 'images': {}})
     d = Document(io.BytesIO(r.data))
@@ -234,13 +234,13 @@ for family in FAM_SCHEMA:
                 return nums_.get(nid, (None, {}))[1].get('0') if nid else None
         return None
     # 🗂 (2026-12-02) 환경 정격 묶음이 제 장(7. Environment)이 되어 6장 뒤 번호가 하나씩 밀린다 — 빠진 장 2개 당김 − 1 + 새 장 1
-    #    (Word 로 연 실제 번호 실측: STELLAR 터치 판 11. Incoming · 9.x UI · 10. Touch)
+    #    (Word 로 연 실제 번호 실측: NIMBUSA 터치 판 11. Incoming · 9.x UI · 10. Touch)
     if family == 'stellar':
         check(any(p.startswith('11. Incoming Inspection Standard') for p in ps) and _start_of('OSD Key Description') == 9
               and _start_of('Touch Controller') == 10,
               'stellar: 손 번호 12→11 · UI 소제목 9 · Touch 11→10 (%s, %s)' % (_start_of('OSD Key Description'), _start_of('Touch Controller')))
     if family == 'obsidian':
-        check(_start_of('OSD Key Description') == 9, 'obsidian: UI 소제목 9 (%s)' % _start_of('OSD Key Description'))
+        check(_start_of('OSD Key Description') == 9, 'basalton: UI 소제목 9 (%s)' % _start_of('OSD Key Description'))
     check('Environment' in ps and _start_of('Absolute Maximum Rating') == 7,
           '%s: 7. Environment 장 + 소제목 목록 시작 7 (%s)' % (family, _start_of('Absolute Maximum Rating')))
     # 빈 쪽 — 쪽·구역 나눔 바로 앞에 빈 줄이 없다(그림 없는 쪽 맞춤 빈 줄이 넘쳐 빈 쪽을 만들었다)
@@ -263,9 +263,9 @@ for family in FAM_SCHEMA:
     check(n_adp == n_adp_tpl and any(re.search(HEADS['osd'], p) for p in _paras(d)),
           '%s: 값이 다 있으면 그대로 (커넥터 제목 %d/%d)' % (family, n_adp, n_adp_tpl))
 
-schema = FAM_SCHEMA['stellar']      # 아래 1-b 는 STELLAR 양식으로
+schema = FAM_SCHEMA['stellar']      # 아래 1-b 는 NIMBUSA 양식으로
 
-# ── 1-c. 빈 표 칸의 번호 목록 서식 (2026-11-25 실측: OBSIDIAN 개정 이력 빈 줄 요약 칸에 '①' 만 찍혔다) ──
+# ── 1-c. 빈 표 칸의 번호 목록 서식 (2026-11-25 실측: BASALTON 개정 이력 빈 줄 요약 칸에 '①' 만 찍혔다) ──
 if 'obsidian' in FAM_SCHEMA:
     print('1-c. 빈 표 칸 번호')
     r = client.post('/doc/product-spec-docx', json={'name': 'x', 'family': 'obsidian', 'variant': 'touch',
@@ -347,7 +347,7 @@ rev_t = [t for t in d.tables if 'V_rev.r1.c0' in _ptext(t._tbl)][0]
 rev_t._tbl.remove(rev_t._tbl.findall(qn('w:tr'))[-1])
 bio = io.BytesIO()
 d.save(bio)
-pj = kb._ps_parse(bio.getvalue(), family='stellar')   # 비튼 STELLAR 문서를 STELLAR 양식으로 맞대 읽는 시험
+pj = kb._ps_parse(bio.getvalue(), family='stellar')   # 비튼 NIMBUSA 문서를 NIMBUSA 양식으로 맞대 읽는 시험
 v = pj['values']
 check(pj['align']['ratio'] >= 0.9, '비튼 문서도 일치율 90%% 이상 (%s)' % pj['align'])
 for k in ('pwrVoltage', 'pwrConnPn', 'lumYL', 'panelVendor', 'ledBar', 'adH1', 'adH10', 'vcpTitle', 'scope', 'feat3'):
