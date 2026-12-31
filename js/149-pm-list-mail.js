@@ -2554,6 +2554,7 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     /** 파일 이름에서 제품 이름 한 낱말 */
     var openW9 = function (f) { return (String(f || '').match(/[A-Za-z]{5,}/g) || [])[0] || ''; };
     if (typeof module !== 'undefined' && module.exports) { module.exports.relEnd9 = relEnd9; module.exports.shipWhen9 = shipWhen9; module.exports.openW9 = openW9; module.exports.relLeft9 = relLeft9; return; }
+    root._qaRelLeftAsk9 = function (q) { return relLeft9(q) != null; }; /* js/146 이 이 말은 받지 않게 */
     /** 발송 안내가 있으면 그것, 없으면 예전 답(단계 일정) */
     root._qaShipWhen9 = async function (q) { var t = null; try { t = root._qaShipNotice ? await root._qaShipNotice(q) : null; } catch (e) { t = null; } return typeof t === 'string' && /🛫 \*\*/.test(t) && /\n- \*\*\d{1,2}\/\d{1,2} /.test(t) ? t : root._qaStageWhen ? root._qaStageWhen(q) : t; };
     var ask = function (q) { return relEnd9(q) || shipWhen9(q) != null || relLeft9(q) != null; }, o = root._qaFollowupResolve; if (typeof o !== 'function') return;
