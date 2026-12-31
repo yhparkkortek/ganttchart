@@ -2684,3 +2684,19 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var w = function (q) { var n = on(q); if (n) { N9 = n; return { direct: '_qaMeetPrep9', q: String(q) }; } return o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return on(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 🤝 내 약속이 설계변경으로 끝났는지(2027-01-01) — 같은 제목의 뒤 글만 봐서, 설계변경 결재로 끝낸 약속을 "소식 없음" 이라 했다. 그 제품의 뒤 문서를 "끝냈을 수 있다" 로만 붙인다 */
+(function (root) {
+    /** o = {t, sj, v, cs}, D = [{title, at, ok}] → 붙일 글 | '' */
+    var vowEco9 = function (o, D) {
+        var x = (o.v || []).join(' ') + ' ' + (/ECO|설계\s*변경/i.test(o.sj) ? o.sj : ''); if (!/ECO|설계\s*변경|라벨.{0,14}변경|파생|BOM/i.test(x) || !(o.cs || []).length) return '';
+        var P = [[/컨버터|\bCONV\b|\bCNV\b/i, /CNV|CONV|컨버터/i], [/303\d{3}|PBA/, /PBA/i]].filter(function (p) { return p[0].test(x); })[0], L = D.filter(function (d) { return d.at >= o.t - 432e5 && d.at < o.t + 45 * 864e5 && o.cs.some(function (c) { return d.title.indexOf(c) >= 0; }) && (!P || P[1].test(d.title)); }).sort(function (a, b) { return a.at - b.at; });
+        if (!L.length) return ''; var d = L[0], a = new Date(d.at); return '그 뒤 이 제품의 설계변경 ' + ((/ECO\d{4}[A-Z]{2}\d{2}/.exec(d.title) || [])[0] || '') + ' 이 ' + (a.getMonth() + 1) + '/' + a.getDate() + ' 에 올라갔습니다' + (d.ok ? '(결재 끝남)' : '(결재 중)') + ' — 이미 끝냈을 수 있습니다';
+    };
+    /** "내가 언제까지 준다고 한 거 있어" */
+    var vowWhenAsk9 = function (q) { var s = String(q || '').trim(); return s.length <= 32 && /^(내가|제가)\s.{0,8}언제까지\s*.{0,6}(준다고|주기로|주겠다|보낸다고|보내기로|한다고|하기로)\s*(한|했)/.test(s) && !/메일|써\s*줘/.test(s); };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.vowEco9 = vowEco9; module.exports.vowWhenAsk9 = vowWhenAsk9; return; }
+    root._qaVowEco9 = async function (A) { var N = A.filter(function (o) { return vowEco9(o, [{ title: 'PBA CNV ' + (o.cs || []).join(' '), at: o.t, ok: 1 }]); }); if (!N.length) return; var j = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?box=all&duration=3&limit=1000&keyword=ECO')).json(), D = ((j && j.docs) || []).filter(function (d) { return /ECO\d{4}/.test(d.title); }).map(function (d) { return { title: String(d.title), at: Date.parse(d.draftedAt) || 0, ok: /완료/.test(d.status) }; }); N.forEach(function (o) { o.ec9 = vowEco9(o, D); }); };
+    root._qaVowWhen9 = function () { return root._qaMyVow9({ dated: 1 }); };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return vowWhenAsk9(q) && root._qaMyVow9 ? { direct: '_qaVowWhen9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return vowWhenAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
