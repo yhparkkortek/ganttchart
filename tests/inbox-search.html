@@ -31,16 +31,16 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6 };
         window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
         var P = function (id, model) { return { drive_file_id: id, file_name: id + '.json', model: model, customer: 'X>' + model }; };
-        var A = P('fA', 'AMUSNET 55J'), B = P('fB', 'AMUSNET 55FLAT'), C = P('fC', 'AMUSNET 55C'), S = P('fS', 'STELLAR32');
+        var A = P('fA', 'ORVENTA 55J'), B = P('fB', 'ORVENTA 55FLAT'), C = P('fC', 'ORVENTA 55C'), S = P('fS', 'NIMBUSA32');
         var card = function (uid, subj, status, mp) { return { uid: uid, status: status, addedAt: new Date().toISOString(),
             task: { '업무명': subj, '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]' + subj },
             mailRaw: { subject: subj, sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k_' + uid, body2000: '' }, matchedProject: mp }; };
         var cards = [
-            card('c1', 'Amusnet E3 점검', '대기', { status: 'matched', candidates: [A], extraCandidates: [B] }),
-            card('c2', 'Amusnet 회의', '대기', { status: 'ambiguous', candidates: [A, C] }),
-            card('c3', 'AMUSNET 55C 도면', '대기', { status: 'ambiguous', candidates: [C] }),
-            card('c4', 'Amusnet 완료 건', '자동배치됨', { status: 'matched', candidates: [A] }),
-            card('c5', 'STELLAR 다른 메일', '대기', { status: 'matched', candidates: [S] })
+            card('c1', 'Orventa E3 점검', '대기', { status: 'matched', candidates: [A], extraCandidates: [B] }),
+            card('c2', 'Orventa 회의', '대기', { status: 'ambiguous', candidates: [A, C] }),
+            card('c3', 'ORVENTA 55C 도면', '대기', { status: 'ambiguous', candidates: [C] }),
+            card('c4', 'Orventa 완료 건', '자동배치됨', { status: 'matched', candidates: [A] }),
+            card('c5', 'NIMBUSA 다른 메일', '대기', { status: 'matched', candidates: [S] })
         ];
         localStorage.setItem('gantt_task_inbox', JSON.stringify(cards));
         // 경계 가짜 — 프로젝트에 쓰는 곳
@@ -62,8 +62,8 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         var cardsShown = function () { return document.querySelectorAll('[id^="inbox-detail-"]').length; };
         var btn = function (re) { return [].filter.call(document.querySelectorAll('#inbox-search-actions button'), function (b) { return re.test(b.textContent); })[0]; };
 
-        await type('amusnet');
-        ok(cardsShown() === 4, 'amusnet → 4장(대소문자 무시): ' + cardsShown());
+        await type('orventa');
+        ok(cardsShown() === 4, 'orventa → 4장(대소문자 무시): ' + cardsShown());
         ok(/4 \/ 5/.test(document.getElementById('inbox-search-count').textContent), '개수 표시: ' + document.getElementById('inbox-search-count').textContent);
         ok(/검색\s*4 \/ 5/.test(bar.querySelector('.hdr-find-btn').textContent), '헤더 버튼에도 개수: ' + bar.querySelector('.hdr-find-btn').textContent);
         var pb = btn(/배치/);
@@ -74,18 +74,18 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         var st = {}; window.TaskInbox.load().forEach(function (x) { st[x.uid] = x.status; });
         ok(st.c1 === '배치됨' && st.c3 === '배치됨' && st.c2 === '대기' && st.c4 === '자동배치됨' && st.c5 === '대기', '상태: ' + JSON.stringify(st));
 
-        // 요약 칩 거르기와 같이 — 대기만 + amusnet → c2 하나
+        // 요약 칩 거르기와 같이 — 대기만 + orventa → c2 하나
         window._tiFilter = { status: '대기', project: null }; window.renderTaskInbox();
         ok(cardsShown() === 1 && !!document.getElementById('inbox-detail-c2'), '칩(대기) + 검색 → c2 하나: ' + cardsShown());
         window._tiFilter = null;
 
-        // 삭제 — stellar 만
-        await type('stellar');
-        ok(cardsShown() === 1, 'stellar → 1장');
+        // 삭제 — nimbusa 만
+        await type('nimbusa');
+        ok(cardsShown() === 1, 'nimbusa → 1장');
         btn(/삭제/).click(); await sleep(200);
         var left = window.TaskInbox.load().map(function (x) { return x.uid; }).sort().join(',');
         ok(left === 'c1,c2,c3,c4', '걸린 카드만 지움: ' + left);
-        ok(window._tiUndoBuffer && window._tiUndoBuffer.items.length === 1 && /stellar/.test(window._tiUndoBuffer.project), '↩ 삭제 취소 거리(검색어 표시)');
+        ok(window._tiUndoBuffer && window._tiUndoBuffer.items.length === 1 && /nimbusa/.test(window._tiUndoBuffer.project), '↩ 삭제 취소 거리(검색어 표시)');
         await window._tiUndoBulkDelete(); await sleep(50);
         ok(window.TaskInbox.load().some(function (x) { return x.uid === 'c5'; }), '↩ 삭제 취소로 되살아남');
 
@@ -93,7 +93,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         await type('');
         ok(cardsShown() === 5 && !document.querySelector('#inbox-search-actions button'), '검색어 없으면 전부·버튼 없음: ' + cardsShown());
         // 쉼표 = 한 덩어리 낱말(띄어쓰기 포함)
-        await type('E3 점검, amusnet');
+        await type('E3 점검, orventa');
         ok(cardsShown() === 1 && !!document.getElementById('inbox-detail-c1'), '쉼표로 나눈 두 말(AND) → c1: ' + cardsShown());
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>🧵 이슈 카드 — 같은 스레드(같은/이어진 제목) 판정 · 모두 묶기 상한</title></head><body style="margin:0">
-<!-- 🧵 [2026-12-02 사용자 요청 "이메일 제목이 같은 것은 같은 업무 — 몇 % 이상이면 자동으로 묶을지 기본값을 STELLAR 900여 업무로"]
+<!-- 🧵 [2026-12-02 사용자 요청 "이메일 제목이 같은 것은 같은 업무 — 몇 % 이상이면 자동으로 묶을지 기본값을 NIMBUSA 900여 업무로"]
      js/88: 답장·전달 표시를 반복해서 벗기는 제목 정규화(`WORK_BUNDLE_POLICY.thread.replyPrefixes`) + 이어진 제목(앞부분이 같음) + '모두 묶기' 상한(autoMax).
      진짜 kortek_pm.html·진짜 간트 행·진짜 이어진 업무 패널. 가짜는 NAS 경계(`nasAppFile.get/put/list`·`_msLoadProjectIndex`·`dailyEnsure*`·`dailyLoadRoster/Month/Load`·`dailyScanMyProjects`)뿐.
      제목은 전부 합성(실제 메일 제목을 저장소에 안 넣는다). ⚠️ 빈 앱 전용.
@@ -24,14 +24,14 @@ f.onload = async function () {
     var I = W._wbInternals, ns = I.normSubj, st = I.sameThreadSubj;
 
     // ══ A. 제목 정규화(순수 함수 — 진짜 소스)
-    var S0 = 'stellar 32 tooling schedule meeting minutes';
-    chk(ns('RE: Stellar 32 tooling schedule meeting minutes') === S0, 'RE: 를 벗긴다');
-    chk(ns('回复: RE: [EXT] Re: Stellar 32 tooling schedule meeting minutes') === S0, '回复:·RE:·[태그]·Re: 가 섞여 반복돼도 벗긴다(전엔 回复 에서 멈췄다)');
-    chk(ns('trả lời: Stellar 32 tooling schedule meeting minutes') === S0, 'trả lời: (베트남어 답장)');
-    chk(ns('TRẢ LỜI: Stellar 32 tooling schedule meeting minutes') === S0, '대문자 표기도(TRẢ LỜI:)');
-    chk(ns('Canceled: Stellar 32 tooling schedule meeting minutes') === S0, 'Canceled: (회의 취소 표시)');
-    chk(ns('회신: 전달： [공지] Stellar 32 tooling schedule meeting minutes') === S0, '회신·전달(전각 콜론)·[태그] 번갈아');
-    chk(ns('Stellar 32 tooling schedule meeting minutes ＊AI📧') === S0, '＊AI📧 꼬리표를 뗀다');
+    var S0 = 'nimbusa 32 tooling schedule meeting minutes';
+    chk(ns('RE: Nimbusa 32 tooling schedule meeting minutes') === S0, 'RE: 를 벗긴다');
+    chk(ns('回复: RE: [EXT] Re: Nimbusa 32 tooling schedule meeting minutes') === S0, '回复:·RE:·[태그]·Re: 가 섞여 반복돼도 벗긴다(전엔 回复 에서 멈췄다)');
+    chk(ns('trả lời: Nimbusa 32 tooling schedule meeting minutes') === S0, 'trả lời: (베트남어 답장)');
+    chk(ns('TRẢ LỜI: Nimbusa 32 tooling schedule meeting minutes') === S0, '대문자 표기도(TRẢ LỜI:)');
+    chk(ns('Canceled: Nimbusa 32 tooling schedule meeting minutes') === S0, 'Canceled: (회의 취소 표시)');
+    chk(ns('회신: 전달： [공지] Nimbusa 32 tooling schedule meeting minutes') === S0, '회신·전달(전각 콜론)·[태그] 번갈아');
+    chk(ns('Nimbusa 32 tooling schedule meeting minutes ＊AI📧') === S0, '＊AI📧 꼬리표를 뗀다');
     chk(ns('Re: Resolution of display') === 'resolution of display', '단어가 re 로 시작해도(Resolution) 안 깎인다 — ' + ns('Re: Resolution of display'));
     chk(ns('Revision plan for tooling') === 'revision plan for tooling', 'Re 로 시작하는 제목(Revision)은 콜론이 없으면 그대로');
     chk(ns('') === '' && ns(null) === '', '빈 값');
@@ -40,7 +40,7 @@ f.onload = async function () {
     chk(st(S0, S0) === true, '같은 제목 = 같은 스레드');
     chk(st(S0, S0 + ' - final summary') === true && st(S0 + ' - final summary', S0) === true, '앞부분이 같은 이어진 제목(양방향)');
     chk(st(S0, S0 + '2') === false, '글자·숫자가 바로 이어지면 다른 제목(…minutes2) — 경계');
-    chk(st('stellar 32 tooling', 'stellar 32 tooling schedule meeting minutes') === false, '짧은 쪽이 긴 쪽의 50% 미만이면 다른 제목');
+    chk(st('nimbusa 32 tooling', 'nimbusa 32 tooling schedule meeting minutes') === false, '짧은 쪽이 긴 쪽의 50% 미만이면 다른 제목');
     chk(st('short title', 'short title - something much much much longer here') === false, '짧은 쪽이 15자 미만이면 다른 제목');
     chk(st(S0, 'x') === false && st('', S0) === false && st(S0, '') === false, '빈 제목·무관한 제목');
     var TH = W.WORK_BUNDLE_POLICY.thread;
@@ -55,12 +55,12 @@ f.onload = async function () {
     var mail = function (name, uid, subj, day) { return mk(2, name, '[검토요청]\n[핵심내용] ' + name, { _calcStartTs: ts(10, day), _rowUid: uid, _mailRaw: { subject: subj, key: 'k_' + uid } }); };
     var load = function (rows) { gd.length = 0; gd.push(head); gd.push(mk(0, 'PROTO B')); rows.forEach(function (r) { gd.push(r); }); };
     load([
-      mail('T1 원본', 't1', 'Stellar 32 tooling schedule meeting minutes', 1),
-      mail('T2 답장 섞임', 't2', '回复: RE: [EXT] Re: Stellar 32 tooling schedule meeting minutes', 2),
-      mail('T3 베트남어', 't3', 'trả lời: Stellar 32 tooling schedule meeting minutes', 3),
-      mail('T4 이어진 제목', 't4', 'Stellar 32 tooling schedule meeting minutes - final summary', 4),
-      mail('T5 숫자가 이어짐', 't5', 'Stellar 32 tooling schedule meeting minutes2', 5),
-      mail('T6 너무 짧은 앞부분', 't6', 'Stellar 32 tooling', 6),
+      mail('T1 원본', 't1', 'Nimbusa 32 tooling schedule meeting minutes', 1),
+      mail('T2 답장 섞임', 't2', '回复: RE: [EXT] Re: Nimbusa 32 tooling schedule meeting minutes', 2),
+      mail('T3 베트남어', 't3', 'trả lời: Nimbusa 32 tooling schedule meeting minutes', 3),
+      mail('T4 이어진 제목', 't4', 'Nimbusa 32 tooling schedule meeting minutes - final summary', 4),
+      mail('T5 숫자가 이어짐', 't5', 'Nimbusa 32 tooling schedule meeting minutes2', 5),
+      mail('T6 너무 짧은 앞부분', 't6', 'Nimbusa 32 tooling', 6),
       mail('T7 무관', 't7', 'Totally different subject here for something', 7)
     ]);
     saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
