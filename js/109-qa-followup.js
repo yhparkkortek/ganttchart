@@ -3492,6 +3492,11 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     // 📨 그 기간에 온 메일 중 내가 답할 것 — 요청받은 업무 모으기(js/128) 그대로
     window._qaMustReply = async function (q) {
         if (!window._workReqCollect) return null; var R = await window._workReqCollect('mine'), w = week(q), L = []; ['cust', 'dept', 'sup'].forEach(function (k) { ((R[k] || {}).in || []).forEach(function (x) { if (!x.done && x.t >= w[0] && x.t <= w[1]) L.push([{ cust: '고객사', dept: '타부서', sup: '공급사' }[k], x]); }); }); L.sort(function (a, b) { return b[1].t - a[1].t; });
+        // 편지함에만 있는 글 — 오늘 온 물음을 두고 0건이라 했다(2026-12-31 실측)
+        try {
+            if (w[1] > t00() - 14 * DAY) { await ident(); var id9 = String(meKey() || '').toLowerCase(), nm9 = (person('내') || {}).name || '', bx = (await window._qaBoxLater9(Math.max(w[0], t00() - 14 * DAY))) || [], me9 = function (x) { x = String(x || ''); return (nm9 && x.indexOf(nm9) >= 0) || (id9 && x.toLowerCase().indexOf(id9 + '@') >= 0); }, had = {}; L.forEach(function (a) { had[THK(a[1].subject || a[1].name)] = 1; });
+                bx.slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (y) { var k = THK(y.sj); if (had[k] || y.t < w[0] || y.t > w[1] || me9(y.f) || !me9(y.to) || /JIRA|TIRP|autoreply|자동\s*회신|noreply|no-reply|admin@|antispam|\(광고\)|\[ad\]/i.test(y.sj + ' ' + y.f + ' ' + y.w) || !/[?？]|(알려|회신|답변|확인|검토|공유|전달|제공|보내)\s*(을|를)?\s*(좀\s*)?(주시|주세|주십|부탁|요청|바랍)|부탁\s*드|please|could you|let me know|advise/i.test(y.c) || bx.some(function (z) { return z.k === y.k && z.t > y.t && me9(z.f); })) return; had[k] = 1; L.unshift(['편지함', { t: y.t, name: y.sj.replace(/^((re|fw|fwd|답장|전달)\s*:\s*)+/i, ''), who: who9(y.w), project: '앱에 아직 안 들어온 글', ask: String(y.c).replace(/\s+/g, ' ').replace(/^안녕하\S*\s*/, '') }]); }); }
+        } catch (e) { /* 편지함을 못 읽으면 앱에 든 메일만 */ }
         return '📨 **' + w[2] + ' 온 메일 중 내가 아직 답하지 않은 요청** — ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 15).map(function (a) { var x = a[1]; return '- ' + md(x.t) + ' [' + a[0] + '] **' + cut(x.name, 48) + '** — ' + x.who + ' · ' + x.project + (x.ask ? '\n  - ' + cut(x.ask, 140) : ''); }).join('\n') : '') + '\n\n내가 받는 사람이고 요청하는 말이 있는 메일 중, 같은 제목으로 보낸 답이 안 보이는 것입니다.' + T0;
     };
     // 💬 그 프로젝트에서 마지막으로 오간 이야기

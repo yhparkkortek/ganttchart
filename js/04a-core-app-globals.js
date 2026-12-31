@@ -777,6 +777,8 @@ window._qaMaskSecret = function (t) {
 };
 /** 🔒 문답이 읽는 업무 보관함 카드 — 개인 메일 카드는 뺀다("밀린 회신 알려줘" 에 나왔다). 저장·지우기에는 쓰지 말 것(TaskInbox.load 그대로) */
 window._qaCards = function () { var C = (window.TaskInbox && window.TaskInbox.load()) || []; C = Array.isArray(C) ? C : C.items || Object.keys(C).map(function (k) { return C[k]; }); return C.filter(function (c) { return !(c && c.mailRaw && window._isPrivMail(c.mailRaw.subject, c.mailRaw.body2000)); }); };
+// 개인 여행 예약처럼 보낸 곳으로 가리는 것(2026-12-31 — "○○ 메일 왔어" 목록에 개인 항공편 안내가 나왔다)
+window.PRIV_FROM = window.PRIV_FROM || /trip\.com|트립닷컴|agoda|아고다|booking\.com|expedia|airbnb|에어비앤비|skyscanner|klook|야놀자|여기어때|hotels\.com/i;
 // 🔒 편지함 자료가 앱에 들어오는 문 한 곳에서 뺀다 — 편지함을 읽는 곳이 열 군데라 하나씩 막으면 빠진다("오늘 메일 보여줘" 가 빠져 있었다)
 (function () {
     var f = window.fetch; if (typeof f !== 'function' || f._privMail) return;
@@ -784,7 +786,7 @@ window._qaCards = function () { var C = (window.TaskInbox && window.TaskInbox.lo
         var p = f.apply(this, arguments), s = String((u && u.url) || u || ''); if (s.indexOf('/gw/mail/recent') < 0) return p;
         return p.then(async function (r) {
             if (!r || !r.ok) return r;
-            try { var j = await r.clone().json(); if (!j || !Array.isArray(j.mails)) return r; var n = j.mails.length; j.mails = j.mails.filter(function (m) { return !window._isPrivMail(m && m.subject, m && m.preview); }); if (j.mails.length === n) return r; j.privateHidden = n - j.mails.length; return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } catch (e) { return r; }
+            try { var j = await r.clone().json(); if (!j || !Array.isArray(j.mails)) return r; var n = j.mails.length; j.mails = j.mails.filter(function (m) { return !window._isPrivMail(m && m.subject, m && m.preview) && !(window.PRIV_FROM.test(String((m && m.from) || '')) && localStorage.getItem('gantt_priv_mail_off') !== '1'); }); if (j.mails.length === n) return r; j.privateHidden = n - j.mails.length; return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } catch (e) { return r; }
         });
     };
     w._privMail = 1; window.fetch = w;
