@@ -4561,6 +4561,14 @@ window._qaCalDays9 = function (t) { var d = new Date(t), n = new Date(); return 
     window._qaNamedSrc9 = async function () { var z = window._qaSizeSrc9; return z ? await window._qaNamedMail9(z.w, z.n) : ''; };
     /** 💰 돈 이야기가 든 업무 메일 — 오늘 하루만 보고 없다고 했다(2026-12-30 실측). 카드·급여·성과급 같은 개인 메일과 광고는 처음부터 뺀다 */
     window.QA_MONEY9 = window.QA_MONEY9 || { re: /견적|품의|\bP\.?O\b|발주|비용|단가|금형비|원가|청구|계정\s*대체|invoice|quot(e|ation)|\bprice|결제|정산|\bcost\b/i, priv: /카드|성과급|급여|월급|연봉|상여|명세서\s*(도착|발급|확인)|연말\s*정산|퇴직|대출|보험|경조|할인|\(광고\)|\[ad\]/i };
+    /** 💱 우리가 고객에게 낸 견적 — 보낸 사람이 우리이고 받는 사람이 바깥인 글(인용된 앞 글까지)에서만. [{t, w, c, dom, base, sj, n, rp:{t,s}}] 새것부터. AI 0회 */
+    window._qaQuoteL9 = async function (days) {
+        var GV = window._qaQuoteGive9, BS = window._qaQuoteBase9; if (!GV) return null; var W = await workBox9(t00() - (days || 75) * DAY), Q = {}, IN = [], ex = function (v) { return (String(v || '').match(/[\w.+-]+@[\w.-]+/g) || []).filter(function (a) { return !/kortek/i.test(a); }); };
+        W.forEach(function (o) { mailSplit(String(o.rb || o.x || ''), { se: String(o.f || ''), to: String(o.to || ''), t: o.t }).forEach(function (z) {
+            if (!z.t) return; var tx = (z.L || []).join('\n'), our = /kortek/i.test(z.se) || (z.top && !/@/.test(z.se)), base = BS(o.sj); if (!our) { if (/@/.test(z.se)) IN.push({ t: z.t, dom: (/@([\w.-]+)/.exec(z.se) || [])[1].toLowerCase(), base: base, s: tx }); return; }
+            var E = ex(z.to), g = E.length ? GV(tx.slice(0, 1800)) : ''; if (!g) return; var dom = E[0].split('@')[1].toLowerCase(), k = dom + '|' + base.toLowerCase().slice(0, 40), q = Q[k] = Q[k] || { D: {}, base: base, dom: dom, t: 0 }; q.D[new Date(z.t).toDateString()] = 1; if (z.t > q.t) { q.t = z.t; q.w = who9(z.se.replace(/\[?mailto:/i, '<')); q.c = E[0].split('@')[0]; q.g = g; q.i = o.i; } }); });
+        return Object.keys(Q).map(function (k) { var q = Q[k], R = IN.filter(function (x) { return x.dom === q.dom && x.t > q.t && x.base.toLowerCase().slice(0, 40) === q.base.toLowerCase().slice(0, 40); }).sort(function (a, b) { return a.t - b.t; }); q.n = Object.keys(q.D).length; if (R[0]) q.rp = { t: R[0].t, s: R[0].s.replace(/\s+/g, ' ').trim().slice(0, 160) }; return q; }).sort(function (a, b) { return b.t - a.t; });
+    };
     window._qaWorkL9 = function (from) { return workBox9(from); };   // js/149 가 빌린다
     var workBox9 = async function (from) {
         await ident(); var A = await rawMails9(60), bx = (await window._qaBoxLater9(from)) || [], N = {}; A.forEach(function (r) { var n = who9(r.se).toLowerCase(); if (n.length > 1) N[n] = 1; }); roster().forEach(function (r) { if (r.name) N[String(r.name).toLowerCase()] = 1; });

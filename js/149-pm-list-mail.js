@@ -2700,3 +2700,31 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return vowWhenAsk9(q) && root._qaMyVow9 ? { direct: '_qaVowWhen9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return vowWhenAsk9(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
+/* 💱 "고객한테 낸 견적 중에 답 없는 거" · "○○ 견적 어디까지 갔어"(2027-01-01) — 낱말이 든 글이나 열린 프로젝트로 답해, 이미 낸 견적을 "아직 안 냈다" 고 했다.
+   우리가 바깥으로 보낸 글에서 견적을 건넨 문장이 있을 때만 "냈다" 로 본다. 금액은 옮기지 않는다(다른 제품 값과 원가가 섞였다). AI 0회, 읽기만 */
+(function (root) {
+    /** 견적을 건넨 문장 — 앞으로 내겠다는 말은 아니다 */
+    var quoteGive9 = function (t) {
+        return String(t || '').replace(/[ \t]+/g, ' ').split(/\n+|(?<=[.!?])\s+/).map(function (x) { return x.trim(); }).filter(function (x) { return /(enclosed|attached|please\s+(refer\s+to|find|see)|like\s+to\s+submit|we\s+submit|here\s+is)[^.]{0,90}(quot|pric(e|ing)|budgetary)|(quot\w*|pricing)[^.]{0,40}(is\s+|are\s+)?(attached|enclosed|as\s+below)|견적(서|을)?\S{0,3}\s*(첨부|송부|제출)\s*(드립|합)/i.test(x) && !/will\s+submit|can\s+submit|could\s+submit|hours\s+to|delay|asap|by\s+the\s+due|please\s+(send|give|provide|submit)|부탁|예정/i.test(x); })[0] || '';
+    };
+    /** 줄기 이름 — "> Kortek2(…)" 나 날짜 토막을 떼고 가장 긴 토막 */
+    var quoteBase9 = function (sj) { var A = String(sj || '').replace(/^((re|fw|fwd|회신|전달|답장)\s*:\s*)+/i, '').replace(/^\[[^\]]{1,20}\]\s*/, '').split(/\s*>\s*/).map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^kortek\s*\d/i.test(x) && !/^[a-z]{3,9}\.?\s*\d{1,2}$/i.test(x); }); return A.sort(function (a, b) { return b.length - a.length; })[0] || String(sj || ''); };
+    var quoteOutAsk9 = function (q) {
+        var s = String(q || '').trim(); if (s.length > 40 || !/견적|단가|quot/i.test(s) || /업체|공급|협력|부품사|메일|써\s*줘|초안|\d{6}|왔|받은|받았|온\s*거|뽑아|만들|준비|왜/.test(s.replace(/답\S*\s*(안\s*)?(온|왔)|안\s*온/g, ''))) return false;
+        return /(고객|바이어)\S{0,3}\s*(한테|에게|께)?\s*(이미\s*)?(낸|보낸|제출한|준)/.test(s) || /(견적|단가).{0,14}(답|회신)\S*\s*(이|을|은)?\s*(아직\s*)?(없|안|못)/.test(s) || /(견적|단가)\S{0,2}\s*(얼마로\s*|언제\s*|이미\s*|다\s*)?(냈|보냈|제출했|나갔)/.test(s) || /견적\S?\s*(지금\s*)?어디까지/.test(s);
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.quoteGive9 = quoteGive9; module.exports.quoteBase9 = quoteBase9; module.exports.quoteOutAsk9 = quoteOutAsk9; return; }
+    root._qaQuoteGive9 = quoteGive9; root._qaQuoteBase9 = quoteBase9; var md = function (t) { var d = new Date(t); return d.getMonth() + 1 + '/' + d.getDate(); };
+    root._qaQuoteOut9 = async function (q) {
+        var L = root._qaQuoteL9 ? await root._qaQuoteL9(75) : null; if (!L) return '🔖 💱 **메일을 읽지 못해 답할 수 없습니다.** 잠시 뒤 다시 물어 주세요.';
+        var nq = root._qaNorm ? root._qaNorm(String(q)) : String(q), W = (nq.match(/[A-Za-z]{4,}/g) || []).map(function (w) { return w.toLowerCase(); }).filter(function (w) { return !/^(quote|quotation|kortek)$/.test(w); }), named = W.length > 0, hit = function (x, w) { return (x.base + ' ' + x.dom + ' ' + x.g).toLowerCase().indexOf(w) >= 0; }, H = named ? L.filter(function (x) { return W.every(function (w) { return hit(x, w); }); }) : L, wait = /(답|회신)\S*\s*(이|을|은)?\s*(아직\s*)?(없|안|못)/.test(q), sib = [];
+        if (named && !H.length) { try { var sc = root._qaScope9(nq, await root._qaAllSourcesFor('모든 프로젝트')), cu = {}; sc.F.forEach(function (s) { (String((s.meta || {}).고객사 || s.file).match(/[A-Za-z]{3,}/g) || []).slice(0, 1).forEach(function (w) { cu[w.toLowerCase()] = 1; }); }); sib = L.filter(function (x) { return Object.keys(cu).some(function (w) { return x.dom.indexOf(w) >= 0; }); }); } catch (e) { sib = []; } }
+        var ln = function (x) { return '- **' + md(x.t) + ' ' + x.w + ' → ' + x.c + ' (' + x.dom + ')** ' + x.base.slice(0, 80) + (x.n > 1 ? ' · 모두 ' + x.n + '번 보냄' : '') + '\n   - "' + x.g.slice(0, 150) + '"\n   - ' + (x.rp ? '그 뒤 고객 글 ' + md(x.rp.t) + ': "' + x.rp.s + '"' : '**고객 답을 못 찾았습니다**'); }, no = H.filter(function (x) { return !x.rp; });
+        var tail = '\n\n최근 75일 메일에서 우리가 바깥으로 보낸 견적 글만 봤습니다. 영업에서 나에게 참조를 안 넣고 보낸 견적은 앱이 모릅니다. 금액은 첨부와 원문에서 확인하세요.';
+        if (named && !H.length) return '🔖 💱 **' + W.join(' ').toUpperCase() + ' — 고객에게 견적을 보냈다는 글을 못 찾았습니다**' + (sib.length ? '\n\n**같은 고객에게 낸 다른 견적**\n' + sib.slice(0, 4).map(ln).join('\n') : '') + tail;
+        if (!L.length) return '🔖 💱 **고객에게 견적을 보냈다는 글을 못 찾았습니다**' + tail;
+        return '🔖 💱 **' + (wait ? '낸 견적 ' + H.length + '건 가운데 고객 답을 못 찾은 것은 ' + no.length + '건입니다' : (named ? W.join(' ').toUpperCase() + ' — ' : '') + '고객에게 낸 견적은 ' + H.length + '건입니다' + (no.length ? '. 답을 못 찾은 것 ' + no.length + '건' : '')) + '**\n\n' + (wait ? no.map(ln).join('\n') + (H.length > no.length ? '\n\n**답이 온 것**\n' + H.filter(function (x) { return x.rp; }).slice(0, 5).map(ln).join('\n') : '') : H.slice(0, 8).map(ln).join('\n')) + tail;
+    };
+    var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return quoteOutAsk9(q) ? { direct: '_qaQuoteOut9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return quoteOutAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
