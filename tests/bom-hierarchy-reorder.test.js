@@ -31,7 +31,7 @@ const OK_TEXT = [
     '[레이아웃: "/KTK_LOC" 적용됨]',
     '',
     'STUFE\tIDNRK\tOJTXP\tMENGE\tMMEIN',
-    '\t502574\tMVD>KTS320DPS01,LNW\t\t',
+    '\t502574\tMVD>KTS320DPS01,ZED\t\t',
     '[ 1     ]\t131769\tLCM IPS>MV315QHM-N41,=\t1\tEA',
     '[   2   ]\t132487\tPCB MAIN>ADONIS-QLW,=\t1\tEA',
     '[ 1     ]\t900107\tFAN>ZZ99FAN,DC24V,=\t1\tEA'
@@ -44,7 +44,7 @@ const BROKEN_TEXT = [
     '[⚠️ 계층 깨짐: 결과가 정렬된 순서로 와서 상·하위 관계를 복원할 수 없습니다]',
     '',
     'STUFE\tIDNRK\tOJTXP\tMENGE\tMMEIN',
-    '\t502574\tMVD>KTS320DPS01,LNW\t\t',
+    '\t502574\tMVD>KTS320DPS01,ZED\t\t',
     '[   2   ]\t116992\tX-TAL>S,14.31M,=\t1\tEA',
     '[   2   ]\t107848\tX-TAL>S,12M,=\t2\tEA',
     '[ 1     ]\t132933\tTSP PCT>TOUCH,=\t1\tEA',

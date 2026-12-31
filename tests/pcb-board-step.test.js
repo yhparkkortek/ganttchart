@@ -29,8 +29,8 @@ ok(!/'PCB'/.test(cut) && (cut.match(/=MANIFOLD_SOLID_BREP/g) || []).length === 1
 if (process.argv[2]) require('fs').writeFileSync(process.argv[2], cut);
 // 🔎 제조사 페이지
 const pn = (d) => W._pcbApvItem('1', d, null).pn, st = (d) => { const s = W._pcb3dSite(pn(d)); return s && s.name; };
-ok(st('CON>S,HDR,TSM-106-02-L-SH-A,6P1MR,254,LNW') === 'Samtec' && W._pcb3dSite('TSM-106-02-L-SH-A').url === 'https://www.samtec.com/products/tsm-106-02-l-sh-a', 'Samtec — 품번 페이지');
-ok(st('CON>S,NOR,5023520300,3P1MR,200,LNW') === 'Molex' && /5023520300$/.test(W._pcb3dSite('5023520300').url), 'Molex — 숫자뿐인 품번도 읽음');
+ok(st('CON>S,HDR,TSM-106-02-L-SH-A,6P1MR,254,ZED') === 'Samtec' && W._pcb3dSite('TSM-106-02-L-SH-A').url === 'https://www.samtec.com/products/tsm-106-02-l-sh-a', 'Samtec — 품번 페이지');
+ok(st('CON>S,NOR,5023520300,3P1MR,200,ZED') === 'Molex' && /5023520300$/.test(W._pcb3dSite('5023520300').url), 'Molex — 숫자뿐인 품번도 읽음');
 ok(st('DIODE TVS>S,5.7/6V,250PF,824031815,2P') === 'Würth', '숫자 9자리 74·82… 는 Würth');
 ok(st('CON>D,NOR,SMW200-05,5P1MS,200') === '연호' && /3dcontentcentral.*arg=12505WR&/.test(W._pcb3dSite('12505WR-12').url), '연호 — 3D ContentCentral 에서 계열 이름으로');
 ok(st('RES>S,10K,1%,1005') !== 'Samtec' && W._pcb3dSite('') === null, '품번이 없으면 안 냄');

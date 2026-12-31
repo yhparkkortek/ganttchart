@@ -38,7 +38,7 @@ function ok(n, c, d) { if (c) { pass++; console.log('  OK   ' + n); } else { fai
 const task = (n) => ({ 업무명: n, 시작일: '2026-11-25', 완료일: '2026-11-25' });
 ctx._msResults = [
     { fileName: 'f1', key: 'k1', subject: '신규 패널 문의', sender: 'a@x.com', body: '본문1', project: null, task: task('신규 패널 문의'), matchReason: '등록된 프로젝트 없음' },
-    { fileName: 'f2', key: 'k2', subject: 'STELLAR32 샘플', sender: 'b@x.com', body: '본문2', project: 'STELLAR32 (32인치)', task: task('STELLAR32 샘플') },
+    { fileName: 'f2', key: 'k2', subject: 'NIMBUSA32 샘플', sender: 'b@x.com', body: '본문2', project: 'NIMBUSA32 (32인치)', task: task('NIMBUSA32 샘플') },
     { fileName: 'f3', key: 'k3', subject: 'AI 실패 건', sender: 'c@x.com', body: '본문3', project: null, task: null, error: 'AI분석실패' },
     { fileName: 'f4', key: 'k4', subject: '이미 보관함', sender: 'd@x.com', body: '본문4', project: null, task: task('이미 보관함') }
 ];
@@ -50,7 +50,7 @@ ok('새로 만든 카드는 1건(f1)', n === 1, n);
 const c1 = inbox.find((x) => x.mailRaw && x.mailRaw.key === 'k1');
 ok('카드는 대기 · 후보 없음 · 사유는 AI 근거', !!c1 && c1.status === '대기' && c1.matchedProject.candidates.length === 0 && c1.matchedProject.matchBasis === '등록된 프로젝트 없음', c1);
 ok('원문(본문·열쇠)이 카드에 실린다', !!c1 && c1.mailRaw.body2000 === '본문1' && c1.mailRaw.fileName === 'f1', c1 && c1.mailRaw);
-ok('매칭된 건(f2)은 손대지 않는다', ctx._msResults[1].project === 'STELLAR32 (32인치)' && !inbox.some((x) => x.mailRaw && x.mailRaw.key === 'k2'));
+ok('매칭된 건(f2)은 손대지 않는다', ctx._msResults[1].project === 'NIMBUSA32 (32인치)' && !inbox.some((x) => x.mailRaw && x.mailRaw.key === 'k2'));
 ok('AI 실패 건(f3)은 미분류에 남는다', ctx._msResults[2].project === null && !inbox.some((x) => x.mailRaw && x.mailRaw.key === 'k3'));
 ok('이미 보관함에 있는 메일(f4)은 카드를 또 만들지 않는다', inbox.filter((x) => x.mailRaw && x.mailRaw.key === 'k4').length === 1);
 ok('옮긴 건은 미분류 목록에서 빠진다', ctx._msQueueGetRows('unmatched').map((r) => r.fileName).join(',') === 'f3', ctx._msQueueGetRows('unmatched').map((r) => r.fileName));

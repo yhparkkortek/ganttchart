@@ -53,7 +53,7 @@ try:
     print('\n== ② staging 중복 정리 ==')
     mail = os.path.join(root, kb.DOCSTORE_MAIL_DIR)
     st = os.path.join(mail, kb.DOCSTORE_MAIL_STAGE)
-    pj = os.path.join(mail, 'LNW_STELLAR32_32.0')
+    pj = os.path.join(mail, 'ZED_NIMBUSA32_32.0')
     os.makedirs(st); os.makedirs(pj)
     W = lambda d, n, b: open(os.path.join(d, n), 'wb').write(b)
     W(pj, 'm1__aaaa.eml', b'111'); W(st, 'm1__aaaa.eml', b'111')        # 같은 이름·같은 크기 → 지움

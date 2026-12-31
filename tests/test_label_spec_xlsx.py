@@ -36,13 +36,13 @@ def call(payload):
 
 
 print('1) 머리 칸 — 날짜·Rev·BUYER·모델·품목코드')
-r, wb = call({'name': 't', 'fields': {'date': '2026-12-04', 'rev': 'R2', 'buyer': 'LNW', 'model': 'STELLAR32', 'itemCode': '123456'}})
+r, wb = call({'name': 't', 'fields': {'date': '2026-12-04', 'rev': 'R2', 'buyer': 'ZED', 'model': 'NIMBUSA32', 'itemCode': '123456'}})
 ws = wb.worksheets[0] if wb else None
 check('200', r.status_code == 200)
 check('T1 날짜', ws['T1'].value == '2026-12-04')
 check('T3 Rev', ws['T3'].value == 'R2')
-check('D5 BUYER', ws['D5'].value == 'LNW')
-check('L5 모델', ws['L5'].value == 'STELLAR32')
+check('D5 BUYER', ws['D5'].value == 'ZED')
+check('L5 모델', ws['L5'].value == 'NIMBUSA32')
 check('T5 품목코드', ws['T5'].value == '123456')
 
 print('2) 라벨 2개 — 규격·코드·부착위치가 블록 자리에 들어간다')

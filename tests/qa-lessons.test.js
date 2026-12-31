@@ -13,7 +13,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? '✅ ' : '❌ ') + m); if (
     await say('KASCADA 멈춘 이유'); ai = '{"t":"KASCADA DUAL 은 고객이 보류한 프로젝트다","kw":["KASCADA","없던말"]}';
     let r = await say('아니야, 그건 고객이 보류한 프로젝트야'); ok(asked === 2 && r.confirmButtonsId && /배워 둘까요/.test(r.text) && /KASCADA/.test(r.text) && !/없던말/.test(r.text), '바로잡으면 답은 그대로 하고 배울지 물음(지어낸 낱말은 뺌)');
     ok(!nas[file], '누르기 전엔 저장 안 함'); r = await say('배워'); ok(nas[file] && JSON.parse(nas[file]).items.length === 1 && asked === 2, '승인하면 저장(질문으로 안 넘어감)');
-    ok(/보류/.test(await w._qaLessonsText('KASCADA 지금 어때')) && (await w._qaLessonsText('STELLAR 어때')) === '', '맞는 질문에만 들어감');
+    ok(/보류/.test(await w._qaLessonsText('KASCADA 지금 어때')) && (await w._qaLessonsText('NIMBUSA 어때')) === '', '맞는 질문에만 들어감');
     ai = '{"t":"단가는 999원","kw":[]}'; r = await say('배워: 단가는 우리 팀이 정하지 않는다'); ok(!/999/.test(r.text) && /정하지 않는다/.test(r.text), '없던 숫자를 만들면 사람 말 그대로');
     await say('배우지 마'); ok(JSON.parse(nas[file]).items.length === 1, '거절하면 안 배움');
     r = await say('배운 것 보여줘'); ok(/\| 1 \| KASCADA/.test(r.text), '목록'); nas['App_Config/QaLessons/kim.json'] = JSON.stringify({ items: [{ id: 'z', t: '남의 교훈', kw: [], at: '2099-01-01' }] });

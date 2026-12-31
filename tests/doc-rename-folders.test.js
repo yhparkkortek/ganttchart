@@ -47,12 +47,12 @@ async function run(handler) {
     console.log('\n■ 네 base 모두 정상 이동');
     win.PROJECT_FOLDER_RENAME_BASES = ['CUSTOMER', 'SUMMARY', 'MC', 'DOCUMENT'];
     let calls = await run(() => jsonRes(200, { ok: true, from: 'x', to: 'y' }));
-    let r = await win._dsRenameProjectFolders('LNW_27.0', 'LNW_OBSIDIAN27_DB_27.0');
+    let r = await win._dsRenameProjectFolders('ZED_27.0', 'ZED_BASALTON27_DB_27.0');
     ok('4번 호출', calls.length === 4, calls.length);
     ok('전부 /doc/rename 으로', calls.every((c) => /\/doc\/rename$/.test(c.url)), calls.map((c) => c.url));
-    ok('CUSTOMER/LNW_27.0 → LNW_OBSIDIAN27_DB_27.0', calls.some((c) =>
-        c.body.folder === 'CUSTOMER/LNW_27.0' && c.body.newName === 'LNW_OBSIDIAN27_DB_27.0'), calls);
-    ok('DOCUMENT 도 같이', calls.some((c) => c.body.folder === 'DOCUMENT/LNW_27.0'), calls);
+    ok('CUSTOMER/ZED_27.0 → ZED_BASALTON27_DB_27.0', calls.some((c) =>
+        c.body.folder === 'CUSTOMER/ZED_27.0' && c.body.newName === 'ZED_BASALTON27_DB_27.0'), calls);
+    ok('DOCUMENT 도 같이', calls.some((c) => c.body.folder === 'DOCUMENT/ZED_27.0'), calls);
     ok('moved 에 4개 다', r.moved.length === 4, r);
 
     console.log('\n■ 이름이 같으면 아예 안 부른다(옮길 게 없다)');

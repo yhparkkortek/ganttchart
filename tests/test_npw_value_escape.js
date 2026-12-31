@@ -15,16 +15,16 @@ function expect(label, actual, expected) {
 }
 
 // 실측 재현: 그룹웨어 기안서 프로젝트명에 인치 표시(큰따옴표)가 섞인 경우.
-var raw = 'LNW>Cosmic_Upright Prism 32" MVD(D25)';
+var raw = 'ZED>Nimbrel_Upright Prism 32" MVD(D25)';
 var html = '<input value="' + _esc(raw) + '">';
 // 속성값 전체가 열고 닫는 큰따옴표 "딱 2개"로만 감싸여야 한다 — 안의 "가 살아있으면
 // 속성이 중간에 끊겨 html.split('"').length 가 늘어난다(실측 버그가 바로 이 모양).
 expect('속성이 중간에 끊기지 않는다(따옴표 2개로만 감싸짐)', html.split('"').length, 3);
 expect('이스케이프 결과에 리터럴 큰따옴표가 남지 않는다', _esc(raw).indexOf('"'), -1);
 expect('큰따옴표는 &quot;로 치환', _esc('32"'), '32&quot;');
-expect('< > 도 치환(태그처럼 안 보이게)', _esc('<b>LNW>'), '&lt;b&gt;LNW&gt;');
+expect('< > 도 치환(태그처럼 안 보이게)', _esc('<b>ZED>'), '&lt;b&gt;ZED&gt;');
 expect('null/undefined는 빈 문자열', _esc(null), '');
-expect('평범한 값은 그대로', _esc('STELLAR32'), 'STELLAR32');
+expect('평범한 값은 그대로', _esc('NIMBUSA32'), 'NIMBUSA32');
 
 // DOM이 attribute를 다시 value로 파싱하면 원래 글자가 복원되는지(브라우저 표준 동작) 확인.
 // Node에는 DOM이 없으므로 최소 디코더로 왕복을 검증한다(엔티티 4종만).

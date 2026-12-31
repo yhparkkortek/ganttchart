@@ -72,7 +72,7 @@ function makeSandbox() {
     const w = makeSandbox();
     w.tabData = {
         mcUnits: ['MVD', 'MVD(FHD)'],
-        projectModels: [{ unitId: 'MVD', 고객모델명: 'STELLAR32' }]
+        projectModels: [{ unitId: 'MVD', 고객모델명: 'NIMBUSA32' }]
     };
     w.setProjectModelUnit(0, 'MVD(FHD)');
 
@@ -126,7 +126,7 @@ function makeSandbox() {
 
 // ── 시나리오 6: 신고 2 그대로 — 재배정을 "다시" 하지 않고 그냥 프로젝트를 열기만 해도
 //    (= renderProjectModels() 호출 한 번만으로) 이미 박혀 있던 유령이 청소돼야 한다.
-//    실제 신고 당시 데이터(사용자의 LNW(SG)_SSBT(FHD,QHD,UHD) 프로젝트)를 읽기 전용으로
+//    실제 신고 당시 데이터(사용자의 ZED(SG)_VKBT(FHD,QHD,UHD) 프로젝트)를 읽기 전용으로
 //    확인한 값 그대로: mcUnits에 과거 "MVD"가 남아있고, 카드 3개는 전부 FHD/QHD/UHD.
 (function () {
     const w = makeSandbox();

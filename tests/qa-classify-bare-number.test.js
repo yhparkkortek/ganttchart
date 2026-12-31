@@ -14,5 +14,5 @@ r = C(' 654321, 123456 ');      ok(r.cls === 'sap' && r.confident, '번호 여�
 r = C('654321 재고');           ok(!(r.reasons.sap || []).some(x => /번호만/.test(x)), '말이 붙으면 "번호만" 신호 없음');
 r = C('20261211');              ok(!(r.reasons.sap || []).some(x => /번호만/.test(x)), '날짜 8자리는 아님');
 r = C('#G1234');                ok(!(r.reasons.sap || []).some(x => /번호만/.test(x)), '#G 행 번호는 아님');
-r = C('STELLAR 지연 업무');     ok(r.cls !== 'sap', '프로젝트 질문은 그대로');
+r = C('NIMBUSA 지연 업무');     ok(r.cls !== 'sap', '프로젝트 질문은 그대로');
 console.log(`${pass}/${pass + fail}`); process.exit(fail ? 1 : 0);

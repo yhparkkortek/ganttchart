@@ -1,6 +1,6 @@
 /* ============================================================================
    간트 엑셀 왕복이 행 메타(_level·_origT*·_mailRaw·_rowUid …)를 날리는지 — 재현 하네스
-   (2026-11-04, STELLAR32 유실 사고 조사)
+   (2026-11-04, NIMBUSA32 유실 사고 조사)
 
        node tests/gantt-excel-meta-loss.test.js
 
@@ -141,7 +141,7 @@ ok('Undo 스냅샷을 남긴다', pushed === 1, 'pushUndoSnapshot 호출 ' + pus
 
 console.log('\n' + (fail === 0 ? '✅ ' : '⛔ ') + pass + '/' + (pass + fail) + ' 통과');
 if (fail) {
-    console.log('\n→ 실패한 항목이 2026-11-04 STELLAR32 유실의 재현이다.');
+    console.log('\n→ 실패한 항목이 2026-11-04 NIMBUSA32 유실의 재현이다.');
     console.log('   원인: js/42 `_ganttSet` 의 `old[i].slice()` — Array.prototype.slice 는');
     console.log('   인덱스 요소만 복사하고 배열에 붙은 커스텀 속성(_level 등)은 복사하지 않는다.');
 }

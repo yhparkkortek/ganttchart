@@ -27,7 +27,7 @@ const withImg = JSON.parse(JSON.stringify(blank)); withImg.labelAttach.product.v
 t('도면 그림 있음 = 1', count(withImg), 1);
 const withMark = JSON.parse(JSON.stringify(blank)); withMark.labelAttach.box.views.front.marks = [{ x: 1 }];
 t('표시 있음 = 1', count(withMark), 1);
-t('칸 하나 적음 = 1', count(Object.assign({}, blank, { fields: { BUYER: 'LNW' } })), 1);
+t('칸 하나 적음 = 1', count(Object.assign({}, blank, { fields: { BUYER: 'ZED' } })), 1);
 // 다른 서식(일반 fields) 동작 그대로
 t('일반 서식 빈 것 = 0', count({ fields: {}, att: {} }), 0);
 t('일반 서식 칸 2 = 2', count({ fields: { a: '1', b: '2' }, att: {} }), 2);

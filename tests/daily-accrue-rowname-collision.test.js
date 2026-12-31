@@ -3,7 +3,7 @@
 //     node tests/daily-accrue-rowname-collision.test.js
 //
 // 신고: "아무 것도 안 했는데 gantt 업무를 가져와서 일일 보고 자동 기입해버리는 버그 또 터졌음"
-//        — 화면: 오늘(2026-11-30) 보고에 LNW_STELLAR32 프로젝트의 AWARD·SUBMIT QUOTE·
+//        — 화면: 오늘(2026-11-30) 보고에 ZED_NIMBUSA32 프로젝트의 AWARD·SUBMIT QUOTE·
 //        REVIEW QUOTE·CONFORMATION SPEC·Q&A·INITIAL SPEC(CUSTOMER) 6건이 '기간'엔 2~3월
 //        날짜가 찍힌 채 저절로 담겨 있었다.
 //

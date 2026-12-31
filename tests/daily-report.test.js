@@ -37,7 +37,7 @@ win.showToast = () => {};
 win._storageMode = () => 'nas';
 win._nasAccount = 'yhpark';          // 🪪 파일 이름의 근거는 **NAS 계정**(js/57 이 드러낸다)
 win.currentUserName = '박용훈';       // 표시용 이름 — 파일 이름에 쓰면 안 된다(아래 시험)
-win.currentDriveFileName = 'LNW_STELLAR32_32.0.json';
+win.currentDriveFileName = 'ZED_NIMBUSA32_32.0.json';
 
 // js/20 의 진짜 파서를 쓴다고 설계했으므로, 그 전역이 있는 상태를 재현한다.
 // (js/20 전체를 로드하려면 DOM 이 더 필요해서, 쓰는 함수 두 개만 원본과 같은 동작으로 둔다)
@@ -653,7 +653,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     ok('남의 일에도 실린다', (byName['사출물 견적'] || {}).cat === 'HW', (byName['사출물 견적'] || {}).cat);
     ok('정규화를 거친다(영업 → SAL)', (byName['영업 확인'] || {}).cat === 'SAL', (byName['영업 확인'] || {}).cat);
     ok('프로젝트 이름에서 .json 을 뗀다',
-        all.every((c) => !/\.json$/i.test(c.project)) && all[0].project === 'LNW_STELLAR32_32.0',
+        all.every((c) => !/\.json$/i.test(c.project)) && all[0].project === 'ZED_NIMBUSA32_32.0',
         all[0] && all[0].project);
 
     console.log('\n■ 항목 한 줄 — 화면과 엑셀이 같은 함수를 쓴다');
@@ -936,7 +936,7 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         '읽기 ' + after2 + ' → ' + reads + ' (B_PROJECT 한 건)');
 
     // ⚡ [2026-12-02] 같은 열쇠의 훑기가 **동시에** 두 번 돌면 파일 읽기·모으기는 한 번만(앱 실측: Project Review 훑기가
-    //    겹쳐 STELLAR32 564ms 가 두 번씩). 두 호출 모두 같은 결과를 받아야 한다.
+    //    겹쳐 NIMBUSA32 564ms 가 두 번씩). 두 호출 모두 같은 결과를 받아야 한다.
     nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
         { file_name: 'B_PROJECT.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '3' },
         { file_name: 'F_NOTMINE.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '3' }
@@ -1026,8 +1026,8 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
         const cPrev = '2030-03-10';          // 주말을 건너뛴 "가장 최근 작성일" 흉내
         nas[win.DAILY_PATHS.file(cPrev, 'yhpark')] = JSON.stringify({
             date: cPrev, key: 'yhpark', items: [
-                { name: 'A 업무', project: 'LNW_STELLAR32_32.0', cat: 'PM', note: '했다', next: '검토 요청', issue: '' },
-                { name: 'B 업무', project: 'LNW_STELLAR32_32.0', cat: 'PM', note: '했다', next: '', issue: '' }
+                { name: 'A 업무', project: 'ZED_NIMBUSA32_32.0', cat: 'PM', note: '했다', next: '검토 요청', issue: '' },
+                { name: 'B 업무', project: 'ZED_NIMBUSA32_32.0', cat: 'PM', note: '했다', next: '', issue: '' }
             ], files: [], rev: 1
         });
         localStorage.removeItem(win.DAILY_POLICY.draftKey);

@@ -3,7 +3,7 @@
 
 왜 — ADDRESS 가 프로젝트별 하위 폴더로 나뉘던 버그(`nasFolders` 미지정)를 고치고 나니, 그
 버그가 예전에 만들어 둔 **빈 폴더**(ADDRESS/<프로젝트명>)들이 NAS 에 그대로 남아 있었다
-(실측: `KONAMI_KGP-4_55.0`·`LNW_STELLAR32_32.0` 둘 다 파일 0개). 이걸 치우는 라우트다.
+(실측: `KORVAL_KVP-4_55.0`·`ZED_NIMBUSA32_32.0` 둘 다 파일 0개). 이걸 치우는 라우트다.
 
 여기서 못 박는 것
   ① 폴더 안에 파일이든 하위 폴더든 **하나라도** 있으면 거부한다(409) — `os.rmdir` 만 쓰고
@@ -52,28 +52,28 @@ def rmdir(folder):
 
 try:
     print('\n=== 1) 빈 폴더는 지워진다 ===')
-    os.makedirs(os.path.join(ROOT, 'ADDRESS', 'KONAMI_KGP-4_55.0'))
-    sc, body = rmdir('ADDRESS/KONAMI_KGP-4_55.0')
+    os.makedirs(os.path.join(ROOT, 'ADDRESS', 'KORVAL_KVP-4_55.0'))
+    sc, body = rmdir('ADDRESS/KORVAL_KVP-4_55.0')
     check('200', sc == 200, sc)
     check('ok:true', body.get('ok') is True, body)
-    check('실제로 없어졌다', not os.path.isdir(os.path.join(ROOT, 'ADDRESS', 'KONAMI_KGP-4_55.0')))
+    check('실제로 없어졌다', not os.path.isdir(os.path.join(ROOT, 'ADDRESS', 'KORVAL_KVP-4_55.0')))
 
     print('\n=== 2) 없는 폴더는 성공으로 두되 skipped 로 표시한다(만들지 않는다) ===')
-    sc, body = rmdir('ADDRESS/LNW_27.0')
+    sc, body = rmdir('ADDRESS/ZED_27.0')
     check('200', sc == 200, sc)
     check('ok:true', body.get('ok') is True, body)
     check('skipped:not-found', body.get('skipped') == 'not-found', body)
-    check('새로 만들지 않는다', not os.path.isdir(os.path.join(ROOT, 'ADDRESS', 'LNW_27.0')))
+    check('새로 만들지 않는다', not os.path.isdir(os.path.join(ROOT, 'ADDRESS', 'ZED_27.0')))
 
     print('\n=== 3) 파일이 든 폴더는 거부한다(409) — 안의 파일은 그대로 ===')
-    os.makedirs(os.path.join(ROOT, 'ADDRESS', 'LNW_STELLAR32_32.0'))
-    with open(os.path.join(ROOT, 'ADDRESS', 'LNW_STELLAR32_32.0', 'keep.txt'), 'w', encoding='utf-8') as f:
+    os.makedirs(os.path.join(ROOT, 'ADDRESS', 'ZED_NIMBUSA32_32.0'))
+    with open(os.path.join(ROOT, 'ADDRESS', 'ZED_NIMBUSA32_32.0', 'keep.txt'), 'w', encoding='utf-8') as f:
         f.write('x')
-    sc, body = rmdir('ADDRESS/LNW_STELLAR32_32.0')
+    sc, body = rmdir('ADDRESS/ZED_NIMBUSA32_32.0')
     check('409', sc == 409, sc)
     check('ok:false', body.get('ok') is False, body)
     check('notEmpty:true', body.get('notEmpty') is True, body)
-    check('폴더와 파일이 그대로다', os.path.isfile(os.path.join(ROOT, 'ADDRESS', 'LNW_STELLAR32_32.0', 'keep.txt')))
+    check('폴더와 파일이 그대로다', os.path.isfile(os.path.join(ROOT, 'ADDRESS', 'ZED_NIMBUSA32_32.0', 'keep.txt')))
 
     print('\n=== 4) 하위 폴더만 든 경우도 거부한다(파일이 아니어도 "비어있지 않음") ===')
     os.makedirs(os.path.join(ROOT, 'ADDRESS', 'HASSUB', 'inner'))

@@ -44,7 +44,7 @@ const ask=async q=>{const r=await w._workMemHandle(q);const l=w._ganttQaHistory[
  a=await ask('기억 1번 끝났어');t('끝남+알람 지움',/알람도 멈췄/.test(a.t)&&calls.some(c=>c[1]==='DELETE'));
  a=await ask('요청 업무 관리해줘');t('여섯 칸',/타부서/.test(a.t)&&a.b.length===7);
  await w._workMemHandle('cirsa.com 은 고객사야');t('상대 고치기',store['App_Config/WorkMemory_Party.json']['cirsa.com']==='cust');
- for(const q of ['STELLAR32 고객이 요구한 거 정리','김대환이 보낸 요청 정리','이번 주 마감 업무 뭐야','공급사에 납기 재촉 메일 써줘','GABKJ-1 원인이 뭐였어','KGI 고객이 요청한 거','휴일 있어','제일 바쁜 사람'])t('안 가로챔: '+q,(await w._workMemHandle(q))===false);
- a=await ask('고객사에서 요청받은 업무');t('새 질문은 안내를 접고 지나감',(await w._workMemHandle('STELLAR32 일정 알려줘'))===false);
+ for(const q of ['NIMBUSA32 고객이 요구한 거 정리','김대환이 보낸 요청 정리','이번 주 마감 업무 뭐야','공급사에 납기 재촉 메일 써줘','GABKJ-1 원인이 뭐였어','TBX 고객이 요청한 거','휴일 있어','제일 바쁜 사람'])t('안 가로챔: '+q,(await w._workMemHandle(q))===false);
+ a=await ask('고객사에서 요청받은 업무');t('새 질문은 안내를 접고 지나감',(await w._workMemHandle('NIMBUSA32 일정 알려줘'))===false);
  console.log(ok+'/'+(ok+bad));
 })();

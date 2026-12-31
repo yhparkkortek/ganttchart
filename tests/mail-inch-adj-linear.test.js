@@ -35,9 +35,9 @@ function check(raw, iv, label) {
 // 1) 손으로 고른 경우들 — 낱말 앞뒤, 구분자 0~3개, 점, 숫자 덩어리, 같은 시작 여러 크기, 소수 인치
 const iv = ['27', '32', '3', '23.8', '4.3', '55'];
 const hand = [
-    'LNW 27" 패널', 'K27 LCD', 'SSBT 27” SSBT', 'A2727', '12AB27', '1227B27', 'A 27B27', 'A  27 inch', 'A   27"',
+    'ZED 27" 패널', 'N27 LCD', 'VKBT 27” VKBT', 'A2727', '12AB27', '1227B27', 'A 27B27', 'A  27 inch', 'A   27"',
     'x.27"', '27', '', '...27...', 'AB12CD27', 'V4.3 ALT-4.3 4.3" LCD', '23.8인치 23x8 2308', '3" 3인치 GABKJ-3',
-    'INX 31.5" 32"', 'zz55inch55', '5527" 2727 272727', 'obsidian 27.0" uhd', '27s27 s', 'K27K27K27', '가27나 27인치',
+    'INX 31.5" 32"', 'zz55inch55', '5527" 2727 272727', 'basalton 27.0" uhd', '27s27 s', 'N27N27N27', '가27나 27인치',
     'a-27-b', 'a- 27 -b', '27” panel', 'model:27″', 'AB\n27\nCD'
 ];
 hand.forEach(r => iv.forEach(v => check(r, v, '손')));
@@ -45,7 +45,7 @@ hand.forEach(r => iv.forEach(v => check(r, v, '손')));
 // 2) 무작위 — 글자·숫자·구분자·점·따옴표·한글·단위를 섞는다(옛 정규식이 빨리 끝나는 길이로)
 let seed = 12345;
 const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-const pieces = ['2', '7', '3', '5', '.', '0', '8', '4', 'A', 'b', 'K', 'z', ' ', '  ', '-', '"', '”', '″', '인치', 'inch', '가', '\n', '_', '(', ')', '27', '32', '23.8', '4.3', 'LCD', 'K27'];
+const pieces = ['2', '7', '3', '5', '.', '0', '8', '4', 'A', 'b', 'K', 'z', ' ', '  ', '-', '"', '”', '″', '인치', 'inch', '가', '\n', '_', '(', ')', '27', '32', '23.8', '4.3', 'LCD', 'N27'];
 for (let t = 0; t < 30000; t++) {
     let s = ''; const L = 1 + Math.floor(rnd() * 25);
     for (let k = 0; k < L; k++) s += pieces[Math.floor(rnd() * pieces.length)];
@@ -60,7 +60,7 @@ const fast = ms < 300;
 console.log((fast ? '✅' : '❌') + ` 10만 자 영숫자 덩어리: ${ms}ms (옛 정규식은 4만 자에 9.8초), 일치 ${nb.length}건`);
 if (fast) pass++; else fail++;
 // 작은 덩어리로 같은지도 — 옛 정규식이 감당하는 크기
-check('안녕하세요 27" 패널 ' + b64(3000) + ' 27" LCD ' + b64(2000) + 'K27', '27', '긴 덩어리');
+check('안녕하세요 27" 패널 ' + b64(3000) + ' 27" LCD ' + b64(2000) + 'N27', '27', '긴 덩어리');
 
 console.log(`\n${fail ? '❌' : '✅'} ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

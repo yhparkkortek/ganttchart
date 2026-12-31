@@ -45,7 +45,7 @@ TREE = {
     'Backups/개발3팀':         ['.ganttput-dead5/', '백업_a.json'],
     'Backups/SAP_Issues':     ['.ganttput-dead6/'],
     'MailBodies':             ['.ganttput-dead7/', 'mb_a.txt'],
-    '개발3팀':                 ['LNW.json'],
+    '개발3팀':                 ['ZED.json'],
     # 깊이 3 — 기본 설정(depth 2)에선 안 들어가야 한다
     'App_Config/DailyReport/2026_11': ['.ganttput-TOO_DEEP/'],
     '비밀폴더':                 None,     # None = 권한 거부(예외를 던진다)

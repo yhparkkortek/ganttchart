@@ -41,7 +41,7 @@ def main():
     # 화면이 넘겨주는 모양 그대로 (`_docToAoa` 의 출력)
     rows = [
         [u'Sample Report (시제품)'],
-        [u'LNW>S32 KTS320DPS01', '', '', u'출력일: 2026-11-09'],
+        [u'ZED>S32 KTS320DPS01', '', '', u'출력일: 2026-11-09'],
         [],
         [u'# 샘플 출고 이력'],
         [u'단계', u'회차', u'출고 일자', u'수량'],
@@ -54,7 +54,7 @@ def main():
         [],
     ]
 
-    res = c.post('/doc/docx', json={'name': u'260929_LNW_S32_Proto B_Sample Report_V00', 'rows': rows})
+    res = c.post('/doc/docx', json={'name': u'260929_ZED_S32_Proto B_Sample Report_V00', 'rows': rows})
     ok(res.status_code == 200, u'응답 코드 %s' % res.status_code)
     ok('wordprocessingml' in (res.headers.get('Content-Type') or ''),
        u'Word 파일로 안 내려준다: %s' % res.headers.get('Content-Type'))
