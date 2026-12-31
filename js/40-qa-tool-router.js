@@ -1836,7 +1836,7 @@
         {
             id: 'gw_calendar', mode: 'read', requires: 'gw',
             title: '그룹웨어 일정',
-            desc: '사내 캘린더 일정을 기간으로 조회한다.',
+            desc: '사내 캘린더 일정을 기간으로 조회한다. creator 는 일정을 **등록한 사람**이지 참석자가 아니다 — 누구와 만나는지 물으면 참석자는 여기 안 적힌다고 말하고, 등록한 사람은 등록한 사람이라고만 적어라.',
             path: '/gw/events', pick: 'events',
             params: [
                 { name: 'from', type: 'date', desc: '시작일 YYYY-MM-DD' },
