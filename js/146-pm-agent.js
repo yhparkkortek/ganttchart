@@ -991,7 +991,7 @@
         var s = String(d.title || ''), n = s.match(/(?:^|\D)(5\d{5})(?!\d)/g); if (n) return p.no.some(function (x) { return s.indexOf(x) >= 0; }); var z = s.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
         return String(p.f || '').replace(/\.json$/, '').toLowerCase().split('_').slice(1).some(function (w) { w = w.replace(/[^a-z0-9]/g, ''); return w.length >= 5 && /[a-z]/.test(w) && z.indexOf(w) >= 0; });
     }
-    // 📄 "금일 E.C.O 상신 예정입니다" 라고 한 뒤 그날이 지났는데 결재 문서함에 없는 것 — 2주 안에 생산할 내 제품만. 내가 부탁한 글이 아니어도(기술팀 물음에 답한 말) 생산이 걸린다(2026-12-29 실측: 등록된 문서와 제품이 다른데 할 일에 없었다)
+    // 📄 설계변경을 오늘 올리겠다고 한 뒤 그날이 지났는데 결재 문서함에 없는 것 — 2주 안에 생산할 내 제품만. 내가 부탁한 글이 아니어도(기술팀 물음에 답한 말) 생산이 걸린다
     function ecoVow(b, t) {
         var L = String(b || '').slice(0, 900).replace(/E\s*\.\s*C\s*\.\s*O\s*\.?/gi, 'ECO').split(/[.\n!]/);
         for (var i = 0; i < L.length; i++) { var s = L[i].replace(/\s+/g, ' ').trim(); if (!/상신|기안|ECO/i.test(s) || !/예정|하겠|올리겠|드리겠/.test(s) || /부탁|바랍|했습|되었|완료/.test(s)) continue; if (/금일|오늘|당일/.test(s)) return { d: new Date(t).setHours(0, 0, 0, 0), s: cut(s, 90) }; var v = vowed(s, t); if (v) return { d: v.d, s: cut(s, 90) }; }
