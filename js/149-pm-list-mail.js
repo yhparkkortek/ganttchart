@@ -538,10 +538,22 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root.QA_ECO_SEE9 = root.QA_ECO_SEE9 || [['라벨', /라벨|label|명판/i], ['패널', /패널|panel|LCM|O\/C/i], ['터치·유리', /터치|touch|TSP|glass|유리/i], ['펌웨어·EDID', /펌웨어|firmware|F\/W|EDID/i], ['인증 부품', /인증|안전|전원|power|CNV|converter|컨버터|fuse/i], ['겉모양', /외관|cover|커버|bezel|trim|색상|color/i]];
     var ecoSee9 = function (t) { return root.QA_ECO_SEE9.filter(function (x) { return x[1].test(String(t || '')); }).map(function (x) { return x[0]; }).join(', '); };
     if (typeof module !== 'undefined' && module.exports) { module.exports.rel.ecoTellAsk9 = ecoTellAsk9; module.exports.rel.ecoSee9 = ecoSee9; module.exports.rel.chgOf = chgOf; module.exports.rel.specChg9 = specChg9; module.exports.rel.descDiff9 = descDiff9; module.exports.rel.qtyOff9 = qtyOff9; module.exports.rel.qtyWarn9 = qtyWarn9; module.exports.rel.unitOnly9 = unitOnly9; module.exports.rel.partEcoAsk9 = partEcoAsk9; module.exports.rel.okDate9 = okDate9; module.exports.rel.makeAsk = makeAsk; module.exports.rel.bomRows = bomRows; module.exports.rel.bomPair = bomPair; module.exports.rel.docHand = docHand; module.exports.rel.docPick = docPick; module.exports.rel.docGrid = docGrid; module.exports.rel.docWeek = docWeek; } root._qaDocWeek9 = docWeek;
+    /** 🏭 생산이 가장 가까운 내 제품의 번호들(어제 시작한 것부터 석 주 안, 첫 생산에서 사흘 안의 것까지) */
+    root._qaNearCodes9 = async function () {
+        var td = null, o = [], d0 = new Date(), t0 = +new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); try { td = await root._pmAgent.todo(); } catch (e) { td = null; }
+        var P = ((td && td.items) || []).filter(function (x) { return x.kind === 'plan' && x.due >= t0 - 864e5 && x.due < t0 + 21 * 864e5; }).sort(function (a, b) { return a.due - b.due; }); P.filter(function (x) { return x.due < P[0].due + 3 * 864e5; }).forEach(function (x) { (String(x.sj).match(/(?<!\d)5\d{5}(?!\d)/g) || []).forEach(function (c) { if (o.indexOf(c) < 0) o.push(c); }); }); return o;
+    };
+    /** "이번 생산에서 바뀐 부품"·"출하 전에 남은 시험" — 제품을 안 적으면 온 프로젝트를 훑었다(2027-01-01 원문 대조) → 가장 가까운 생산의 제품으로 좁혀 원래 있던 답을 부른다 */
+    root._qaNearMake9 = async function (q) {
+        var k = root._qaNearAsk9(q), C = await root._qaNearCodes9(), t = '', i; if (!k || !C.length) return null; var hd = '📅 제품을 안 적으셔서 생산이 가장 가까운 내 제품 ' + C.join(', ') + ' 로 봤습니다.\n\n';
+        if (k === 'part') { for (i = 0; i < Math.min(C.length, 4); i++) { var a = await root._qaBomChg9(C[i] + ' 부품표에서 바뀐 거 뭐 있어'); t += (i ? '\n\n' : '') + String(a || '').replace(/^🔖 🧱 /, ''); } return '🔖 🧱 ' + hd + t; }
+        var g = await root._qaAllSourcesFor('모든 프로젝트'), N = []; ((g && g.srcs) || []).forEach(function (s) { var m = s.meta || {}, z = JSON.stringify([m.KTKPN, m.models]) || ''; if (C.some(function (c) { return z.indexOf(c) >= 0; })) { var w = (String(s.file).replace(/\.json$/i, '').match(/[A-Za-z]{4,}\d*/g) || []).pop(); if (w && N.indexOf(w) < 0) N.push(w); } });
+        for (i = 0; i < Math.min(N.length, 2); i++) { var q2 = N[i] + ' 신뢰성 시험 언제 끝나'; if (root._qaRelAns9) { var b = await root._qaRelAns9(q2); if (b) t += (t ? '\n\n' : '') + String(b).replace(/^🔖 /, ''); } } return t ? '🔖 ' + hd + t : null;
+    };
     /** 🏷 "이번에 나가는 제품에 들어가는 라벨 뭐야" — 저장된 부품표에 끝난 설계변경을 날짜순으로 얹고, 결재 중인 변경은 따로 적는다. 제품을 안 적으면 생산이 가장 가까운 내 제품. AI 0회 */
     root._qaLabUse9 = async function (q) {
         try { q = String((root._qaNorm && root._qaNorm(q)) || q); } catch (e) { /* 그대로 */ } var A = await Promise.all([root._qaAllSourcesFor('모든 프로젝트'), ecoDocs(6)]), sc = scopeOf(q, A[0]), codes = sc.named ? sc.codes.slice() : [], why = '', one = sc.named ? unitOnly9(q, [].concat.apply([], sc.F.map(function (s) { return ((s.open ? root.tabData : s.td) || {}).projectModels || []; }))) : ''; if (one) codes = [one];
-        if (!codes.length && !sc.named && root._pmAgent && root._pmAgent.todo) { var td = null; try { td = await root._pmAgent.todo(); } catch (e) { td = null; } var d0 = new Date(), t0 = +new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()), P = ((td && td.items) || []).filter(function (x) { return x.kind === 'plan' && x.due >= t0 && x.due < t0 + 21 * 864e5; }).sort(function (a, b) { return a.due - b.due; }); if (P.length) P.filter(function (x) { return x.due < P[0].due + 3 * 864e5; }).forEach(function (x) { (String(x.sj).match(/(?<!\d)5\d{5}(?!\d)/g) || []).forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); why = '생산이 가장 가까운 내 제품으로 봤습니다.'; }); }); if (codes.length) sc = scopeOf(codes[0], A[0]); }
+        if (!codes.length && !sc.named && root._pmAgent && root._pmAgent.todo) { codes = await root._qaNearCodes9(); why = '생산이 가장 가까운 내 제품으로 봤습니다.'; if (codes.length) sc = scopeOf(codes[0], A[0]); }
         if (!codes.length || codes.length > 6) return null; if (!A[1]) return '🔖 🏷 그룹웨어 결재함을 읽지 못해 라벨이 바뀌었는지 볼 수 없습니다. 로그인을 확인하고 다시 물어 주세요.';
         await ecoFill(A[1].L); var isL = function (d) { return /^\s*LABEL/i.test(String(d || '')); }, BM = {}; A[0].srcs.forEach(function (s) { var B = ((s.open ? root.tabData : s.td) || {}).bomByUnit || {}; Object.keys(B).forEach(function (u) { var c = String((B[u] || {}).material || ''); if (codes.indexOf(c) >= 0) BM[c] = B[u]; }); }); var any = false, specOf = function (c) { for (var i = 0; i < A[0].srcs.length; i++) { var td = (A[0].srcs[i].open ? root.tabData : A[0].srcs[i].td) || {}, m = (td.projectModels || []).filter(function (x) { return String(x.KTKPN || '').indexOf(c) >= 0; })[0]; if (m && td.documents) { var z = root._qaLabSpec9(td.documents, String(m.unitId || '')); if (z) return z; } } return null; };
         var T = codes.map(function (c) {
@@ -2902,4 +2914,16 @@ var PRIV_SJ = typeof window !== 'undefined' && window.PRIV_SJ || /(?!)/;   // �
     root._qaLabMix9 = labMix9;
     var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return labUseAsk9(q) ? { direct: '_qaLabUse9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
     var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return labUseAsk9(q) ? false : sy.apply(this, arguments); };
+})(typeof window !== 'undefined' ? window : globalThis);
+/* 🏭 제품 없이 "이번 생산"·"출하 전" 을 물은 말만 가른다 → 'part' | 'test' | '' */
+(function (root) {
+    var nearAsk9 = function (q) {
+        var s = String(q || '').trim(); if (s.length > 34 || /[A-Za-z]{3,}|\d{6}|메일|써\s*줘|초안|#G|왜|언제|누구|고객|지난|다음/.test(s) || !/(뭐|있|알려|보여|거$|것$)/.test(s)) return '';
+        if (/이번\s*(생산|양산)|이번에\s*(생산|만드|만들)/.test(s) && /(부품|자재)/.test(s) && /(바뀐|바뀌|변경|달라진)/.test(s)) return 'part';
+        return /(출하|생산|양산)\s*전/.test(s) && /시험/.test(s) && /(남은|남았|안\s*끝난|덜\s*끝난)/.test(s) ? 'test' : '';
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports.nearAsk9 = nearAsk9; return; }
+    var nameIn = function (q) { try { return /[A-Za-z]{3,}|\d{6}/.test(root._qaNorm ? root._qaNorm(String(q)) : q); } catch (e) { return false; } }, on = function (q) { var k = nearAsk9(q); return k && !nameIn(q) ? k : ''; };   /* 한글로 적은 제품 이름도 이름이다 */
+    root._qaNearAsk9 = on; var o = root._qaFollowupResolve; if (typeof o !== 'function') return; var w = function (q) { return on(q) ? { direct: '_qaNearMake9', q: String(q) } : o.apply(this, arguments); }; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); root._qaFollowupResolve = w;
+    var sy = root._qaClaudeAgentSynth; if (typeof sy === 'function') root._qaClaudeAgentSynth = function (q) { return on(q) ? false : sy.apply(this, arguments); };
 })(typeof window !== 'undefined' ? window : globalThis);
