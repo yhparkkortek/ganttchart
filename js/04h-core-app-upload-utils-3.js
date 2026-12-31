@@ -1412,7 +1412,7 @@
         } else {
             for (let j = hist.length - 1; j >= 0 && !tableId; j--) tableId = tableIdIn(hist[j]);
             // 표가 아니라 글 목록(번호·점)으로 답한 뒤면 AI 가 앞 답을 보고 알아듣는다 — "목록이 없다" 고 막지 않는다(2026-12-28 실측)
-            if (!tableId && hist.filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.error; }).slice(-3).some(function (m) { return (String(m.text || '').match(/^\s{0,1}(\d{1,2}[.)]|[-*•])\s+\S/gm) || []).length >= 2; })) return null;
+            if (!tableId && hist.filter(function (m) { return m && m.role !== 'user' && !m.pending && !m.error; }).slice(-3).some(function (m) { return /\|\s*번호\s*\|/.test(String(m.text || '')) /* 번호 칸이 있는 글 표 */ || (String(m.text || '').match(/^\s{0,1}(\d{1,2}[.)]|[-*•])\s+\S/gm) || []).length >= 2; })) return null;
             if (!tableId) {
                 return { found: false, message: '⚠️ ' + window._t('아직 번호 매긴 목록을 보여드린 적이 없습니다.',
                                                                     'No numbered list has been shown yet.') };
