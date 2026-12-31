@@ -1284,4 +1284,5 @@ ok('결재 차례는 할 일과 같은 자료로', ['라벨 결재 누구 차례
   const q9 = { no: ['590002'], prep: +new Date(2030, 2, 5), due: t }; ok('지난 날짜 전에 확인하라고 쓰지 않는다', !/3\/5 전에/.test(I.makeLine9(q9, t)) && /오늘 생산 예정/.test(I.makeLine9(q9, t)) && /3\/5 전에 확인/.test(I.makeLine9(q9, t - 3 * D)) && /예정이었습니다/.test(I.makeLine9(q9, t + D)));
   ok('오늘도 만드는 앞 차례', /3\/6~7\(오늘도 만드는 날\)·3\/14/.test(I.onNow9(p, t)) && I.onNow9(p, t + D) === '590001 3/14' && I.pstRun9([p], t, {}) === '');
   ok('끝날 날이 지난 생산은 모른다고', /결과를 모르는 생산: 590001 3\/6~7/.test(I.pstRun9([p], t + D, {})) && I.pstRun9([p], t + D, { 590001: [{ at: t }] }) === ''); }
+{ const a = [{ short: 'x' }]; a.eco9 = [{ short: 'e', ecos: [1] }]; ok('했다고 뺀 결재도 결재 물음에는 나온다', I.ecI9(a).length === 2 && I.ecI9([{ ecos: [1] }, {}]).length === 2 && I.ecI9(null).length === 0); }
 console.log(bad ? '실패 ' + bad : '통과'); process.exit(bad ? 1 : 0); })();
